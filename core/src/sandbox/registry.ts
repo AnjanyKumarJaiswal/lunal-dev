@@ -1,6 +1,5 @@
 import { blaxelProvider } from './providers/blaxel.js'
 import { daytonaProvider } from './providers/daytona.js'
-import { e2bProvider } from './providers/e2b.js'
 import { freestyleProvider } from './providers/freestyle.js'
 import { koyebProvider } from './providers/koyeb.js'
 import { modalProvider } from './providers/modal.js'
@@ -27,8 +26,10 @@ import type { SandboxProvider } from './types.js'
  * write an adapter and list it here. Any Linux machine with a way to run a
  * command works: the daemon is installed at start where the image lacks it.
  */
+// E2B is off for now: its template has one fixed size, as this E2B team can't
+// build resizable ones. Its adapter (providers/e2b.ts) is kept: listing
+// e2bProvider here again turns it back on.
 const providers: SandboxProvider[] = [
-  e2bProvider,
   daytonaProvider,
   modalProvider,
   vercelProvider,
