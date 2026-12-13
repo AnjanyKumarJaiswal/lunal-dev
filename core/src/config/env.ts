@@ -59,7 +59,7 @@ const schema = z.object({
    * Modal, Daytona and Vercel sandboxes start from unless the user names
    * another. Must be public.
    */
-  SANDBOX_IMAGE: z.string().min(1).default('ghcr.io/rinkitadhana/lunal-sandbox:latest'),
+  SANDBOX_IMAGE: z.string().min(1).default('ghcr.io/rinkitadhana/lunal/sandbox:latest'),
 
   /**
    * 32-byte key (base64) that encrypts users' provider API keys at rest.
