@@ -74,6 +74,14 @@ const schema = z.object({
    * start it fall back to E2B's base image. Unset: the base image.
    */
   E2B_DESKTOP_TEMPLATE: z.string().min(1).optional(),
+  /**
+   * The template is resizable (each sandbox picks its size): set by the build
+   * script when E2B let it build one. Otherwise it has one fixed size.
+   */
+  E2B_TEMPLATE_RESIZABLE: z
+    .string()
+    .optional()
+    .transform((value) => value === '1' || value === 'true'),
   /** Safety net on concurrently live sandboxes per user (they run on the user's own account). */
   MAX_ACTIVE_SANDBOXES_PER_USER: z.coerce.number().int().positive().default(10),
 

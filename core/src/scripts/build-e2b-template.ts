@@ -50,10 +50,13 @@ const publish = async (templateId: string) => {
 
 // One resizable template: each sandbox picks its CPU and memory at create, up to the maximums.
 const size = E2B_TEMPLATE_SIZE
+let resizable = true
 const build = await Template.build(template, NAME, { apiKey, ...size, onBuildLogs: defaultBuildLogger() }).catch((error: unknown) => {
   if (!(error instanceof Error) || !/resizable/i.test(error.message)) throw error
   // Teams without resizable templates: a fixed one at the default size, and every sandbox gets that.
+  resizable = false
   console.warn('\nThis E2B team can’t build resizable templates: building a fixed one. Every sandbox gets its default size.\n')
   return Template.build(template, NAME, { apiKey, cpuCount: size.cpuCount, memoryMB: size.memoryMB, onBuildLogs: defaultBuildLogger() })
 })
-console.log(`\nBuilt and published ${build.templateId}. Set:\n\n  E2B_DESKTOP_TEMPLATE=${await publish(build.templateId)}\n`)
+const name = await publish(build.templateId)
+console.log(`\nBuilt and published ${build.templateId}. Set:\n\n  E2B_DESKTOP_TEMPLATE=${name}\n  E2B_TEMPLATE_RESIZABLE=${resizable ? 1 : 0}\n`)

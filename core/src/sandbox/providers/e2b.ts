@@ -30,6 +30,8 @@ interface E2bCloud {
    * can't start it.
    */
   desktopTemplate?: string
+  /** Whether our template is resizable; otherwise it has its default size (E2B_TEMPLATE_SIZE). */
+  resizable?: boolean
   /** CPU and memory of the base image (a fixed size), and the list prices per hour. */
   machine: { cpus: number; memoryGB: number; perCpu: number; perGB: number }
   /** How long a sandbox may run at a stretch. */
@@ -41,6 +43,7 @@ export const makeE2bProvider = (cloud: E2bCloud): SandboxProvider => {
   const ID = cloud.id
   const DESKTOP_TEMPLATE = cloud.desktopTemplate
   const MAX_MEMORY_GB = E2B_TEMPLATE_SIZE.maxMemoryMB / 1024
+  const resizable = !!DESKTOP_TEMPLATE && !!cloud.resizable
   /** A size on our resizable template: its CPUs, and its memory up to the template's maximum. */
   const sizeOn = (size: MachineSize) => {
     const spec = MACHINE_SPECS[size]
@@ -79,9 +82,13 @@ export const makeE2bProvider = (cloud: E2bCloud): SandboxProvider => {
       templateLabel: 'Template',
       defaultTemplate: DESKTOP_TEMPLATE ?? BASE_TEMPLATE,
       capabilities: { portsAtCreate: false, pauseWhenIdle: true, snapshots: cloud.snapshots },
-      // Our template is resizable: every size that fits it. E2B's base image has one fixed size.
-      sizes: DESKTOP_TEMPLATE ? sizeOptions(cloud.machine, sizeOn) : [],
-      ...(!DESKTOP_TEMPLATE && { fixedSize: machine(cloud.machine, cloud.machine.cpus, cloud.machine.memoryGB) }),
+      // A resizable template: every size that fits it. Otherwise one fixed size: our template's, or the base image's.
+      sizes: resizable ? sizeOptions(cloud.machine, sizeOn) : [],
+      ...(!resizable && {
+        fixedSize: DESKTOP_TEMPLATE
+          ? machine(cloud.machine, E2B_TEMPLATE_SIZE.cpuCount, E2B_TEMPLATE_SIZE.memoryMB / 1024)
+          : machine(cloud.machine, cloud.machine.cpus, cloud.machine.memoryGB),
+      }),
     },
 
     verify: (credentials) =>
@@ -109,7 +116,7 @@ export const makeE2bProvider = (cloud: E2bCloud): SandboxProvider => {
         const template = input.template || BASE_TEMPLATE
         const ours = !!DESKTOP_TEMPLATE && template === DESKTOP_TEMPLATE
         // Our template takes the size asked for; any other template has its own.
-        const asked = ours && input.size ? sizeOn(input.size) : undefined
+        const asked = ours && resizable && input.size ? sizeOn(input.size) : undefined
         const size = typeof asked === 'object' ? asked : undefined
         try {
           const sandbox = await start(template, size)
@@ -216,6 +223,7 @@ export const e2bProvider = makeE2bProvider({
   keyPlaceholder: 'e2b_…',
   // Our public template: the sandbox image, with the daemon.
   desktopTemplate: env.E2B_DESKTOP_TEMPLATE,
+  resizable: env.E2B_TEMPLATE_RESIZABLE,
   // E2B's base image: 2 CPU, 512 MB. List prices: $0.0504 per vCPU and $0.0162 per GiB, per hour.
   machine: { cpus: 2, memoryGB: 0.5, perCpu: 0.0504, perGB: 0.0162 },
   // E2B caps how long a sandbox runs at a stretch: 1 hour on Hobby (24 on Pro).
