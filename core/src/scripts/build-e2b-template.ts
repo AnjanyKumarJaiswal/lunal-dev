@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defaultBuildLogger, Template } from 'e2b'
+import { E2B_TEMPLATE_SIZE } from '../sandbox/providers/e2b-template.js'
 
 /*
  * Builds the E2B template task sandboxes start from, out of the shared sandbox
@@ -12,11 +13,10 @@ import { defaultBuildLogger, Template } from 'e2b'
  *
  *   E2B_API_KEY=e2b_… pnpm --filter core template:e2b
  *
- * One template per machine size (an E2B template fixes CPU and memory), named
- * <name>-<size>. Then set E2B_SIZE_TEMPLATES to the line it prints.
+ * One resizable template (src/sandbox/providers/e2b-template.ts): each sandbox
+ * sizes it at create. Then set E2B_DESKTOP_TEMPLATE to the name it prints.
  * E2B_TEMPLATE_NAME builds under another name, to try a change without
- * touching the live templates; E2B_SIZES builds only some sizes. Rebuild when
- * the Dockerfile or the daemon changes.
+ * touching the live template. Rebuild when the Dockerfile or the daemon changes.
  */
 
 const NAME = process.env.E2B_TEMPLATE_NAME || 'lunal-desktop'
@@ -48,33 +48,12 @@ const publish = async (templateId: string) => {
   return names[0] ?? templateId
 }
 
-/**
- * Our sizes (4 GB of memory per CPU), one template each: an E2B template
- * fixes CPU and memory. E2B_SIZES picks some (`small,medium`); a size the
- * team's plan can't build is skipped and left out.
- */
-const SIZES = { xsmall: [1, 4], small: [2, 8], medium: [4, 16], large: [8, 32], xlarge: [16, 64] } as const
-const wanted = (process.env.E2B_SIZES?.split(',').map((size) => size.trim()) ?? Object.keys(SIZES)) as (keyof typeof SIZES)[]
-
-const built: string[] = []
-for (const size of wanted) {
-  const spec = SIZES[size]
-  if (!spec) {
-    console.warn(`Unknown size "${size}": skipped.`)
-    continue
-  }
-  const [cpuCount, memoryGB] = spec
-  console.log(`\n— ${size}: ${cpuCount} vCPU, ${memoryGB} GB`)
-  try {
-    const build = await Template.build(template, `${NAME}-${size}`, { apiKey, cpuCount, memoryMB: memoryGB * 1024, onBuildLogs: defaultBuildLogger() })
-    built.push(`${size}=${await publish(build.templateId)}`)
-  } catch (error) {
-    console.warn(`${size} wasn't built: ${error instanceof Error ? error.message : String(error)}`)
-  }
-}
-
-if (!built.length) {
-  console.error('\nNo template was built.')
-  process.exit(1)
-}
-console.log(`\nBuilt and published ${built.length} template(s). Set:\n\n  E2B_SIZE_TEMPLATES=${built.join(',')}\n`)
+// One resizable template: each sandbox picks its CPU and memory at create, up to the maximums.
+const size = E2B_TEMPLATE_SIZE
+const build = await Template.build(template, NAME, { apiKey, ...size, onBuildLogs: defaultBuildLogger() }).catch((error: unknown) => {
+  if (!(error instanceof Error) || !/resizable/i.test(error.message)) throw error
+  // Teams without resizable templates: a fixed one at the default size, and every sandbox gets that.
+  console.warn('\nThis E2B team can’t build resizable templates: building a fixed one. Every sandbox gets its default size.\n')
+  return Template.build(template, NAME, { apiKey, cpuCount: size.cpuCount, memoryMB: size.memoryMB, onBuildLogs: defaultBuildLogger() })
+})
+console.log(`\nBuilt and published ${build.templateId}. Set:\n\n  E2B_DESKTOP_TEMPLATE=${await publish(build.templateId)}\n`)

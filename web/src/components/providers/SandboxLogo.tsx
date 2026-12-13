@@ -17,7 +17,6 @@ const BRANDS: Record<string, Brand> = {
   sprites: ['#6B4FE8', '#A585F2'],
   upstash: ['#00B386', '#00E9A3'],
   morph: ['#E5383B', '#F25A5A'],
-  hopx: ['#0B1F7A', '#8EA2FF'],
   superserve: ['#2FA346', '#B2FAB4'],
   boat: ['#263FA9', '#8197F5'],
   langsmith: ['#2B8FD6', '#80D0FF'],

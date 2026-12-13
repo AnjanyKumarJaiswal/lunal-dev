@@ -74,24 +74,6 @@ const schema = z.object({
    * start it fall back to E2B's base image. Unset: the base image.
    */
   E2B_DESKTOP_TEMPLATE: z.string().min(1).optional(),
-  /**
-   * Our E2B templates by machine size (an E2B template fixes CPU and memory),
-   * as `size=template` pairs: `xsmall=team/lunal-desktop-xsmall,small=…`.
-   * `pnpm --filter core template:e2b` builds them and prints this. Sizes
-   * without one can't be picked on E2B. Unset: E2B_DESKTOP_TEMPLATE's one size.
-   */
-  E2B_SIZE_TEMPLATES: z
-    .string()
-    .optional()
-    .transform((value) =>
-      Object.fromEntries(
-        (value ?? '')
-          .split(',')
-          .map((pair) => pair.trim().split('='))
-          .filter((pair): pair is [string, string] => pair.length === 2 && !!pair[0] && !!pair[1])
-          .map(([size, template]) => [size.trim(), template.trim()]),
-      ) as Record<string, string>,
-    ),
   /** Safety net on concurrently live sandboxes per user (they run on the user's own account). */
   MAX_ACTIVE_SANDBOXES_PER_USER: z.coerce.number().int().positive().default(10),
 

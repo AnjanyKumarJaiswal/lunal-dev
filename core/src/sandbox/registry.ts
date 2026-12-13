@@ -1,8 +1,7 @@
 import { blaxelProvider } from './providers/blaxel.js'
 import { daytonaProvider } from './providers/daytona.js'
-import { e2bProvider, novitaProvider } from './providers/e2b.js'
+import { e2bProvider } from './providers/e2b.js'
 import { freestyleProvider } from './providers/freestyle.js'
-import { hopxProvider } from './providers/hopx.js'
 import { koyebProvider } from './providers/koyeb.js'
 import { modalProvider } from './providers/modal.js'
 import { morphProvider } from './providers/morph.js'
@@ -38,8 +37,6 @@ const providers: SandboxProvider[] = [
   morphProvider,
   freestyleProvider,
   koyebProvider,
-  novitaProvider,
-  hopxProvider,
   upstashProvider,
   tensorlakeProvider,
   maritimeProvider,

@@ -10,13 +10,11 @@ import {
 import { env } from '../../config/env.js'
 import { machine, MACHINE_SPECS, sizeOptions, type Credentials, type MachineSize, type SandboxProvider, type SandboxState } from '../types.js'
 import { statusToKind, truncateOutput, withProviderErrors } from '../util.js'
+import { E2B_TEMPLATE_SIZE } from './e2b-template.js'
 
 const BASE_TEMPLATE = 'base'
 
-/**
- * E2B, and the clouds that run E2B's API on their own domain (Novita): the
- * same SDK, pointed at their domain with their key.
- */
+/** E2B, or a cloud that runs E2B's API on its own domain: the same SDK, pointed at its domain with its key. */
 interface E2bCloud {
   id: string
   name: string
@@ -26,11 +24,13 @@ interface E2bCloud {
   keyPlaceholder: string
   /** Where its API lives, when it isn't E2B's own. */
   domain?: string
-  /** A template with the daemon and desktop, tried first; the base image when the account can't start it. */
+  /**
+   * Our template, with the daemon and desktop: a resizable one, which each
+   * sandbox sizes at create. Tried first; the base image when the account
+   * can't start it.
+   */
   desktopTemplate?: string
-  /** The desktop template built at each machine size, where there are such (a template fixes CPU and memory). */
-  sizeTemplates?: Partial<Record<MachineSize, string>>
-  /** CPU and memory of its templates, and their list prices per hour. */
+  /** CPU and memory of the base image (a fixed size), and the list prices per hour. */
   machine: { cpus: number; memoryGB: number; perCpu: number; perGB: number }
   /** How long a sandbox may run at a stretch. */
   maxTimeoutMs: number
@@ -40,10 +40,13 @@ interface E2bCloud {
 export const makeE2bProvider = (cloud: E2bCloud): SandboxProvider => {
   const ID = cloud.id
   const DESKTOP_TEMPLATE = cloud.desktopTemplate
-  const SIZE_TEMPLATES = cloud.sizeTemplates ?? {}
-  const sized = Object.keys(SIZE_TEMPLATES).length > 0
-  /** Ours: the desktop template, or one of its sizes. */
-  const isOurs = (template: string) => template === DESKTOP_TEMPLATE || Object.values(SIZE_TEMPLATES).includes(template)
+  const MAX_MEMORY_GB = E2B_TEMPLATE_SIZE.maxMemoryMB / 1024
+  /** A size on our resizable template: its CPUs, and its memory up to the template's maximum. */
+  const sizeOn = (size: MachineSize) => {
+    const spec = MACHINE_SPECS[size]
+    if (spec.cpus > E2B_TEMPLATE_SIZE.maxCpuCount) return `Over E2B's ${E2B_TEMPLATE_SIZE.maxCpuCount} CPU limit`
+    return { cpus: spec.cpus, memoryGB: Math.min(spec.memoryGB, MAX_MEMORY_GB) }
+  }
 
   const classify = (error: unknown) => {
     if (error instanceof AuthenticationError) return 'auth'
@@ -76,11 +79,9 @@ export const makeE2bProvider = (cloud: E2bCloud): SandboxProvider => {
       templateLabel: 'Template',
       defaultTemplate: DESKTOP_TEMPLATE ?? BASE_TEMPLATE,
       capabilities: { portsAtCreate: false, pauseWhenIdle: true, snapshots: cloud.snapshots },
-      // A template fixes CPU and memory: a size is one of our templates built at it, where they're built.
-      sizes: sized
-        ? sizeOptions(cloud.machine, (id) => (SIZE_TEMPLATES[id] ? MACHINE_SPECS[id] : 'Not available on E2B'))
-        : [],
-      ...(!sized && { fixedSize: machine(cloud.machine, cloud.machine.cpus, cloud.machine.memoryGB) }),
+      // Our template is resizable: every size that fits it. E2B's base image has one fixed size.
+      sizes: DESKTOP_TEMPLATE ? sizeOptions(cloud.machine, sizeOn) : [],
+      ...(!DESKTOP_TEMPLATE && { fixedSize: machine(cloud.machine, cloud.machine.cpus, cloud.machine.memoryGB) }),
     },
 
     verify: (credentials) =>
@@ -90,9 +91,10 @@ export const makeE2bProvider = (cloud: E2bCloud): SandboxProvider => {
 
     create: (credentials, input) =>
       call(async () => {
-        const start = (template: string) =>
+        const start = (template: string, size?: { cpus: number; memoryGB: number }) =>
           Sandbox.create(template, {
             ...opts(credentials),
+            ...(size && { cpuCount: size.cpus, memoryMB: size.memoryGB * 1024 }),
             metadata: input.labels,
             envs: input.env,
             timeoutMs: Math.min(input.timeoutMs, MAX_TIMEOUT_MS),
@@ -104,17 +106,26 @@ export const makeE2bProvider = (cloud: E2bCloud): SandboxProvider => {
           const sandbox = await start(input.snapshot)
           return { externalId: sandbox.sandboxId, state: 'RUNNING' as const }
         }
-        // Our desktop template stands for all its sizes: the one built at the size asked for.
-        const asked = input.template || BASE_TEMPLATE
-        const template = isOurs(asked) && input.size && SIZE_TEMPLATES[input.size] ? SIZE_TEMPLATES[input.size]! : asked
+        const template = input.template || BASE_TEMPLATE
+        const ours = !!DESKTOP_TEMPLATE && template === DESKTOP_TEMPLATE
+        // Our template takes the size asked for; any other template has its own.
+        const asked = ours && input.size ? sizeOn(input.size) : undefined
+        const size = typeof asked === 'object' ? asked : undefined
         try {
-          const sandbox = await start(template)
+          const sandbox = await start(template, size)
           return { externalId: sandbox.sandboxId, state: 'RUNNING' as const }
         } catch (error) {
-          // Our template may be out of reach for this account (say, more
-          // memory than its plan allows): start from the base image instead.
-          // A real problem fails again below.
-          if (!isOurs(template) || error instanceof RateLimitError || error instanceof TimeoutError) throw error
+          if (!ours || error instanceof RateLimitError || error instanceof TimeoutError) throw error
+          // The account can't size it (no resizable templates, or more than its plan allows): its default size.
+          if (size) {
+            try {
+              const sandbox = await start(template)
+              return { externalId: sandbox.sandboxId, state: 'RUNNING' as const }
+            } catch {
+              // On to the base image.
+            }
+          }
+          // Our template may be out of reach for this account altogether: the base image. A real problem fails again here.
           const sandbox = await start(BASE_TEMPLATE)
           return { externalId: sandbox.sandboxId, state: 'RUNNING' as const, template: BASE_TEMPLATE }
         }
@@ -205,25 +216,9 @@ export const e2bProvider = makeE2bProvider({
   keyPlaceholder: 'e2b_…',
   // Our public template: the sandbox image, with the daemon.
   desktopTemplate: env.E2B_DESKTOP_TEMPLATE,
-  sizeTemplates: env.E2B_SIZE_TEMPLATES as Partial<Record<MachineSize, string>>,
-  // Ours: 2 CPU, 2 GB; E2B's base image: 2 CPU, 512 MB. List prices: $0.0504 per vCPU and $0.0162 per GiB, per hour.
-  machine: { cpus: 2, memoryGB: env.E2B_DESKTOP_TEMPLATE ? 2 : 0.5, perCpu: 0.0504, perGB: 0.0162 },
+  // E2B's base image: 2 CPU, 512 MB. List prices: $0.0504 per vCPU and $0.0162 per GiB, per hour.
+  machine: { cpus: 2, memoryGB: 0.5, perCpu: 0.0504, perGB: 0.0162 },
   // E2B caps how long a sandbox runs at a stretch: 1 hour on Hobby (24 on Pro).
   maxTimeoutMs: 60 * 60_000,
   snapshots: true,
-})
-
-/** Novita's agent sandboxes: E2B's API on Novita's cloud. The daemon is installed at start. */
-export const novitaProvider = makeE2bProvider({
-  id: 'novita',
-  name: 'Novita',
-  description: 'E2B-compatible sandboxes on Novita’s cloud, which pause and resume with memory.',
-  website: 'https://novita.ai/sandbox',
-  keysUrl: 'https://novita.ai/settings/key-management',
-  keyPlaceholder: 'sk_…',
-  domain: 'sandbox.novita.ai',
-  // The base template, 2 vCPU and 4 GB, lists at about $0.117 an hour (Novita doesn't split it by CPU and memory).
-  machine: { cpus: 2, memoryGB: 4, perCpu: 0.0425, perGB: 0.008 },
-  maxTimeoutMs: 60 * 60_000,
-  snapshots: false,
 })
