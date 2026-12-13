@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "vite",
     "build": "node scripts/file-icons.mjs && tsc -b && vite build",
+    "build:cloudflare": "pnpm install --frozen-lockfile --filter web... && pnpm --filter @lunal/shared build && pnpm run build",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "lint": "oxlint",

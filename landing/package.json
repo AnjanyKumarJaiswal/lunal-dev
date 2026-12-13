@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
+    "build:cloudflare": "pnpm install --frozen-lockfile --filter landing && pnpm run build",
     "preview": "astro preview",
     "astro": "astro"
   },
