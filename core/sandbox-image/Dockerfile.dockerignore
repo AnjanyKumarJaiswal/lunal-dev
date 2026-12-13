@@ -1,0 +1,4 @@
+# Only for this Dockerfile (Docker reads <Dockerfile>.dockerignore beside it): it builds from the repo root
+# but only needs the daemon binary.
+*
+!daemon/dist/lunal-daemon-linux-x64

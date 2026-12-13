@@ -15,7 +15,7 @@ on:
       - daemon/**
       - shared/**
       - core/sandbox-image/**
-      - .dockerignore
+      - core/sandbox-image/Dockerfile.dockerignore
       - .github/workflows/sandbox-image.yml
   workflow_dispatch:
 
