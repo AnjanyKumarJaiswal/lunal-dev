@@ -1,4 +1,5 @@
 import {
+  type ContainerProcess,
   InvalidError,
   ModalClient,
   NotFoundError,
@@ -25,6 +26,24 @@ const resources = (size: MachineSize = 'small') => ({
 // gRPC status codes surfaced by Modal's client (nice-grpc ClientError.code).
 const GRPC_PERMISSION_DENIED = 7
 const GRPC_UNAUTHENTICATED = 16
+const GRPC_UNAVAILABLE = 14
+
+/**
+ * Starts a command, retrying while Modal can't be reached. A new sandbox's exec
+ * address (task-….w.modal.host) can take a few seconds to resolve in DNS. A
+ * start that failed this way never ran, so trying again is safe.
+ */
+const startExec = async (start: () => Promise<ContainerProcess>) => {
+  const deadline = Date.now() + 30_000
+  for (let wait = 500; ; wait = Math.min(wait * 2, 4_000)) {
+    try {
+      return await start()
+    } catch (error) {
+      if ((error as { code?: unknown })?.code !== GRPC_UNAVAILABLE || Date.now() + wait > deadline) throw error
+      await new Promise((resolve) => setTimeout(resolve, wait))
+    }
+  }
+}
 
 const classify = (error: unknown) => {
   if (error instanceof NotFoundError) return 'not_found'
@@ -121,13 +140,15 @@ export const modalProvider: SandboxProvider = {
   exec: (credentials, externalId, input) =>
     withClient(credentials, async (modal) => {
       const sandbox = await modal.sandboxes.fromId(externalId)
-      const process = await sandbox.exec(['bash', '-lc', input.command], {
-        workdir: input.cwd,
-        env: input.env,
-        timeoutMs: input.timeoutMs,
-        stdout: 'pipe',
-        stderr: 'pipe',
-      })
+      const process = await startExec(() =>
+        sandbox.exec(['bash', '-lc', input.command], {
+          workdir: input.cwd,
+          env: input.env,
+          timeoutMs: input.timeoutMs,
+          stdout: 'pipe',
+          stderr: 'pipe',
+        }),
+      )
       const [stdout, stderr, exitCode] = await Promise.all([
         process.stdout.readText(),
         process.stderr.readText(),
