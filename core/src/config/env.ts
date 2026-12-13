@@ -1,0 +1,162 @@
+import 'dotenv/config'
+import { z } from 'zod'
+
+const csv = z
+  .string()
+  .transform((value) =>
+    value
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean),
+  )
+  .pipe(z.array(z.url()).min(1))
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(4000),
+  DATABASE_URL: z.string().min(1),
+
+  /** Clerk keys. Optional: without both, the server still runs (health) and signed-in routes answer 503. */
+  CLERK_SECRET_KEY: z.string().trim().startsWith('sk_').optional(),
+  CLERK_PUBLISHABLE_KEY: z
+    .string()
+    .trim()
+    .regex(/^pk_(test|live)_/)
+    .refine(
+      (key) => Buffer.from(key.split('_')[2] ?? '', 'base64').toString().endsWith('$'),
+      'not a valid Clerk publishable key',
+    )
+    .optional(),
+  /**
+   * Key for the admin API (/admin/v1), sent as `Authorization: Bearer <key>` by the
+   * admin dashboard's server. At least 32 characters. Unset: the admin API is off.
+   */
+  ADMIN_API_KEY: z.string().trim().min(32, 'must be at least 32 characters').optional(),
+  /** PEM public key for networkless JWT verification (Clerk dashboard → API keys). */
+  CLERK_JWT_KEY: z.string().optional(),
+  /** Svix signing secret for /api/webhooks/clerk. Webhooks are disabled without it. */
+  CLERK_WEBHOOK_SIGNING_SECRET: z.string().startsWith('whsec_').optional(),
+
+  /** Frontend origins allowed by CORS and accepted as the token's `azp` claim. */
+  WEB_ORIGINS: csv.default(['http://localhost:3000']),
+  /** Number of reverse proxies in front of the app (for client IPs in rate limiting). */
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  /**
+   * Where task previews are served: each gets its own subdomain of this, so a
+   * previewed app never shares an origin with Lunal. Point a wildcard DNS
+   * record (*.preview.example.com) at this server in production. Defaults to
+   * http://preview.localhost:<PORT>, which browsers resolve without DNS.
+   */
+  PREVIEW_BASE_URL: z.url().optional(),
+  /**
+   * This server's URL as sandboxes reach it: the daemon in each sandbox dials
+   * in here. Must be reachable from the provider's cloud, so in development
+   * that's a tunnel (cloudflared, ngrok) to this server, not localhost.
+   */
+  SANDBOX_API_URL: z.url().optional(),
+  /**
+   * The sandbox image (core/sandbox-image), as GitHub publishes it: what
+   * Modal, Daytona and Vercel sandboxes start from unless the user names
+   * another. Must be public.
+   */
+  SANDBOX_IMAGE: z.string().min(1).default('ghcr.io/rinkitadhana/lunal-sandbox:latest'),
+
+  /**
+   * 32-byte key (base64) that encrypts users' provider API keys at rest.
+   * Generate: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+   */
+  CREDENTIALS_ENCRYPTION_KEY: z
+    .string()
+    .refine((key) => Buffer.from(key, 'base64').length === 32, 'must be 32 bytes, base64-encoded'),
+  /**
+   * E2B template new sandboxes start from, with the daemon preinstalled (see
+   * src/scripts/build-e2b-template.ts), as namespace/name. Accounts that can't
+   * start it fall back to E2B's base image. Unset: the base image.
+   */
+  E2B_DESKTOP_TEMPLATE: z.string().min(1).optional(),
+  /**
+   * Our E2B templates by machine size (an E2B template fixes CPU and memory),
+   * as `size=template` pairs: `xsmall=team/lunal-desktop-xsmall,small=…`.
+   * `pnpm --filter core template:e2b` builds them and prints this. Sizes
+   * without one can't be picked on E2B. Unset: E2B_DESKTOP_TEMPLATE's one size.
+   */
+  E2B_SIZE_TEMPLATES: z
+    .string()
+    .optional()
+    .transform((value) =>
+      Object.fromEntries(
+        (value ?? '')
+          .split(',')
+          .map((pair) => pair.trim().split('='))
+          .filter((pair): pair is [string, string] => pair.length === 2 && !!pair[0] && !!pair[1])
+          .map(([size, template]) => [size.trim(), template.trim()]),
+      ) as Record<string, string>,
+    ),
+  /** Safety net on concurrently live sandboxes per user (they run on the user's own account). */
+  MAX_ACTIVE_SANDBOXES_PER_USER: z.coerce.number().int().positive().default(10),
+
+  /**
+   * GitHub App (Settings → Developer settings → GitHub Apps). All four or
+   * none; GitHub features are disabled without them.
+   */
+  GITHUB_APP_SLUG: z.string().min(1).optional(),
+  GITHUB_APP_CLIENT_ID: z.string().min(1).optional(),
+  GITHUB_APP_CLIENT_SECRET: z.string().min(1).optional(),
+  /**
+   * Cloudflare R2, for files users upload (the new task page's picture). All
+   * four or none; uploads are off without them.
+   */
+  R2_ACCOUNT_ID: z.string().min(1).optional(),
+  R2_ACCESS_KEY_ID: z.string().min(1).optional(),
+  R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  R2_BUCKET: z.string().min(1).optional(),
+  /** PEM private key. `\\n` escapes are accepted for single-line env files. */
+  GITHUB_APP_PRIVATE_KEY: z
+    .string()
+    .transform((key) => key.replaceAll('\\n', '\n'))
+    .optional(),
+  /** Must match the app's "Callback URL". Defaults to <first WEB_ORIGIN>/github/callback. */
+  GITHUB_APP_CALLBACK_URL: z.url().optional(),
+}).refine(
+  (value) => {
+    const set = [value.GITHUB_APP_SLUG, value.GITHUB_APP_CLIENT_ID, value.GITHUB_APP_CLIENT_SECRET, value.GITHUB_APP_PRIVATE_KEY]
+    return set.every(Boolean) || !set.some(Boolean)
+  },
+  { message: 'Set all of GITHUB_APP_SLUG, GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET and GITHUB_APP_PRIVATE_KEY, or none.', path: ['GITHUB_APP_SLUG'] },
+).refine(
+  (value) => {
+    const set = [value.R2_ACCOUNT_ID, value.R2_ACCESS_KEY_ID, value.R2_SECRET_ACCESS_KEY, value.R2_BUCKET]
+    return set.every(Boolean) || !set.some(Boolean)
+  },
+  { message: 'Set all of R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET, or none.', path: ['R2_BUCKET'] },
+)
+
+// Empty values count as unset. Invalid Clerk keys are dropped with a warning
+// (auth is then off) instead of stopping the server.
+const raw = Object.fromEntries(Object.entries(process.env).filter(([, value]) => value !== ''))
+for (const key of ['CLERK_SECRET_KEY', 'CLERK_PUBLISHABLE_KEY'] as const) {
+  const check = schema.shape[key].safeParse(raw[key])
+  if (!check.success) {
+    console.warn(`${key}: ${check.error.issues[0]?.message ?? 'invalid'}. Ignoring it; sign-in is disabled.`)
+    delete raw[key]
+  }
+}
+
+const parsed = schema.safeParse(raw)
+
+if (!parsed.success) {
+  console.error('Invalid environment configuration:')
+  for (const issue of parsed.error.issues) {
+    console.error(`  ${issue.path.join('.')}: ${issue.message}`)
+  }
+  process.exit(1)
+}
+
+export const env = {
+  ...parsed.data,
+  PREVIEW_BASE_URL: parsed.data.PREVIEW_BASE_URL ?? `http://preview.localhost:${parsed.data.PORT}`,
+}
+export const isProduction = env.NODE_ENV === 'production'
+/** Both Clerk keys present and valid: sign-in and every authenticated route work. */
+export const clerkEnabled = Boolean(env.CLERK_SECRET_KEY && env.CLERK_PUBLISHABLE_KEY)
+if (!clerkEnabled) console.warn('Clerk is not configured: signed-in API routes will answer 503.')

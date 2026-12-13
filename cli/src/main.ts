@@ -1,0 +1,338 @@
+#!/usr/bin/env node
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { createInterface } from 'node:readline/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { parseArgs } from 'node:util'
+
+/*
+ * `lunal-cli login <agent>`: signs a coding agent in with your own plan and
+ * prints the login for you to paste into Lunal.
+ *
+ * Each login is a new one, made in a throwaway folder by the agent's own
+ * sign-in, and deleted once printed: the agent on this machine stays signed
+ * in as it was, and the two never sign each other out. Nothing is sent
+ * anywhere; this only prints.
+ */
+
+interface Agent {
+  name: string
+  /** The plan it signs in with. */
+  plan: string
+  /** Signs in and returns the login to paste. */
+  login(options: { device: boolean }): Promise<string>
+}
+
+const AGENTS: Record<string, Agent> = {
+  claude: {
+    name: 'Claude Code',
+    plan: 'Claude subscription',
+    // Claude Code's own long-lived token (about a year): read from what `claude setup-token` prints.
+    login: async () => {
+      const output = await runInTerminal(tool('claude', '@anthropic-ai/claude-code'), ['setup-token'])
+      const token = claudeToken(output)
+      if (!token) throw new Error('Claude Code didn’t print a token. Sign in with your Claude subscription when it asks.')
+      return token
+    },
+  },
+  codex: {
+    name: 'Codex',
+    plan: 'ChatGPT plan',
+    login: async ({ device }) =>
+      withTempDir(async (home) => {
+        const args = ['login', '-c', 'cli_auth_credentials_store="file"', ...(device ? ['--device-auth'] : [])]
+        await run(tool('codex', '@openai/codex'), args, { CODEX_HOME: home })
+        const auth = await readFile(join(home, 'auth.json'), 'utf8').catch(() => {
+          throw new Error('Codex didn’t save a login. Sign in with ChatGPT when it asks.')
+        })
+        const parsed = JSON.parse(auth) as { tokens?: { refresh_token?: string; account_id?: string } }
+        if (!parsed.tokens?.refresh_token || !parsed.tokens.account_id) throw new Error('That isn’t a ChatGPT login (an API key, maybe). Sign in with ChatGPT.')
+        return JSON.stringify(parsed)
+      }),
+  },
+  gemini: {
+    name: 'Gemini',
+    plan: 'Google account',
+    login: () =>
+      withTempDir(async (home) => {
+        // Gemini signs in on its first prompt; it's stopped as soon as the login is saved, before the prompt runs.
+        const file = join(home, '.gemini', 'oauth_creds.json')
+        const env = { GEMINI_CLI_HOME: home, GOOGLE_GENAI_USE_GCA: 'true', GEMINI_CLI_TRUST_WORKSPACE: 'true' }
+        await run(tool('gemini', '@google/gemini-cli'), ['--skip-trust', '-p', 'Reply with OK.'], env, { cwd: home, until: () => hasLogin(file, 'refresh_token') })
+        const creds = await readJson(file, 'Gemini didn’t save a login. Sign in with Google when it asks.')
+        if (typeof creds.refresh_token !== 'string') throw new Error('Gemini’s login has no refresh token. Try again.')
+        return JSON.stringify(creds)
+      }),
+  },
+  opencode: {
+    name: 'OpenCode',
+    plan: 'ChatGPT or GitHub Copilot plan',
+    login: ({ device }) =>
+      withTempDir(async (home) => {
+        const plan = await choose('Sign OpenCode in with', [
+          ['openai', 'ChatGPT plan'],
+          ['github-copilot', 'GitHub Copilot plan'],
+        ])
+        const method = plan === 'openai' ? ['-m', device ? 'ChatGPT Pro/Plus (headless)' : 'ChatGPT Pro/Plus (browser)'] : []
+        await run(tool('opencode', 'opencode-ai'), ['auth', 'login', '-p', plan, ...method], { XDG_DATA_HOME: home })
+        const auth = await readJson(join(home, 'opencode', 'auth.json'), 'OpenCode didn’t save a login. Sign in when it asks.')
+        const entry = auth[plan] as { type?: string } | undefined
+        if (entry?.type !== 'oauth') throw new Error('That isn’t a plan sign-in (an API key, maybe). Pick the plan when OpenCode asks.')
+        return JSON.stringify({ [plan]: entry })
+      }),
+  },
+  pi: {
+    name: 'Pi',
+    plan: 'ChatGPT or GitHub Copilot plan',
+    login: () =>
+      withTempDir(async (home) => {
+        // Pi signs in from its own screen: it's stopped as soon as a plan login is saved.
+        const file = join(home, 'auth.json')
+        const plans = ['openai-codex', 'github-copilot']
+        const planLogin = async () => {
+          const auth = await readJson(file, '').catch(() => ({}) as Record<string, unknown>)
+          return Object.entries(auth).filter(([provider, entry]) => plans.includes(provider) && (entry as { type?: string } | null)?.type === 'oauth')
+        }
+        say('Pi opens next. Type /login and pick ChatGPT Plus/Pro (Codex) or GitHub Copilot; it closes once you’re signed in.\n')
+        await run(tool('pi', '@mariozechner/pi-coding-agent'), [], { PI_CODING_AGENT_DIR: home }, { cwd: home, until: async () => (await planLogin()).length > 0 })
+        const signedIn = await planLogin()
+        if (!signedIn.length) throw new Error('Pi didn’t save a ChatGPT or GitHub Copilot login. Type /login in Pi and pick one.')
+        return JSON.stringify(Object.fromEntries(signedIn))
+      }),
+  },
+  kimi: {
+    name: 'Kimi Code',
+    plan: 'Kimi membership',
+    login: () =>
+      withTempDir(async (home) => {
+        // Its sign-in keeps the token, the device id it's bound to and its config in its home: all three go.
+        const env = { KIMI_CODE_HOME: home }
+        await run(kimiCode(), ['login'], env)
+        const token = await readJson(join(home, 'credentials', 'kimi-code.json'), 'Kimi didn’t save a login. Sign in with your Kimi account when it asks.')
+        if (typeof token.refresh_token !== 'string') throw new Error('Kimi’s login has no refresh token. Try again.')
+        const deviceId = (await readFile(join(home, 'device_id'), 'utf8').catch(() => '')).trim()
+        const config = await readFile(join(home, 'config.toml'), 'utf8').catch(() => '')
+        if (!deviceId || !config) throw new Error('Kimi’s login is missing its device id or config. Try again.')
+        return JSON.stringify({ 'kimi-code': token, device_id: deviceId, config_toml: config })
+      }),
+  },
+  copilot: {
+    name: 'GitHub Copilot',
+    plan: 'GitHub account',
+    login: () =>
+      withTempDir(async (home) => {
+        // A GitHub CLI sign-in of its own (its token doesn't expire); Copilot takes it like its own.
+        if (spawnSync(process.platform === 'win32' ? 'where' : 'which', ['gh'], { stdio: 'ignore' }).status !== 0) {
+          throw new Error('This needs the GitHub CLI: install it from https://cli.github.com and run this again.')
+        }
+        const env = { GH_CONFIG_DIR: home }
+        await run(['gh'], ['auth', 'login', '--hostname', 'github.com', '--web', '--git-protocol', 'ssh', '--skip-ssh-key', '--insecure-storage'], env)
+        const token = spawnSync('gh', ['auth', 'token', '--hostname', 'github.com'], { env: { ...process.env, ...env }, encoding: 'utf8' }).stdout.trim()
+        if (!token.startsWith('gho_')) throw new Error('GitHub didn’t give a sign-in token. Try again.')
+        return token
+      }),
+  },
+}
+
+const USAGE = `Usage: lunal-cli login <agent> [--device] [--no-copy]
+
+Signs the agent in with your own plan and prints the login to paste into Lunal.
+
+Agents:
+${Object.entries(AGENTS)
+  .map(([id, agent]) => `  ${id.padEnd(10)}${agent.name}, with your ${agent.plan}`)
+  .join('\n')}
+
+Options:
+  --device    Sign in with a code instead of a browser on this machine
+  --no-copy   Print only, don't copy to the clipboard`
+
+/** Messages go to stderr, so stdout holds only the login. */
+const say = (text: string) => process.stderr.write(`${text}\n`)
+
+/** The agent's command when it's installed, otherwise its npm package through npx. */
+const tool = (command: string, pkg: string): string[] => {
+  const found = spawnSync(process.platform === 'win32' ? 'where' : 'which', [command], { stdio: 'ignore' })
+  return found.status === 0 ? [command] : ['npx', '--yes', pkg]
+}
+
+/** Kimi Code (version 2 and up): the `kimi` here unless it's the retired kimi-cli. */
+const kimiCode = () => {
+  const version = spawnSync('kimi', ['--version'], { encoding: 'utf8' })
+  return version.status === 0 && /^([2-9]|[1-9]\d)/.test(version.stdout.trim()) ? ['kimi'] : ['npx', '--yes', '@moonshot-ai/kimi-code']
+}
+
+/** The agent's sign-in running now, stopped with this CLI. */
+let running: ChildProcess | null = null
+
+/**
+ * Runs it in this terminal (its sign-in talks to you), failing on a non-zero
+ * exit. With `until`, it's stopped as soon as that holds: the login is saved.
+ */
+const run = ([command, ...pre]: string[], args: string[], env: Record<string, string>, options: { cwd?: string; until?: () => Promise<boolean> } = {}) =>
+  new Promise<void>((resolve, reject) => {
+    const child = spawn(command!, [...pre, ...args], {
+      stdio: ['inherit', 'inherit', 'inherit'],
+      env: { ...process.env, ...env },
+      cwd: options.cwd,
+      shell: process.platform === 'win32',
+    })
+    running = child
+    let done = false
+    const watch = options.until
+      ? setInterval(() => {
+          void options.until!().then((ready) => {
+            if (!ready || done) return
+            done = true
+            clearInterval(watch!)
+            child.kill('SIGTERM')
+            resolve()
+          })
+        }, 500)
+      : null
+    child.on('error', reject)
+    child.on('exit', (code) => {
+      running = null
+      if (watch) clearInterval(watch)
+      if (done) return
+      done = true
+      return code === 0 ? resolve() : reject(new Error(`Sign-in didn’t finish (exit ${code}).`))
+    })
+  })
+
+/**
+ * Runs it in a terminal of its own (its sign-in screen needs one), showing
+ * everything here, and returns what it printed. Through `script`, which every
+ * macOS and Linux has.
+ */
+const runInTerminal = ([command, ...pre]: string[], args: string[]) =>
+  new Promise<string>((resolve, reject) => {
+    if (process.platform === 'win32') {
+      return reject(new Error(`On Windows, run \`${[command, ...pre, ...args].join(' ')}\` yourself and paste the token it prints.`))
+    }
+    const full = [command!, ...pre, ...args]
+    const quoted = full.map((part) => `'${part.replace(/'/g, `'\\''`)}'`).join(' ')
+    const [bin, scriptArgs] = process.platform === 'darwin' ? ['script', ['-q', '/dev/null', ...full]] : ['script', ['-q', '-e', '-c', quoted, '/dev/null']]
+    const child = spawn(bin, scriptArgs as string[], { stdio: ['inherit', 'pipe', 'inherit'] })
+    running = child
+    let output = ''
+    child.stdout!.on('data', (chunk: Buffer) => {
+      process.stderr.write(chunk)
+      output += chunk.toString('utf8')
+    })
+    child.on('error', reject)
+    child.on('exit', (code) => {
+      running = null
+      return code === 0 ? resolve(output) : reject(new Error(`Sign-in didn’t finish (exit ${code}).`))
+    })
+  })
+
+/** The token in what `claude setup-token` printed: its screen's colors and line wraps taken out. */
+const claudeToken = (output: string) => {
+  // eslint-disable-next-line no-control-regex
+  const plain = output.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-Z\\-_]/g, '')
+  const start = plain.lastIndexOf('sk-ant-oat')
+  if (start < 0) return null
+  const end = plain.indexOf('Store this token', start)
+  const joined = plain.slice(start, end < 0 ? undefined : end).replace(/\s+/g, '')
+  return /^sk-ant-oat\d*-[\w-]{20,}/.exec(joined)?.[0] ?? null
+}
+
+const readJson = async (file: string, missing: string) => {
+  const text = await readFile(file, 'utf8').catch(() => {
+    throw new Error(missing)
+  })
+  return JSON.parse(text) as Record<string, unknown>
+}
+
+/** The login file is there, with the field a working login has. */
+const hasLogin = async (file: string, field: string) => {
+  try {
+    return typeof (JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>)[field] === 'string'
+  } catch {
+    return false
+  }
+}
+
+/** Asks which of a few to use, by number. */
+const choose = async (question: string, options: [value: string, label: string][]) => {
+  const prompt = createInterface({ input: process.stdin, output: process.stderr })
+  try {
+    say(`${question}:`)
+    options.forEach(([, label], index) => say(`  ${index + 1}. ${label}`))
+    for (;;) {
+      const answer = Number((await prompt.question('Number: ')).trim())
+      if (options[answer - 1]) return options[answer - 1]![0]
+    }
+  } finally {
+    prompt.close()
+  }
+}
+
+/** A folder only this run uses, removed afterwards whatever happens. */
+const withTempDir = async <T>(use: (dir: string) => Promise<T>) => {
+  const dir = await mkdtemp(join(tmpdir(), 'lunal-login-'))
+  const cleanUp = () => rm(dir, { recursive: true, force: true })
+  // Stopped: the agent first, so it can't write to the folder after it's gone.
+  const onExit = () => {
+    const child = running
+    if (child && child.exitCode === null) {
+      child.once('exit', () => void cleanUp().finally(() => process.exit(130)))
+      child.kill('SIGTERM')
+      setTimeout(() => child.kill('SIGKILL'), 2000).unref()
+    } else void cleanUp().finally(() => process.exit(130))
+  }
+  process.once('SIGINT', onExit)
+  process.once('SIGTERM', onExit)
+  try {
+    return await use(dir)
+  } finally {
+    process.off('SIGINT', onExit)
+    process.off('SIGTERM', onExit)
+    await cleanUp()
+  }
+}
+
+/** Best effort: the login is printed either way. */
+const copy = (text: string) => {
+  const tries: [string, string[]][] =
+    process.platform === 'darwin'
+      ? [['pbcopy', []]]
+      : process.platform === 'win32'
+        ? [['clip', []]]
+        : [
+            ['wl-copy', []],
+            ['xclip', ['-selection', 'clipboard']],
+            ['xsel', ['--clipboard', '--input']],
+          ]
+  return tries.some(([command, args]) => spawnSync(command, args, { input: text, stdio: ['pipe', 'ignore', 'ignore'] }).status === 0)
+}
+
+const main = async () => {
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: { device: { type: 'boolean', default: false }, 'no-copy': { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h' } },
+  })
+  const [command, agentId] = positionals
+  if (values.help || command !== 'login' || !agentId) {
+    say(USAGE)
+    process.exit(values.help ? 0 : 1)
+  }
+  const agent = AGENTS[agentId.toLowerCase()]
+  if (!agent) {
+    say(`Lunal can’t sign in "${agentId}" yet.\n\n${USAGE}`)
+    process.exit(1)
+  }
+
+  say(`Signing ${agent.name} in with your ${agent.plan}. This makes a new login just for Lunal: ${agent.name} on this machine stays as it is.\n`)
+  const login = await agent.login({ device: values.device })
+  const copied = !values['no-copy'] && copy(login)
+  say(`\nYour ${agent.name} login${copied ? ' (copied to your clipboard)' : ''}. Paste it into Lunal, and keep it private: it signs in to your plan.\n`)
+  process.stdout.write(`${login}\n`)
+}
+
+main().catch((error: unknown) => {
+  say(`\n${error instanceof Error ? error.message : String(error)}`)
+  process.exit(1)
+})

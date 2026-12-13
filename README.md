@@ -1,1 +1,5 @@
-this will be the main repo for the project. the codebase is private for now, but all the code will be available here once it's ready. feel free to star the repo in advance! ⭐
+# Lunal
+
+An open-source platform to run your coding agents in the cloud on your own subscriptions.
+
+[![GitHub stars](https://img.shields.io/github/stars/rinkitadhana/lunal?style=social)](https://github.com/rinkitadhana/lunal)

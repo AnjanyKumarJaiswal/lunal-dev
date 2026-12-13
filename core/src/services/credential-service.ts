@@ -1,0 +1,322 @@
+import { mergeLimits, type AgentLimits, type AgentLogin } from '@lunal/shared'
+import { z } from 'zod'
+import { getAgent } from '../agents/registry.js'
+import type { AgentDefinition } from '../agents/types.js'
+import type { CredentialKind, Prisma, ProviderCredential } from '../generated/prisma/client.js'
+import { decrypt, encrypt } from '../lib/crypto.js'
+import { badRequest, conflict, HttpError, notFoundError } from '../lib/http-error.js'
+import { prisma } from '../lib/prisma.js'
+import { toHttpError } from '../sandbox/errors.js'
+import { getProvider } from '../sandbox/registry.js'
+import {
+  ProviderError,
+  withinLimits,
+  type Connector,
+  type Credentials,
+  type SandboxProvider,
+  type SizeLimits,
+} from '../sandbox/types.js'
+
+const MAX_CREDENTIALS_PER_USER = 20
+const ACTIVE_STATUSES = ['STARTING', 'RUNNING', 'STOPPED'] as const
+
+const isUniqueViolation = (error: unknown) =>
+  typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002'
+
+/** AAD for the encrypted secret: a row's ciphertext only decrypts for its own user + provider. */
+const secretContext = (userId: string, provider: string) => `provider-credential:${userId}:${provider}`
+
+export const requireProvider = (id: string): SandboxProvider => {
+  const provider = getProvider(id)
+  if (!provider) throw badRequest('unknown_provider', `Unknown provider "${id}".`)
+  return provider
+}
+
+export const requireAgent = (id: string): AgentDefinition => {
+  const agent = getAgent(id)
+  if (!agent) throw badRequest('unknown_agent', `Unknown agent "${id}".`)
+  return agent
+}
+
+const requireConnector = (kind: CredentialKind, id: string): Connector =>
+  kind === 'AGENT' ? requireAgent(id) : requireProvider(id)
+
+/**
+ * The form the fields were filled in: an agent's plan sign-in is its login
+ * field alone (no provider to pick, and far longer than a key), otherwise the
+ * connector's own fields.
+ */
+const formOf = (provider: Connector, fields: unknown) => {
+  const login = (provider.info as Partial<AgentDefinition['info']>).subscription?.field
+  const keys = fields && typeof fields === 'object' ? Object.keys(fields) : []
+  return login && keys.length === 1 && keys[0] === login.key ? [login] : provider.info.fields
+}
+
+/** Validates submitted fields against the connector's declared form. Unknown keys are rejected. */
+const parseFields = (provider: Connector, fields: unknown): Credentials => {
+  const shape = Object.fromEntries(
+    formOf(provider, fields).map((field) => {
+      const value = field.options
+        ? z.enum(field.options.map((option) => option.value) as [string, ...string[]], {
+            error: `Choose a ${field.label.toLowerCase()}.`,
+          })
+        : z.string().trim().max(field.long ? 32_768 : 4096)
+      if (field.required) {
+        return [field.key, field.options ? value : (value as z.ZodString).min(1, `${field.label} is required.`)]
+      }
+      return [field.key, value.optional()]
+    }),
+  )
+  const parsed = z.strictObject(shape).parse(fields) as Record<string, string | undefined>
+  return Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, string] => !!entry[1]))
+}
+
+const hintFor = (provider: Connector, credentials: Credentials) =>
+  provider.hint?.(credentials) ?? (credentials[provider.info.primaryField] ?? '').slice(-4)
+
+/** Checks the credentials against the provider; translates rejections into a clear 422. */
+const verifyWithProvider = async (provider: Connector, credentials: Credentials) => {
+  try {
+    await provider.verify(credentials)
+  } catch (error) {
+    if (error instanceof ProviderError) {
+      if (error.kind === 'auth') {
+        throw new HttpError(422, 'invalid_credentials', `${provider.info.name} rejected these credentials.`)
+      }
+      throw toHttpError(error, provider.info.name)
+    }
+    throw error
+  }
+}
+
+export const toCredentialDto = (credential: ProviderCredential) => ({
+  id: credential.id,
+  kind: credential.kind,
+  provider: credential.provider,
+  label: credential.label,
+  hint: credential.hint,
+  status: credential.status,
+  lastVerifiedAt: credential.lastVerifiedAt,
+  lastError: credential.lastError,
+  limits: credential.limits,
+  models: credential.models,
+  commands: credential.commands,
+  createdAt: credential.createdAt,
+})
+
+export const listCredentials = (userId: string, kind?: CredentialKind) =>
+  prisma.providerCredential.findMany({ where: { userId, kind }, orderBy: { createdAt: 'asc' } })
+
+/** Loads a credential the user owns; `kind` guards against e.g. launching a sandbox with an agent key. */
+export const getCredential = async (userId: string, id: string, kind?: CredentialKind) => {
+  const credential = await prisma.providerCredential.findFirst({ where: { id, userId, kind } })
+  if (!credential) throw notFoundError('Credential not found.')
+  return credential
+}
+
+/** Decrypts a stored credential. Only call right before a provider request. */
+export const revealCredentials = (credential: ProviderCredential): Credentials =>
+  JSON.parse(decrypt(credential.secret, secretContext(credential.userId, credential.provider)))
+
+const labelTaken = () => conflict('label_taken', 'You already have a credential with that name.')
+
+export const createCredential = async (
+  userId: string,
+  input: { kind: CredentialKind; provider: string; label?: string; fields: unknown },
+) => {
+  const provider = requireConnector(input.kind, input.provider)
+  const credentials = parseFields(provider, input.fields)
+
+  const count = await prisma.providerCredential.count({ where: { userId } })
+  if (count >= MAX_CREDENTIALS_PER_USER) {
+    throw conflict('credential_limit', `You can connect up to ${MAX_CREDENTIALS_PER_USER} credentials.`)
+  }
+
+  // Never store a key we haven't seen work.
+  await verifyWithProvider(provider, credentials)
+
+  try {
+    return await prisma.providerCredential.create({
+      data: {
+        userId,
+        kind: input.kind,
+        provider: provider.info.id,
+        label: input.label?.trim() || provider.info.name,
+        secret: encrypt(JSON.stringify(credentials), secretContext(userId, provider.info.id)),
+        hint: hintFor(provider, credentials),
+        status: 'VALID',
+        lastVerifiedAt: new Date(),
+      },
+    })
+  } catch (error) {
+    if (isUniqueViolation(error)) throw labelTaken()
+    throw error
+  }
+}
+
+/** Renames and/or replaces the keys. New keys are verified before they're saved. */
+export const updateCredential = async (
+  userId: string,
+  id: string,
+  input: { label?: string; fields?: unknown },
+) => {
+  const existing = await getCredential(userId, id)
+  const provider = requireConnector(existing.kind, existing.provider)
+
+  let secretUpdate = {}
+  if (input.fields !== undefined) {
+    const credentials = parseFields(provider, input.fields)
+    await verifyWithProvider(provider, credentials)
+    secretUpdate = {
+      secret: encrypt(JSON.stringify(credentials), secretContext(userId, provider.info.id)),
+      hint: hintFor(provider, credentials),
+      status: 'VALID' as const,
+      lastVerifiedAt: new Date(),
+      lastError: null,
+    }
+  }
+
+  try {
+    return await prisma.providerCredential.update({
+      where: { id: existing.id },
+      data: { ...(input.label?.trim() && { label: input.label.trim() }), ...secretUpdate },
+    })
+  } catch (error) {
+    if (isUniqueViolation(error)) throw labelTaken()
+    throw error
+  }
+}
+
+/** Re-checks stored keys (e.g. after the user rotated them at the provider). */
+export const reverifyCredential = async (userId: string, id: string) => {
+  const credential = await getCredential(userId, id)
+  const provider = requireConnector(credential.kind, credential.provider)
+
+  try {
+    await provider.verify(revealCredentials(credential))
+  } catch (error) {
+    if (error instanceof ProviderError && error.kind === 'auth') {
+      return prisma.providerCredential.update({
+        where: { id },
+        data: { status: 'INVALID', lastVerifiedAt: new Date(), lastError: `${provider.info.name} rejected these credentials.` },
+      })
+    }
+    if (error instanceof ProviderError) throw toHttpError(error, provider.info.name)
+    throw error
+  }
+
+  // Agent keys also bring their account's usage limits up to date, where the provider has them.
+  const agent = credential.kind === 'AGENT' ? getAgent(credential.provider) : undefined
+  const limits = agent?.limits ? await agent.limits(revealCredentials(credential)).catch(() => null) : null
+  return prisma.providerCredential.update({
+    where: { id },
+    data: {
+      status: 'VALID',
+      lastVerifiedAt: new Date(),
+      lastError: null,
+      ...(limits ? { limits: mergeLimits(credential.limits as AgentLimits | null, limits) as unknown as Prisma.InputJsonValue } : {}),
+    },
+  })
+}
+
+/**
+ * What an agent signs in with in the sandbox: its settings and, when its key
+ * is a subscription login, that login, in a folder of the key's own.
+ */
+export const agentSetup = (credential: ProviderCredential): { env: Record<string, string>; login?: AgentLogin } => {
+  const { runtime } = requireAgent(credential.provider)
+  const credentials = revealCredentials(credential)
+  const env = runtime.env(credentials)
+  const content = runtime.login?.content(credentials)
+  if (!runtime.login || !content) return { env }
+  const home = `~/.lunal/logins/${credential.id}`
+  const files = Object.entries(runtime.login.files?.(credentials) ?? {}).map(([name, text]) => ({ path: `${home}/${name}`, content: text }))
+  return {
+    env: { ...env, ...runtime.login.env(home) },
+    login: { id: credential.id, path: `${home}/${runtime.login.file}`, content, ...(files.length ? { files } : {}) },
+  }
+}
+
+/**
+ * Keeps the login an agent refreshed in a sandbox in place of the stored one,
+ * which the refresh cancelled. Only for the sandbox owner's own key, and only
+ * a login for the same account.
+ */
+export const keepRefreshedLogin = async (userId: string, report: { id: string; content: string }) => {
+  if (typeof report?.id !== 'string' || typeof report.content !== 'string' || report.content.length > 32_768) return
+  const credential = await prisma.providerCredential.findFirst({ where: { id: report.id, userId, kind: 'AGENT' } })
+  const agent = credential && getAgent(credential.provider)
+  if (!credential || !agent?.runtime.login) return
+  const current = revealCredentials(credential)
+  if (current.apiKey === report.content) return
+  const updated = agent.runtime.login.update(current, report.content)
+  if (!updated) return
+  await prisma.providerCredential.update({
+    where: { id: credential.id },
+    data: { secret: encrypt(JSON.stringify(updated), secretContext(userId, credential.provider)), hint: hintFor(agent, updated) },
+  })
+}
+
+export const markCredentialInvalid = (id: string, providerName: string) =>
+  prisma.providerCredential.update({
+    where: { id },
+    data: { status: 'INVALID', lastError: `${providerName} rejected these credentials.` },
+  })
+
+export const countActiveSandboxes = (credentialId: string) =>
+  prisma.sandbox.count({ where: { credentialId, status: { in: [...ACTIVE_STATUSES] } } })
+
+/**
+ * Deletes a credential. Live sandboxes would keep billing the user with no way
+ * to manage them from here, so deletion is refused unless the caller opts in
+ * to destroying them first.
+ */
+export const deleteCredential = async (
+  userId: string,
+  id: string,
+  destroySandbox: (userId: string, sandboxId: string) => Promise<unknown>,
+  options: { destroySandboxes: boolean },
+) => {
+  const credential = await getCredential(userId, id)
+  const active = await prisma.sandbox.findMany({
+    where: { credentialId: id, status: { in: [...ACTIVE_STATUSES] } },
+    select: { id: true },
+  })
+
+  if (active.length > 0) {
+    if (!options.destroySandboxes) {
+      throw conflict(
+        'credential_in_use',
+        `${active.length} sandbox${active.length === 1 ? ' is' : 'es are'} still running on this credential.`,
+      )
+    }
+    // Sequential keeps us well inside provider rate limits.
+    for (const sandbox of active) await destroySandbox(userId, sandbox.id)
+  }
+
+  await prisma.providerCredential.delete({ where: { id: credential.id } })
+}
+
+/** An account's limits change rarely: asked at most this often. */
+const LIMITS_TTL_MS = 10 * 60_000
+const limitsCache = new Map<string, { at: number; limits: SizeLimits }>()
+
+/**
+ * The sizes a sandbox credential can start: the provider's sizes, with those
+ * beyond this account's limits locked, where the provider tells us its limits.
+ */
+export const credentialSizes = async (userId: string, id: string) => {
+  const credential = await getCredential(userId, id, 'SANDBOX')
+  const provider = requireProvider(credential.provider)
+  const { sizes, fixedSize } = provider.info
+  if (!provider.sizeLimits || !sizes.length) return { sizes, fixedSize }
+
+  const key = `${credential.id}:${credential.updatedAt.getTime()}`
+  let limits = limitsCache.get(key)?.limits
+  if (!limits || Date.now() - limitsCache.get(key)!.at > LIMITS_TTL_MS) {
+    // Unknown limits lock nothing: starting the sandbox is the real check.
+    limits = await provider.sizeLimits(revealCredentials(credential)).catch(() => ({ maxCpus: null, maxMemoryGB: null }))
+    limitsCache.set(key, { at: Date.now(), limits })
+  }
+  return { sizes: withinLimits(sizes, limits), fixedSize }
+}

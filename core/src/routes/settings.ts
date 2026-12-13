@@ -1,0 +1,115 @@
+import { randomUUID } from 'node:crypto'
+import express, { Router } from 'express'
+import { z } from 'zod'
+import type { User } from '../generated/prisma/client.js'
+import { HttpError } from '../lib/http-error.js'
+import { prisma } from '../lib/prisma.js'
+import { deleteObject, getObject, putObject, r2Enabled } from '../lib/r2.js'
+import { requireAuth } from '../middleware/auth.js'
+import { getCredential } from '../services/credential-service.js'
+import { SETTING_LIMITS, updateSandboxSettings } from '../services/sandbox-service.js'
+
+export const settingsRouter = Router()
+settingsRouter.use(requireAuth)
+
+const toSettingsDto = (
+  user: Pick<User, 'sandboxIdleMinutes' | 'sandboxDeleteDays' | 'defaultAgentCredentialId' | 'defaultModel' | 'defaultEffort' | 'backgroundImage'>,
+) => ({
+  sandboxIdleMinutes: user.sandboxIdleMinutes,
+  sandboxDeleteDays: user.sandboxDeleteDays,
+  /** What new tasks start with: the agent key (harness), model and effort. */
+  defaults: {
+    agentCredentialId: user.defaultAgentCredentialId,
+    model: user.defaultModel,
+    effort: user.defaultEffort,
+  },
+  limits: SETTING_LIMITS,
+  /** The new task page's picture, by its id (fetch it from /settings/background-image/<id>), or null. */
+  backgroundImage: user.backgroundImage ? imageId(user.backgroundImage) : null,
+  /** Pictures can be uploaded (R2 is set up). */
+  uploadsEnabled: r2Enabled,
+  /** Unused sandboxes are saved before they're deleted, and come back with the next message (R2 is set up). */
+  snapshotsEnabled: r2Enabled,
+})
+
+// --- The new task page's picture ---
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+/** The file's own first bytes, not the name or the header, decide its type. */
+const imageType = (bytes: Uint8Array): { type: string; ext: string } | null => {
+  const at = (offset: number, ...values: number[]) => values.every((value, i) => bytes[offset + i] === value)
+  if (at(0, 0x89, 0x50, 0x4e, 0x47)) return { type: 'image/png', ext: 'png' }
+  if (at(0, 0xff, 0xd8, 0xff)) return { type: 'image/jpeg', ext: 'jpg' }
+  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return { type: 'image/webp', ext: 'webp' }
+  return null
+}
+const imageId = (key: string) => key.split('/').pop()!
+const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' }
+
+const { sandboxIdleMinutes: idle, sandboxDeleteDays: days } = SETTING_LIMITS
+
+settingsRouter.get('/', (req, res) => {
+  res.json({ data: toSettingsDto(req.user!) })
+})
+
+settingsRouter.patch('/', async (req, res) => {
+  const body = z
+    .object({
+      sandboxIdleMinutes: z.number().int().min(idle.min).max(idle.max).optional(),
+      sandboxDeleteDays: z.number().int().min(days.min).max(days.max).optional(),
+      defaults: z
+        .object({
+          agentCredentialId: z.string().min(1).max(64).nullable().optional(),
+          model: z.string().trim().max(128).nullable().optional(),
+          effort: z.string().trim().max(16).nullable().optional(),
+        })
+        .optional(),
+    })
+    .parse(req.body)
+  const { defaults, ...sandbox } = body
+  if (defaults?.agentCredentialId) await getCredential(req.user!.id, defaults.agentCredentialId, 'AGENT')
+  const user = await updateSandboxSettings(req.user!.id, {
+    ...sandbox,
+    ...(defaults?.agentCredentialId !== undefined && { defaultAgentCredentialId: defaults.agentCredentialId }),
+    ...(defaults?.model !== undefined && { defaultModel: defaults.model || null }),
+    ...(defaults?.effort !== undefined && { defaultEffort: defaults.effort || null }),
+  })
+  res.json({ data: toSettingsDto(user) })
+})
+
+settingsRouter.put(
+  '/background-image',
+  express.raw({ type: () => true, limit: MAX_IMAGE_BYTES }),
+  async (req, res) => {
+    if (!r2Enabled) throw new HttpError(503, 'uploads_unavailable', 'Uploads are not set up on this server.')
+    const bytes = Buffer.isBuffer(req.body) ? new Uint8Array(req.body) : new Uint8Array()
+    const kind = imageType(bytes)
+    if (!kind) throw new HttpError(400, 'invalid_image', 'Use a PNG, JPEG or WebP picture.')
+    const user = req.user!
+    const key = `backgrounds/${user.id}/${randomUUID()}.${kind.ext}`
+    await putObject(key, bytes, kind.type)
+    const updated = await prisma.user.update({ where: { id: user.id }, data: { backgroundImage: key } })
+    if (user.backgroundImage) await deleteObject(user.backgroundImage).catch(() => {})
+    res.json({ data: toSettingsDto(updated) })
+  },
+)
+
+settingsRouter.delete('/background-image', async (req, res) => {
+  const user = req.user!
+  const updated = await prisma.user.update({ where: { id: user.id }, data: { backgroundImage: null } })
+  if (user.backgroundImage && r2Enabled) await deleteObject(user.backgroundImage).catch(() => {})
+  res.json({ data: toSettingsDto(updated) })
+})
+
+// Only your current picture; its id changes with every upload, so it's cached for good.
+settingsRouter.get('/background-image/:id', async (req, res) => {
+  const key = req.user!.backgroundImage
+  if (!key || !r2Enabled || imageId(key) !== req.params.id) throw new HttpError(404, 'not_found', 'No such picture.')
+  const object = await getObject(key)
+  if (!object) throw new HttpError(404, 'not_found', 'No such picture.')
+  res.set({
+    'Content-Type': TYPES[key.split('.').pop()!] ?? 'application/octet-stream',
+    'Cache-Control': 'private, max-age=31536000, immutable',
+  })
+  res.send(Buffer.from(await object.arrayBuffer()))
+})

@@ -1,0 +1,112 @@
+import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import ConnectProviderDialog from '@/components/providers/ConnectProviderDialog'
+import { ConnectorSection, SandboxList, type DialogState } from '@/components/providers/Connectors'
+import { rowsClass, SettingsFrame, SettingsSection } from '@/components/settings/SettingsFrame'
+import { DurationSetting, ProviderNote } from '@/components/settings/settingsParts'
+import { EmptyState } from '@/components/ui/Card'
+import Segmented from '@/components/ui/Segmented'
+import { Loading } from '@/components/ui/Spinner'
+import { useActiveSandboxes, useCredentials, useProviderCatalog, type ProviderInfo } from '@/hooks/useProviders'
+import { useSettings } from '@/hooks/useSettings'
+
+export default function SandboxesSettings() {
+  const providers = useProviderCatalog()
+  const credentials = useCredentials()
+  const sandboxes = useActiveSandboxes()
+  const settings = useSettings()
+  const [dialog, setDialog] = useState<DialogState>(null)
+  const keys = (credentials.data ?? []).filter((c) => c.kind === 'SANDBOX')
+  const providersById = new Map<string, ProviderInfo>((providers.data ?? []).map((p) => [p.id, p]))
+  const data = settings.data
+  // Providers or settings, kept in the URL so a link (or a reload) opens the same one.
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') === 'settings' ? 'settings' : 'providers'
+
+  return (
+    <SettingsFrame title="Sandboxes" description="Where agents run. Sandboxes bill to your own provider account.">
+      <Segmented
+        label="Sandboxes"
+        role="tablist"
+        className="mt-8"
+        value={tab}
+        onChange={(next) => setParams(next === 'settings' ? { tab: 'settings' } : {}, { replace: true })}
+        options={[
+          { value: 'providers', label: 'Providers' },
+          { value: 'settings', label: 'Settings' },
+        ]}
+      />
+      {tab === 'providers' &&
+        (providers.isLoading || credentials.isLoading ? (
+          <Loading className="py-24" />
+        ) : providers.isError || credentials.isError ? (
+          <EmptyState title="Couldn't load sandboxes" description="Refresh the page to try again." />
+        ) : (
+          <>
+            <SettingsSection className="mt-6!">
+              <ConnectorSection
+                kind="SANDBOX"
+                catalog={providers.data!}
+                credentials={keys}
+                sandboxes={sandboxes.data ?? []}
+                onOpen={setDialog}
+              />
+            </SettingsSection>
+          </>
+        ))}
+
+      {tab === 'settings' && (
+        <SandboxList sandboxes={sandboxes.data ?? []} credentials={keys} providersById={providersById} className="mt-6" />
+      )}
+      {tab === 'settings' && data && (
+        <SettingsSection
+          title="When idle"
+          description="Paused sandboxes stop billing for compute."
+          className={sandboxes.data?.length ? 'mt-10' : 'mt-6!'}
+        >
+          <div className={rowsClass}>
+            {/* Keyed so the custom field resets to the saved value. */}
+            <DurationSetting
+              key={`idle-${data.sandboxIdleMinutes}`}
+              settings={data}
+              setting="sandboxIdleMinutes"
+              unit="min"
+              presets={[5, 10, 15, 30, 60]}
+              title="Pause when idle"
+              description={
+                data.snapshotsEnabled
+                  ? "A task's sandbox pauses after this long with no agent, terminal or file activity. It resumes on its own when you send the agent a message or open the terminal, with your files where you left them. On providers that can't pause, your work is saved and the sandbox shut down instead, and your next message brings it back."
+                  : "A task's sandbox pauses after this long with no agent, terminal or file activity. It resumes on its own when you send the agent a message or open the terminal, with your files where you left them."
+              }
+              saved={(value) => `Sandboxes now pause after ${value} min idle`}
+            />
+            <DurationSetting
+              key={`delete-${data.sandboxDeleteDays}`}
+              settings={data}
+              setting="sandboxDeleteDays"
+              unit="days"
+              presets={[1, 3, 7, 14, 30]}
+              title="Delete when unused"
+              description={
+                data.snapshotsEnabled
+                  ? "A paused sandbox is deleted after this many days without use. Your files, changes and the agent's conversation are saved first, and your next message brings them back in a fresh sandbox. Dependencies are installed again."
+                  : "A paused sandbox is deleted after this many days without use. The task stays: your next message starts a fresh sandbox and clones the repo again. Changes the agent made that weren't pushed are lost."
+              }
+              saved={(value) => `Unused sandboxes now delete after ${value} days`}
+            />
+          </div>
+          <div className="mt-3">
+            <ProviderNote />
+          </div>
+        </SettingsSection>
+      )}
+
+      <ConnectProviderDialog
+        provider={dialog?.connector ?? null}
+        kind="SANDBOX"
+        credential={dialog?.credential}
+        onClose={() => setDialog(null)}
+      />
+    </SettingsFrame>
+  )
+}

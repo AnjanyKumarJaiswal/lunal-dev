@@ -1,0 +1,167 @@
+---
+// "Star" on GitHub, with the repo's live star count. On hover the GitHub mark
+// lifts out and a gold star rises into its place.
+// CSS transitions only, so a quick hover in and out reverses smoothly.
+import Icon from './Icon.astro'
+import { github, repo } from '../data/site'
+import { starCount } from '../data/stars'
+
+const format = new Intl.NumberFormat('en', { notation: 'compact' })
+---
+
+<a
+  class="star-button inline-flex h-[2.125rem] min-w-[2.125rem] items-center justify-center gap-[0.4rem] rounded-[0.625rem] bg-surface px-3 text-[14px] font-medium whitespace-nowrap text-ink shadow-control transition-[box-shadow,transform] duration-150 ease-smooth hover:shadow-control-hover active:scale-[0.97] max-narrow:gap-1 max-narrow:px-2"
+  href={github}
+  target="_blank"
+  rel="noopener"
+  aria-label="Star Lunal on GitHub"
+>
+  <span class="slot relative size-4 flex-none">
+    <Icon name="github" class="mark absolute inset-0 size-4" />
+    <Icon name="star" class="star absolute inset-0 size-4" />
+  </span>
+  <span class="max-narrow:hidden">Star</span>
+  <span
+    class="ml-0.5 inline-flex items-center pl-2 text-muted tabular-nums shadow-[inset_0.5px_0_0_var(--border-strong)] max-narrow:ml-0 max-narrow:pl-1 max-narrow:text-[12px]"
+    data-stars
+    data-repo={repo}
+    hidden={starCount === null}
+  >
+    <span class="inline-block" data-stars-count>{starCount !== null && format.format(starCount)}</span>
+  </span>
+</a>
+<script>
+  // Keeps the count live: asks GitHub on load, every 30 minutes while the tab is
+  // visible, and on coming back to a tab that last checked over 30 minutes ago.
+  // `cache: 'no-cache'` makes the browser revalidate its copy with the ETag instead
+  // of reusing it for the 60s GitHub allows, and an unchanged answer (304) doesn't
+  // count against the 60-an-hour anonymous limit.
+  const stars = document.querySelector<HTMLElement>('[data-stars]')!
+  const starsCount = stars.querySelector<HTMLElement>('[data-stars-count]')!
+  const pollEvery = 30 * 60_000
+  const format = new Intl.NumberFormat('en', { notation: 'compact' })
+  let lastCheck = 0
+  let timer: number | undefined
+
+  const showStars = (count: number) => {
+    const text = format.format(count)
+    if (starsCount.textContent === text && !stars.hidden) return
+    // Only a change from one shown number to another ticks; the first one just appears.
+    const ticks = !stars.hidden && starsCount.textContent !== ''
+    starsCount.textContent = text
+    stars.hidden = false
+    if (ticks) {
+      starsCount.classList.remove('tick')
+      void starsCount.offsetWidth // restart the animation if it's mid-run
+      starsCount.classList.add('tick')
+    }
+  }
+
+  const checkStars = () => {
+    lastCheck = Date.now()
+    fetch(`https://api.github.com/repos/${stars.dataset.repo}`, { cache: 'no-cache' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((repo) => typeof repo?.stargazers_count === 'number' && showStars(repo.stargazers_count))
+      .catch(() => {})
+  }
+
+  const schedule = () => {
+    window.clearInterval(timer)
+    timer = document.hidden ? undefined : window.setInterval(checkStars, pollEvery)
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - lastCheck > pollEvery) checkStars()
+    schedule()
+  })
+  checkStars()
+  schedule()
+</script>
+
+<style>
+  /* A soft spring: a little overshoot, settled in about 300ms. */
+  .star-button {
+    --spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  }
+  .slot :global(svg) {
+    transition:
+      transform 300ms var(--spring),
+      opacity 200ms ease;
+  }
+  /* The mark fades fast and lifts only a little, so it never shows above the button. */
+  .slot :global(.mark) {
+    transition:
+      transform 300ms var(--spring),
+      opacity 120ms ease;
+  }
+  .slot :global(.star) {
+    color: #e3b341;
+    opacity: 0;
+    transform: translateY(100%) scale(0.8);
+  }
+
+  /* Hover only where there's a real pointer; keyboard focus gets the same. */
+  @media (hover: hover) and (pointer: fine) {
+    .star-button:hover .slot :global(.mark) {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.8);
+    }
+    .star-button:hover .slot :global(.star) {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .star-button:focus-visible .slot :global(.mark) {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.8);
+  }
+  .star-button:focus-visible .slot :global(.star) {
+    opacity: 1;
+    transform: none;
+  }
+
+  @media (width < 421px) {
+    .slot :global(.mark) {
+      opacity: 0;
+    }
+    .slot :global(.star) {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .slot :global(.star) {
+      color: #f0c75e;
+    }
+  }
+
+  /* Reduced motion: the icons cross-fade in place, nothing moves. */
+  @media (prefers-reduced-motion: reduce) {
+    .slot :global(svg),
+    .star-button:hover .slot :global(svg),
+    .star-button:focus-visible .slot :global(svg) {
+      transform: none !important;
+    }
+  }
+  /* A new count rises into place, so a live change is noticed. */
+  [data-stars-count]:global(.tick) {
+    animation: stars-tick 0.4s var(--ease);
+  }
+  @keyframes stars-tick {
+    from {
+      opacity: 0;
+      transform: translateY(0.4em);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-stars-count]:global(.tick) {
+      animation-name: stars-fade;
+    }
+    @keyframes stars-fade {
+      from {
+        opacity: 0;
+      }
+    }
+  }
+</style>

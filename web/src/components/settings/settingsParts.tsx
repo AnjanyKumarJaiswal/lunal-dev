@@ -1,0 +1,300 @@
+import { useEffect, useRef, useState } from 'react'
+import { IconImage, IconInfo } from '@/icons'
+import Button from '@/components/ui/Button'
+import ChipSelect from '@/components/tasks/ChipSelect'
+import { effortLabel } from '@/components/tasks/options'
+import { Notice } from '@/components/ui/Card'
+import { rowsClass, SettingsSection } from '@/components/settings/SettingsFrame'
+import Segmented from '@/components/ui/Segmented'
+import Spinner from '@/components/ui/Spinner'
+import { fieldClass } from '@/components/ui/classes'
+import { useAgentCatalog, useCredentials, useProviderCatalog } from '@/hooks/useProviders'
+import {
+  useBackgroundImage,
+  useRemoveBackground,
+  useSettings,
+  useUpdateSettings,
+  useUploadBackground,
+  type Settings,
+} from '@/hooks/useSettings'
+import { apiErrorMessage } from '@/lib/apiError'
+import { toast } from '@/lib/toast'
+import SwatchPicker from '@/components/settings/SwatchPicker'
+import { DOT_COLORS, setBackground, useBackground, type BackgroundStyle } from '@/lib/background'
+
+export type SettingKey = 'sandboxIdleMinutes' | 'sandboxDeleteDays'
+
+interface DurationSettingProps {
+  settings: Settings
+  setting: SettingKey
+  unit: string
+  presets: number[]
+  title: string
+  description: string
+  saved: (value: number) => string
+}
+
+/** What new tasks start with; the menu in the task box changes it per task. */
+/** The new task page's background, and its dots' color. */
+export function BackgroundSettings() {
+  const background = useBackground()
+  const settings = useSettings().data
+  const uploads = settings?.uploadsEnabled ?? false
+  return (
+    <>
+      <div className="flex items-center gap-4 py-4">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-medium tracking-[-0.01em]">Background</h3>
+          <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">
+            Behind the new task box: a field of dots that answers your cursor, {uploads ? 'a picture of your own, ' : ''}or nothing.
+          </p>
+        </div>
+        <Segmented<BackgroundStyle>
+          label="Background"
+          value={background.style}
+          onChange={(style) => setBackground({ style })}
+          options={[
+            { value: 'dots', label: 'Dots' },
+            ...(uploads ? [{ value: 'image' as const, label: 'Picture' }] : []),
+            { value: 'plain', label: 'Plain' },
+          ]}
+        />
+      </div>
+      {background.style === 'image' && uploads && <PictureSetting id={settings?.backgroundImage ?? null} />}
+      {background.style === 'dots' && (
+        <div className="flex items-center gap-4 py-4">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-medium tracking-[-0.01em]">Dot color</h3>
+            <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">Pick one, or any color you like.</p>
+          </div>
+          <SwatchPicker label="Dot color" colors={DOT_COLORS} value={background.color} onChange={(color) => setBackground({ color })} />
+        </div>
+      )}
+    </>
+  )
+}
+
+/** Your picture for the new task page: upload, replace or remove it. */
+function PictureSetting({ id }: { id: string | null }) {
+  const input = useRef<HTMLInputElement>(null)
+  const upload = useUploadBackground()
+  const remove = useRemoveBackground()
+  const picture = useBackgroundImage(id)
+  const pick = (file: File | undefined) => {
+    if (!file) return
+    if (file.size > 20 * 1024 * 1024) return toast.error('That picture is too big', { description: 'Pick one under 20 MB.' })
+    upload.mutate(file, {
+      onSuccess: () => toast.success('Picture saved'),
+      onError: (error) => toast.error("Couldn't upload the picture", { description: apiErrorMessage(error) }),
+    })
+  }
+  return (
+    <div className="flex items-center gap-4 py-4">
+      <div className="flex h-12 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-wash text-fg-faint">
+        {picture.data ? <img src={picture.data} alt="" className="size-full object-cover" /> : <IconImage className="size-5" />}
+      </div>
+      <div className="min-w-0 flex-1">
+        <h3 className="text-sm font-medium tracking-[-0.01em]">Picture</h3>
+        <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">PNG, JPEG or WebP. Big ones are shrunk to fit a screen.</p>
+      </div>
+      {id && (
+        <Button
+          size="sm"
+          variant="ghost"
+          loading={remove.isPending}
+          onClick={() =>
+            remove.mutate(undefined, { onError: (error) => toast.error("Couldn't remove the picture", { description: apiErrorMessage(error) }) })
+          }
+        >
+          Remove
+        </Button>
+      )}
+      <Button size="sm" loading={upload.isPending} onClick={() => input.current?.click()}>
+        {id ? 'Replace' : 'Upload'}
+      </Button>
+      <input
+        ref={input}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        className="hidden"
+        onChange={(event) => {
+          pick(event.target.files?.[0])
+          event.target.value = ''
+        }}
+      />
+    </div>
+  )
+}
+
+export function TaskDefaults({ settings }: { settings: Settings }) {
+  const update = useUpdateSettings()
+  const credentials = useCredentials()
+  const agents = useAgentCatalog()
+  const keys = (credentials.data ?? []).filter((c) => c.kind === 'AGENT' && c.status === 'VALID')
+  const key = keys.find((k) => k.id === settings.defaults.agentCredentialId) ?? keys[0]
+  const agent = agents.data?.find((a) => a.id === key?.provider)
+  const model = agent?.models.some((m) => m.id === settings.defaults.model) ? settings.defaults.model! : (agent?.models[0]?.id ?? '')
+  const effort = agent?.efforts.includes(settings.defaults.effort ?? '') ? settings.defaults.effort! : (agent?.defaultEffort ?? '')
+
+  // Arriving from "Change defaults" scrolls here.
+  useEffect(() => {
+    if (location.hash === '#defaults') document.getElementById('defaults')?.scrollIntoView({ block: 'center' })
+  }, [])
+
+  const save = (defaults: Partial<Settings['defaults']>) =>
+    update.mutate(
+      { defaults },
+      {
+        onSuccess: () => toast.success('Defaults saved'),
+        onError: (error) => toast.error("Couldn't save", { description: apiErrorMessage(error) }),
+      },
+    )
+
+  const row = (title: string, description: string, control: React.ReactNode) => (
+    <div className="flex items-center gap-4 py-4">
+      <div className="min-w-0 flex-1">
+        <h3 className="text-sm font-medium tracking-[-0.01em]">{title}</h3>
+        <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">{description}</p>
+      </div>
+      {control}
+    </div>
+  )
+
+  return (
+    <SettingsSection id="defaults" title="New tasks" description="What a task starts with. Change it for one task from the menu in the task box.">
+      <div className={rowsClass}>
+        {!key || !agent ? (
+          <p className="py-5 text-[13px] text-fg-subtle">Add a coding agent to set these.</p>
+        ) : (
+          <>
+            {row(
+              'Harness',
+              'The coding agent, and which of its keys.',
+              <ChipSelect
+                label="Harness"
+                value={key.id}
+                onChange={(id) => save({ agentCredentialId: id, model: null, effort: null })}
+                menuWidth="w-64"
+                options={keys.map((k) => ({
+                  value: k.id,
+                  label: agents.data?.find((a) => a.id === k.provider)?.name ?? k.provider,
+                  hint: k.label,
+                }))}
+              />,
+            )}
+            {row(
+              'Model',
+              'Bigger models are better at hard problems, smaller ones are faster.',
+              <ChipSelect
+                label="Model"
+                value={model}
+                onChange={(next) => save({ model: next })}
+                menuWidth="w-48"
+                options={agent.models.map((m) => ({ value: m.id, label: m.label }))}
+              />,
+            )}
+            {agent.efforts.length > 0 &&
+              row(
+                'Effort',
+                'How long the agent thinks before it acts. Higher is slower and uses more tokens.',
+                <ChipSelect
+                  label="Effort"
+                  value={effort}
+                  onChange={(next) => save({ effort: next })}
+                  menuWidth="w-44"
+                  options={agent.efforts.map((level) => ({ value: level, label: effortLabel(level) }))}
+                />,
+              )}
+          </>
+        )}
+      </div>
+    </SettingsSection>
+  )
+}
+
+export function DurationSetting({ settings, setting, unit, presets, title, description, saved }: DurationSettingProps) {
+  const update = useUpdateSettings()
+  const current = settings[setting]
+  const limits = settings.limits[setting]
+  const [custom, setCustom] = useState(String(current))
+  const suffix = unit === 'min' ? 'm' : 'd'
+  const isPreset = presets.includes(current)
+
+  const save = (value: number) => {
+    if (value === current || update.isPending) return
+    update.mutate(
+      { [setting]: value },
+      {
+        onSuccess: () => toast.success(saved(value)),
+        onError: (error) => {
+          setCustom(String(current))
+          toast.error("Couldn't save", { description: apiErrorMessage(error) })
+        },
+      },
+    )
+  }
+
+  const saveCustom = () => {
+    const value = Number(custom)
+    if (!Number.isInteger(value) || value < limits.min || value > limits.max) {
+      setCustom(String(current))
+      toast.error(`Pick ${limits.min} to ${limits.max} ${unit}`)
+      return
+    }
+    save(value)
+  }
+
+  return (
+    <div className="flex flex-col gap-3 py-4">
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-medium tracking-[-0.01em]">{title}</h3>
+          <p className="mt-0.5 max-w-xl text-[13px] leading-5 text-fg-muted">{description}</p>
+        </div>
+        {update.isPending && <Spinner className="mt-0.5 text-fg-subtle" />}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmented
+          label={title}
+          value={isPreset ? String(current) : ''}
+          onChange={(value) => save(Number(value))}
+          options={presets.map((preset) => ({ value: String(preset), label: `${preset}${suffix}` }))}
+          className="tabular-nums"
+        />
+        <label className="flex items-center gap-2 text-[13px] text-fg-muted">
+          <span className="text-fg-faint">or</span>
+          <input
+            type="number"
+            min={limits.min}
+            max={limits.max}
+            value={custom}
+            onChange={(event) => setCustom(event.target.value)}
+            onBlur={saveCustom}
+            onKeyDown={(event) => event.key === 'Enter' && saveCustom()}
+            aria-label={`${title}, in ${unit}`}
+            className={fieldClass('sm', `w-16 text-center tabular-nums ${isPreset ? '' : 'shadow-control-focus'}`)}
+          />
+          {unit}
+        </label>
+      </div>
+    </div>
+  )
+}
+
+/** Which of the user's connected providers can pause, since Modal and Vercel can't. */
+export function ProviderNote() {
+  const catalog = useProviderCatalog()
+  const credentials = useCredentials()
+  if (!catalog.data || !credentials.data) return null
+
+  const connected = new Set(credentials.data.filter((c) => c.kind === 'SANDBOX').map((c) => c.provider))
+  const cannot = catalog.data.filter((p) => connected.has(p.id) && !p.capabilities.pauseWhenIdle)
+  if (cannot.length === 0) return null
+
+  return (
+    <Notice icon={<IconInfo />}>
+      {cannot.map((p) => p.name).join(' and ')} can't pause, so {cannot.length > 1 ? 'their' : 'its'} sandboxes keep
+      running for an hour and then shut down. The next message starts a fresh one.
+    </Notice>
+  )
+}

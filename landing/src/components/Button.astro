@@ -1,0 +1,48 @@
+---
+// A link styled as a button. External links open in a new tab.
+interface Props {
+  href: string
+  variant?: 'primary' | 'secondary'
+  size?: 'default' | 'small'
+  // Trailing arrow that nudges right on hover.
+  arrow?: boolean
+}
+
+const { href, variant = 'secondary', size = 'default', arrow = false } = Astro.props
+const external = /^https?:/.test(href)
+
+const variants = {
+  primary: 'bg-ink text-paper shadow-primary hover:bg-[color-mix(in_srgb,var(--ink)_86%,var(--paper))]',
+  secondary: 'bg-surface text-ink shadow-control hover:shadow-control-hover',
+}
+const sizes = {
+  default: 'h-11 rounded-xl px-[1.125rem] text-[15px]',
+  small: 'h-[2.125rem] rounded-[0.625rem] px-3.5 text-[14px]',
+}
+---
+
+<a
+  href={href}
+  target={external ? '_blank' : undefined}
+  rel={external ? 'noopener' : undefined}
+  class:list={[
+    'group inline-flex items-center gap-2 font-medium whitespace-nowrap',
+    'transition-[box-shadow,background-color,transform] duration-150 ease-smooth active:scale-[0.97]',
+    '[&_svg]:size-[1.125rem]',
+    variants[variant],
+    sizes[size],
+  ]}
+>
+  <slot />
+  {
+    arrow && (
+      <svg
+        viewBox="0 0 16 16"
+        aria-hidden="true"
+        class="fill-none stroke-current transition-transform duration-200 ease-smooth [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.6] group-hover:translate-x-0.5"
+      >
+        <path d="M3.5 8h9M8.5 4l4 4-4 4" />
+      </svg>
+    )
+  }
+</a>

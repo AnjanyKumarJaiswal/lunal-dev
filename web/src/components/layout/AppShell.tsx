@@ -1,0 +1,171 @@
+import { AnimatePresence, motion } from 'framer-motion'
+import { useEffect, useRef, useState } from 'react'
+import { Outlet, useLocation } from 'react-router-dom'
+import { IconMenu, IconPanelLeftOpen } from '@/icons'
+import Sidebar from '@/components/layout/Sidebar'
+import SettingsSidebar from '@/components/settings/SettingsSidebar'
+import { IconButton } from '@/components/ui/Button'
+import { cx } from '@/components/ui/cx'
+
+const COLLAPSED_KEY = 'sidebar-collapsed'
+
+const readCollapsed = () => {
+  try {
+    return localStorage.getItem(COLLAPSED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+/** Sidebar + page. Desktop: collapsible column. Mobile: slide-over drawer. */
+export default function AppShell() {
+  const [collapsed, setCollapsed] = useState(readCollapsed)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const location = useLocation()
+  // In settings, the sidebar is settings' own; its back arrow returns to where you came from.
+  const inSettings = location.pathname.startsWith('/settings')
+
+  // Whether the page scrolls further up or down: the fades show where it does.
+  const mainRef = useRef<HTMLElement>(null)
+  const [edges, setEdges] = useState({ top: false, bottom: false })
+  const measureEdges = () => {
+    const main = mainRef.current
+    if (!main) return
+    const top = main.scrollTop > 1
+    const bottom = main.scrollTop + main.clientHeight < main.scrollHeight - 1
+    setEdges((now) => (now.top === top && now.bottom === bottom ? now : { top, bottom }))
+  }
+  // Again when the page or the window changes size (a new page, a list that grew).
+  useEffect(() => {
+    const main = mainRef.current
+    if (!main || !inSettings) return
+    measureEdges()
+    const observer = new ResizeObserver(measureEdges)
+    observer.observe(main)
+    for (const child of Array.from(main.children)) observer.observe(child)
+    const mutations = new MutationObserver(() => {
+      for (const child of Array.from(main.children)) observer.observe(child)
+      measureEdges()
+    })
+    mutations.observe(main, { childList: true })
+    return () => {
+      observer.disconnect()
+      mutations.disconnect()
+    }
+  }, [inSettings, location.pathname])
+  const [backTo, setBackTo] = useState('/tasks/new')
+  if (!inSettings && backTo !== location.pathname + location.search) setBackTo(location.pathname + location.search)
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '0')
+    } catch {
+      // Storage blocked: the choice just doesn't persist.
+    }
+  }, [collapsed])
+
+  // Close the drawer on navigation (back/forward included).
+  const [lastPath, setLastPath] = useState(location.pathname)
+  if (lastPath !== location.pathname) {
+    setLastPath(location.pathname)
+    setDrawerOpen(false)
+  }
+
+  useEffect(() => {
+    if (!drawerOpen) return
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setDrawerOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [drawerOpen])
+
+  return (
+    // Desktop: the sidebar sits on the window's background and the page is an
+    // inset, rounded panel beside it. Phones: the page fills the screen.
+    <div className="flex h-dvh overflow-hidden bg-background md:bg-sidebar">
+      {/* Slides shut: the column narrows while the sidebar keeps its width, clipped. */}
+      <aside
+        className={cx(
+          'hidden shrink-0 overflow-hidden transition-[width,opacity] duration-300 ease-soft select-none motion-reduce:transition-none md:block',
+          collapsed ? 'w-0 opacity-0' : 'w-64',
+        )}
+        inert={collapsed}
+        aria-hidden={collapsed || undefined}
+      >
+        <div className="h-full w-64">
+          {inSettings ? <SettingsSidebar backTo={backTo} onCollapse={() => setCollapsed(true)} /> : <Sidebar onCollapse={() => setCollapsed(true)} />}
+        </div>
+      </aside>
+
+      <AnimatePresence>
+        {drawerOpen && (
+          <>
+            <motion.div
+              className="fixed inset-0 z-40 bg-[var(--scrim)] md:hidden"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setDrawerOpen(false)}
+            />
+            <motion.aside
+              className="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] bg-sidebar shadow-popover select-none md:hidden"
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {inSettings ? <SettingsSidebar backTo={backTo} /> : <Sidebar />}
+            </motion.aside>
+          </>
+        )}
+      </AnimatePresence>
+
+      <div
+        className={cx(
+          'flex min-w-0 flex-1 flex-col transition-[padding] duration-300 ease-soft motion-reduce:transition-none md:py-2 md:pr-2',
+          collapsed && 'md:pl-2',
+        )}
+      >
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background md:rounded-xl md:shadow-card">
+          <div className="flex h-12 shrink-0 items-center px-2 md:hidden">
+            <IconButton label="Open menu" onClick={() => setDrawerOpen(true)}>
+              <IconMenu />
+            </IconButton>
+          </div>
+          {collapsed && (
+            <IconButton
+              label="Show sidebar"
+              onClick={() => setCollapsed(false)}
+              className="absolute top-2 left-2 z-30 hidden md:inline-flex"
+            >
+              <IconPanelLeftOpen />
+            </IconButton>
+          )}
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <main ref={mainRef} onScroll={measureEdges} className="min-h-0 flex-1 overflow-y-auto">
+              <Outlet context={{ sidebarCollapsed: collapsed }} />
+            </main>
+            {/* Settings pages fade at an edge while there's more to scroll that way. */}
+            {inSettings && (
+              <>
+                <div
+                  aria-hidden
+                  className={cx(
+                    'pointer-events-none absolute inset-x-0 top-0 h-12 bg-linear-to-b from-background to-transparent transition-opacity duration-200',
+                    edges.top ? 'opacity-100' : 'opacity-0',
+                  )}
+                />
+                <div
+                  aria-hidden
+                  className={cx(
+                    'pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-linear-to-t from-background to-transparent transition-opacity duration-200',
+                    edges.bottom ? 'opacity-100' : 'opacity-0',
+                  )}
+                />
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

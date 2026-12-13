@@ -1,0 +1,346 @@
+# Lunal design system
+
+How Lunal looks and behaves: the rules the app follows, its tokens, and its recurring patterns.
+
+---
+
+## 0. Lunal's own rules
+
+What the app actually does. Where these differ from the general notes below, **these win**. Tokens live in `web/src/index.css`.
+
+**Keep it simple**
+- **No tray + card, no near-black backgrounds.** The dark gray tray (`--tray`) confuses people; don't put cards inside trays or controls on black. For soft fills use `--wash` / `--wash-strong`: segmented tracks, chips, code, table headers, key rows, skeletons.
+- **Settings groups are cards.** Each group of rows sits on one card: `bg-surface`, `rounded-xl` (12px), `shadow-card`. Rows inside are divided by hairlines and padded 16px in (`rowsClass` / `cardClass` in `components/settings/SettingsFrame.tsx`). The section title and description sit above the card, on the page. A row is title and description on the left, the control on the right (`SettingRow`).
+- **Galleries sit on a card too**, padded 16px (the theme gallery).
+- **All connectors (agents, sandbox providers) share one card**, a row each with hairlines between. Connected ones come first, each with its keys and usage under it. The 36px mark tile shows the real logo: agents via `AgentLogo`, every sandbox provider via `SandboxLogo` (Simple Icons where they have one; the rest from each provider's own SVG, or its icon traced, in `sandbox-marks.json`, without its background tile). Marks are drawn in their brand's colors (Claude's orange, Modal's green, E2B's orange, Upstash's green, Northflank's and Unikraft's gradients, Agent37's two greens…). A brand color too dark or too light for a mode gets a shade of itself there (Hopx's navy turns light blue in dark mode, Superserve's pale green turns darker in light mode). Brands that are black and white (Vercel, Daytona, CodeSandbox, Koyeb, Freestyle, Blaxel, Novita, Tensorlake, Beam, CreateOS, Maritime) take the text color. It falls back to the initial when there is no logo. A sandbox key with live sandboxes shows a green "2 running" chip.
+
+**Corners** (see 2.4)
+- Corners are kept a little tight throughout (see 2.4).
+- Sidebar rows (nav, tasks, account) and the sidebar search field are **6px**. Don't change them with the rest of the scale.
+
+**Sidebars**
+- Menu rows are 32px with 6px corners, the same as sidebar rows.
+- The account menu (the user row) has Settings, then **Appearance ›**, a side list of two rows, **Mode ›** and **Theme ›**, each showing its current value and opening its own side list: Light, Dark, System; and every color theme, with a small two-tone dot. A check marks the current one, and picking keeps the menu open. Then Support › (headset icon), then Sign out.
+- Beside the account row, at the sidebar's foot (main and settings sidebars), a ghost **Feedback** icon button (chat bubble) opens a small menu upward: Send feedback (chat bubble) and Report a bug (bug). Each opens a dialog with one textarea, Cancel and Send (⌘Enter sends); a toast thanks you and it's saved server-side with the page it came from.
+- The main sidebar's list is **Threads** (not Tasks), with no count beside group headings. Group headings (Pinned, In progress, Threads) keep their normal case (not uppercase): 12.5px, semibold, `text-fg-muted` (not full color), so they read as headings and not as rows. It loads 20 at a time; a plain "Show more" row below adds 20 more. Pinned and in-progress threads always show.
+- A row's look must not change its size. The active task is marked by `bg-wash-strong` and `text-foreground` only, **never a heavier weight**: bold text is wider and shifts.
+- The settings sidebar header is a 28px back button (the arrow only, **background on hover only**: `hover:bg-wash-strong`), then "Settings" as a plain title, then the collapse button.
+
+**Selection**
+- Chosen tiles (mode, theme) get a **1.5px ring in the brand color**: `shadow-[0_0_0_1.5px_var(--brand)]`. Unchosen tiles have a hairline that strengthens on hover. The label under a chosen tile goes from `text-fg-subtle` to `text-foreground`.
+- Color swatches are 24px circles: a 2px `ring-foreground` with a 2px offset when chosen, then a rainbow swatch that opens the color picker for any color. One component, `components/settings/SwatchPicker.tsx`, is used for both the dot color and the brand color.
+
+**Color you can change** (Appearance, kept in the browser, put on before first paint)
+- **Mode:** System, Light or Dark (next-themes). It is shown as small window previews; System is split half light, half dark.
+- **Theme** (`web/src/lib/colorTheme.ts`): each theme is five colors per mode (background, sidebar, surface, foreground, accent). Every other token (borders, `fg-*`, washes, focus, `info`) is **mixed from those five** with `color-mix`, so a theme restyles the whole app. Adding a theme means adding the five colors per mode, nothing else. Themes without a light palette are marked `darkOnly`.
+- **Brand color:** `--brand`, default pink `#FF98B1`. It is used for your own chat messages (`bg-brand/10` with a 30% brand edge) and selection rings. It applies over any theme. Use `var(--brand)` for "yours / chosen", and `--accent` / `--info` for links and focus.
+- **New task background:** dots (in a chosen color), a picture of your own (stored in R2; shown `object-cover`, behind everything, not clickable), or plain.
+
+**Loading and waiting**
+- Full-screen loading (`AppLoader`) is the **coin** (front `web/public/coin.webp`, back `coin-back.webp` with LUNAL, 128px) turning on its vertical axis (`animate-coin-spin`, 2.4s, still with reduced motion). It's built in 3D: a rim of darkened slices gives it thickness. No tilt, sheen or shadow. No spinner, no text under it.
+- An agent at work shows **three bouncing dots** (`components/ui/BouncingDots.tsx`), not a spinner.
+- Loading placeholders are `Skeleton` (`components/ui/Skeleton.tsx`): lines in a clear gray, 14% of the text color (`color-mix`), pulsing. Never a dark block: the washes read as near black on dark surfaces.
+- **Sounds** (`web/src/lib/sounds.ts`, Web Audio, no files): any agent asking for a permission, choice or question plays a double pop (once per request); a run ending plays a ting. On by default, kept in the browser; Settings → General → Sounds has an On/Off toggle (turning it on plays a preview).
+
+**Settings pages**
+- A page header's action ("New environment") sits top right, level with the title, not centered against the description.
+- The settings sidebar lists: General, Appearance, Environments, then Connections (Agents, Sandboxes, Integrations). Icons: Environments a cube, Sandboxes a box (not a monitor). Environments, Agents and Sandboxes are also in the main sidebar, under New task (`/environments`, `/agents`, `/sandboxes`). Both use the same pages, and links stay on whichever side you came from (`useEnvironmentsBase`).
+- Lists of things you open (environments, integrations) are one plain card (`cardClass`) with rows: an icon tile on `bg-wash`, a name and a line, the state, and a chevron.
+
+**Form pages (an environment)**
+- Built like the GitHub page: a "‹ Environments" back link, a header with an icon tile on `bg-wash`, then `SettingsSection`s, each with one `rowsClass` card. No trays or panels.
+- Lists you add to (repos, variables) end in an "Add …" row inside the card: a small `bg-wash` plus tile and muted text. Remove buttons only show when there's something left to remove.
+- Saved machines show the provider's logo (`ProviderMark`). Delete sits bottom left and Save bottom right, below the last card.
+
+**Tabs inside a settings page**
+- A page with two kinds of thing gets a segmented toggle under its header (track style, `role="tablist"`), with the chosen tab kept in the URL (`?tab=…`). Content starts 24px below the toggle. For example, Sandboxes has Providers (the connectors) and Settings (running sandboxes, then when idle).
+- Sandboxes › Settings › **Delete when unused** says what happens to the work. With R2 set up: files, changes and the agent's conversation are saved first and come back with the next message, and dependencies are installed again. Without it: unpushed changes are lost. A task coming back from a save shows the phase **Restoring your work** where a new one shows Cloning. **Pause when idle** says, with R2 set up, that on providers that can't pause the work is saved and the sandbox shut down instead, and the next message brings it back.
+- The new task page's **Size** menu lists every size. Where the provider's template fixes the size (E2B, Novita), that one machine is first and checked, then the other sizes, disabled, each with a lock chip "E2B: needs a template at this size" (the menu is a little wider for it).
+- A task row's options menu (sidebar) is Rename, Pin, Archive, **Delete sandbox** (box icon; saves the work, then deletes the sandbox as if it had gone unused; an info toast stays while it saves, then a success toast says the work is saved), a separator, then Delete (danger). Delete sandbox and Delete are disabled while the task runs.
+- While the agent works, the task's composer still takes typing (placeholder "The agent is working. Queue a message…"). The round button is Stop while the box is empty and Send once something's typed: a prompt sent then is **queued**. Queued prompts sit in one card just above the composer, not in the conversation, styled like the agent's request card there (`bg-surface`, `rounded-2xl`, `shadow-card`, fades up). Its header is a faint list icon, "2 queued" in muted 500 and "Sent in order when the agent finishes" in faint, all 12.5px. Then a row per prompt with hairlines between: its number in faint tabular 12px, the prompt truncated in 13px, and an × that shows on hover or focus (always on touch). New rows blur in; a removed row folds away (`grid-template-rows` 1fr→0fr, 460ms) before it leaves. Each starts by itself when the run before it ends (after a Stop too), in order.
+- **Stop** acts at once: the reply ends and Send comes back before the server answers, and the server ends the run there and then (also while the sandbox is still being set up, when the agent then never starts).
+
+**Integrations**
+- The Integrations page is one card listing every integration as a row: a logo tile, the name and a line about it, a status chip (green "Connected", gray "Not connected"), and a chevron. The whole row links to the integration's own page (`/settings/integrations/<name>`).
+- An integration's page starts with a "‹ Integrations" back link and a header (a 44px logo tile, the title, a line). Then come sections, each a titled card of rows. For GitHub: Your account (status chip, ⋯ menu with Disconnect), Connections (one row per app install with an "Active" chip and a link to manage it on GitHub, then an "Add an account or organization" row), and Repositories (a search field, then rows showing visibility, default branch, last push and a "Can push" / "Read only" chip, 20 at a time). "Show more" is plain muted text centered **below** the card, with no fill and not a row in it.
+- Status chips: green with a check for good states, gray (`wash-strong`) for neutral ones, never the dark tray.
+
+**Keys and usage** (Agents, Sandboxes)
+- A connector not yet run against a real account shows a small gray **Beta** chip after its name (`wash-strong`, like the plan chip).
+- A machine size with no list price shows no price, not $0.00.
+- A connector's keys sit in one hairline-edged box under its name, one key per row, with hairlines between rows (no wash behind the row). Each row shows: a status dot, the label, `••••hint`, and the plan as a small `wash-strong` chip ("Free plan"). On the right: "Usage as of 5m ago", a refresh button (checks the key and its usage), then the ⋯ menu.
+- Usage limits are **one tile per window** (5-hour, Weekly, Monthly…), side by side and **sharing the full width** (one window fills the row). They stack on narrow screens. A tile is `bg-wash` with the window's name, the percent large on the right, a bar, then "Resets in 3h 12m". The percent and bar turn warning at 80% and danger at 95%.
+
+**Segmented controls**
+- The chosen option must stand out from the track in both modes. In light mode it is a white raised pill. In dark mode it is 16% foreground over the track, with a `border-strong` hairline, and never `--muted`, which matches the track and disappears.
+
+**Pickers in the task box**
+- The Harness (agent) and Sandbox pickers list **every** option with its logo. First comes "Connected" (your keys), then "Connect an agent" / "Connect a provider", where every other one is shown faded with a faint "Add key". Picking one of those opens its connect dialog instead of selecting it.
+- A key shows as just the agent's name. The key's label is added ("Claude Code · Work") only when that agent has two or more keys and the label isn't the agent's name again.
+
+**Selecting text**
+- Only content is selectable: chat, code, files, and what you type. Controls (buttons, radios, tabs, menu items, options, labels, summaries), both sidebars and the new task page are `select-none`, so a double-click on the background or a control highlights nothing. Text fields stay selectable.
+
+**Account menu**
+- Email, then Settings, Appearance ›, Support › (the support email and the X account, each opening outside the app), a hairline, Sign out.
+
+**Avatars**
+- The account avatar in the sidebar is a rounded square at **6px**, like the sidebar rows, not a circle.
+
+**Scrolling**
+- `overscroll-behavior: none` is on `html` and `body` only. **Never on `*`:** anything with `overflow: hidden` counts as a scroll box, so the wheel would stop over every clipped tile or button.
+- Nested scrollers (menus, suggestion lists) may use `overscroll-contain`. Content that scrolls sideways (code, tables) must let a vertical wheel pass to the page.
+- A scrolling chat fades out under the top header once it has scrolled.
+- Settings pages fade at the top and bottom edges (48px, into `--background`), each only while there's more to scroll that way. The fades are set in `AppShell`.
+
+**Chat content**
+- Tables in replies are as wide as their content (`width: fit-content`, up to 100%). Headers don't wrap, cells are at least 14ch, and the header corners are rounded.
+- Code blocks, inline code and table headers sit on `--wash`.
+
+---
+
+## 1. The look in one paragraph
+
+Calm, neutral and precise. Almost everything is grayscale: near-black ink on white cards that sit inside soft gray trays. Color is used only for meaning (status, accents, the one thing that needs you). Type is small (12.5–14px), set in Inter at weight 500 for anything that labels and 400 for body. Edges are **half-pixel hairlines** (`0.5px`, one device pixel on retina) drawn as **ring shadows** (`0 0 0 0.5px`), not CSS borders; never 1px or thicker. Corners are rounded and nest (outer radius = inner radius + padding), kept a little tight (see 2.4). Motion is constant but tiny: one soft "ease-out-expo" curve, 140–260ms, content that **blurs in**, highlights that **glide**, checks that **draw themselves**, numbers that **roll**. Every component has a matching dark theme.
+
+---
+
+## 2. Tokens
+
+All components read a shared set of `--aui-*` variables, each with a fallback. This is the system to copy.
+
+### 2.1 Color: light
+
+| Token | Value | Use |
+|---|---|---|
+| `ink` | `#171717` | Titles, primary text, primary fill (checkbox, switch on, tooltip bg) |
+| `text` | `#404040` (also `#262626` in menus) | Body text inside cards and menus |
+| `muted` | `#737373` / `#8f8f8f` | Secondary text, icons, counts, hints |
+| `placeholder` / faint | `#b5b5b5` (`#a3a3a3`, `#c4c4c4`) | Placeholders, separators' glyphs, disabled |
+| `surface` | `#ffffff` | Cards, inputs, menus |
+| `subtle` (tray) | `#f0f0f0` (`#f4f4f5`, `#f5f5f5`, `#fafafa`) | Trays behind cards, hover washes, chips, tracks |
+| `border` | `#e5e5e5` / `#e6e6e8` / `#ececec` | Hairlines (as ring shadows) |
+| `border-strong` | `#d4d4d8` → `#b4b4bb` on focus | Input hover / focus edge |
+| `focus` | `rgba(0, 96, 226, 0.7)` | 2px focus outline, offset 2px |
+
+### 2.2 Color: dark
+
+| Token | Value |
+|---|---|
+| `ink` | `#ededed` |
+| `text` | `#c8c8cc` / `#e4e4e7` |
+| `muted` | `#8b8b92` / `#8f8f8f` |
+| `placeholder` | `#5c5c63` |
+| `surface` (card) | `#19191b` (raised controls `#232326`, hover `#2a2a2d`) |
+| `subtle` (tray) | `#111113` / `#161618` |
+| `border` | `#2a2a2e` or `rgba(255,255,255,0.08–0.1)` |
+| `border-strong` | `#3a3a40` |
+| `focus` | `rgba(77, 141, 255, 0.8)` |
+
+Dark mode is switched by a `.dark` class or `[data-theme="dark"]` on an ancestor; every component redefines its local variables under `:where(.dark, [data-theme="dark"])`. In dark mode the "primary" button inverts to a light pill (`#f4f4f5 → #e4e4e7`) with near-black text.
+
+### 2.3 Accents and status
+
+| Role | Light | Dark |
+|---|---|---|
+| Blue accent (titles of feature cards, links, "done" in tips) | `#4fb0fe` | `#4fb0fe` |
+| Info (badge) | fg `#2456d6` on `#eaf1ff` | |
+| Success | fg `#1e8a4f` on `#e6f6ed`; dot `#5fc88a` | `#7dcf9f` |
+| Warning | fg `#b25e00` on `#fff1e0`; amber `#e8b000`; alert orange `#e6730e` | `#f2a15c` |
+| Danger | fg `#c4320a` on `#ffe9e6`/`#fdecea`; red `#f04438` | fg `#ff8a7a`, red `#ff6b5f` |
+| Purple | fg `#8a35d6` on `#f4ebfd`; `#a651f0` | |
+| Pink (likes) | `#ee3e9e` | |
+| Star (rating) | `#f5b000` | |
+
+Soft tones are always **tinted background + darker same-hue text**, never white text on saturated color. Danger hover washes use `color-mix(in srgb, red 8%, transparent)` (14% in dark).
+
+### 2.4 Radius
+
+Corners are kept a little tight. These are the ones the app uses (`web/src/index.css`):
+
+| Token / use | Radius | Typical use |
+|---|---|---|
+| `radius-xs` | 4px | Tiny chips, color swatches |
+| `radius-sm` | 5px | Small chips, inline code, menu rows |
+| `radius-md` | 6px | Small buttons (xs), selects in a row |
+| `radius-lg` | 8px | Inputs, small buttons (sm), theme tiles |
+| button (md / lg) | 9px / 11px | Buttons |
+| code block, table | 9px | Code blocks and tables in replies |
+| `radius-xl` | 12px | Cards |
+| `radius-2xl` / `3xl` | 16px / 18px | Trays around cards, dialogs, popovers, the task box |
+| sidebar row | 6px | Sidebar nav, task and account rows, the sidebar's search field. Tighter than buttons on purpose: rows read as a list, not as buttons |
+| pill | 999px | Badges, switches, progress bars |
+
+Corners of 4px and under (tiny marks, progress ends) and fully round ones keep their size.
+
+Rule: **nested corners stay concentric**. A tray with 4px padding gets the card's radius + 4. Sizes shift the radius too: small controls a step smaller, large ones a step bigger.
+
+### 2.5 Shadows (edges are shadows, not borders)
+
+Every edge is `--hairline: 0.5px`, used in each ring below and as the default border width (`border`, `border-b`… draw 0.5px). Don't use 1px or thicker edges; only the focus outline (2px) is thicker.
+
+| Name | Value |
+|---|---|
+| Hairline | `0 0 0 0.5px var(--border)` (or `inset` for boxes like OTP/checkbox) |
+| Control | `0 0 0 0.5px var(--border), 0 1px 2px rgba(0,0,0,0.04)` |
+| Control hover | same with `border-strong` |
+| Card | `0 0 0 0.5px var(--border), 0 1px 2px rgba(0,0,0,0.04)`; some cards use a real 0.5px border + `0 1px 2px rgba(0,0,0,0.06)` |
+| Card hover | `0 0 0 0.5px border-strong, 0 2px 6px -1px rgba(0,0,0,0.08)` |
+| Raised pill (segmented / toggle) | `0 0 0 0.5px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.08), 0 2px 8px -2px rgba(0,0,0,.06)` |
+| Floating card (notification) | `0 1px 2px rgba(0,0,0,.03), 0 8px 24px rgba(0,0,0,.035)` |
+| Popover / menu | `0 0 0 0.5px rgba(0,0,0,.06), 0 18px 40px -12px rgba(0,0,0,.18), 0 4px 12px -4px rgba(0,0,0,.06)` |
+| Popover (dark) | `0 0 0 0.5px rgba(255,255,255,.06), 0 18px 40px -12px rgba(0,0,0,.6)` |
+| Tooltip | `0 8px 20px -8px rgba(0,0,0,.32), 0 2px 6px -2px rgba(0,0,0,.12)` |
+| Primary button | `0 0 0 0.5px #0d0d0d, 0 2px 4px rgba(0,0,0,.1)` + gradient edge (see Button) |
+
+No backdrop blur anywhere. Dialog scrim is a light `rgba(0,0,0,0.18)`.
+
+### 2.6 Typography
+
+- **Font:** `"Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`, always with `-webkit-font-smoothing: antialiased`. Mono (code, tool names) uses the platform mono stack.
+- **Weights:** 500 for titles, labels, buttons, badges (by far the most used); 400 body; 600 only for a few panel titles. No bold.
+- **Scale:**
+
+| Size / line | Use |
+|---|---|
+| 11px / 16px | Badges, kbd, tooltip shortcut |
+| 12px / 16px | Menu section titles, "Optional", small badge |
+| 12.5px / 16–18px | Hints, field messages, counts, code labels, tooltips, tool names |
+| 13px / 20px | Labels, card descriptions, small buttons, card body |
+| 13.5px / 20px | Body in popovers and fields, segmented control |
+| 14px / 20px | Default button, card titles, panel headers |
+| 15px / 22px | Large buttons, thread titles, profile name |
+| 16px / 22px | Panel / checklist titles; inputs use 16px to stop iOS zoom |
+
+- **Letter spacing:** `-0.01em` on titles, `0` elsewhere, `+0.02em` on kbd.
+- **Numbers:** `font-variant-numeric: tabular-nums` wherever a number can change (counts, timers, pagination, badges) so rows never jitter.
+- Long text: `overflow-wrap: anywhere`, `text-wrap: balance` on centered copy, single lines truncate with ellipsis and show the full text on hover (`title`).
+
+### 2.7 Sizes and spacing
+
+- **Control heights:** sm 32px, md 40px, lg 44–48px (inputs 36/40/44; buttons 32/40/48). Icon-only = square of the height.
+- **Compact controls:** segmented / toggle 26 / 30 / 36px with 2/3/4px inner padding; badges 20/22px; kbd 18/22px; menu rows 34px (46px with a second line); tree rows 32px (40px on touch).
+- **Icons:** 16px in text rows, 18px in default buttons, 14–15px in compact UI; stroke icons at 1.4–1.7 width, round caps and joins.
+- **Spacing:** 4px rhythm with frequent half-steps (6, 10, 14). Card padding 16px; panel headers `11px 18px 10px` (slightly more on top to optically center); label-to-control gap 7px; hit areas extended with an invisible overlay (`inset: -6px`) on checkboxes and switches.
+
+### 2.8 Motion
+
+- **One curve:** `cubic-bezier(0.22, 1, 0.36, 1)` (fast start, long soft settle) for almost everything that moves. Plain `ease` for color and opacity fades.
+- Others, rarely: `cubic-bezier(0.25, 1, 0.5, 1)` (button width morph), `cubic-bezier(0.34, 1.56, 0.64, 1)` (pop with overshoot), `cubic-bezier(0.85, 0, 0.15, 1)` (reaction icons).
+- **Durations:** 120–160ms for hover and color, 200–260ms for enter animations and toggles, 320–480ms for layout (gliding pills, collapses, width morphs), 1.1s for progress fills, 1.4–1.6s for shimmer sweeps.
+- **Signature animations** (all respect `prefers-reduced-motion`):
+  - **Blur-in swap:** new content enters with `opacity 0, filter: blur(3px), translateY(25%)` → normal. Used for button labels, icons, status text, OTP digits.
+  - **Menu / popover in:** `opacity 0, scale(0.96), translateY(-4px)` → normal, from the corner next to the trigger (`transform-origin` follows the side and alignment); flipped variant when it opens upward.
+  - **Dialog in:** `opacity 0, translateY(8px), scale(0.97)` over 260ms; scrim fades from transparent. Phones get a bottom sheet instead.
+  - **Gliding highlight:** one absolutely positioned pill or row highlight that moves between items (segmented control, toggle group, menus, select, time picker). The leading edge moves faster than the trailing one, so it stretches slightly in the direction of travel.
+  - **Self-drawing strokes:** check marks and ticks use `stroke-dasharray: 1; stroke-dashoffset: 1 → 0` (with `pathLength="1"`).
+  - **Shimmer text:** loading labels get a moving highlight clipped to the text (`background-clip: text`, a 300%-wide gradient whose position sweeps from 100% to 0%).
+  - **Rolling digits:** numbers that change slide the old digit out and the new one in, per digit.
+  - **Collapse:** rows fold away by animating `grid-template-rows: 1fr → 0fr` plus opacity (no height measuring).
+  - **Error nudge:** a calm 3px horizontal shake (`-3px` at 30%, `+2px` at 65%) over 320ms.
+  - **Live dot:** a ring that scales to 2.6× while fading from 0.5 opacity, looping, for "running".
+  - **Press:** `scale(0.97)` on buttons, `scale(0.9)` on checkbox boxes while pressed.
+  - **Width morph:** when a button's label changes, its width animates from the old to the new size over 480ms.
+
+### 2.9 Focus and accessibility habits
+
+- Focus ring: `outline: 2px solid var(--focus); outline-offset: 2px` on `:focus-visible` only (inset `-2px` inside scroll areas and full-width rows).
+- Every interactive part is a real element (native checkbox, switch, dialog), with ARIA wired up, keyboard support (arrows, type-ahead, Escape) and screen-reader-only text where icons stand alone.
+- High contrast mode: hairlines switch to `CanvasText`.
+- Disabled = `opacity: 0.5–0.55` + `not-allowed` cursor; no separate gray palette.
+
+---
+
+## 3. Signature patterns
+
+1. **Tray + card.** *(Not used in Lunal: see section 0; we use plain cards on the page.)* The most recognizable layout: a gray tray (`subtle`, padding 4–6px, radius `lg + 4/6`) holding a white card (radius `lg`, hairline ring). The panel's header (title, count, period) sits **in the tray above the card**, not in the card. Feature cards color that header title with the blue accent, or orange for "needs you" and green once it's resolved.
+2. **Rings, not borders.** Hairlines are `box-shadow: 0 0 0 0.5px` (`var(--hairline)`); hover strengthens the ring color instead of changing the background; focus-within uses an even stronger ring (inputs).
+3. **Dark primary with depth.** The primary button isn't flat black: a vertical gradient `#323137 → #201e25`, a gradient edge `#4b4951 → #31303a → #18171b` drawn as a `border-box` background behind a transparent 0.5px border, a dark outer ring and a small drop shadow. Hover lifts both stops a little.
+4. **Quiet secondary.** White surface, 1px hairline, `0 1px 2px rgba(0,0,0,0.06)`; hover goes to `#fafafa`. Ghost = muted text, `#f0f0f0` wash on hover.
+5. **Soft status.** Status is a tinted pill with a dot or icon, or colored header text; red is reserved for errors and destructive actions.
+6. **Morph instead of swap.** States change in place: copy turns into a check, a spinner into a tick, a card into a resolved one-line row, a button's width glides to its new label.
+7. **Calm agent UI.** Agent states use small spinners (eight-ray "thinking" spinner, arc spinner), shimmer labels that rotate through phases, live timers in tabular numbers, and approvals that collapse once answered, with undo.
+8. **Scrollers with fades.** Horizontal lists mask their ends with a gradient (`mask-image: linear-gradient(to right, transparent, #000 Npx, ...)`); custom scrollbars are 6px, 8px on hover, and only show while scrolling or hovered.
+
+---
+
+## 4. Starter tokens
+
+*Historical: the starting point. The live values are in `web/src/index.css` (radii in 2.4, themes in `web/src/lib/colorTheme.ts`).*
+
+A token block in this style, written for our Tailwind setup (`web/src/index.css` already maps `--color-*` to CSS variables). Adjust names to match ours.
+
+```css
+:root {
+  --font-sans: "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --ink: #171717;
+  --text: #404040;
+  --muted: #737373;
+  --faint: #b5b5b5;
+  --surface: #ffffff;
+  --tray: #f0f0f0;
+  --wash: #f4f4f5;          /* hover rows */
+  --line: #e6e6e8;
+  --line-strong: #d4d4d8;
+  --line-focus: #b4b4bb;
+  --focus: rgba(0, 96, 226, 0.7);
+
+  --accent: #4fb0fe;
+  --success: #1e8a4f;  --success-soft: #e6f6ed;
+  --warning: #b25e00;  --warning-soft: #fff1e0;
+  --danger: #c4320a;   --danger-soft: #fdecea;
+  --info: #2456d6;     --info-soft: #eaf1ff;
+
+  --radius-sm: 7px;
+  --radius: 10px;
+  --radius-lg: 16px;
+
+  --shadow-control: 0 0 0 0.5px var(--line), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-card: 0 0 0 0.5px var(--line), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-pill: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.08), 0 2px 8px -2px rgba(0, 0, 0, 0.06);
+  --shadow-popover: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 18px 40px -12px rgba(0, 0, 0, 0.18), 0 4px 12px -4px rgba(0, 0, 0, 0.06);
+
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dark {
+  --ink: #ededed;
+  --text: #c8c8cc;
+  --muted: #8b8b92;
+  --faint: #5c5c63;
+  --surface: #19191b;
+  --tray: #111113;
+  --wash: #26262a;
+  --line: #2a2a2e;
+  --line-strong: #3a3a40;
+  --line-focus: #4e4e55;
+  --focus: rgba(77, 141, 255, 0.8);
+  --danger: #ff8a7a;
+  --shadow-control: 0 0 0 0.5px var(--line), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-card: 0 0 0 0.5px var(--line);
+  --shadow-popover: 0 0 0 0.5px rgba(255, 255, 255, 0.06), 0 18px 40px -12px rgba(0, 0, 0, 0.6);
+}
+
+/* Shared motion */
+@keyframes blur-in { from { opacity: 0; filter: blur(3px); transform: translateY(25%); } }
+@keyframes menu-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.97); } }
+@keyframes nudge { 30% { transform: translateX(-3px); } 65% { transform: translateX(2px); } }
+@keyframes live { 0% { transform: scale(1); opacity: 0.5; } 70%, 100% { transform: scale(2.6); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
+```
+
+### Checklist when building a component in this style
+- Grayscale first; add color only for meaning.
+- Hairlines as `box-shadow: 0 0 0 0.5px` (`--hairline`), stronger ring on hover and focus-within.
+- Inter, weight 500 for labels, 13–14px, tabular numbers on anything that changes.
+- Concentric radii. In Lunal: plain cards on the page with the title above them, no trays (section 0).
+- Washes (`--wash`), not near-black fills, for soft backgrounds; brand color for what's chosen.
+- Nothing changes size on hover or select (no weight changes on active rows).
+- One easing curve; 140–260ms; blur-in for swaps, a gliding highlight for selection, self-drawing checks.
+- Focus-visible 2px blue outline with 2px offset; real elements and keyboard support.
+- A dark variant for every color.

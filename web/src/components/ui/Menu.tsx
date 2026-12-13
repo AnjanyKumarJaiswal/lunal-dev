@@ -1,0 +1,331 @@
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react'
+import { createPortal } from 'react-dom'
+import { cx } from './cx'
+
+const EASE = [0.22, 1, 0.36, 1] as const
+
+interface MenuContext {
+  close: () => void
+  highlightId: string
+  hovered: string | null
+  setHovered: (key: string | null) => void
+  /** Compact rows, like a code editor's menus. */
+  dense: boolean
+}
+const Ctx = createContext<MenuContext | null>(null)
+
+export interface MenuTriggerProps {
+  onClick: (event: ReactMouseEvent<HTMLElement>) => void
+  'aria-expanded': boolean
+  'aria-haspopup': 'menu'
+  'aria-controls': string
+}
+
+type Position = { side: 'top' | 'bottom'; y: number; x: number }
+
+/** Roughly how tall a menu gets; below this much room it opens upward. */
+const FLIP_ROOM = 220
+
+/**
+ * A dropdown: a white panel that scales in from the trigger's corner, with
+ * one highlight that glides between rows. It renders over the page (a portal),
+ * so scrolling lists never clip it, and opens upward when there's no room below.
+ */
+export default function Menu({
+  trigger,
+  align = 'end',
+  side = 'bottom',
+  width = 'w-52',
+  className,
+  dense = false,
+  onOpenChange,
+  children,
+}: {
+  trigger: (props: MenuTriggerProps) => ReactNode
+  align?: 'start' | 'end'
+  /** Opens above the trigger (for menus at the bottom of the screen). */
+  side?: 'top' | 'bottom'
+  width?: string
+  className?: string
+  /** Compact rows, like a code editor's menus. */
+  dense?: boolean
+  onOpenChange?: (open: boolean) => void
+  children: ReactNode
+}) {
+  const [open, setOpenState] = useState(false)
+  const [position, setPosition] = useState<Position>({ side, y: 0, x: 0 })
+  const [hovered, setHovered] = useState<string | null>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const id = useId()
+  const reduceMotion = useReducedMotion()
+
+  const setOpen = (next: boolean) => {
+    setOpenState(next)
+    setHovered(null)
+    onOpenChange?.(next)
+  }
+
+  const close = (refocus = true) => {
+    setOpen(false)
+    if (refocus) rootRef.current?.querySelector<HTMLElement>('[aria-haspopup]')?.focus()
+  }
+
+  const toggle = (event: ReactMouseEvent<HTMLElement>) => {
+    if (open) return setOpen(false)
+    const rect = event.currentTarget.getBoundingClientRect()
+    const below = window.innerHeight - rect.bottom
+    const opensUp = side === 'top' ? rect.top > FLIP_ROOM || rect.top > below : below < FLIP_ROOM && rect.top > below
+    setPosition({
+      side: opensUp ? 'top' : 'bottom',
+      y: opensUp ? window.innerHeight - rect.top + 6 : rect.bottom + 6,
+      x: align === 'end' ? window.innerWidth - rect.right : rect.left,
+    })
+    setOpen(true)
+  }
+
+  useEffect(() => {
+    if (!open) return
+    // A search field (marked data-autofocus) takes focus first; otherwise the first row.
+    ;(
+      panelRef.current?.querySelector<HTMLElement>('[data-autofocus]') ??
+      panelRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')
+    )?.focus()
+    const shut = () => {
+      setOpenState(false)
+      setHovered(null)
+      onOpenChange?.(false)
+    }
+    const onDown = (event: MouseEvent) => {
+      const target = event.target as Node
+      if (!rootRef.current?.contains(target) && !panelRef.current?.contains(target)) shut()
+    }
+    // It's placed against the trigger: anything that moves the trigger closes it.
+    const onScroll = (event: Event) => !panelRef.current?.contains(event.target as Node) && shut()
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('resize', shut)
+    window.addEventListener('scroll', onScroll, true)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('resize', shut)
+      window.removeEventListener('scroll', onScroll, true)
+    }
+  }, [open, onOpenChange])
+
+  const onKeyDown = (event: ReactKeyboardEvent) => {
+    if (event.key === 'Escape') {
+      event.stopPropagation()
+      close()
+      return
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+    // Home and End move the caret in a search field.
+    if ((event.key === 'Home' || event.key === 'End') && (event.target as HTMLElement).tagName === 'INPUT') return
+    event.preventDefault()
+    const items = [...(panelRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])]
+    const index = items.indexOf(document.activeElement as HTMLElement)
+    const next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? items.length - 1
+          : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+    items[next]?.focus()
+  }
+
+  return (
+    // Clicks stay inside the menu: a row it sits in shouldn't also react to them.
+    <div ref={rootRef} className={className} onClick={(event) => event.stopPropagation()}>
+      {trigger({
+        onClick: toggle,
+        'aria-expanded': open,
+        'aria-haspopup': 'menu',
+        'aria-controls': id,
+      })}
+      {createPortal(
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            ref={panelRef}
+            id={id}
+            role="menu"
+            onKeyDown={onKeyDown}
+            onMouseLeave={() => setHovered(null)}
+            onClick={(event) => event.stopPropagation()}
+            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: position.side === 'top' ? 4 : -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: reduceMotion ? 1 : 0.98, transition: { duration: 0.12 } }}
+            transition={{ duration: 0.18, ease: EASE }}
+            style={{
+              position: 'fixed',
+              [position.side === 'top' ? 'bottom' : 'top']: position.y,
+              [align === 'end' ? 'right' : 'left']: position.x,
+              transformOrigin: `${position.side} ${align === 'end' ? 'right' : 'left'}`,
+            }}
+            className={cx('z-50 bg-surface shadow-popover', dense ? 'rounded-[6px] p-1' : 'rounded-[11px] p-[5px]', width)}
+          >
+            <Ctx.Provider value={{ close: () => close(), highlightId: `${id}-hl`, hovered, setHovered, dense }}>
+              {children}
+            </Ctx.Provider>
+          </motion.div>
+        )}
+      </AnimatePresence>,
+      document.body,
+      )}
+    </div>
+  )
+}
+
+export function MenuItem({
+  icon,
+  onSelect,
+  danger = false,
+  disabled = false,
+  hint,
+  keepOpen = false,
+  children,
+}: {
+  icon?: ReactNode
+  onSelect: () => void
+  danger?: boolean
+  disabled?: boolean
+  /** Doesn't close the menu (a row that opens a sub-list). */
+  keepOpen?: boolean
+  /** Muted text on the right (a shortcut, a count). */
+  hint?: ReactNode
+  children: ReactNode
+}) {
+  const ctx = useContext(Ctx)!
+  const key = useId()
+  const active = ctx.hovered === key && !disabled
+
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={disabled}
+      onMouseEnter={() => ctx.setHovered(key)}
+      onFocus={() => ctx.setHovered(key)}
+      onClick={() => {
+        if (!keepOpen) ctx.close()
+        onSelect()
+      }}
+      className={cx(
+        'relative flex w-full items-center text-left outline-none focus-visible:outline-none disabled:opacity-50',
+        ctx.dense ? 'h-6 gap-2 rounded-[4px] px-2 text-[13px]' : 'h-8 gap-[9px] rounded-[6px] px-2.5 text-[13.5px] font-medium',
+        danger ? 'text-danger' : 'text-text',
+      )}
+    >
+      {active && (
+        <motion.span
+          layoutId={ctx.highlightId}
+          className={cx('absolute inset-0', ctx.dense ? 'rounded-[4px]' : 'rounded-[6px]', danger ? 'bg-danger-soft' : 'bg-wash')}
+          transition={{ type: 'spring', stiffness: 700, damping: 45, mass: 0.6 }}
+        />
+      )}
+      {icon && (
+        <span className={cx('relative flex shrink-0 [&>svg]:size-4', danger ? 'text-danger' : 'text-fg-subtle')}>{icon}</span>
+      )}
+      {/* Clipped, not hidden: a hidden overflow is a scroll box, and the wheel would stop on it instead of scrolling the list. */}
+      <span className="relative min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap">{children}</span>
+      {hint && <span className="relative shrink-0 text-[12px] text-fg-subtle">{hint}</span>}
+    </button>
+  )
+}
+
+export function MenuSeparator() {
+  const dense = useContext(Ctx)?.dense
+  return <div role="separator" className={cx('h-px bg-border', dense ? 'mx-1.5 my-1' : 'mx-2 my-[5px]')} />
+}
+
+export function MenuLabel({ children }: { children: ReactNode }) {
+  return <div className="px-2.5 pt-2 pb-1 text-[12px] font-medium text-fg-subtle">{children}</div>
+}
+
+/**
+ * A right-click menu: the same panel and rows as Menu, opened at the pointer
+ * (kept on screen). `at` null means closed.
+ */
+export function ContextMenu({
+  at,
+  onClose,
+  width = 'w-56',
+  children,
+}: {
+  at: { x: number; y: number } | null
+  onClose: () => void
+  width?: string
+  children: ReactNode
+}) {
+  const [hovered, setHovered] = useState<string | null>(null)
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const id = useId()
+
+  useEffect(() => {
+    if (!at) return
+    const panel = panelRef.current
+    if (panel) {
+      // Flipped left or up when it would leave the screen.
+      const { width: w, height: h } = panel.getBoundingClientRect()
+      setPlace({
+        left: at.x + w > window.innerWidth - 4 ? Math.max(4, at.x - w) : at.x,
+        top: at.y + h > window.innerHeight - 4 ? Math.max(4, at.y - h) : at.y,
+      })
+      panel.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus()
+    }
+    const onDown = (event: MouseEvent) => !panelRef.current?.contains(event.target as Node) && onClose()
+    const onScroll = (event: Event) => !panelRef.current?.contains(event.target as Node) && onClose()
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('resize', onClose)
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('blur', onClose)
+    return () => {
+      setPlace(null)
+      setHovered(null)
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('resize', onClose)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('blur', onClose)
+    }
+  }, [at, onClose])
+
+  const onKeyDown = (event: ReactKeyboardEvent) => {
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      event.preventDefault()
+      return onClose()
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    event.preventDefault()
+    const items = [...(panelRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])]
+    const index = items.indexOf(document.activeElement as HTMLElement)
+    items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
+  }
+
+  if (!at) return null
+  return createPortal(
+    <div
+      ref={panelRef}
+      role="menu"
+      onKeyDown={onKeyDown}
+      onMouseLeave={() => setHovered(null)}
+      onContextMenu={(event) => event.preventDefault()}
+      style={{ position: 'fixed', left: place?.left ?? at.x, top: place?.top ?? at.y, visibility: place ? 'visible' : 'hidden' }}
+      className={cx('z-50 rounded-[6px] bg-surface p-1 shadow-popover', width)}
+    >
+      <Ctx.Provider value={{ close: onClose, highlightId: `${id}-hl`, hovered, setHovered, dense: true }}>{children}</Ctx.Provider>
+    </div>,
+    document.body,
+  )
+}

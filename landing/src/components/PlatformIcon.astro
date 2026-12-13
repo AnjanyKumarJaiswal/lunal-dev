@@ -1,0 +1,23 @@
+---
+// One platform's mark from data/platforms, sized by the caller's class.
+import { platforms } from '../data/platforms'
+
+interface Props {
+  platform: (typeof platforms)[number]
+  class?: string
+}
+
+const { platform, class: className } = Astro.props
+---
+
+<svg
+  viewBox="0 0 24 24"
+  aria-hidden="true"
+  class={className}
+  fill={platform.stroke ? 'none' : 'currentColor'}
+  stroke={platform.stroke ? 'currentColor' : undefined}
+  stroke-width={platform.stroke ? 2 : undefined}
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  set:html={platform.svg}
+/>

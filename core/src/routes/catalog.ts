@@ -1,0 +1,19 @@
+import { Router } from 'express'
+import { refreshAcpRegistry } from '../agents/acp-registry.js'
+import { listAgents } from '../agents/registry.js'
+import { requireAuth } from '../middleware/auth.js'
+import { listProviders } from '../sandbox/registry.js'
+
+/** What users can connect, and the fields each one's connect form needs. */
+// Mounted at /api, so auth is per-route (a router-wide use() would run for every /api request).
+export const catalogRouter = Router()
+
+catalogRouter.get('/providers', requireAuth, (_req, res) => {
+  res.json({ data: listProviders() })
+})
+
+catalogRouter.get('/agents', requireAuth, async (_req, res) => {
+  // The ACP registry's agents are the options of one of its fields.
+  await refreshAcpRegistry()
+  res.json({ data: listAgents() })
+})

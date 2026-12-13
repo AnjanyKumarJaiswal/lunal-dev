@@ -1,0 +1,177 @@
+import { createHash } from 'node:crypto'
+import type { Environment, EnvironmentSnapshot, Prisma } from '../generated/prisma/client.js'
+import { decrypt, encrypt } from '../lib/crypto.js'
+import { badRequest, conflict, notFoundError } from '../lib/http-error.js'
+import { prisma } from '../lib/prisma.js'
+import { BRANCH_PATTERN, getRepoAccess, type RepoRef } from './github-service.js'
+import { deleteProviderSnapshot } from './sandbox-service.js'
+
+/*
+ * Environments: one or more repos plus what it takes to work on them (a setup
+ * script, an update script, env vars). New tasks pick an environment instead
+ * of a repo.
+ *
+ * Each environment can have a snapshot per sandbox key, saved by the provider
+ * in the user's own account, for new task sandboxes to start from. Env vars
+ * are never in a snapshot: they're set on each sandbox when it starts.
+ */
+
+export const ENV_VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
+/** Repos one environment can hold. */
+export const MAX_REPOS = 10
+
+/** The environment's repos, in order. */
+export const environmentRepos = (environment: Pick<Environment, 'repos'>): RepoRef[] =>
+  Array.isArray(environment.repos) ? (environment.repos as unknown as RepoRef[]) : []
+
+type WithSnapshots = Environment & { snapshots: EnvironmentSnapshot[] }
+
+const varsContext = (userId: string) => `environment-vars:${userId}`
+
+/** The environment's env vars, decrypted. */
+export const environmentVars = (environment: Environment): Record<string, string> =>
+  environment.envVars ? (JSON.parse(decrypt(environment.envVars, varsContext(environment.userId))) as Record<string, string>) : {}
+
+/** Fingerprint of what a snapshot is built from. A change means it's out of date. */
+const setupHash = (environment: Environment) => {
+  const vars = environmentVars(environment)
+  const sorted = Object.fromEntries(Object.keys(vars).sort().map((key) => [key, vars[key]]))
+  return createHash('sha256')
+    .update(
+      JSON.stringify({
+        repos: environmentRepos(environment),
+        setup: environment.setupScript,
+        vars: sorted,
+      }),
+    )
+    .digest('hex')
+}
+
+export const toEnvironmentDto = (environment: WithSnapshots) => {
+  const hash = setupHash(environment)
+  return {
+    id: environment.id,
+    name: environment.name,
+    repos: environmentRepos(environment),
+    setupScript: environment.setupScript,
+    updateScript: environment.updateScript,
+    /** Values stay on the server: they may be secrets. */
+    envVarNames: Object.keys(environmentVars(environment)).sort(),
+    snapshots: environment.snapshots.map((snapshot) => ({
+      credentialId: snapshot.credentialId,
+      provider: snapshot.provider,
+      status: snapshot.status,
+      upToDate: snapshot.setupHash === hash,
+      error: snapshot.error,
+      log: snapshot.log,
+      updatedAt: snapshot.updatedAt,
+    })),
+    createdAt: environment.createdAt,
+    updatedAt: environment.updatedAt,
+  }
+}
+
+export const listEnvironments = (userId: string) =>
+  prisma.environment.findMany({ where: { userId }, include: { snapshots: true }, orderBy: { updatedAt: 'desc' } })
+
+export const getEnvironment = async (userId: string, id: string) => {
+  const environment = await prisma.environment.findFirst({ where: { id, userId }, include: { snapshots: true } })
+  if (!environment) throw notFoundError('Environment not found.')
+  return environment
+}
+
+export interface EnvironmentInput {
+  name?: string
+  repos?: RepoRef[]
+  setupScript?: string
+  updateScript?: string
+  /** Replaces the env vars. A null value keeps that variable's saved value. */
+  envVars?: Record<string, string | null>
+}
+
+/** Checks each repo's access and branch, and gives the repos' canonical names. */
+const resolveRepos = async (userId: string, repos: RepoRef[]): Promise<RepoRef[]> => {
+  if (!repos.length) throw badRequest('no_repos', 'Add a repository.')
+  if (repos.length > MAX_REPOS) throw badRequest('too_many_repos', `An environment can have up to ${MAX_REPOS} repositories.`)
+  const resolved: RepoRef[] = []
+  for (const repo of repos) {
+    if (repo.baseBranch && !BRANCH_PATTERN.test(repo.baseBranch)) {
+      throw badRequest('invalid_branch', `Invalid branch name for ${repo.fullName}.`)
+    }
+    const access = await getRepoAccess(userId, repo.fullName, 'pull')
+    if (resolved.some((r) => r.fullName === access.fullName)) {
+      throw badRequest('duplicate_repo', `${access.fullName} is in the list twice.`)
+    }
+    resolved.push({ fullName: access.fullName, baseBranch: repo.baseBranch || null })
+  }
+  return resolved
+}
+
+const jsonRepos = (repos: RepoRef[]) => repos as unknown as Prisma.InputJsonValue
+
+const nameTaken = (error: unknown) =>
+  (error as { code?: string })?.code === 'P2002'
+    ? conflict('environment_name_taken', 'You already have an environment with that name.')
+    : error
+
+const encodeVars = (userId: string, next: Record<string, string | null>, saved: Record<string, string>) => {
+  const merged: Record<string, string> = {}
+  for (const [key, value] of Object.entries(next)) {
+    if (!ENV_VAR_NAME.test(key)) throw badRequest('invalid_env_var', `${key} isn't a valid variable name.`)
+    const resolved = value ?? saved[key]
+    if (resolved !== undefined) merged[key] = resolved
+  }
+  return Object.keys(merged).length ? encrypt(JSON.stringify(merged), varsContext(userId)) : null
+}
+
+export const createEnvironment = async (userId: string, input: EnvironmentInput & { repos: RepoRef[] }) => {
+  const repos = await resolveRepos(userId, input.repos)
+  return prisma.environment
+    .create({
+      data: {
+        userId,
+        name: input.name?.trim() || repos.map((repo) => repo.fullName).join(', '),
+        repos: jsonRepos(repos),
+        setupScript: input.setupScript ?? '',
+        updateScript: input.updateScript ?? '',
+        envVars: encodeVars(userId, input.envVars ?? {}, {}),
+      },
+      include: { snapshots: true },
+    })
+    .catch((error: unknown) => {
+      throw nameTaken(error)
+    })
+}
+
+/** Saved snapshots stay, marked out of date when what they were built from changed. */
+export const updateEnvironment = async (userId: string, id: string, input: EnvironmentInput) => {
+  const environment = await getEnvironment(userId, id)
+  const repos = input.repos && (await resolveRepos(userId, input.repos))
+  return prisma.environment
+    .update({
+      where: { id },
+      data: {
+        ...(input.name !== undefined && { name: input.name.trim() || environment.name }),
+        ...(repos && { repos: jsonRepos(repos) }),
+        ...(input.setupScript !== undefined && { setupScript: input.setupScript }),
+        ...(input.updateScript !== undefined && { updateScript: input.updateScript }),
+        ...(input.envVars !== undefined && { envVars: encodeVars(userId, input.envVars, environmentVars(environment)) }),
+      },
+      include: { snapshots: true },
+    })
+    .catch((error: unknown) => {
+      throw nameTaken(error)
+    })
+}
+
+/** Deletes the environment and its snapshots. Its tasks keep working from their repos. */
+export const deleteEnvironment = async (userId: string, id: string) => {
+  const environment = await getEnvironment(userId, id)
+  for (const snapshot of environment.snapshots) {
+    if (!snapshot.externalId) continue
+    await deleteProviderSnapshot(userId, snapshot.credentialId, snapshot.externalId).catch((error: unknown) =>
+      console.warn('[environment]', id, 'snapshot delete failed:', error instanceof Error ? error.message : error),
+    )
+  }
+  await prisma.environment.delete({ where: { id } })
+}

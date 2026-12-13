@@ -1,0 +1,104 @@
+import { lazy, Suspense } from 'react'
+import { IconBranch, IconFolder, IconPanelRightClose, IconSearch, IconTerminal } from '@/icons'
+import { FileTree } from '@/components/tasks/FileEditor'
+import SearchPanel from '@/components/tasks/SearchPanel'
+import { IconButton } from '@/components/ui/Button'
+import Segmented from '@/components/ui/Segmented'
+import { Loading } from '@/components/ui/Spinner'
+import type { OpenOptions } from '@/hooks/useEditorTabs'
+import { type Task } from '@/hooks/useTasks'
+
+// xterm.js only loads once someone opens a terminal.
+const TerminalPanel = lazy(() => import('@/components/tasks/TerminalPanel'))
+
+export type SidebarTab = 'files' | 'search' | 'changes' | 'terminal'
+
+/**
+ * The task's right sidebar: the file tree, the changed files, and terminals.
+ * Everything stays mounted while you switch tabs (or hide the sidebar), so
+ * open folders stay open and shells keep running.
+ */
+export default function TaskSidebar({
+  task,
+  visible,
+  tab,
+  onTabChange,
+  selectedFile,
+  onOpenFile,
+  onFilesRemoved,
+  searchNonce,
+  terminalStarted,
+  onTerminalKill,
+  onClose,
+}: {
+  task: Task
+  /** The sidebar is on screen. */
+  visible: boolean
+  tab: SidebarTab
+  onTabChange: (tab: SidebarTab) => void
+  selectedFile: string | null
+  onOpenFile: (path: string, options?: OpenOptions) => void
+  /** Files deleted or renamed in the explorer. */
+  onFilesRemoved: (paths: string[], renamedTo?: string) => void
+  /** Changes when ⌘⇧F asks for the search box. */
+  searchNonce: number
+  terminalStarted: boolean
+  /** Every terminal was closed. */
+  onTerminalKill: () => void
+  onClose: () => void
+}) {
+  return (
+    <div className="flex h-full flex-col bg-background">
+      <div className="flex h-12 shrink-0 items-center gap-1 border-b border-border pr-2 pl-3">
+        <Segmented<SidebarTab>
+          label="Sidebar"
+          role="tablist"
+          size="sm"
+          variant="plain"
+          value={tab}
+          onChange={onTabChange}
+          options={[
+            { value: 'files', label: 'Files', icon: <IconFolder />, iconOnly: true },
+            { value: 'search', label: 'Search', icon: <IconSearch />, iconOnly: true },
+            {
+              value: 'changes',
+              label: 'Changes',
+              icon: <IconBranch />,
+              iconOnly: true,
+            },
+            { value: 'terminal', label: 'Terminal', icon: <IconTerminal />, iconOnly: true },
+          ]}
+        />
+        <span className="flex-1" />
+        {/* The header's toggle closes it on wide screens; here the sidebar covers the header. */}
+        <IconButton label="Close sidebar (terminals keep running)" onClick={onClose} className="lg:hidden">
+          <IconPanelRightClose />
+        </IconButton>
+      </div>
+
+      {(['files', 'changes'] as const).map((mode) => (
+        <div key={mode} className={`min-h-0 flex-1 overflow-auto ${tab === mode ? '' : 'hidden'}`}>
+          <FileTree
+            task={task}
+            mode={mode === 'files' ? 'all' : 'changes'}
+            selected={selectedFile}
+            onOpen={onOpenFile}
+            onRemoved={onFilesRemoved}
+          />
+        </div>
+      ))}
+
+      <div className={`min-h-0 flex-1 ${tab === 'search' ? '' : 'hidden'}`}>
+        <SearchPanel task={task} focusNonce={searchNonce} onOpen={onOpenFile} />
+      </div>
+
+      {terminalStarted && (
+        <div className={`min-h-0 flex-1 ${tab === 'terminal' ? '' : 'hidden'}`}>
+          <Suspense fallback={<Loading className="h-full" />}>
+            <TerminalPanel taskId={task.id} visible={visible && tab === 'terminal'} onKill={onTerminalKill} />
+          </Suspense>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,33 @@
+import { FaGithub } from 'react-icons/fa'
+import { Link } from 'react-router-dom'
+import { IconChevronRight } from '@/icons'
+import { rowsClass, SettingsFrame } from '@/components/settings/SettingsFrame'
+import { GithubState } from '@/components/settings/GithubSettings'
+
+/** Every integration as a row: what it is, whether it's connected, and a way in. */
+export default function IntegrationsSettings() {
+  return (
+    <SettingsFrame title="Integrations" description="Accounts and services Lunal works with.">
+      <ul className={`${rowsClass} mt-8`}>
+        <li className="px-0!">
+          <Link
+            to="/settings/integrations/github"
+            className="flex items-center gap-3 px-4 py-3.5 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-wash"
+          >
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-[8px] bg-surface shadow-control">
+              <FaGithub className="size-[18px]" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium tracking-[-0.01em]">GitHub</span>
+              <span className="block truncate text-[12.5px] leading-[18px] text-fg-subtle">
+                Repositories the agent clones, and where its pull requests go
+              </span>
+            </span>
+            <GithubState />
+            <IconChevronRight className="size-4 shrink-0 text-fg-faint" />
+          </Link>
+        </li>
+      </ul>
+    </SettingsFrame>
+  )
+}

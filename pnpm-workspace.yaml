@@ -1,0 +1,15 @@
+packages:
+  - web
+  - core
+  - daemon
+  - shared
+  - landing
+  - cli
+
+onlyBuiltDependencies:
+  - '@prisma/engines'
+  - esbuild
+  - prisma
+
+ignoredBuiltDependencies:
+  - '@clerk/shared'

@@ -1,0 +1,97 @@
+# Builds the sandbox image (core/sandbox-image/Dockerfile) with the current
+# daemon and publishes it to GitHub's container registry, where Modal, Daytona
+# and Vercel sandboxes start from it. Also publishes the daemon itself, for
+# x64 and arm64, to R2 with a manifest of their hashes: core hands them to
+# sandboxes that lack it or run an older one (core/src/services/daemon-binary.ts).
+# Needs the R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET
+# secrets for that; without them only the image is built. Runs when the daemon
+# or the image changes, or by hand.
+name: Sandbox image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - daemon/**
+      - shared/**
+      - core/sandbox-image/**
+      - .dockerignore
+      - .github/workflows/sandbox-image.yml
+  workflow_dispatch:
+
+concurrency:
+  group: sandbox-image
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Compile the daemon
+        run: |
+          pnpm install --frozen-lockfile --filter daemon...
+          pnpm --filter daemon compile:linux-x64
+          pnpm --filter daemon compile:linux-arm64
+
+      - name: Publish the daemon to R2
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          AWS_DEFAULT_REGION: auto
+          # R2 takes only the checksums it asks for.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_BUCKET" ]; then echo "No R2 secrets: skipping."; exit 0; fi
+          endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          x64=$(sha256sum daemon/dist/lunal-daemon-linux-x64 | cut -c1-64)
+          arm64=$(sha256sum daemon/dist/lunal-daemon-linux-arm64 | cut -c1-64)
+          for target in linux-x64 linux-arm64; do
+            aws s3 cp "daemon/dist/lunal-daemon-$target" "s3://$R2_BUCKET/daemon/lunal-daemon-$target" --endpoint-url "$endpoint" --content-type application/octet-stream
+          done
+          # The manifest last, so it never names binaries that aren't there yet.
+          printf '{"build":"%s","sha256":{"linux-x64":"%s","linux-arm64":"%s"}}' "$GITHUB_SHA" "$x64" "$arm64" > manifest.json
+          aws s3 cp manifest.json "s3://$R2_BUCKET/daemon/manifest.json" --endpoint-url "$endpoint" --content-type application/json
+
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/lunal-sandbox
+          tags: |
+            type=raw,value=latest
+            type=sha,format=short
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: core/sandbox-image/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

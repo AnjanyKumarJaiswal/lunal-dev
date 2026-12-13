@@ -1,0 +1,427 @@
+import { env } from '../config/env.js'
+import type { Sandbox } from '../generated/prisma/client.js'
+import { badRequest, conflict, HttpError, notFoundError } from '../lib/http-error.js'
+import { prisma } from '../lib/prisma.js'
+import { toHttpError } from '../sandbox/errors.js'
+import {
+  ProviderError,
+  type Credentials,
+  type ExecInput,
+  type MachineSize,
+  type SandboxProvider,
+  type SandboxState,
+} from '../sandbox/types.js'
+import { daemonStatus, disconnectDaemon } from './daemon-gateway.js'
+import {
+  getCredential,
+  markCredentialInvalid,
+  requireProvider,
+  revealCredentials,
+} from './credential-service.js'
+
+export const ACTIVE_STATUSES = ['STARTING', 'RUNNING', 'STOPPED'] as const
+const DEFAULT_TIMEOUT_MS = 30 * 60_000
+
+const isTerminal = (status: SandboxState) => status === 'TERMINATED' || status === 'ERROR'
+
+export const toSandboxDto = (sandbox: Sandbox) => ({
+  id: sandbox.id,
+  provider: sandbox.provider,
+  credentialId: sandbox.credentialId,
+  externalId: sandbox.externalId,
+  status: sandbox.status,
+  template: sandbox.template,
+  pauseWhenIdle: sandbox.pauseWhenIdle,
+  lastActiveAt: sandbox.lastActiveAt,
+  lastError: sandbox.lastError,
+  /** Each cloned repo: owner/name, base and work branches, path, pull request. */
+  repos: Array.isArray(sandbox.repos) ? sandbox.repos : [],
+  /** Where the agent works: the one repo, or the folder holding several. Null until cloned. */
+  workPath: sandbox.repoPath,
+  daemon: daemonStatus(sandbox.id),
+  createdAt: sandbox.createdAt,
+  terminatedAt: sandbox.terminatedAt,
+})
+
+const setStatus = (id: string, status: SandboxState, lastError?: string) =>
+  prisma.sandbox.update({
+    where: { id },
+    data: {
+      status,
+      ...(lastError !== undefined && { lastError }),
+      ...(isTerminal(status) && { terminatedAt: new Date() }),
+    },
+  })
+
+interface CallContext {
+  provider: SandboxProvider
+  credentialId: string
+  /** Set for calls against an existing sandbox, so a vanished one can be detected. */
+  live?: { sandboxId: string; externalId: string; credentials: Credentials }
+}
+
+/**
+ * Runs a provider call and keeps our records in step with what the provider
+ * reports: rejected keys flag the credential, a sandbox the provider no
+ * longer knows is marked terminated.
+ */
+const providerCall = async <T>(context: CallContext, fn: () => Promise<T>): Promise<T> => {
+  try {
+    return await fn()
+  } catch (error) {
+    if (!(error instanceof ProviderError)) throw error
+    const name = context.provider.info.name
+
+    if (error.kind === 'auth') await markCredentialInvalid(context.credentialId, name)
+
+    // "Not found" may mean the sandbox is gone, or just something inside it.
+    if (error.kind === 'not_found' && context.live) {
+      const { sandboxId, externalId, credentials } = context.live
+      const state = await context.provider.getState(credentials, externalId).catch(() => undefined)
+      if (state === 'TERMINATED') {
+        await setStatus(sandboxId, 'TERMINATED')
+        throw new HttpError(410, 'sandbox_gone', `This sandbox no longer exists on ${name}.`)
+      }
+    }
+    throw toHttpError(error, name)
+  }
+}
+
+export const listSandboxes = (userId: string, options: { activeOnly: boolean }) =>
+  prisma.sandbox.findMany({
+    where: { userId, ...(options.activeOnly && { status: { in: [...ACTIVE_STATUSES] } }) },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+  })
+
+export const getSandbox = async (userId: string, id: string) => {
+  const sandbox = await prisma.sandbox.findFirst({ where: { id, userId } })
+  if (!sandbox) throw notFoundError('Sandbox not found.')
+  return sandbox
+}
+
+export interface CreateSandboxRequest {
+  credentialId: string
+  template?: string
+  /** A provider snapshot to start from instead of the template. */
+  snapshot?: string
+  /** Ignored where the provider has no sizes. */
+  size?: MachineSize
+  env?: Record<string, string>
+  /** Lifetime. Also the fallback when `pauseWhenIdle` is asked of a provider that can't pause. */
+  timeoutMs?: number
+  ports?: number[]
+  /** Pause after the user's idle timeout instead of dying at `timeoutMs`, where the provider can. */
+  pauseWhenIdle?: boolean
+}
+
+/** Idle timeouts by user, so frequent calls don't each hit the database. */
+const idleCache = new Map<string, { ms: number; at: number }>()
+const IDLE_CACHE_MS = 60_000
+
+/** How long the user's sandboxes may sit idle before pausing. */
+export const idleTimeoutMs = async (userId: string) => {
+  const cached = idleCache.get(userId)
+  if (cached && Date.now() - cached.at < IDLE_CACHE_MS) return cached.ms
+  const { sandboxIdleMinutes } = await prisma.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { sandboxIdleMinutes: true },
+  })
+  const ms = sandboxIdleMinutes * 60_000
+  idleCache.set(userId, { ms, at: Date.now() })
+  return ms
+}
+
+export const SETTING_LIMITS = {
+  sandboxIdleMinutes: { min: 1, max: 60 },
+  sandboxDeleteDays: { min: 1, max: 90 },
+} as const
+
+/** Idle minutes apply from the next activity on running sandboxes; delete days at the next sweep. */
+export const updateSandboxSettings = async (
+  userId: string,
+  input: {
+    sandboxIdleMinutes?: number
+    sandboxDeleteDays?: number
+    defaultAgentCredentialId?: string | null
+    defaultModel?: string | null
+    defaultEffort?: string | null
+  },
+) => {
+  const user = await prisma.user.update({ where: { id: userId }, data: input })
+  if (input.sandboxIdleMinutes !== undefined) {
+    idleCache.delete(userId)
+    // Running sandboxes pick up the new value on their next call.
+    const sandboxes = await prisma.sandbox.findMany({ where: { userId, pauseWhenIdle: true }, select: { id: true } })
+    for (const sandbox of sandboxes) {
+      const entry = awake.get(sandbox.id)
+      if (entry) entry.deadline = 0
+    }
+  }
+  return user
+}
+
+export const createSandbox = async (userId: string, input: CreateSandboxRequest) => {
+  const credential = await getCredential(userId, input.credentialId, 'SANDBOX')
+  const provider = requireProvider(credential.provider)
+
+  if (credential.status === 'INVALID') {
+    throw conflict('credential_invalid', `${provider.info.name} rejected this credential. Update the API key first.`)
+  }
+
+  const active = await prisma.sandbox.count({ where: { userId, status: { in: [...ACTIVE_STATUSES] } } })
+  if (active >= env.MAX_ACTIVE_SANDBOXES_PER_USER) {
+    throw conflict('sandbox_limit', `You can run up to ${env.MAX_ACTIVE_SANDBOXES_PER_USER} sandboxes at once.`)
+  }
+
+  const template = input.snapshot ? `snapshot:${input.snapshot}` : input.template?.trim() || provider.info.defaultTemplate || null
+  const option = provider.info.sizes.find((candidate) => candidate.id === input.size)
+  if (option?.unavailable) throw badRequest('size_unavailable', `${option.unavailable}. Pick a smaller size.`)
+  const size = option?.id
+  const pauseWhenIdle = !!input.pauseWhenIdle && provider.info.capabilities.pauseWhenIdle
+  // Pausing ones: the idle time. Ones Lunal pauses or saves when idle, and keeps up while used: the idle time and room for that.
+  const timeoutMs = pauseWhenIdle
+    ? await idleTimeoutMs(userId)
+    : input.pauseWhenIdle && provider.keepAwake
+      ? (await idleTimeoutMs(userId)) + RETIRE_MARGIN_MS
+      : (input.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+
+  // Record first, so the provider-side sandbox can be tagged with our id and
+  // a crash mid-create leaves a traceable row rather than an invisible VM.
+  const sandbox = await prisma.sandbox.create({
+    data: { userId, credentialId: credential.id, provider: provider.info.id, template, pauseWhenIdle },
+  })
+
+  try {
+    const created = await providerCall({ provider, credentialId: credential.id }, () =>
+      provider.create(revealCredentials(credential), {
+        sandboxId: sandbox.id,
+        template: input.snapshot ? undefined : (template ?? undefined),
+        snapshot: input.snapshot,
+        size,
+        env: input.env,
+        timeoutMs,
+        pauseWhenIdle,
+        ports: input.ports,
+        labels: { 'lunal-sandbox-id': sandbox.id, 'lunal-user-id': userId },
+      }),
+    )
+    const { count } = await prisma.sandbox.updateMany({
+      where: { id: sandbox.id, status: 'STARTING' },
+      data: { externalId: created.externalId, status: created.state, ...(created.template && { template: created.template }) },
+    })
+    if (count === 0) {
+      // Destroyed while the provider was still creating it: don't leak the VM.
+      await provider.destroy(revealCredentials(credential), created.externalId).catch(() => {})
+      await prisma.sandbox.update({ where: { id: sandbox.id }, data: { externalId: created.externalId } })
+      throw conflict('sandbox_cancelled', 'Sandbox was terminated while starting.')
+    }
+    return await prisma.sandbox.findUniqueOrThrow({ where: { id: sandbox.id } })
+  } catch (error) {
+    if (error instanceof HttpError && error.code === 'sandbox_cancelled') throw error
+    // HttpError messages are already client-safe; anything else stays in the logs.
+    await setStatus(sandbox.id, 'ERROR', error instanceof HttpError ? error.message : 'Failed to start.')
+    throw error
+  }
+}
+
+/** Loads a sandbox the caller owns that is alive on the provider, plus what's needed to talk to it. */
+export const resolveLive = async (userId: string, id: string) => {
+  const sandbox = await getSandbox(userId, id)
+  if (isTerminal(sandbox.status)) throw conflict('sandbox_not_running', `Sandbox is ${sandbox.status.toLowerCase()}.`)
+  if (!sandbox.externalId) throw conflict('sandbox_starting', 'Sandbox is still starting.')
+
+  const credential = await getCredential(userId, sandbox.credentialId)
+  const provider = requireProvider(sandbox.provider)
+  const externalId = sandbox.externalId
+  const credentials = revealCredentials(credential)
+  const context: CallContext = {
+    provider,
+    credentialId: credential.id,
+    live: { sandboxId: sandbox.id, externalId, credentials },
+  }
+  return { sandbox, provider, externalId, credentials, context }
+}
+
+type Live = Awaited<ReturnType<typeof resolveLive>>
+
+/** Slack past the needed deadline, so a burst of calls refreshes it at most about once a minute. */
+const AWAKE_SLACK_MS = 60_000
+/** A call that ends this much before its deadline hands the sandbox back to the idle timer at once. */
+const SHRINK_AFTER_MS = 5 * 60_000
+/**
+ * Sandboxes that don't pause on their own live this much past their idle
+ * time: Lunal pauses them, or saves their work and removes them, once they're
+ * idle, and that save needs time before the provider's own timer ends them.
+ */
+export const RETIRE_MARGIN_MS = 20 * 60_000
+/** How often a sandbox kept up without a deadline (no keepAwake) records that it's in use. */
+const TOUCH_EVERY_MS = 60_000
+
+/**
+ * For sandboxes that pause when idle: the deadline last set on the provider,
+ * the calls in flight, and a chain that keeps deadline updates in order.
+ * In-process only; after a restart the first call sets a fresh deadline.
+ */
+const awake = new Map<string, { inflight: number; deadline: number; chain: Promise<unknown> }>()
+/** When each sandbox without keepAwake last recorded use. */
+const touched = new Map<string, number>()
+
+/**
+ * Runs `fn` against a live sandbox, keeping it up for `busyMs` (how long `fn`
+ * may take) plus the user's idle timeout, and resuming it if it's paused.
+ * When the last call ends, one that pauses on its own pauses after the idle
+ * timeout; one that doesn't is paused or saved by Lunal then
+ * (`retireIdleSandboxes`), and lives a margin longer for that. Without
+ * keepAwake there's no deadline to move: its use is just recorded.
+ */
+const whileAwake = async <T>(userId: string, live: Live, busyMs: number, fn: () => Promise<T>): Promise<T> => {
+  const { sandbox, provider, credentials, externalId, context } = live
+  const keepAwake = provider.keepAwake
+  if (!keepAwake) {
+    // Nothing to extend, but its use counts: Lunal ends idle sandboxes by when they were last used.
+    if (Date.now() - (touched.get(sandbox.id) ?? 0) > TOUCH_EVERY_MS) {
+      touched.set(sandbox.id, Date.now())
+      await prisma.sandbox.updateMany({ where: { id: sandbox.id, status: { in: [...ACTIVE_STATUSES] } }, data: { lastActiveAt: new Date() } })
+    }
+    return fn()
+  }
+
+  // One that doesn't pause on its own also needs room for Lunal to pause or save it once idle.
+  const idle = (await idleTimeoutMs(userId)) + (sandbox.pauseWhenIdle ? 0 : RETIRE_MARGIN_MS)
+  let entry = awake.get(sandbox.id)
+  if (!entry) awake.set(sandbox.id, (entry = { inflight: 0, deadline: 0, chain: Promise.resolve() }))
+  const state = entry
+  const setDeadline = (deadline: number) => {
+    state.deadline = deadline
+    const update = state.chain.then(() =>
+      providerCall(context, () => keepAwake(credentials, externalId, Math.max(60_000, deadline - Date.now()))),
+    )
+    state.chain = update.catch(() => {})
+    return update
+  }
+
+  state.inflight++
+  try {
+    const needed = Date.now() + busyMs + idle
+    if (state.deadline < needed) {
+      await setDeadline(needed + AWAKE_SLACK_MS).catch((error: unknown) => {
+        // The next call retries rather than trusting a deadline that never landed.
+        state.deadline = 0
+        throw error
+      })
+      // Rides on the deadline refresh, so it's written about once a minute at most.
+      // Keeping it awake resumes it, so it's running again if it had paused.
+      await prisma.sandbox.updateMany({
+        where: { id: sandbox.id, status: { in: [...ACTIVE_STATUSES] } },
+        data: { lastActiveAt: new Date(), status: 'RUNNING' },
+      })
+    }
+    return await fn()
+  } finally {
+    state.inflight--
+    const idleDeadline = Date.now() + idle
+    if (state.inflight === 0 && state.deadline > idleDeadline + SHRINK_AFTER_MS) {
+      void setDeadline(idleDeadline).catch(() => {})
+    }
+  }
+}
+
+/** Asks the provider for the current state and stores it. */
+export const refreshSandbox = async (userId: string, id: string) => {
+  const sandbox = await getSandbox(userId, id)
+  if (isTerminal(sandbox.status) || !sandbox.externalId) return sandbox
+
+  const { provider, credentials, externalId, context } = await resolveLive(userId, id)
+  const state = await providerCall(context, () => provider.getState(credentials, externalId))
+  return state === sandbox.status ? sandbox : setStatus(id, state)
+}
+
+export const getSandboxPreviewUrl = async (userId: string, id: string, port: number) => {
+  const live = await resolveLive(userId, id)
+  const { provider, credentials, externalId, context } = live
+  const getPreviewUrl = provider.getPreviewUrl
+  if (!getPreviewUrl) throw new HttpError(400, 'preview_unsupported', `${provider.info.name} has no preview URLs of its own.`)
+  return whileAwake(userId, live, 0, () =>
+    providerCall(context, () => getPreviewUrl(credentials, externalId, port)),
+  )
+}
+
+/**
+ * Runs `fn` against a live sandbox, keeping one that pauses when idle awake
+ * for `busyMs` plus the idle timeout, and resuming it first if it's paused.
+ */
+export const withSandboxAwake = async <T>(userId: string, id: string, busyMs: number, fn: () => Promise<T>) =>
+  whileAwake(userId, await resolveLive(userId, id), busyMs, fn)
+
+/**
+ * For frequent activity (typing in a terminal): a function that counts as
+ * use of the sandbox, so one that pauses when idle stays awake. Cheap to
+ * call often: the provider hears about it about once a minute at most.
+ */
+export const sandboxToucher = async (userId: string, id: string) => {
+  const live = await resolveLive(userId, id)
+  return () => void whileAwake(userId, live, 0, async () => {}).catch(() => {})
+}
+
+/**
+ * Runs one command through the provider's own API. Only for starting the
+ * daemon: everything else goes through it.
+ */
+export const execOnProvider = async (userId: string, id: string, input: ExecInput) => {
+  const live = await resolveLive(userId, id)
+  const { provider, credentials, externalId, context, sandbox } = live
+  const result = await whileAwake(userId, live, input.timeoutMs, () =>
+    providerCall(context, () => provider.exec(credentials, externalId, input)),
+  )
+  // Exec resumes a paused sandbox on most providers.
+  if (sandbox.status !== 'RUNNING') await setStatus(id, 'RUNNING')
+  return result
+}
+
+/** A call through us is in flight on this sandbox. */
+export const isSandboxBusy = (id: string) => (awake.get(id)?.inflight ?? 0) > 0
+
+/** Destroys the provider-side sandbox, whatever our row says. Must succeed if it's already gone. */
+/**
+ * Pauses a sandbox that doesn't pause on its own, memory and all (the
+ * provider's `pause`). The next call through us resumes it.
+ */
+export const pauseOnProvider = async (userId: string, sandbox: Sandbox) => {
+  const provider = requireProvider(sandbox.provider)
+  if (!provider.pause || !sandbox.externalId) return false
+  const credential = await getCredential(userId, sandbox.credentialId)
+  await providerCall({ provider, credentialId: credential.id }, () => provider.pause!(revealCredentials(credential), sandbox.externalId!))
+  // Forget its deadline, so the next call resumes it.
+  awake.delete(sandbox.id)
+  await prisma.sandbox.updateMany({ where: { id: sandbox.id, status: 'RUNNING' }, data: { status: 'STOPPED' } })
+  return true
+}
+
+export const destroyOnProvider = async (userId: string, sandbox: Sandbox) => {
+  awake.delete(sandbox.id)
+  touched.delete(sandbox.id)
+  disconnectDaemon(sandbox.id)
+  if (!sandbox.externalId) return
+  const credential = await getCredential(userId, sandbox.credentialId)
+  const provider = requireProvider(sandbox.provider)
+  await providerCall({ provider, credentialId: credential.id }, () =>
+    provider.destroy(revealCredentials(credential), sandbox.externalId!),
+  )
+}
+
+/** Deletes a provider snapshot. Idempotent; a key that no longer works leaves it behind. */
+export const deleteProviderSnapshot = async (userId: string, credentialId: string, snapshotId: string) => {
+  const credential = await getCredential(userId, credentialId)
+  const provider = requireProvider(credential.provider)
+  if (!provider.deleteSnapshot) return
+  await providerCall({ provider, credentialId }, () => provider.deleteSnapshot!(revealCredentials(credential), snapshotId))
+}
+
+/** Destroys the sandbox on the provider. Idempotent. */
+export const destroySandbox = async (userId: string, id: string) => {
+  const sandbox = await getSandbox(userId, id)
+  if (isTerminal(sandbox.status)) return sandbox
+  await destroyOnProvider(userId, sandbox)
+  return setStatus(id, 'TERMINATED')
+}

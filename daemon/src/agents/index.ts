@@ -1,0 +1,204 @@
+import type { AccessMode, AgentEvent, AgentEventEnvelope, AgentKind, PromptPart, RequestReply } from '@lunal/shared'
+import { log } from '../log.ts'
+import * as p from '../params.ts'
+import { MethodError, type Rpc } from '../rpc.ts'
+import { acpDriver } from './acp.ts'
+import { claudeDriver } from './claude.ts'
+import { codexDriver } from './codex.ts'
+import { copilotDriver } from './copilot.ts'
+import { cursorDriver } from './cursor.ts'
+import { museDriver } from './muse.ts'
+import { piDriver } from './pi.ts'
+import type { Driver, DriverFactory, StreamEvent } from './driver.ts'
+import { checkLogin, expandHome, parseLogin, placeLogin } from './logins.ts'
+import { opencodeDriver } from './opencode.ts'
+import { qwenDriver } from './qwen.ts'
+
+/*
+ * Runs coding agents for core. Each chat is a conversation with one agent,
+ * whose process stays up between runs (closed after a while idle, then
+ * resumed from its session id). Events are numbered per run and kept a while
+ * after it ends, so core can catch up after the link drops: runs keep going
+ * without it.
+ */
+
+/** Exported for driver tests. */
+export const DRIVERS: Record<AgentKind, DriverFactory> = {
+  'claude-code': claudeDriver,
+  codex: codexDriver,
+  opencode: opencodeDriver,
+  gemini: acpDriver(['gemini', '--acp']),
+  qwen: qwenDriver,
+  copilot: copilotDriver,
+  cursor: cursorDriver,
+  goose: acpDriver(['goose', 'acp']),
+  // Kimi Code (the kimi-cli it replaced is retired), over ACP.
+  kimi: acpDriver(['kimi', 'acp']),
+  pi: piDriver,
+  muse: museDriver,
+  // Any agent from the ACP registry: core sends the command to run it.
+  acp: (setup) => {
+    const command = JSON.parse(setup.env.LUNAL_ACP_COMMAND ?? '[]') as string[]
+    if (!command.length) throw new Error('No ACP agent command was given.')
+    return acpDriver(command)(setup)
+  },
+  kiro: acpDriver(['kiro-cli', 'acp']),
+}
+
+const IDLE_CLOSE_MS = 30 * 60_000
+/** How long a finished run's events stay for catching up. */
+const KEEP_ENDED_MS = 10 * 60_000
+/** How often a running agent's login file is checked for a refresh. */
+const LOGIN_CHECK_MS = 30_000
+const MAX_EVENTS_PER_RUN = 20_000
+const MAX_CHATS = 20
+
+interface Chat {
+  agent: AgentKind
+  cwd: string
+  envKey: string
+  driver: Driver
+  runId: string | null
+  idle: ReturnType<typeof setTimeout> | null
+}
+
+interface RunLog {
+  chatId: string
+  seq: number
+  events: AgentEventEnvelope[]
+  ended: boolean
+}
+
+const chats = new Map<string, Chat>()
+const runs = new Map<string, RunLog>()
+
+const ACCESS: AccessMode[] = ['full', 'confirm', 'plan']
+
+const promptParts = (raw: unknown): PromptPart[] => {
+  if (!Array.isArray(raw) || !raw.length || raw.length > 50) throw new MethodError('invalid_params', 'The prompt needs 1–50 parts.')
+  return raw.map((part) => {
+    const item = p.object(part)
+    if (item.kind === 'text') return { kind: 'text', text: p.string(item, 'text', 1_000_000) }
+    if (item.kind === 'file') return { kind: 'file', path: p.string(item, 'path') }
+    if (item.kind === 'image') return { kind: 'image', mime: p.string(item, 'mime', 100), base64: p.string(item, 'base64', 20_000_000) }
+    throw new MethodError('invalid_params', 'Unknown prompt part.')
+  })
+}
+
+const closeChat = (chatId: string) => {
+  const chat = chats.get(chatId)
+  if (!chat) return
+  chats.delete(chatId)
+  if (chat.idle) clearTimeout(chat.idle)
+  chat.driver.close()
+}
+
+const restIdle = (chatId: string, chat: Chat) => {
+  if (chat.idle) clearTimeout(chat.idle)
+  chat.idle = setTimeout(() => {
+    if (!chat.runId) closeChat(chatId)
+  }, IDLE_CLOSE_MS)
+}
+
+export const registerAgents = (rpc: Rpc) => {
+  const record = (runId: string, log: RunLog, body: StreamEvent) => {
+    if (log.ended) return
+    const event = { ...body, runId, at: Date.now() } as AgentEvent
+    const envelope: AgentEventEnvelope = { chatId: log.chatId, seq: ++log.seq, event }
+    log.events.push(envelope)
+    if (log.events.length > MAX_EVENTS_PER_RUN) log.events.splice(0, log.events.length - MAX_EVENTS_PER_RUN)
+    if (event.type === 'run.end') log.ended = true
+    rpc.emit('agent.event', envelope)
+  }
+
+  rpc.on('agent.start', async (raw) => {
+    const params = p.object(raw)
+    const chatId = p.string(params, 'chatId', 100)
+    const runId = p.string(params, 'runId', 100)
+    const agent = p.string(params, 'agent', 40) as AgentKind
+    if (!(agent in DRIVERS)) throw new MethodError('invalid_params', `Lunal can’t run "${agent}".`)
+    const cwd = p.path(params, 'cwd')
+    // A leading ~/ in a setting (a login's folder, say) is this user's home.
+    const env = Object.fromEntries(Object.entries(p.env(params) ?? {}).map(([key, value]) => [key, expandHome(value)]))
+    const login = parseLogin(params)
+    const sessionId = p.optionalString(params, 'sessionId', 500)
+    const history = p.optionalString(params, 'history', 200_000)
+    const prompt = p.object(params.prompt)
+    const access = String(prompt.access) as AccessMode
+    if (!ACCESS.includes(access)) throw new MethodError('invalid_params', 'Unknown access mode.')
+    const parts = promptParts(prompt.parts)
+    const model = p.optionalString(prompt, 'model', 200)
+    const effort = p.optionalString(prompt, 'effort', 40)
+    if (runs.has(runId)) throw new MethodError('exists', 'That run already started.')
+
+    const envKey = JSON.stringify(Object.entries(env).sort())
+    let chat = chats.get(chatId)
+    if (chat?.runId) throw new MethodError('busy', 'This chat is still running.')
+    const reportLogin = (content: string) => login && rpc.emit('agent.login', { id: login.id, content })
+    // A new login (pasted again, say) needs a fresh process to pick it up.
+    if (login && (await placeLogin(login, reportLogin)) === 'written' && chat) {
+      closeChat(chatId)
+      chat = undefined
+    }
+    // A different agent, folder or keys: a fresh process.
+    if (chat && (chat.agent !== agent || chat.cwd !== cwd || chat.envKey !== envKey)) {
+      closeChat(chatId)
+      chat = undefined
+    }
+    if (!chat) {
+      if (chats.size >= MAX_CHATS) {
+        const idle = [...chats.entries()].find(([, item]) => !item.runId)
+        if (!idle) throw new MethodError('too_many', 'Too many agents are running in this sandbox.')
+        closeChat(idle[0])
+      }
+      chat = { agent, cwd, envKey, driver: DRIVERS[agent]({ cwd, env, sessionId, history }), runId: null, idle: null }
+      chats.set(chatId, chat)
+    }
+
+    const current = chat
+    current.runId = runId
+    if (current.idle) clearTimeout(current.idle)
+    const runLog: RunLog = { chatId, seq: 0, events: [], ended: false }
+    runs.set(runId, runLog)
+    const emit = (event: StreamEvent) => record(runId, runLog, event)
+    emit({ type: 'run.start', agent, model })
+    // The agent may refresh its login mid-run: each change goes back to core before the run ends.
+    const watchLogin = login ? setInterval(() => void checkLogin(login, reportLogin), LOGIN_CHECK_MS) : null
+
+    void current.driver
+      .run({ runId, parts, model, effort, access, emit })
+      .catch((error: unknown) => ({ result: 'failed' as const, error: error instanceof Error ? error.message : String(error) }))
+      .then(async (outcome) => {
+        if (watchLogin) clearInterval(watchLogin)
+        if (login) await checkLogin(login, reportLogin).catch(() => {})
+        emit({ type: 'run.end', result: outcome.result, error: outcome.error })
+        current.runId = null
+        restIdle(chatId, current)
+        setTimeout(() => runs.delete(runId), KEEP_ENDED_MS)
+      })
+      .catch((error: unknown) => log.error('agent run', { runId, error: String(error) }))
+    return { started: true as const }
+  })
+
+  rpc.on('agent.replay', async (raw) => {
+    const params = p.object(raw)
+    const runLog = runs.get(p.string(params, 'runId', 100))
+    if (!runLog) throw new MethodError('not_found', 'That run isn’t here (finished long ago, or the sandbox restarted).')
+    const after = typeof params.after === 'number' ? params.after : 0
+    return { events: runLog.events.filter((item) => item.seq > after), ended: runLog.ended }
+  })
+
+  rpc.on('agent.close', async (raw) => {
+    closeChat(p.string(p.object(raw), 'chatId', 100))
+    return null
+  })
+
+  rpc.onNotify('agent.input', (raw) => {
+    const params = p.object(raw)
+    const chat = chats.get(p.string(params, 'chatId', 100))
+    const input = p.object(params.input)
+    if (!chat?.runId || input.runId !== chat.runId) return
+    if (input.type === 'stop') chat.driver.stop()
+    else if (input.type === 'reply') chat.driver.reply(p.string(input, 'requestId', 500), p.object(input.reply) as RequestReply)
+  })
+}

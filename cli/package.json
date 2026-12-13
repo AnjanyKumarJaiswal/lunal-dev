@@ -1,0 +1,26 @@
+{
+  "name": "lunal-cli",
+  "version": "0.1.2",
+  "description": "Sign your coding agents in to Lunal with your own plans.",
+  "type": "module",
+  "license": "FSL-1.1-MIT",
+  "bin": {
+    "lunal-cli": "dist/main.js",
+    "lunal": "dist/main.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/main.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "~7.0.2"
+  }
+}

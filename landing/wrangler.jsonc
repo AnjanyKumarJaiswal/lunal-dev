@@ -1,0 +1,11 @@
+// Static site on Workers: serve the Astro build as assets, no server code.
+// With this file here, `wrangler deploy` uses it instead of auto-configuring
+// the project (which adds the Cloudflare adapter, KV and Images bindings).
+{
+  "name": "lunal-landing",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page"
+  }
+}

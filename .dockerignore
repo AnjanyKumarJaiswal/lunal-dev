@@ -1,0 +1,4 @@
+# The sandbox image (core/sandbox-image/Dockerfile) builds from the repo root
+# but only needs the daemon binary.
+*
+!daemon/dist/lunal-daemon-linux-x64

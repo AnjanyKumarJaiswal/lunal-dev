@@ -1,0 +1,66 @@
+import AppLoader from "@/components/shared/AppLoader"
+import Button from "@/components/ui/Button"
+import { EmptyState } from "@/components/ui/Card"
+import { useGetMe } from "@/hooks/useMe"
+import { toast } from "@/lib/toast"
+import { useAuth, useClerk } from "@clerk/react"
+import { useEffect } from "react"
+import { IconOffline } from "@/icons"
+import { useNavigate } from "react-router-dom"
+
+export default function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { data: user, isLoading, isError, refetch } = useGetMe()
+  const { isLoaded, isSignedIn } = useAuth()
+  const clerk = useClerk()
+  const navigate = useNavigate()
+
+  // Right after sign-in the live Clerk client already has an active session,
+  // but the React auth state (isSignedIn) can lag a render or two behind.
+  // Treat that window as still loading - redirecting on it is what bounced
+  // freshly signed-in users back to the auth page.
+  const isSessionSettling =
+    isLoaded && !isSignedIn && clerk.session?.status === "active"
+
+  // The backend definitively rejected a signed-in Clerk session (blocked or
+  // unverified account). End the session so /auth doesn't bounce straight
+  // back here.
+  const isRejected = isLoaded && !!isSignedIn && !isLoading && !isError && !user
+
+  useEffect(() => {
+    if (isLoading || isSessionSettling || isError) return
+
+    if (isRejected) {
+      toast.error("Your account can't access this app.")
+      void clerk.signOut(() => navigate("/auth", { replace: true }))
+      return
+    }
+
+    if (!user) navigate("/auth", { replace: true })
+  }, [user, isLoading, isSessionSettling, isError, isRejected, clerk, navigate])
+
+  if (isLoading || isSessionSettling) {
+    return <AppLoader message="Signing you in…" />
+  }
+
+  // Backend unreachable or erroring: keep the session and let the user retry.
+  if (isError) {
+    return (
+      <EmptyState
+        className="min-h-screen justify-center"
+        icon={<IconOffline />}
+        title="Couldn't reach the server"
+        description="Check your connection, then try again."
+      >
+        <Button variant="primary" size="sm" onClick={() => void refetch()}>
+          Try again
+        </Button>
+      </EmptyState>
+    )
+  }
+
+  if (!user) {
+    return null
+  }
+
+  return <>{children}</>
+}

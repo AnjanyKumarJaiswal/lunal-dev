@@ -1,0 +1,23 @@
+---
+// The animated dot canvas (see scripts/dot-field.ts). The caller positions and
+// sizes it with `class`; `fade` fades out that fraction of the bottom.
+// Other attributes (data-reveal, style) pass through to the canvas.
+import type { HTMLAttributes } from 'astro/types'
+
+interface Props extends HTMLAttributes<'canvas'> {
+  fade?: number
+}
+
+const { fade = 0, class: className, ...rest } = Astro.props
+---
+
+<canvas
+  class:list={['pointer-events-none text-dots [image-rendering:pixelated]', className]}
+  data-dot-field
+  data-fade={fade}
+  {...rest}
+></canvas>
+
+<script>
+  import '../scripts/dot-field'
+</script>

@@ -1,0 +1,382 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+/// Local mirror of a Clerk user. Clerk owns identity (credentials, sessions,
+/// email verification); this table owns app data and authorization (role).
+model User {
+  id                 String   @id @default(cuid())
+  clerkId            String   @unique
+  email              String
+  emailVerified      Boolean  @default(false)
+  firstName          String?
+  lastName           String?
+  imageUrl           String?
+  /// App-level authorization. Never derived from Clerk or the client.
+  role               Role     @default(USER)
+  /// Mirrored from Clerk (banned or locked). Blocks API access immediately.
+  blocked            Boolean  @default(false)
+  /// Minutes of inactivity before a task's sandbox pauses, on providers that can pause.
+  sandboxIdleMinutes Int      @default(15)
+  /// Days a paused sandbox is kept after its last activity before it's deleted.
+  sandboxDeleteDays  Int      @default(7)
+  /// New-task defaults: the agent key (harness), its model and effort. Null = the first key / the agent's default.
+  defaultAgentCredentialId String?
+  defaultModel       String?
+  defaultEffort      String?
+  /// The new task page's picture: its key in R2 (backgrounds/<user>/<id>.<ext>). Null = none.
+  backgroundImage    String?
+  /// Clerk's updated_at of the version stored here. Older writes are dropped.
+  clerkUpdatedAt     DateTime
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  credentials ProviderCredential[]
+  sandboxes   Sandbox[]
+  github      GitHubConnection?
+  tasks       Task[]
+  environments Environment[]
+  feedback    Feedback[]
+
+  @@index([email])
+}
+
+/// Processed Clerk (Svix) webhook deliveries, for idempotency.
+model WebhookEvent {
+  id          String   @id
+  type        String
+  processedAt DateTime @default(now())
+}
+
+enum CredentialKind {
+  /// Sandbox/VM provider (E2B, Daytona, ...). See src/sandbox/registry.ts.
+  SANDBOX
+  /// Coding agent (Claude Code, Codex, ...). See src/agents/registry.ts.
+  AGENT
+}
+
+enum CredentialStatus {
+  /// Last check against the provider succeeded.
+  VALID
+  /// The provider rejected the credentials. Sandboxes can't be launched with it.
+  INVALID
+}
+
+/// A user's API credentials for a sandbox provider (E2B, Daytona, ...) or a
+/// coding agent (Claude Code, Codex, ...). Everything runs on the user's own
+/// accounts with these.
+model ProviderCredential {
+  id             String           @id @default(cuid())
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind           CredentialKind   @default(SANDBOX)
+  /// Connector id from the sandbox or agent registry, depending on `kind`.
+  provider       String
+  label          String
+  /// AES-256-GCM envelope of the JSON credential fields (see lib/crypto.ts).
+  /// Never returned by the API.
+  secret         String
+  /// Last 4 characters of the primary secret field, for display.
+  hint           String
+  status         CredentialStatus @default(VALID)
+  lastVerifiedAt DateTime?
+  lastError      String?
+  /// Agent keys: the account's usage limits as last reported (an AgentLimits from @lunal/shared).
+  limits         Json?
+  /// Agent keys: the models the agent offers this account, as it last listed them (AgentModel[] from @lunal/shared).
+  models         Json?
+  /// Agent keys: the slash commands the agent last listed (AgentCommand[] from @lunal/shared).
+  commands       Json?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  sandboxes Sandbox[]
+  environmentSnapshots EnvironmentSnapshot[]
+
+  @@unique([userId, label])
+  @@index([userId, kind, provider])
+}
+
+enum SandboxStatus {
+  /// Row created, provider call in flight.
+  STARTING
+  RUNNING
+  /// Stopped or paused by the provider (idle/timeout); may be resumable.
+  STOPPED
+  /// Destroyed, by us or by the provider. Terminal.
+  TERMINATED
+  /// Failed to start, or the provider reports an error state. Terminal.
+  ERROR
+}
+
+/// A sandbox (VM/container) running on a user's provider account.
+model Sandbox {
+  id             String             @id @default(cuid())
+  userId         String
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialId   String
+  credential     ProviderCredential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+  provider       String
+  /// The provider's id for the sandbox. Null until the provider call returns.
+  externalId     String?
+  status         SandboxStatus      @default(STARTING)
+  /// Template / snapshot / image / runtime the sandbox was started from.
+  template       String?
+  /// Pauses after the owner's idle timeout and resumes on use, instead of being
+  /// killed when its lifetime ends. Our calls keep it awake while they run.
+  pauseWhenIdle  Boolean            @default(false)
+  /// Last call through us that kept it awake (about once a minute while in use).
+  /// Pausing sandboxes idle past the owner's limit are deleted.
+  lastActiveAt   DateTime           @default(now())
+  lastError      String?
+  /// Repos cloned into the sandbox, in order: [{ fullName, baseBranch (PRs
+  /// target it), branch (the work branch, pushed), path, pullRequestUrl }].
+  /// Null = none yet.
+  repos          Json?
+  /// Where the agent works: the clone, or with several repos the folder that
+  /// holds them. Default cwd for agent runs, scripts and terminals.
+  repoPath       String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  terminatedAt   DateTime?
+
+  tasks Task[]
+
+  @@unique([provider, externalId])
+  @@index([userId, status])
+  @@index([credentialId, status])
+  @@index([pauseWhenIdle, status, lastActiveAt])
+}
+
+/// A user's linked GitHub account, via our GitHub App's user authorization.
+/// Repo access is always the intersection of what the user and the app's
+/// installations can reach, re-checked on every operation.
+model GitHubConnection {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  githubUserId Int      @unique
+  login        String
+  avatarUrl    String?
+  /// AES-256-GCM envelope of the user-to-server token set (see lib/crypto.ts).
+  secret       String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+enum TaskStatus {
+  /// Waiting for the next prompt.
+  IDLE
+  /// Sandbox, clone or agent run in progress.
+  RUNNING
+  /// The last run failed. A new prompt retries.
+  FAILED
+}
+
+/// A conversation with a coding agent about one repo. Runs in a sandbox that
+/// is created on demand and replaced if the provider has discarded it.
+model Task {
+  id                  String     @id @default(cuid())
+  userId              String
+  user                User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title               String
+  status              TaskStatus @default(IDLE)
+  /// The first repo, shown with the task.
+  repoFullName        String
+  /// Branch to start from. Null = the repo's default branch.
+  baseBranch          String?
+  /// Every repo the task works in, in order: [{ fullName, baseBranch }].
+  /// Null for tasks from before there could be several: just repoFullName.
+  repos               Json?
+  /// Sandbox provider credential new sandboxes are created with.
+  sandboxCredentialId String
+  /// Agent credential runs use. Not a relation: deleting a key shouldn't delete conversations.
+  agentCredentialId   String
+  model               String?
+  /// How hard the agent thinks (low … max). Null = the agent's default.
+  effort              String?
+  /// Where the task runs: repo, setup script, env vars. Null for tasks made before environments.
+  environmentId       String?
+  environment         Environment? @relation(fields: [environmentId], references: [id], onDelete: SetNull)
+  /// Machine size new sandboxes start with (xsmall … xlarge, see MACHINE_SIZES). Null = the provider's default.
+  size                String?
+  /// Current sandbox. Null before the first run or after it's discarded.
+  sandboxId           String?
+  sandbox             Sandbox?   @relation(fields: [sandboxId], references: [id], onDelete: SetNull)
+  /// Latest saved workspace in R2 (users/<userId>/tasks/<taskId>/snapshots/<snapshotId>/),
+  /// taken before an unused sandbox was deleted. Restored into the next sandbox, then cleared.
+  snapshotId          String?
+  archivedAt          DateTime?
+  /// Pinned tasks list first in the sidebar.
+  pinnedAt            DateTime?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  chats    TaskChat[]
+  messages TaskMessage[]
+
+  @@index([userId, archivedAt, updatedAt])
+}
+
+enum MessageRole {
+  USER
+  AGENT
+}
+
+enum MessageStatus {
+  RUNNING
+  DONE
+  FAILED
+  /// A prompt sent while the chat was still running: it starts when the run before it ends.
+  QUEUED
+}
+
+/// One conversation with the agent in a task (a tab). A task's chats share its
+/// sandbox and repo, each with its own agent session; they can run at once.
+model TaskChat {
+  id             String     @id @default(cuid())
+  taskId         String
+  task           Task       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  /// 0 for the task's first chat, then one more than the highest so far: "Claude Code", "Claude Code 1"…
+  number         Int
+  /// Written by the agent from the chat's first message; null until then.
+  title          String?
+  status         TaskStatus @default(IDLE)
+  /// The agent CLI's session id in the current sandbox, so follow-ups keep context.
+  agentSessionId String?
+  /// The agent key this chat runs with, picked before its first message. Null = the task's.
+  agentCredentialId String?
+  /// The chat's model and effort. Null = the task's.
+  model          String?
+  effort         String?
+  createdAt      DateTime   @default(now())
+
+  messages TaskMessage[]
+
+  @@unique([taskId, number])
+}
+
+model TaskMessage {
+  id         String        @id @default(cuid())
+  taskId     String
+  task       Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  chatId     String
+  chat       TaskChat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  role       MessageRole
+  status     MessageStatus @default(DONE)
+  /// Prompt, or the agent's final message.
+  content    String        @default("")
+  /// What the run is doing right now (starting sandbox, cloning, ...). RUNNING only.
+  phase      String?
+  /// The CLI's raw event stream, truncated. Agent messages only.
+  output     String?
+  /// What the agent did (text, tool calls), from before runs had the agent stream. Agent messages only.
+  steps      Json?
+  /// The agent's run (a RunState from @lunal/shared): its steps, requests and
+  /// usage, saved a few times a second while RUNNING. Agent messages only.
+  run        Json?
+  error      String?
+  durationMs Int?
+  /// The access mode a queued prompt runs with (full, edit, ask…). QUEUED only.
+  access     String?
+  createdAt  DateTime      @default(now())
+
+  @@index([taskId, createdAt])
+  @@index([chatId, createdAt])
+}
+
+/// Where tasks run: one or more repos plus what it takes to work on them.
+/// Set up once, picked for each new task instead of a repo.
+model Environment {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  /// The repos, in order: [{ fullName, baseBranch }]. A null branch is the
+  /// repo's default. Each is cloned into its own folder, named after it.
+  repos        Json
+  /// Runs once in the repo when the machine is prepared (install dependencies, tools…).
+  setupScript  String   @default("")
+  /// Runs in the repo when a task starts from the saved machine, after the latest code is pulled.
+  updateScript String   @default("")
+  /// Env vars set in every sandbox for this environment: encrypted JSON object.
+  envVars      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tasks     Task[]
+  snapshots EnvironmentSnapshot[]
+
+  @@unique([userId, name])
+  @@index([userId, updatedAt])
+}
+
+enum EnvironmentSnapshotStatus {
+  BUILDING
+  READY
+  FAILED
+}
+
+/// A machine with the environment set up (repo cloned, setup script run),
+/// saved by the sandbox provider in the user's own account. One per
+/// environment and sandbox key; new task sandboxes start from it.
+model EnvironmentSnapshot {
+  id            String                    @id @default(cuid())
+  environmentId String
+  environment   Environment               @relation(fields: [environmentId], references: [id], onDelete: Cascade)
+  credentialId  String
+  credential    ProviderCredential        @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+  provider      String
+  status        EnvironmentSnapshotStatus @default(BUILDING)
+  /// The provider's id for the snapshot. Null until it's saved.
+  externalId    String?
+  /// Fingerprint of what the snapshot was built from (repo, branch, setup script, env vars).
+  /// A different one means the environment changed since: it's rebuilt.
+  setupHash     String
+  /// Commit of the base branch the snapshot was built at.
+  commit        String?
+  /// Where the clones are in the snapshot: the repo, or the folder holding several.
+  repoPath      String?
+  /// What went wrong, and the end of the setup script's output.
+  error         String?
+  log           String?
+  createdAt     DateTime                  @default(now())
+  updatedAt     DateTime                  @updatedAt
+
+  @@unique([environmentId, credentialId])
+  @@index([status, updatedAt])
+}
+
+enum FeedbackKind {
+  FEEDBACK
+  BUG
+}
+
+/// What a user sent from the sidebar's Feedback menu: a thought, or a bug report.
+model Feedback {
+  id        String       @id @default(cuid())
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      FeedbackKind
+  message   String
+  /// The app page it was sent from.
+  page      String?
+  userAgent String?
+  /// Marked read in the admin dashboard.
+  reviewed  Boolean      @default(false)
+  createdAt DateTime     @default(now())
+
+  @@index([createdAt])
+  @@index([reviewed, createdAt])
+  @@index([userId])
+}

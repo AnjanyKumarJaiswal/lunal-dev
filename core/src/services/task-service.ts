@@ -1,0 +1,602 @@
+import type { AccessMode, RequestReply } from '@lunal/shared'
+import { Prisma, type Sandbox, type Task, type TaskChat, type TaskMessage, type TaskStatus } from '../generated/prisma/client.js'
+import { badRequest, conflict, HttpError, notFoundError } from '../lib/http-error.js'
+import { prisma } from '../lib/prisma.js'
+import type { MachineSize } from '../sandbox/types.js'
+import { replyToAgent, resumeAgentRun, startAgentRun, stopAgentRun, titleFromAgent } from './agent-run-service.js'
+import { getCredential } from './credential-service.js'
+import { callDaemon } from './daemon-gateway.js'
+import { ensureDaemon } from './daemon-service.js'
+import { environmentRepos, environmentVars, getEnvironment } from './environment-service.js'
+import type { RepoRef } from './github-service.js'
+import { prepareRepos, sandboxRepos } from './repo-service.js'
+import { createSandbox, destroySandbox, refreshSandbox, toSandboxDto } from './sandbox-service.js'
+import { deleteTaskSnapshots, restoreSnapshot, snapshotsEnabled } from './snapshot-service.js'
+
+/*
+ * A task is work with an agent on one or more repos, in one sandbox. It holds
+ * one or more chats (tabs), each its own conversation.
+ *
+ * Each message gets the task's sandbox ready in the background: a live
+ * sandbox (made, or replaced if the provider discarded it), its daemon
+ * connected, the repos cloned. The reply shows each step as its phase. Then
+ * the agent runs on the prompt (agent-run-service), and the reply fills in
+ * with what it does. A task is RUNNING while any of its chats is.
+ */
+
+/**
+ * Task sandboxes pause after the user's idle timeout and resume when used.
+ * Providers that can't pause keep them this long instead.
+ */
+const TASK_SANDBOX_TIMEOUT_MS = 60 * 60_000
+
+const TITLE_LENGTH = 80
+
+const titleFrom = (prompt: string) => {
+  const line = prompt.trim().split('\n')[0]!.trim()
+  return line.length > TITLE_LENGTH ? `${line.slice(0, TITLE_LENGTH - 1)}…` : line
+}
+
+type TaskWithSandbox = Task & { sandbox: Sandbox | null }
+
+/** Tasks whose agent is still thinking of a title: the UI keeps checking until it lands. */
+const naming = new Set<string>()
+
+export const toTaskSummary = (task: Task) => ({
+  id: task.id,
+  title: task.title,
+  naming: naming.has(task.id),
+  status: task.status,
+  repoFullName: task.repoFullName,
+  archived: task.archivedAt !== null,
+  pinned: task.pinnedAt !== null,
+  createdAt: task.createdAt,
+  updatedAt: task.updatedAt,
+})
+
+const toMessageDto = (message: TaskMessage) => ({
+  id: message.id,
+  chatId: message.chatId,
+  role: message.role,
+  status: message.status,
+  content: message.content,
+  phase: message.phase,
+  output: message.output,
+  steps: message.steps ?? null,
+  run: message.run ?? null,
+  error: message.error,
+  durationMs: message.durationMs,
+  createdAt: message.createdAt,
+})
+
+const toChatDto = (chat: TaskChat) => ({
+  id: chat.id,
+  number: chat.number,
+  title: chat.title,
+  status: chat.status,
+  agentCredentialId: chat.agentCredentialId,
+  model: chat.model,
+  effort: chat.effort,
+  createdAt: chat.createdAt,
+})
+
+/** The repos a task works in, in order. Older tasks have just the one. */
+export const taskRepos = (task: Pick<Task, 'repos' | 'repoFullName' | 'baseBranch'>): RepoRef[] =>
+  Array.isArray(task.repos) && task.repos.length
+    ? (task.repos as unknown as RepoRef[])
+    : [{ fullName: task.repoFullName, baseBranch: task.baseBranch }]
+
+export const toTaskDto = (task: TaskWithSandbox & { chats: TaskChat[]; messages: TaskMessage[] }) => ({
+  ...toTaskSummary(task),
+  baseBranch: task.baseBranch,
+  repos: taskRepos(task),
+  sandboxCredentialId: task.sandboxCredentialId,
+  agentCredentialId: task.agentCredentialId,
+  model: task.model,
+  effort: task.effort,
+  environmentId: task.environmentId,
+  size: task.size,
+  sandbox: task.sandbox ? toSandboxDto(task.sandbox) : null,
+  chats: task.chats.map(toChatDto),
+  messages: task.messages.map(toMessageDto),
+})
+
+/**
+ * Pinned first (in the order they were pinned), then most recent. With a limit, pinned and running
+ * tasks all come back and the limit counts only the rest, so a page never hides one of them.
+ */
+export const listTasks = async (userId: string, options: { archived: boolean; limit?: number }) => {
+  const where = { userId, archivedAt: options.archived ? { not: null } : null }
+  const orderBy = [{ pinnedAt: { sort: 'asc' as const, nulls: 'last' as const } }, { updatedAt: 'desc' as const }]
+  if (!options.limit) return prisma.task.findMany({ where, orderBy, take: 200 })
+  const always = { OR: [{ pinnedAt: { not: null } }, { status: 'RUNNING' as const }] }
+  const [kept, rest] = await Promise.all([
+    prisma.task.findMany({ where: { ...where, ...always }, orderBy, take: 200 }),
+    prisma.task.findMany({ where: { ...where, NOT: always }, orderBy, take: options.limit }),
+  ])
+  return [...kept, ...rest]
+}
+
+const findTask = async (userId: string, id: string) => {
+  const task = await prisma.task.findFirst({ where: { id, userId } })
+  if (!task) throw notFoundError('Task not found.')
+  return task
+}
+
+export const getTask = async (userId: string, id: string) => {
+  const task = await prisma.task.findFirst({
+    where: { id, userId },
+    include: {
+      sandbox: true,
+      chats: { orderBy: { number: 'asc' } },
+      messages: { orderBy: { createdAt: 'asc' } },
+    },
+  })
+  if (!task) throw notFoundError('Task not found.')
+  return task
+}
+
+/** First valid credential of a kind, for when the client doesn't pick one. */
+const defaultCredential = async (userId: string, kind: 'SANDBOX' | 'AGENT') => {
+  const credential = await prisma.providerCredential.findFirst({
+    where: { userId, kind, status: 'VALID' },
+    orderBy: { createdAt: 'asc' },
+  })
+  if (!credential) {
+    throw conflict(
+      kind === 'SANDBOX' ? 'no_sandbox_provider' : 'no_agent',
+      kind === 'SANDBOX' ? 'Connect a sandbox provider first.' : 'Connect a coding agent first.',
+    )
+  }
+  return credential.id
+}
+
+export interface CreateTaskRequest {
+  /** Where to run: the repo and its setup come from it. Or a bare repo, set up by nothing. */
+  environmentId?: string
+  repo?: string
+  branch?: string
+  size?: MachineSize
+  effort?: string
+  prompt: string
+  sandboxCredentialId?: string
+  agentCredentialId?: string
+  model?: string
+  access?: AccessMode
+}
+
+export const createTask = async (userId: string, input: CreateTaskRequest) => {
+  const sandboxCredentialId = input.sandboxCredentialId ?? (await defaultCredential(userId, 'SANDBOX'))
+  const agentCredentialId = input.agentCredentialId ?? (await defaultCredential(userId, 'AGENT'))
+  // Ownership and kind checks.
+  await getCredential(userId, sandboxCredentialId, 'SANDBOX')
+  await getCredential(userId, agentCredentialId, 'AGENT')
+  const environment = input.environmentId ? await getEnvironment(userId, input.environmentId) : null
+  const repos: RepoRef[] = environment
+    ? environmentRepos(environment)
+    : input.repo
+      ? [{ fullName: input.repo, baseBranch: input.branch || null }]
+      : []
+  // A branch given with an environment applies to its first repo.
+  if (environment && input.branch && repos[0]) repos[0] = { ...repos[0], baseBranch: input.branch }
+  if (!repos.length) throw badRequest('no_environment', 'Pick an environment.')
+
+  const task = await prisma.task.create({
+    data: {
+      userId,
+      title: titleFrom(input.prompt),
+      repoFullName: repos[0]!.fullName,
+      baseBranch: repos[0]!.baseBranch,
+      repos: repos as unknown as Prisma.InputJsonValue,
+      environmentId: environment?.id ?? null,
+      size: input.size ?? null,
+      sandboxCredentialId,
+      agentCredentialId,
+      model: input.model || null,
+      effort: input.effort || null,
+      chats: { create: { number: 0 } },
+    },
+    include: { chats: true },
+  })
+  await startRun(userId, task.id, task.chats[0]!.id, input.prompt, input.access ?? 'full')
+  return getTask(userId, task.id)
+}
+
+const findChat = async (taskId: string, chatId?: string) => {
+  const chat = await prisma.taskChat.findFirst({
+    where: { taskId, ...(chatId && { id: chatId }) },
+    orderBy: { number: 'asc' },
+  })
+  if (!chat) throw notFoundError('Chat not found.')
+  return chat
+}
+
+export const sendMessage = async (
+  userId: string,
+  taskId: string,
+  input: { prompt: string; model?: string; effort?: string; chatId?: string; access?: AccessMode; agentCredentialId?: string },
+) => {
+  const task = await findTask(userId, taskId)
+  if (task.archivedAt) throw conflict('task_archived', 'Unarchive this task to continue it.')
+  // Without a chat, the task's first one.
+  const chat = await findChat(taskId, input.chatId)
+  // A chat picks its harness with its first message; after that it's fixed.
+  let agentCredentialId = chat.agentCredentialId
+  if (input.agentCredentialId && input.agentCredentialId !== (chat.agentCredentialId ?? task.agentCredentialId)) {
+    const started = await prisma.taskMessage.count({ where: { chatId: chat.id } })
+    if (started) throw conflict('harness_fixed', 'This chat already runs with another agent. Open a new chat to switch.')
+    await getCredential(userId, input.agentCredentialId, 'AGENT')
+    agentCredentialId = input.agentCredentialId
+  }
+  // The model and effort are the chat's; the task's follow its own harness, as the default for new chats.
+  const ownHarness = !agentCredentialId || agentCredentialId === task.agentCredentialId
+  await prisma.taskChat.update({
+    where: { id: chat.id },
+    data: {
+      agentCredentialId: ownHarness ? null : agentCredentialId,
+      ...(input.model !== undefined && { model: input.model || null }),
+      ...(input.effort !== undefined && { effort: input.effort || null }),
+    },
+  })
+  if (ownHarness && (input.model !== undefined || input.effort !== undefined)) {
+    await prisma.task.update({
+      where: { id: taskId },
+      data: {
+        ...(input.model !== undefined && { model: input.model || null }),
+        ...(input.effort !== undefined && { effort: input.effort || null }),
+      },
+    })
+  }
+  await startRun(userId, taskId, chat.id, input.prompt, input.access ?? 'full')
+  return getTask(userId, taskId)
+}
+
+/**
+ * The task is RUNNING while any of its chats is; otherwise it takes the status
+ * the chat that just finished ended with. One statement, so two chats ending
+ * at once can't leave it RUNNING.
+ */
+const settleTask = (taskId: string, ended: TaskStatus) =>
+  prisma.$executeRaw`
+    UPDATE "Task" SET "status" = CASE
+      WHEN EXISTS (SELECT 1 FROM "TaskChat" WHERE "taskId" = ${taskId} AND "status" = 'RUNNING') THEN 'RUNNING'::"TaskStatus"
+      ELSE ${ended}::"TaskStatus" END
+    WHERE "id" = ${taskId}`
+
+/**
+ * Claims the chat, records the prompt and a placeholder reply, then gets the
+ * sandbox ready in the background. While the chat is still running, the
+ * prompt waits in line instead, and starts when the run before it ends.
+ */
+const startRun = async (userId: string, taskId: string, chatId: string, prompt: string, access: AccessMode) => {
+  const { count } = await prisma.taskChat.updateMany({
+    where: { id: chatId, taskId, task: { userId }, status: { not: 'RUNNING' } },
+    data: { status: 'RUNNING' },
+  })
+  if (count === 0) {
+    await prisma.taskMessage.create({ data: { taskId, chatId, role: 'USER', status: 'QUEUED', content: prompt, access } })
+    // The run may have ended while this was written.
+    void drainQueue(taskId, chatId)
+    return
+  }
+  await prisma.taskMessage.create({ data: { taskId, chatId, role: 'USER', content: prompt } })
+  await beginRun(userId, taskId, chatId, prompt, access)
+}
+
+/** For a chat already claimed (RUNNING): the placeholder reply, and the run set up in the background. */
+const beginRun = async (userId: string, taskId: string, chatId: string, prompt: string, access: AccessMode) => {
+  await prisma.task.update({ where: { id: taskId }, data: { status: 'RUNNING' } })
+  const reply = await prisma.taskMessage.create({
+    data: { taskId, chatId, role: 'AGENT', status: 'RUNNING', phase: 'Starting' },
+  })
+  void runSetup(userId, taskId, chatId, reply.id, prompt, access)
+}
+
+/** Starts the chat's next queued prompt, if it has one and isn't running. */
+const drainQueue = async (taskId: string, chatId: string): Promise<void> => {
+  const next = await prisma.taskMessage.findFirst({
+    where: { chatId, status: 'QUEUED' },
+    orderBy: { createdAt: 'asc' },
+    include: { task: { select: { userId: true, archivedAt: true } } },
+  })
+  if (!next || next.task.archivedAt) return
+  const { count } = await prisma.taskChat.updateMany({ where: { id: chatId, status: { not: 'RUNNING' } }, data: { status: 'RUNNING' } })
+  if (!count) return
+  const { count: taken } = await prisma.taskMessage.updateMany({ where: { id: next.id, status: 'QUEUED' }, data: { status: 'DONE', access: null } })
+  if (!taken) {
+    // Removed from the queue meanwhile: let go of the chat and look again.
+    await prisma.taskChat.update({ where: { id: chatId }, data: { status: 'IDLE' } })
+    return drainQueue(taskId, chatId)
+  }
+  await beginRun(next.task.userId, taskId, chatId, next.content, (next.access as AccessMode | null) ?? 'full')
+}
+
+/** Takes a prompt out of the chat's queue before it starts. */
+export const removeQueuedMessage = async (userId: string, taskId: string, messageId: string) => {
+  await findTask(userId, taskId)
+  await prisma.taskMessage.deleteMany({ where: { id: messageId, taskId, status: 'QUEUED' } })
+  return getTask(userId, taskId)
+}
+
+/** Replies stopped before their agent started: their setup carries on, but nothing more is written or run. */
+const stoppedSetups = new Set<string>()
+
+/**
+ * Runs `fn` for one task at a time: chats starting together share one sandbox
+ * setup instead of each creating a sandbox.
+ */
+const setupQueue = new Map<string, Promise<unknown>>()
+const oneAtATime = <T>(taskId: string, fn: () => Promise<T>): Promise<T> => {
+  const previous = setupQueue.get(taskId) ?? Promise.resolve()
+  const next = previous.catch(() => {}).then(fn)
+  setupQueue.set(taskId, next)
+  void next
+    .catch(() => {})
+    .finally(() => {
+      if (setupQueue.get(taskId) === next) setupQueue.delete(taskId)
+    })
+  return next
+}
+
+const setPhase = async (messageId: string, phase: string) => {
+  if (stoppedSetups.has(messageId)) return
+  await prisma.taskMessage.update({ where: { id: messageId }, data: { phase } })
+}
+
+/** The task's live sandbox, made if it has none or the provider discarded the old one. */
+const ensureSandbox = async (userId: string, task: Task, messageId: string): Promise<Sandbox> => {
+  if (task.sandboxId) {
+    const current = await refreshSandbox(userId, task.sandboxId).catch((error: unknown) => {
+      // The provider no longer knows it: replace it.
+      if (error instanceof HttpError && (error.code === 'sandbox_gone' || error.status === 404)) return null
+      throw error
+    })
+    if (current && (current.status === 'RUNNING' || current.status === 'STOPPED')) return current
+  }
+
+  await setPhase(messageId, 'Starting sandbox')
+  const environment = task.environmentId ? await prisma.environment.findUnique({ where: { id: task.environmentId } }) : null
+  const sandbox = await createSandbox(userId, {
+    credentialId: task.sandboxCredentialId,
+    timeoutMs: TASK_SANDBOX_TIMEOUT_MS,
+    pauseWhenIdle: true,
+    size: (task.size as MachineSize | null) ?? undefined,
+    env: environment ? environmentVars(environment) : undefined,
+  })
+  // The saved work (snapshotId) stays until it's restored into this one.
+  await prisma.task.update({ where: { id: task.id }, data: { sandboxId: sandbox.id } })
+  return sandbox
+}
+
+/**
+ * Gets the task's repos into a fresh sandbox: its saved work when the last
+ * sandbox was deleted unused, so the agent picks up where it left off; else
+ * new clones, and the agent starts its sessions over.
+ */
+const prepareWork = async (userId: string, task: Task, sandbox: Sandbox, messageId: string) => {
+  if (task.snapshotId && snapshotsEnabled) {
+    await setPhase(messageId, 'Restoring your work')
+    try {
+      const restored = await restoreSnapshot(userId, task, sandbox.id, task.snapshotId)
+      await prisma.$transaction([
+        prisma.task.update({ where: { id: task.id }, data: { snapshotId: null } }),
+        ...Object.entries(restored.agentSessions).map(([chatId, agentSessionId]) =>
+          prisma.taskChat.updateMany({ where: { id: chatId, taskId: task.id }, data: { agentSessionId } }),
+        ),
+      ])
+      return restored.sandbox
+    } catch (error) {
+      // The save is kept: nothing is lost, and the task carries on from fresh clones.
+      console.error('[task] restore failed, cloning instead', task.id, error instanceof HttpError ? error.message : error)
+    }
+  }
+  // A fresh sandbox has none of the agent's sessions.
+  await prisma.taskChat.updateMany({ where: { taskId: task.id }, data: { agentSessionId: null } })
+  const repos = taskRepos(task)
+  await setPhase(messageId, repos.length === 1 ? `Cloning ${repos[0]!.fullName}` : `Cloning ${repos.length} repositories`)
+  return prepareRepos(userId, sandbox.id, repos)
+}
+
+const runSetup = async (userId: string, taskId: string, chatId: string, messageId: string, prompt: string, access: AccessMode) => {
+  const startedAt = Date.now()
+  try {
+    const sandbox = await oneAtATime(taskId, async () => {
+      // Read inside the queue: a chat set up just before may have made the sandbox.
+      const task = await findTask(userId, taskId)
+      const sandbox = await ensureSandbox(userId, task, messageId)
+      await setPhase(messageId, 'Connecting to the sandbox')
+      await ensureDaemon(userId, sandbox.id)
+      if (!sandboxRepos(sandbox).length) return prepareWork(userId, task, sandbox, messageId)
+      return sandbox
+    })
+    // Read again: the model and effort may have changed with this message.
+    const task = await findTask(userId, taskId)
+    const chat = await findChat(taskId, chatId)
+    const agentCredentialId = chat.agentCredentialId ?? task.agentCredentialId
+    const model = chat.agentCredentialId ? chat.model : (chat.model ?? task.model)
+    // The task's first message: its title is still the prompt's first line, so let the agent name it.
+    const autoTitle = titleFrom(prompt)
+    const nameTask = !chat.agentSessionId && task.title === autoTitle
+    // A chat's first message names it the same way: the prompt's first line now, the agent's title once it comes.
+    const nameChat = !chat.title || (!chat.agentSessionId && chat.title === autoTitle)
+    if (!chat.title) await prisma.taskChat.update({ where: { id: chatId }, data: { title: autoTitle } })
+    const nameIt = nameTask || nameChat
+    await startAgentRun({
+      userId,
+      taskId,
+      chatId,
+      messageId,
+      sandboxId: sandbox.id,
+      cwd: sandbox.repoPath ?? '/home/user',
+      agentCredentialId,
+      sessionId: chat.agentSessionId,
+      prompt,
+      model,
+      effort: chat.agentCredentialId ? chat.effort : (chat.effort ?? task.effort),
+      access,
+      setPhase: (phase) => setPhase(messageId, phase),
+      cancelled: () => stoppedSetups.has(messageId),
+      onEnd: (outcome) =>
+        endRun(taskId, chatId, messageId, startedAt, outcome.status === 'DONE' ? { status: 'DONE', content: outcome.content } : { status: 'FAILED', error: outcome.error ?? 'The agent couldn’t finish.', content: outcome.content }),
+    })
+    if (nameIt) {
+      naming.add(taskId)
+      const ask = () => titleFromAgent({ userId, sandboxId: sandbox.id, cwd: sandbox.repoPath ?? '/home/user', agentCredentialId, prompt, model })
+      // A second try if the first gives nothing; the prompt's first line stays the title if both do.
+      void ask()
+        .catch((error: unknown) => {
+          console.error('[task] naming', taskId, error)
+          return null
+        })
+        .then((title) => title ?? ask())
+        // Only where nobody renamed it meanwhile.
+        .then(async (title) => {
+          if (!title) return
+          if (nameTask) await prisma.task.updateMany({ where: { id: taskId, title: autoTitle }, data: { title } })
+          if (nameChat) await prisma.taskChat.updateMany({ where: { id: chatId, title: autoTitle }, data: { title } })
+        })
+        .catch((error: unknown) => console.error('[task] naming', taskId, error))
+        .finally(() => naming.delete(taskId))
+    }
+  } catch (error) {
+    // Stopped while it was set up: already ended.
+    if (stoppedSetups.has(messageId)) return
+    if (!(error instanceof HttpError)) console.error('[task]', taskId, error)
+    const message = error instanceof HttpError ? error.message : 'Something went wrong. Check the server logs.'
+    await endRun(taskId, chatId, messageId, startedAt, { status: 'FAILED', error: message })
+  } finally {
+    stoppedSetups.delete(messageId)
+  }
+}
+
+const endRun = (
+  taskId: string,
+  chatId: string,
+  messageId: string,
+  startedAt: number,
+  outcome: { status: 'DONE'; content: string } | { status: 'FAILED'; error: string; content?: string },
+) =>
+  prisma
+    .$transaction([
+      prisma.taskMessage.update({
+        where: { id: messageId },
+        data: { ...outcome, phase: null, durationMs: Date.now() - startedAt },
+      }),
+      prisma.taskChat.update({ where: { id: chatId }, data: { status: outcome.status === 'DONE' ? 'IDLE' : 'FAILED' } }),
+    ])
+    .then(() => settleTask(taskId, outcome.status === 'DONE' ? 'IDLE' : 'FAILED'))
+    // The next queued prompt, if any.
+    .then(() => drainQueue(taskId, chatId))
+    // The task or chat may have been deleted meanwhile.
+    .catch(() => {})
+
+/**
+ * Called once on boot. Agent runs carry on in their sandboxes: they're picked
+ * up again from the daemon. Setups a restart cut short are marked failed.
+ */
+export const recoverInterruptedRuns = async () => {
+  const error = 'Interrupted because the server restarted. Send the message again.'
+  const running = await prisma.taskMessage.findMany({
+    where: { status: 'RUNNING', role: 'AGENT', run: { not: Prisma.DbNull } },
+    include: { task: { select: { userId: true, sandboxId: true } } },
+  })
+  const resumable = running.filter((message) => message.task.sandboxId)
+  await prisma.taskMessage.updateMany({
+    where: { status: 'RUNNING', role: 'AGENT', id: { notIn: resumable.map((message) => message.id) } },
+    data: { status: 'FAILED', phase: null, error },
+  })
+  const resumedChats = resumable.map((message) => message.chatId)
+  await prisma.taskChat.updateMany({ where: { status: 'RUNNING', id: { notIn: resumedChats } }, data: { status: 'FAILED' } })
+  await prisma.task.updateMany({ where: { status: 'RUNNING', chats: { none: { status: 'RUNNING' } } }, data: { status: 'FAILED' } })
+  // Queued prompts of chats that aren't running carry on.
+  const queued = await prisma.taskMessage.findMany({ where: { status: 'QUEUED' }, distinct: ['chatId'], select: { taskId: true, chatId: true } })
+  for (const item of queued) void drainQueue(item.taskId, item.chatId)
+  for (const message of resumable) {
+    const startedAt = message.createdAt.getTime()
+    void resumeAgentRun({
+      userId: message.task.userId,
+      taskId: message.taskId,
+      chatId: message.chatId,
+      messageId: message.id,
+      sandboxId: message.task.sandboxId!,
+      startedAt,
+      onEnd: (outcome) =>
+        endRun(message.taskId, message.chatId, message.id, startedAt, outcome.status === 'DONE' ? { status: 'DONE', content: outcome.content } : { status: 'FAILED', error: outcome.error ?? error, content: outcome.content }),
+    }).catch(() =>
+      endRun(message.taskId, message.chatId, message.id, startedAt, { status: 'FAILED', error }),
+    )
+  }
+}
+
+/** Stops the chat's agent. A chat still getting its sandbox ready finishes that first. */
+export const stopChat = async (userId: string, taskId: string, chatId: string) => {
+  await findTask(userId, taskId)
+  const chat = await findChat(taskId, chatId)
+  if (chat.status === 'RUNNING' && !(await stopAgentRun(chat.id))) {
+    // Still being set up: the reply ends now, and its agent never starts.
+    const reply = await prisma.taskMessage.findFirst({ where: { chatId, role: 'AGENT', status: 'RUNNING' }, orderBy: { createdAt: 'desc' } })
+    if (reply) {
+      stoppedSetups.add(reply.id)
+      await endRun(taskId, chatId, reply.id, reply.createdAt.getTime(), { status: 'DONE', content: 'Stopped.' })
+    }
+  }
+  return getTask(userId, taskId)
+}
+
+/** Answers what the agent asked in the chat. */
+export const answerAgent = async (userId: string, taskId: string, chatId: string, requestId: string, reply: RequestReply) => {
+  await findTask(userId, taskId)
+  const chat = await findChat(taskId, chatId)
+  if (!replyToAgent(chat.id, requestId, reply)) throw conflict('request_gone', 'The agent isn’t waiting for that anymore.')
+}
+
+/** Opens a new chat (tab) in the task: a fresh agent session in the same sandbox. */
+export const createChat = async (userId: string, taskId: string) => {
+  const task = await findTask(userId, taskId)
+  if (task.archivedAt) throw conflict('task_archived', 'Unarchive this task to continue it.')
+  const last = await prisma.taskChat.findFirst({ where: { taskId }, orderBy: { number: 'desc' } })
+  await prisma.taskChat.create({ data: { taskId, number: (last?.number ?? -1) + 1 } })
+  return getTask(userId, taskId)
+}
+
+/** Closes a chat and deletes its messages. A task keeps at least one. */
+export const closeChat = async (userId: string, taskId: string, chatId: string) => {
+  await findTask(userId, taskId)
+  const chat = await findChat(taskId, chatId)
+  if (chat.status === 'RUNNING') throw conflict('chat_running', 'Wait for this chat to finish first.')
+  const count = await prisma.taskChat.count({ where: { taskId } })
+  if (count <= 1) throw conflict('last_chat', 'A task keeps at least one chat.')
+  await prisma.taskChat.delete({ where: { id: chat.id } })
+  // Its agent process goes too.
+  const task = await findTask(userId, taskId)
+  if (task.sandboxId) void callDaemon(task.sandboxId, 'agent.close', { chatId: chat.id }).catch(() => {})
+  return getTask(userId, taskId)
+}
+
+export const updateTask = async (
+  userId: string,
+  id: string,
+  input: { title?: string; archived?: boolean; pinned?: boolean },
+) => {
+  const task = await findTask(userId, id)
+  await prisma.task.update({
+    where: { id },
+    data: {
+      // Renaming, pinning or archiving isn't activity: keep the task's place in the list.
+      updatedAt: task.updatedAt,
+      ...(input.title !== undefined && { title: input.title }),
+      ...(input.archived !== undefined && { archivedAt: input.archived ? new Date() : null }),
+      ...(input.pinned !== undefined && { pinnedAt: input.pinned ? new Date() : null }),
+    },
+  })
+  return getTask(userId, id)
+}
+
+/** Deletes the task and destroys its sandbox. */
+export const deleteTask = async (userId: string, id: string) => {
+  const task = await findTask(userId, id)
+  if (task.status === 'RUNNING') throw conflict('task_running', 'Wait for the task to finish first.')
+  if (task.sandboxId) await destroySandbox(userId, task.sandboxId).catch(() => {})
+  await prisma.task.delete({ where: { id } })
+  await deleteTaskSnapshots(userId, id).catch((error: unknown) => console.warn('[task] couldn’t delete saved work of', id, error))
+}

@@ -1,0 +1,356 @@
+import type { AgentEvent, AgentInput } from './agent-stream.js'
+/*
+ * How core and the daemon talk. The daemon runs inside a sandbox and dials
+ * out to core over one WebSocket; core never connects to the sandbox.
+ *
+ *   daemon ── hello ──▶ core       token, protocol, version
+ *   daemon ◀── welcome ── core     the sandbox it is, heartbeat interval
+ *   daemon ── ping ──▶ core        every heartbeatMs; core answers pong
+ *   daemon ◀── request ── core     a method call, by id
+ *   daemon ── response ──▶ core    its result or error, same id
+ *   daemon ◀── notify ── core      a call that needs no answer (keystrokes)
+ *   daemon ── event ──▶ core       something that happened (terminal output)
+ *
+ * Every message is one JSON text frame. Anything that doesn't parse as one
+ * of these is dropped.
+ */
+
+/** Bumped on breaking changes. Core accepts this version and, once there is one, the one before. */
+export const PROTOCOL_VERSION = 1
+
+/** The WebSocket path on core that daemons connect to. */
+export const DAEMON_PATH = '/api/daemon'
+
+/** Largest message either side accepts. */
+export const MAX_MESSAGE_BYTES = 16 * 1024 * 1024
+
+/** How long the daemon has after connecting to say hello. */
+export const HELLO_TIMEOUT_MS = 10_000
+
+/** Default heartbeat interval; core can set another in `welcome`. */
+export const HEARTBEAT_MS = 15_000
+
+/**
+ * Close codes core uses. The first three are final: the daemon exits instead
+ * of reconnecting. Anything else (1001 when core restarts, say) means retry.
+ */
+export const CloseCode = {
+  /** Bad token, or its sandbox is gone. */
+  Unauthorized: 4001,
+  /** Core doesn't speak this protocol version: the daemon needs updating. */
+  UnsupportedProtocol: 4002,
+  /** Another daemon connected for the same sandbox. */
+  Replaced: 4003,
+  /** No hello in time. */
+  HelloTimeout: 4004,
+  /** Nothing heard from the other side for too long. */
+  HeartbeatTimeout: 4005,
+} as const
+
+export const FINAL_CLOSE_CODES: readonly number[] = [CloseCode.Unauthorized, CloseCode.UnsupportedProtocol, CloseCode.Replaced]
+
+/** What the sandbox reports about the daemon and the machine. */
+export interface DaemonHealth {
+  version: string
+  protocol: number
+  pid: number
+  uptimeMs: number
+  platform: string
+  arch: string
+  hostname: string
+  cpus: number
+  /** 1, 5 and 15 minute load averages. */
+  load: number[]
+  memory: { totalBytes: number; freeBytes: number; daemonRssBytes: number }
+}
+
+export interface ExecParams {
+  command: string
+  cwd?: string
+  env?: Record<string, string>
+  timeoutMs: number
+}
+
+export interface ExecResult {
+  /** Null when it was killed for running past its timeout. */
+  exitCode: number | null
+  stdout: string
+  stderr: string
+  timedOut: boolean
+}
+
+export interface FsEntry {
+  name: string
+  type: 'dir' | 'file' | 'symlink' | 'other'
+  size: number
+}
+
+export type FsReadResult =
+  | { type: 'file'; size: number; tooLarge: false; base64: string }
+  | { type: 'file'; size: number; tooLarge: true; base64: null }
+  | { type: 'dir' | 'other' }
+  | { type: 'missing' }
+
+/** Methods core can call on the daemon: their params and results. Paths are absolute. */
+export interface DaemonMethods {
+  health: { params: undefined; result: DaemonHealth }
+  /** Runs a command in a login shell and waits for it. */
+  exec: { params: ExecParams; result: ExecResult }
+  /** One directory level, unsorted. */
+  'fs.list': { params: { path: string; limit: number }; result: { entries: FsEntry[]; truncated: boolean } }
+  /** A file's bytes, unless it's bigger than `maxBytes`. */
+  'fs.read': { params: { path: string; maxBytes: number }; result: FsReadResult }
+  /** Writes a file, creating its folders. */
+  'fs.write': { params: { path: string; base64: string }; result: { size: number } }
+  /** Opens a shell in a PTY; its output comes back as `terminal.data` events. */
+  'terminal.open': { params: { id: string; cols: number; rows: number; cwd?: string }; result: { pid: number } }
+  'terminal.close': { params: { id: string }; result: null }
+  /**
+   * An HTTP request to a server on localhost in the sandbox (the preview
+   * browser). Answers with the response's head; the body follows as
+   * `http.data` events and an `http.end`.
+   */
+  'http.request': { params: HttpRequestParams; result: HttpResponseHead }
+  /** A WebSocket to localhost (a dev server's hot reload). Frames come back as `ws.message` events. */
+  'ws.open': { params: WsOpenParams; result: { protocol: string } }
+  /** Starts a run of a coding agent. Its events come as `agent.event`. */
+  'agent.start': { params: AgentStartParams; result: { started: true } }
+  /** A run's events after `after` (its seq), for catching up after a reconnect. */
+  'agent.replay': { params: { runId: string; after: number }; result: { events: AgentEventEnvelope[]; ended: boolean } }
+  /** Ends a conversation's agent process (the chat was closed). */
+  'agent.close': { params: { chatId: string }; result: null }
+}
+
+/** The agents the daemon has a driver for. */
+export type AgentKind = 'claude-code' | 'codex' | 'opencode' | 'gemini' | 'qwen' | 'copilot' | 'cursor' | 'goose' | 'kimi' | 'kiro' | 'pi' | 'muse' | 'acp'
+
+export interface AgentStartParams {
+  /** The conversation: its agent process stays up between runs. */
+  chatId: string
+  runId: string
+  agent: AgentKind
+  /** Where the agent works. */
+  cwd: string
+  /** Its keys and settings. */
+  env?: Record<string, string>
+  /** The agent's own session to continue (from a previous run's run.session). */
+  sessionId?: string
+  /**
+   * The conversation so far, as text. Only for an agent that can't load
+   * `sessionId` (a new machine, an agent without session loading): it gets
+   * this with the prompt, so it still knows what was said.
+   */
+  history?: string
+  /** A subscription login the agent signs in with: written before it starts, and sent back (`agent.login`) when the agent refreshes it. */
+  login?: AgentLogin
+  prompt: Omit<Extract<AgentInput, { type: 'prompt' }>, 'type' | 'runId'>
+}
+
+/** A login file, like Codex's auth.json. */
+export interface AgentLogin {
+  /** The agent key it belongs to, echoed back with the refreshed file. */
+  id: string
+  /** Where the agent reads it; a leading ~/ is the sandbox user's home. */
+  path: string
+  content: string
+  /** Other files the login needs beside it (Kimi's device id and config), written as given. */
+  files?: { path: string; content: string }[]
+}
+
+/** An agent event as the daemon sends it: numbered per run, so a reconnect can catch up. */
+export interface AgentEventEnvelope {
+  chatId: string
+  seq: number
+  event: AgentEvent
+}
+
+/** Header lists keep repeats (set-cookie) and order. */
+export type HeaderList = [name: string, value: string][]
+
+export interface HttpRequestParams {
+  id: string
+  port: number
+  method: string
+  /** Path and query. */
+  path: string
+  headers: HeaderList
+  /** The request body, base64. */
+  body?: string
+}
+
+export interface HttpResponseHead {
+  status: number
+  statusText: string
+  headers: HeaderList
+}
+
+export interface WsOpenParams {
+  id: string
+  port: number
+  path: string
+  headers: HeaderList
+  protocols: string[]
+}
+
+export type DaemonMethod = keyof DaemonMethods
+
+/** Calls with no answer, for traffic too frequent to wait on. */
+export interface DaemonNotifications {
+  'terminal.input': { id: string; data: string }
+  'terminal.resize': { id: string; cols: number; rows: number }
+  /** Stop a response's body (the browser went away). */
+  'http.cancel': { id: string }
+  'ws.send': { id: string; data: string; binary: boolean }
+  'ws.close': { id: string; code?: number; reason?: string }
+  /** Stop, or a reply to something the agent asked, for a conversation's current run. */
+  'agent.input': { chatId: string; input: Exclude<AgentInput, { type: 'prompt' }> }
+}
+
+export type DaemonNotification = keyof DaemonNotifications
+
+/** What the daemon reports without being asked. */
+export interface DaemonEvents {
+  /** Terminal output, base64: it's raw bytes and may split a character. */
+  'terminal.data': { id: string; data: string }
+  'terminal.exit': { id: string; code: number | null }
+  /** A piece of an `http.request` response's body, base64. */
+  'http.data': { id: string; data: string }
+  /** The body is done, or broke off (`error`). */
+  'http.end': { id: string; error?: string }
+  /** A frame from a WebSocket opened with `ws.open`; text frames as UTF-8, base64 either way. */
+  'ws.message': { id: string; data: string; binary: boolean }
+  'ws.close': { id: string; code: number; reason: string }
+  'agent.event': AgentEventEnvelope
+  /** The agent refreshed its login: the new file, for core to keep (the old one stops working). */
+  'agent.login': { id: string; content: string }
+}
+
+export type DaemonEvent = keyof DaemonEvents
+
+export interface DaemonError {
+  code: string
+  message: string
+}
+
+// daemon → core
+
+export interface HelloMessage {
+  type: 'hello'
+  token: string
+  protocol: number
+  version: string
+}
+
+export interface PingMessage {
+  type: 'ping'
+  /** Sender's clock, echoed back in the pong. */
+  at: number
+}
+
+export type ResponseMessage =
+  | { type: 'response'; id: string; ok: true; result: unknown }
+  | { type: 'response'; id: string; ok: false; error: DaemonError }
+
+export interface EventMessage {
+  type: 'event'
+  event: string
+  data?: unknown
+}
+
+export type DaemonMessage = HelloMessage | PingMessage | ResponseMessage | EventMessage
+
+// core → daemon
+
+export interface WelcomeMessage {
+  type: 'welcome'
+  sandboxId: string
+  heartbeatMs: number
+}
+
+export interface PongMessage {
+  type: 'pong'
+  at: number
+}
+
+export interface RequestMessage {
+  type: 'request'
+  id: string
+  method: string
+  params?: unknown
+}
+
+export interface NotifyMessage {
+  type: 'notify'
+  method: string
+  params?: unknown
+}
+
+export type CoreMessage = WelcomeMessage | PongMessage | RequestMessage | NotifyMessage
+
+// Parsing: both sides treat the other's frames as untrusted.
+
+type Fields = Record<string, unknown>
+
+const parseObject = (raw: string): Fields | null => {
+  try {
+    const value: unknown = JSON.parse(raw)
+    return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : null
+  } catch {
+    return null
+  }
+}
+
+const isString = (value: unknown, max = 256): value is string => typeof value === 'string' && value.length > 0 && value.length <= max
+const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+
+const parseError = (value: unknown): DaemonError | null => {
+  if (typeof value !== 'object' || value === null) return null
+  const { code, message } = value as Fields
+  return isString(code, 64) && typeof message === 'string' ? { code, message: message.slice(0, 4000) } : null
+}
+
+/** A frame from the daemon, or null if it isn't a valid message. */
+export const parseDaemonMessage = (raw: string): DaemonMessage | null => {
+  const message = parseObject(raw)
+  if (!message) return null
+  switch (message.type) {
+    case 'hello':
+      return isString(message.token, 512) && isNumber(message.protocol) && isString(message.version, 64)
+        ? { type: 'hello', token: message.token, protocol: message.protocol, version: message.version }
+        : null
+    case 'ping':
+      return isNumber(message.at) ? { type: 'ping', at: message.at } : null
+    case 'response': {
+      if (!isString(message.id, 64)) return null
+      if (message.ok === true) return { type: 'response', id: message.id, ok: true, result: message.result }
+      const error = message.ok === false ? parseError(message.error) : null
+      return error ? { type: 'response', id: message.id, ok: false, error } : null
+    }
+    case 'event':
+      return isString(message.event, 64) ? { type: 'event', event: message.event, data: message.data } : null
+    default:
+      return null
+  }
+}
+
+/** A frame from core, or null if it isn't a valid message. */
+export const parseCoreMessage = (raw: string): CoreMessage | null => {
+  const message = parseObject(raw)
+  if (!message) return null
+  switch (message.type) {
+    case 'welcome':
+      return isString(message.sandboxId, 64) && isNumber(message.heartbeatMs) && message.heartbeatMs >= 1000
+        ? { type: 'welcome', sandboxId: message.sandboxId, heartbeatMs: message.heartbeatMs }
+        : null
+    case 'pong':
+      return isNumber(message.at) ? { type: 'pong', at: message.at } : null
+    case 'request':
+      return isString(message.id, 64) && isString(message.method, 64)
+        ? { type: 'request', id: message.id, method: message.method, params: message.params }
+        : null
+    case 'notify':
+      return isString(message.method, 64) ? { type: 'notify', method: message.method, params: message.params } : null
+    default:
+      return null
+  }
+}

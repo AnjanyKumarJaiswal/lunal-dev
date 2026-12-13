@@ -1,0 +1,22 @@
+---
+import type { Mark } from '../lib/marks'
+
+interface Props {
+  mark: Mark
+  size?: number
+  class?: string
+}
+
+const { mark, size = 16, class: className } = Astro.props
+---
+
+<svg
+  class={className}
+  viewBox={mark.viewBox ?? '0 0 24 24'}
+  width={size}
+  height={size}
+  aria-hidden="true"
+  style={{ color: mark.color ?? 'var(--ink)', flex: 'none' }}
+>
+  <path d={mark.path} fill="currentColor" stroke="none" fill-rule={mark.evenodd ? 'evenodd' : undefined} />
+</svg>

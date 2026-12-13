@@ -1,0 +1,216 @@
+import { useEffect, useRef, useState } from 'react'
+import { IconFullScreen, IconPaste, IconReload, IconStop } from '@/icons'
+import Spinner from '@/components/ui/Spinner'
+import Button from '@/components/ui/Button'
+import type { Task } from '@/hooks/useTasks'
+import api from '@/lib/api'
+import { apiErrorMessage } from '@/lib/apiError'
+
+type Status =
+  | { state: 'idle' }
+  | { state: 'starting' }
+  | { state: 'connecting'; url: string }
+  | { state: 'connected'; url: string }
+  | { state: 'closed'; message: string }
+
+/** What KasmVNC's viewer tells the page that frames it. */
+type ViewerMessage = { action?: string; value?: unknown }
+
+/**
+ * The task sandbox's desktop (XFCE, a browser, files, a terminal), streamed by
+ * KasmVNC through the sandbox's daemon. Its own viewer runs framed, on the
+ * sandbox's preview origin, so the desktop's code never runs on ours. Stays mounted while hidden, so switching
+ * views keeps the connection.
+ */
+export default function DesktopView({ task, visible }: { task: Task; visible: boolean }) {
+  const frameRef = useRef<HTMLIFrameElement>(null)
+  const [status, setStatus] = useState<Status>({ state: 'idle' })
+  const [pasting, setPasting] = useState(false)
+  const [pasteText, setPasteText] = useState('')
+
+  const url = status.state === 'connecting' || status.state === 'connected' ? status.url : null
+  const origin = url ? new URL(url).origin : null
+
+  const start = async () => {
+    setStatus({ state: 'starting' })
+    try {
+      // Starts the desktop the first time (a few seconds); instant after that.
+      const session = (await api.post(`/tasks/${task.id}/desktop`, undefined, { timeout: 330_000 })).data.data as {
+        url: string
+      }
+      setStatus({ state: 'connecting', url: session.url })
+    } catch (error) {
+      setStatus({ state: 'closed', message: apiErrorMessage(error, "Couldn't start the desktop.") })
+    }
+  }
+
+  const [stopping, setStopping] = useState(false)
+  /** Shuts the desktop down, with everything open on it. */
+  const stop = async () => {
+    if (!window.confirm('Stop the desktop? Everything open on it closes.')) return
+    setStopping(true)
+    try {
+      await api.delete(`/tasks/${task.id}/desktop`, { timeout: 60_000 })
+      setStatus({ state: 'idle' })
+      setPasting(false)
+    } catch (error) {
+      window.alert(apiErrorMessage(error, "Couldn't stop the desktop."))
+    } finally {
+      setStopping(false)
+    }
+  }
+
+  // The viewer reports its connection; anything else posting here is ignored.
+  useEffect(() => {
+    if (!origin) return
+    const onMessage = (event: MessageEvent<ViewerMessage>) => {
+      if (event.origin !== origin || event.source !== frameRef.current?.contentWindow) return
+      const { action, value } = event.data ?? {}
+      if (action === 'connection_state') {
+        if (value === 'connected') setStatus((s) => (s.state === 'connecting' ? { state: 'connected', url: s.url } : s))
+        // It retries on its own after a drop; show that it's working on it.
+        if (value === 'connecting') setStatus((s) => (s.state === 'connected' ? { state: 'connecting', url: s.url } : s))
+      } else if (action === 'disconnectrx') {
+        setStatus({ state: 'closed', message: 'Lost the connection to the desktop.' })
+      } else if (action === 'fullscreen') {
+        void frameRef.current?.requestFullscreen()
+      }
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [origin])
+
+  // Back on screen: give the desktop the keyboard.
+  useEffect(() => {
+    if (visible && status.state === 'connected') frameRef.current?.focus()
+  }, [visible, status.state])
+
+  const paste = () => {
+    if (pasteText && origin) frameRef.current?.contentWindow?.postMessage({ action: 'clipboardsnd', value: pasteText }, origin)
+    setPasting(false)
+    setPasteText('')
+    frameRef.current?.focus()
+  }
+
+  const connected = status.state === 'connected'
+  const busy = status.state === 'starting' || status.state === 'connecting'
+  const tone = connected ? 'bg-success' : busy ? 'bg-warning animate-pulse' : status.state === 'closed' ? 'bg-danger' : 'bg-fg-faint'
+  const label = connected ? 'Connected' : status.state === 'starting' ? 'Starting' : busy ? 'Connecting' : status.state === 'closed' ? 'Disconnected' : 'Off'
+
+  return (
+    <div className="flex h-full flex-col bg-background">
+      <div className="flex h-11 shrink-0 items-center gap-0.5 border-b border-border bg-tray px-1.5">
+        <span className="ml-1.5 flex h-7 items-center gap-2 rounded-full bg-wash px-3 text-[12.5px] text-fg-muted">
+          <span className={`size-1.5 rounded-full ${tone}`} />
+          <span className="font-medium text-foreground">Desktop</span>
+          <span className="text-fg-faint">·</span>
+          {label}
+        </span>
+        <span className="flex-1" />
+        {connected && (
+          <>
+            <ToolbarButton label="Paste text into the desktop" pressed={pasting} onClick={() => setPasting((open) => !open)}>
+              <IconPaste />
+            </ToolbarButton>
+            <ToolbarButton label="Full screen" onClick={() => void frameRef.current?.requestFullscreen()}>
+              <IconFullScreen />
+            </ToolbarButton>
+          </>
+        )}
+        {status.state !== 'idle' && (
+          <>
+            <ToolbarButton label="Reconnect" onClick={() => void start()} disabled={busy || stopping}>
+              <IconReload />
+            </ToolbarButton>
+            <ToolbarButton label="Stop desktop" onClick={() => void stop()} disabled={status.state === 'starting' || stopping}>
+              <IconStop className="size-3.5!" />
+            </ToolbarButton>
+          </>
+        )}
+      </div>
+
+      {pasting && connected && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            paste()
+          }}
+          className="flex shrink-0 animate-fade-up items-center gap-2 border-b border-border bg-tray px-3 py-2"
+        >
+          <input
+            autoFocus
+            value={pasteText}
+            onChange={(event) => setPasteText(event.target.value)}
+            placeholder="Text for the desktop's clipboard, then press Ctrl+V there"
+            className="h-8 min-w-0 flex-1 rounded-full bg-wash px-3.5 text-[13px] outline-none placeholder:text-fg-faint focus:bg-background focus:ring-2 focus:ring-info/60"
+          />
+          <Button type="submit" size="sm" variant="primary">
+            Send
+          </Button>
+        </form>
+      )}
+
+      <div className={`relative min-h-0 flex-1 ${connected ? 'bg-black' : ''}`}>
+        {url && (
+          <iframe
+            ref={frameRef}
+            key={url}
+            src={url}
+            title="Desktop"
+            // Clipboard: copy and paste sync with the desktop where the browser allows it.
+            allow="clipboard-read; clipboard-write; fullscreen; keyboard-map"
+            className={`absolute inset-0 size-full border-0 ${connected ? '' : 'invisible'}`}
+          />
+        )}
+        {!connected && (
+          <div className="absolute inset-0 flex items-center justify-center p-6">
+            <div className="flex flex-col items-center gap-3 text-center">
+              {busy ? (
+                <>
+                  <Spinner className="size-5 text-fg-subtle" />
+                  <p className="text-[13px] text-fg-muted">{status.state === 'starting' ? 'Starting the desktop…' : 'Connecting…'}</p>
+                </>
+              ) : (
+                <>
+                  {status.state === 'closed' && <p className="max-w-xs text-[13px] text-fg-muted">{status.message}</p>}
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => void start()}
+                    disabled={!task.sandbox}
+                    title={task.sandbox ? undefined : 'Send a message first to start the sandbox'}
+                  >
+                    {status.state === 'closed' ? 'Reconnect' : 'Start desktop'}
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const TOOLBAR_BUTTON =
+  'flex size-8 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-wash-strong hover:text-foreground disabled:text-fg-faint disabled:hover:bg-transparent aria-pressed:bg-wash-strong aria-pressed:text-foreground [&_svg]:size-[18px]'
+
+function ToolbarButton({
+  label,
+  onClick,
+  disabled,
+  pressed,
+  children,
+}: {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  pressed?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} aria-pressed={pressed} aria-label={label} title={label} className={TOOLBAR_BUTTON}>
+      {children}
+    </button>
+  )
+}

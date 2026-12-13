@@ -1,0 +1,97 @@
+@import 'tailwindcss';
+
+/*
+ * Colors. Components use them through the Tailwind names below (text-ink,
+ * bg-surface, border-border…). AppMock and the dot field read the raw
+ * variables directly. Dark mode follows the OS setting.
+ */
+:root {
+  --ink: #171717;
+  --text: #404040;
+  --muted: #6b6b6b;
+  --faint: #a3a3a3;
+  --paper: #fcfcfa;
+  --surface: #ffffff;
+  --tray: #f4f4f2;
+  --border: #e2e2de;
+  --border-strong: #d4d4d0;
+  --dots: #ff98b1;
+  --focus: rgb(0 96 226 / 0.7);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ededed;
+    --text: #c8c8cc;
+    --muted: #8b8b92;
+    --faint: #74747c;
+    --paper: #0d0d0c;
+    --surface: #19191b;
+    --tray: #131314;
+    --border: #2a2a2e;
+    --border-strong: #3a3a40;
+    --dots: #8a4557;
+    --focus: rgb(77 141 255 / 0.8);
+  }
+}
+
+@theme inline {
+  --color-ink: var(--ink);
+  /* Body copy. Named "body" so the class reads text-body, not text-text. */
+  --color-body: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-tray: var(--tray);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-dots: var(--dots);
+
+  /* Every edge is a half-pixel hairline drawn as a shadow, plus depth where it floats. */
+  --shadow-hairline: 0 0 0 0.5px var(--border), 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-control: 0 0 0 0.5px var(--border-strong), 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-control-hover: 0 0 0 0.5px var(--faint), 0 2px 6px -1px rgb(0 0 0 / 0.08);
+  /* The ring is a step lighter than the fill, so the edge reads like the secondary button's outline. */
+  --shadow-primary: 0 0 0 0.5px color-mix(in srgb, var(--ink) 55%, var(--paper)), 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-card: 0 0 0 0.5px var(--border), 0 1px 2px rgb(0 0 0 / 0.03), 0 18px 40px -16px rgb(0 0 0 / 0.18);
+  --inset-shadow-hairline: inset 0 0 0 0.5px var(--border);
+}
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /*
+   * This page's own breakpoints, not Tailwind's defaults. Used as max-* variants:
+   * max-tablet: is ≤900px, max-mobile: ≤760px, max-narrow: ≤420px.
+   */
+  --breakpoint-narrow: 421px;
+  --breakpoint-mobile: 761px;
+  --breakpoint-tablet: 901px;
+}
+
+@layer base {
+  html {
+    background: var(--paper);
+    scroll-behavior: smooth;
+    scroll-padding-top: 1.5rem;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font: 15px/1.6 var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+  }
+  a:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}

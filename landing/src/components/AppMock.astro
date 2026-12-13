@@ -1,0 +1,766 @@
+---
+// A picture of the app, drawn in HTML: the sidebar with its threads on the
+// left, an agent's answer in the middle with the composer under it, and the
+// file explorer on the right. Decorative; screen readers get a one-line summary.
+import { agents } from '../lib/marks'
+import AgentMark from './AgentMark.astro'
+
+const mark = (name: string) => agents.find((agent) => agent.name === name)!
+
+// Line icons on a 24×24 box, in the style of Lucide.
+const icons = {
+  newTask:
+    '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a1 1 0 0 1 3 3L12.4 14.6a2 2 0 0 1-.9.5l-2.9.8a.5.5 0 0 1-.6-.6l.8-2.9a2 2 0 0 1 .5-.9z"/>',
+  environments:
+    '<path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>',
+  agents: '<path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>',
+  sandboxes: '<path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9Z"/>',
+  panelLeft: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>',
+  panelRight: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/>',
+  chat: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  code: '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>',
+  desktop: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  branch: '<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
+  terminal: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 11 2-2-2-2M11 13h4"/>',
+  copy: '<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  upDown: '<path d="m7 15 5 5 5-5M7 9l5-5 5 5"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  send: '<path d="m5 12 7-7 7 7M12 19V5"/>',
+  plus: '<path d="M5 12h14M12 5v14"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+}
+type IconName = keyof typeof icons
+
+const nav: { label: string; icon: IconName }[] = [
+  { label: 'New task', icon: 'newTask' },
+  { label: 'Environments', icon: 'environments' },
+  { label: 'Agents', icon: 'agents' },
+  { label: 'Sandboxes', icon: 'sandboxes' },
+]
+
+// Running threads show a live dot instead of how long ago they ran.
+const threads: { title: string; when?: string; active?: boolean }[] = [
+  { title: 'Fix flaky checkout test', active: true },
+  { title: 'Paginate the orders API' },
+  { title: 'Rate limit the login route' },
+  { title: 'Dark mode for settings', when: '2h' },
+  { title: 'Fix N+1 query in orders', when: '5h' },
+  { title: 'Upgrade to Vite 7', when: '1d' },
+  { title: 'Retry failed webhooks', when: '2d' },
+  { title: 'Translate onboarding emails', when: '3d' },
+  { title: 'Cache product images', when: '4d' },
+]
+
+// The explorer: depth, and whether it's a folder (open or closed) or a file.
+const tree: { name: string; depth: number; kind: 'open' | 'closed' | 'file'; changed?: boolean; active?: boolean }[] = [
+  { name: 'checkout-app', depth: 0, kind: 'open' },
+  { name: '.github', depth: 1, kind: 'closed' },
+  { name: 'src', depth: 1, kind: 'open' },
+  { name: 'api', depth: 2, kind: 'closed' },
+  { name: 'cart', depth: 2, kind: 'closed' },
+  { name: 'tests', depth: 1, kind: 'open' },
+  { name: 'checkout.spec.ts', depth: 2, kind: 'file', changed: true, active: true },
+  { name: 'coupon.spec.ts', depth: 2, kind: 'file', changed: true },
+  { name: 'orders.spec.ts', depth: 2, kind: 'file' },
+  { name: 'package.json', depth: 1, kind: 'file' },
+  { name: 'playwright.config.ts', depth: 1, kind: 'file' },
+]
+---
+
+<div
+  class="window"
+  role="img"
+  aria-label="The Lunal app: a sidebar of threads, several running at once; Claude Code's answer after fixing a flaky test, with the files it changed; and the project's file explorer."
+>
+  {/*
+    Chromium still reads the insides of a role="img", so this wrapper hides them
+    and screen readers hear only the label above. display: contents keeps the
+    panels as the window's grid items.
+  */}
+  <div class="parts" aria-hidden="true">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="/logo-128.png" alt="" width="22" height="22" />
+        <span>Lunal</span>
+        <svg class="icon ghost" viewBox="0 0 24 24" set:html={icons.panelLeft} />
+      </div>
+      <ul class="nav">
+        {
+          nav.map((item) => (
+            <li>
+              <svg class="icon" viewBox="0 0 24 24" set:html={icons[item.icon]} />
+              {item.label}
+            </li>
+          ))
+        }
+      </ul>
+      <p class="label">Threads</p>
+      <ul class="threads">
+        {
+          threads.map((thread) => (
+            <li class:list={{ active: thread.active }}>
+              <span class="title">{thread.title}</span>
+              {thread.when ? <span class="when">{thread.when}</span> : <span class="live" />}
+            </li>
+          ))
+        }
+      </ul>
+      <div class="user">
+        <img class="avatar" src="/avatars/gruz.jpg" alt="" width="28" height="28" />
+        <span class="who">
+          <span class="name">Gruz</span>
+          <span class="handle">@damnGruz</span>
+        </span>
+        <svg class="icon ghost" viewBox="0 0 24 24" set:html={icons.upDown} />
+        <svg class="icon ghost" viewBox="0 0 24 24" set:html={icons.chat} />
+      </div>
+    </aside>
+
+    <section class="main">
+      <header class="bar">
+        <div class="tabs">
+          <span class="tab on"><AgentMark mark={mark('Claude Code')} size={13} />Fix flaky checkout test</span>
+          <span class="tab"><AgentMark mark={mark('Codex')} size={13} />Paginate the orders API</span>
+          <svg class="icon ghost" viewBox="0 0 24 24" set:html={icons.plus} />
+        </div>
+        {/* Phones hide the sidebar, so this stands in for its running threads. */}
+        <span class="running-count"><span class="live"></span>3 running</span>
+        <div class="tools">
+          {
+            (['chat', 'code', 'globe', 'desktop', 'panelRight'] as IconName[]).map((name, index) => (
+              <span class:list={['tool', { on: index === 0 || index === 4 }]}>
+                <svg class="icon" viewBox="0 0 24 24" set:html={icons[name]} />
+              </span>
+            ))
+          }
+        </div>
+      </header>
+
+      <div class="scroll">
+        <article class="answer">
+          <p class="faded">…so whenever pricing was slow, the test clicked Pay before the total had loaded.</p>
+          <h4>What was wrong</h4>
+          <p>
+            <span class="link">checkout.spec.ts</span> waited a fixed <strong>500ms</strong> before clicking Pay. The cart total comes from the pricing API, which took up to
+            900ms on CI, so about one run in five clicked too early.
+          </p>
+          <h4>What I changed</h4>
+          <ul>
+            <li><span class="link">tests/checkout.spec.ts</span> now waits for the total to read <code>$42.00</code> instead of sleeping.</li>
+            <li><span class="link">tests/coupon.spec.ts</span> had the same fixed wait. It now waits for <code>$37.80</code>.</li>
+            <li><span class="link">src/cart/CartTotal.tsx</span> is unchanged. The component was fine; only the tests guessed.</li>
+          </ul>
+          <h4>Checks</h4>
+          <p>
+            <code>pnpm test checkout --repeat 20</code> passed <strong>40 of 40</strong> runs. <code>pnpm lint</code> and <code>pnpm typecheck</code> are
+            clean.
+          </p>
+          <h4>Next</h4>
+          <p>Running the full suite now, then I'll open a PR: <strong>Wait for the cart total in checkout tests</strong>.</p>
+          <p class="running"><span class="spinner"></span><span class="shimmer">Running <code>pnpm test</code></span></p>
+          <p class="usage">
+            <svg class="icon" viewBox="0 0 24 24" set:html={icons.copy} />
+            182.4k in · 2.1k out · 9% context
+          </p>
+        </article>
+      </div>
+
+      <div class="composer">
+        <span class="placeholder">Ask for a follow-up… Type / for commands, @ for files</span>
+        <div class="composer-row">
+          <span class="pick"><AgentMark mark={mark('Claude Code')} size={12} />Claude Code <span class="dim">Medium</span><svg class="icon" viewBox="0 0 24 24" set:html={icons.down} /></span>
+          <span class="pick"><svg class="icon" viewBox="0 0 24 24" set:html={icons.lock} />Full access<svg class="icon" viewBox="0 0 24 24" set:html={icons.down} /></span>
+          <span class="send"><svg class="icon" viewBox="0 0 24 24" set:html={icons.send} /></span>
+        </div>
+      </div>
+    </section>
+
+    <aside class="explorer">
+      <header class="bar">
+        <div class="tools">
+          {
+            (['folder', 'search', 'branch', 'terminal'] as IconName[]).map((name, index) => (
+              <span class:list={['tool', { on: index === 0 }]}>
+                <svg class="icon" viewBox="0 0 24 24" set:html={icons[name]} />
+              </span>
+            ))
+          }
+        </div>
+      </header>
+      <p class="label">Explorer</p>
+      <ul class="tree">
+        {
+          tree.map((node) => (
+            <li class:list={{ active: node.active }} style={`--depth: ${node.depth}`}>
+              {node.kind === 'file' ? (
+                <svg class="icon file" viewBox="0 0 24 24" set:html={icons.file} />
+              ) : (
+                <>
+                  <svg class="icon chevron" viewBox="0 0 24 24" set:html={node.kind === 'open' ? icons.down : icons.right} />
+                  <svg class="icon folder" viewBox="0 0 24 24" set:html={icons.folder} />
+                </>
+              )}
+              <span class="title">{node.name}</span>
+              {node.changed && <span class="changed">M</span>}
+            </li>
+          ))
+        }
+      </ul>
+    </aside>
+  </div>
+</div>
+
+<style>
+  .window {
+    --w-surface: var(--surface);
+    --w-tray: var(--tray);
+    --w-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    /* Status colours, dark enough to read on the white surface and grey tray. */
+    --w-live: #1a8f4c;
+    --w-changed: #8a5a00;
+    display: grid;
+    grid-template-columns: 13.5rem minmax(0, 1fr) 15rem;
+    grid-template-rows: minmax(0, 1fr);
+    height: 46rem;
+    overflow: hidden;
+    border-radius: 1.125rem;
+    background: var(--w-surface);
+    box-shadow:
+      0 0 0 0.5px var(--border-strong),
+      0 1px 2px rgb(0 0 0 / 0.04),
+      0 24px 60px -24px rgb(0 0 0 / 0.25);
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--text);
+    text-align: left;
+    user-select: none;
+  }
+  .parts {
+    display: contents;
+  }
+  .icon {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .ghost {
+    color: var(--muted);
+  }
+  .label {
+    margin: 0 0 0.25rem;
+    padding: 0 0.625rem;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0.875rem 0.5rem 0.625rem;
+    background: var(--w-tray);
+    box-shadow: inset -0.5px 0 0 var(--border);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0 0.5rem 0 0.625rem;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .brand img {
+    border-radius: 0.35rem;
+  }
+  .brand .icon {
+    margin-left: auto;
+  }
+  .nav {
+    margin: 1rem 0 1.375rem;
+  }
+  .nav li,
+  .threads li {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    height: 2.125rem;
+    padding: 0 0.625rem;
+    border-radius: 0.5rem;
+    color: var(--text);
+  }
+  .nav .icon {
+    color: var(--muted);
+  }
+  .threads li.active {
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+    color: var(--ink);
+  }
+  .title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Small print uses the muted grey, not the faint one: faint fails contrast on
+     both the tray and the surface. Its smaller size keeps it below the titles. */
+  .when {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .live {
+    position: relative;
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-right: 3px;
+    border-radius: 50%;
+    background: var(--w-live);
+  }
+  .live::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: var(--w-live);
+    animation: ping 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+  .user {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: auto;
+    padding: 0.5rem 0.375rem 0;
+  }
+  .avatar {
+    flex: none;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 0.5rem;
+    object-fit: cover;
+    box-shadow: 0 0 0 0.5px var(--border-strong);
+  }
+  .who {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.25;
+  }
+  .name {
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .handle {
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+
+  /* Tabs and toolbars */
+  .main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    height: 3rem;
+    padding: 0 0.625rem;
+    box-shadow: inset 0 -0.5px 0 var(--border);
+  }
+  .tabs {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+    max-width: 13rem;
+    height: 1.875rem;
+    padding: 0 0.625rem;
+    border-radius: 0.5rem;
+    color: var(--muted);
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tab.on {
+    background: var(--w-tray);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 0.5px var(--border);
+  }
+  .tools {
+    display: flex;
+    gap: 0.25rem;
+  }
+  .tool {
+    display: grid;
+    place-items: center;
+    width: 1.875rem;
+    height: 1.875rem;
+    border-radius: 0.5rem;
+    color: var(--muted);
+    box-shadow: inset 0 0 0 0.5px var(--border);
+  }
+  .tool.on {
+    background: var(--w-tray);
+    color: var(--ink);
+  }
+  .running-count {
+    display: none;
+    align-items: center;
+    gap: 0.5rem;
+    flex: none;
+    height: 1.625rem;
+    padding: 0 0.625rem 0 0.6875rem;
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 0.5px var(--border);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .running-count .live {
+    margin-right: 0;
+  }
+
+  /* The answer */
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    /* Scrolled part-way: the top line fades under the tab bar. */
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 2.5rem);
+    mask-image: linear-gradient(to bottom, transparent, #000 2.5rem);
+  }
+  .answer {
+    max-width: 34rem;
+    margin: 0 auto;
+    padding: 0.5rem 1.5rem 1rem;
+    color: var(--text);
+  }
+  .answer p {
+    margin: 0 0 0.75rem;
+  }
+  .answer h4 {
+    margin: 1.125rem 0 0.5rem;
+    color: var(--ink);
+    font-size: 14.5px;
+    font-weight: 600;
+  }
+  .answer ul {
+    display: grid;
+    gap: 0.375rem;
+    margin: 0 0 0.75rem;
+  }
+  .answer li {
+    position: relative;
+    padding-left: 1rem;
+  }
+  .answer li::before {
+    content: '';
+    position: absolute;
+    top: 0.6em;
+    left: 0.25rem;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--faint);
+  }
+  .answer .link {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--border-strong);
+    text-underline-offset: 0.18em;
+  }
+  .answer strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  code {
+    padding: 0.05em 0.35em;
+    border-radius: 0.3rem;
+    background: var(--w-tray);
+    box-shadow: inset 0 0 0 0.5px var(--border);
+    color: var(--ink);
+    font-family: var(--w-mono);
+    font-size: 0.86em;
+    font-variant-ligatures: none;
+  }
+  .faded {
+    color: var(--muted);
+  }
+  .running {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--muted);
+  }
+  .running code {
+    background: none;
+    box-shadow: none;
+    padding: 0;
+  }
+  .spinner {
+    flex: none;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    border: 1.5px solid color-mix(in srgb, var(--muted) 30%, transparent);
+    border-top-color: var(--ink);
+    animation: spin 0.9s linear infinite;
+  }
+  .shimmer {
+    background: linear-gradient(90deg, var(--muted) 35%, var(--ink) 50%, var(--muted) 65%) 0 0 / 300% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: shimmer 1.6s linear infinite;
+  }
+  .shimmer code {
+    color: inherit;
+  }
+  .usage {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 1rem !important;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .usage .icon {
+    width: 13px;
+    height: 13px;
+  }
+
+  /* Composer */
+  .composer {
+    width: calc(100% - 2.5rem);
+    max-width: 34rem;
+    margin: 0 auto 1rem;
+    padding: 0.75rem 0.625rem 0.5rem 0.875rem;
+    border-radius: 0.875rem;
+    background: var(--w-surface);
+    box-shadow:
+      0 0 0 0.5px var(--border-strong),
+      0 1px 2px rgb(0 0 0 / 0.04),
+      0 8px 24px -12px rgb(0 0 0 / 0.15);
+  }
+  .placeholder {
+    display: block;
+    overflow: hidden;
+    color: var(--muted);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .composer-row {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    margin-top: 0.625rem;
+  }
+  .pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .pick .icon {
+    width: 12px;
+    height: 12px;
+    color: var(--muted);
+  }
+  .dim {
+    color: var(--muted);
+  }
+  .send {
+    display: grid;
+    place-items: center;
+    width: 1.875rem;
+    height: 1.875rem;
+    margin-left: auto;
+    border-radius: 50%;
+    background: var(--ink);
+    color: var(--paper);
+  }
+  .send .icon {
+    width: 14px;
+    height: 14px;
+  }
+
+  /* Explorer */
+  .explorer {
+    min-width: 0;
+    min-height: 0;
+    background: var(--w-surface);
+    box-shadow: inset 0.5px 0 0 var(--border);
+  }
+  .explorer .bar {
+    justify-content: flex-start;
+  }
+  .explorer .label {
+    margin: 0.875rem 0 0.375rem;
+    padding: 0 0.875rem;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .tree li {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: 1.75rem;
+    margin: 0 0.375rem;
+    padding: 0 0.5rem 0 calc(0.5rem + var(--depth) * 0.875rem);
+    border-radius: 0.4rem;
+    color: var(--text);
+  }
+  .tree li.active {
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+    color: var(--ink);
+  }
+  .tree .chevron {
+    width: 12px;
+    height: 12px;
+    color: var(--muted);
+  }
+  .tree .folder {
+    fill: var(--muted);
+    stroke: none;
+  }
+  .tree .file {
+    margin-left: 18px;
+    width: 14px;
+    height: 14px;
+    color: var(--muted);
+  }
+  .changed {
+    color: var(--w-changed);
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+
+  @keyframes ping {
+    from {
+      transform: scale(1);
+      opacity: 0.5;
+    }
+    to {
+      transform: scale(2.6);
+      opacity: 0;
+    }
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: 0 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .live::after,
+    .spinner,
+    .shimmer {
+      animation: none;
+    }
+  }
+  @media (prefers-color-scheme: dark) {
+    .window {
+      --w-live: #5fc88a;
+      --w-changed: #e3b341;
+    }
+    .shimmer {
+      background-image: linear-gradient(90deg, var(--text) 35%, var(--ink) 50%, var(--text) 65%);
+    }
+  }
+
+  /* Narrower screens drop the explorer, then the sidebar and the extra tools. */
+  @media (max-width: 1100px) {
+    .window {
+      grid-template-columns: 13rem minmax(0, 1fr);
+    }
+    .explorer {
+      display: none;
+    }
+  }
+  @media (max-width: 720px) {
+    .window {
+      grid-template-columns: minmax(0, 1fr);
+      /* Tall enough that at 360px wide the running test still clears the composer. */
+      height: 37rem;
+    }
+    .sidebar,
+    .tools,
+    .tab:not(.on) {
+      display: none;
+    }
+    .answer {
+      padding: 0.5rem 1rem 1rem;
+    }
+    .composer {
+      width: calc(100% - 1.5rem);
+      margin-bottom: 0.75rem;
+    }
+    .pick:nth-child(2) {
+      display: none;
+    }
+    .running-count {
+      display: inline-flex;
+    }
+    /* A phone has room for the fix itself, not the whole story: start the answer
+       at "What I changed" so it opens on a heading rather than mid-sentence, and
+       drop the usage line so the running test stays in view above the composer. */
+    .scroll {
+      mask-image: none;
+      -webkit-mask-image: none;
+    }
+    .faded,
+    .answer h4:first-of-type,
+    .answer h4:first-of-type + p,
+    .usage {
+      display: none;
+    }
+    .answer h4:nth-of-type(2) {
+      margin-top: 0.5rem;
+    }
+    .running {
+      margin-bottom: 0;
+    }
+  }
+</style>

@@ -1,0 +1,167 @@
+import type { DaemonMethod, DaemonMethods } from '@lunal/shared'
+import { env } from '../config/env.js'
+import { daemonToken } from '../lib/crypto.js'
+import { HttpError } from '../lib/http-error.js'
+import { daemonManifest } from './daemon-binary.js'
+import { callDaemon, daemonStatus, waitForDaemon } from './daemon-gateway.js'
+import { execOnProvider, withSandboxAwake } from './sandbox-service.js'
+
+/*
+ * Gets a sandbox's daemon running and connected. Core starts it with one
+ * provider exec, handing it this server's URL and the sandbox's token, then
+ * waits for it to dial in. Everything after that goes through the daemon.
+ *
+ * The binary is baked into our sandbox image (sandbox-image/Dockerfile). When
+ * CI has published binaries (daemon-binary.ts), the start script also checks
+ * the one it has against them, and downloads the right one for the machine
+ * when it's missing or out of date: so any Linux image works, and an old
+ * sandbox or snapshot gets today's daemon.
+ */
+
+const BINARY = 'lunal-daemon'
+const LOG = '/tmp/lunal-daemon.log'
+/** Where a downloaded daemon goes: the image's own user may not write to /usr/local/bin. */
+const INSTALL_DIR = '$HOME/.lunal/bin'
+/** A daemon already running (a resumed sandbox) gets this long to reconnect on its own. */
+const RECONNECT_GRACE_MS = 8_000
+/** A freshly started daemon gets this long to connect. */
+const CONNECT_TIMEOUT_MS = 20_000
+
+/**
+ * Installs or updates the daemon when a published one is given (LUNAL_SHA_*,
+ * LUNAL_DOWNLOAD), then starts it unless one is running. With RESTART=1, or
+ * after an update, replaces a running one (it may be dialing a URL that
+ * changed). Prints what it did, last.
+ */
+const START_SCRIPT = `
+case "$(uname -m)" in
+  x86_64|amd64) TARGET=linux-x64; WANT="$LUNAL_SHA_LINUX_X64" ;;
+  aarch64|arm64) TARGET=linux-arm64; WANT="$LUNAL_SHA_LINUX_ARM64" ;;
+  *) echo "Lunal's daemon doesn't run on $(uname -m) machines." >&2; exit 126 ;;
+esac
+DIR="${INSTALL_DIR}"
+BIN=""
+if [ -x "$DIR/${BINARY}" ]; then BIN="$DIR/${BINARY}"; elif command -v ${BINARY} >/dev/null 2>&1; then BIN="$(command -v ${BINARY})"; fi
+sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -c1-64; else shasum -a 256 "$1" | cut -c1-64; fi; }
+if [ -n "$WANT" ] && [ -n "$LUNAL_DOWNLOAD" ]; then
+  HAVE=""
+  [ -n "$BIN" ] && HAVE="$(sha "$BIN")"
+  if [ "$HAVE" != "$WANT" ]; then
+    mkdir -p "$DIR"
+    TMP="$DIR/${BINARY}.download"
+    if command -v curl >/dev/null 2>&1; then
+      LINK="$(curl -fsS --retry 2 -H "Authorization: Bearer $LUNAL_TOKEN" "$LUNAL_DOWNLOAD/$TARGET")" &&
+        curl -fsSL --retry 2 -o "$TMP" "$LINK" || { echo "Couldn't download Lunal's daemon." >&2; exit 1; }
+    elif command -v wget >/dev/null 2>&1; then
+      LINK="$(wget -qO- --header="Authorization: Bearer $LUNAL_TOKEN" "$LUNAL_DOWNLOAD/$TARGET")" &&
+        wget -q -O "$TMP" "$LINK" || { echo "Couldn't download Lunal's daemon." >&2; exit 1; }
+    else
+      echo "This sandbox has neither curl nor wget to download Lunal's daemon." >&2; exit 127
+    fi
+    if [ "$(sha "$TMP")" != "$WANT" ]; then rm -f "$TMP"; echo "The downloaded daemon didn't match its checksum." >&2; exit 1; fi
+    chmod 0755 "$TMP" && mv -f "$TMP" "$DIR/${BINARY}"
+    BIN="$DIR/${BINARY}"
+    RESTART=1
+  fi
+fi
+[ -n "$BIN" ] || { echo "${BINARY} isn't installed in this sandbox's image." >&2; exit 127; }
+if [ "$RESTART" != 1 ] && command -v pgrep >/dev/null 2>&1 && pgrep -x ${BINARY} >/dev/null 2>&1; then echo running; exit 0; fi
+pkill -x ${BINARY} 2>/dev/null && sleep 0.3
+if command -v setsid >/dev/null 2>&1; then setsid nohup "$BIN" > ${LOG} 2>&1 < /dev/null & else nohup "$BIN" > ${LOG} 2>&1 < /dev/null & fi
+echo started
+`
+
+/** Where sandboxes download the daemon: this server's daemon route, over http(s). */
+const downloadBase = () => {
+  const url = new URL(env.SANDBOX_API_URL!)
+  url.protocol = url.protocol === 'wss:' ? 'https:' : url.protocol === 'ws:' ? 'http:' : url.protocol
+  return `${url.origin}${url.pathname.replace(/\/$/, '')}/daemon/binary`
+}
+
+const start = async (userId: string, sandboxId: string, restart: boolean) => {
+  if (!env.SANDBOX_API_URL) {
+    throw new HttpError(503, 'sandbox_api_url_missing', 'Set SANDBOX_API_URL so sandboxes can reach this server.')
+  }
+  const manifest = await daemonManifest()
+  const result = await execOnProvider(userId, sandboxId, {
+    command: START_SCRIPT,
+    env: {
+      LUNAL_URL: env.SANDBOX_API_URL,
+      LUNAL_TOKEN: daemonToken(sandboxId),
+      RESTART: restart ? '1' : '0',
+      ...(manifest && {
+        LUNAL_DOWNLOAD: downloadBase(),
+        LUNAL_SHA_LINUX_X64: manifest.sha256['linux-x64'] ?? '',
+        LUNAL_SHA_LINUX_ARM64: manifest.sha256['linux-arm64'] ?? '',
+      }),
+    },
+    // Room for a download on a slow link.
+    timeoutMs: 120_000,
+  })
+  if (result.exitCode === 127) {
+    throw new HttpError(422, 'daemon_missing', (result.stderr || result.stdout).trim().split('\n').at(-1) || 'This sandbox has no Lunal daemon.')
+  }
+  if (result.exitCode === 126) {
+    throw new HttpError(422, 'daemon_unsupported', result.stderr.trim() || 'Lunal’s daemon doesn’t run on this machine.')
+  }
+  if (result.exitCode !== 0) {
+    throw new HttpError(502, 'daemon_start_failed', `Couldn’t start the Lunal daemon: ${(result.stderr || result.stdout).trim().slice(-500)}`)
+  }
+  return result.stdout.trim().split('\n').at(-1) === 'running' ? 'running' : 'started'
+}
+
+/** The daemon's own log, for an error message when it doesn't connect. */
+const logTail = async (userId: string, sandboxId: string) => {
+  const result = await execOnProvider(userId, sandboxId, { command: `tail -c 800 ${LOG} 2>/dev/null`, timeoutMs: 15_000 }).catch(
+    () => null,
+  )
+  return result?.stdout.trim() ?? ''
+}
+
+const connect = async (userId: string, sandboxId: string) => {
+  if (daemonStatus(sandboxId).connected) return
+  const how = await start(userId, sandboxId, false)
+  if (await waitForDaemon(sandboxId, how === 'running' ? RECONNECT_GRACE_MS : CONNECT_TIMEOUT_MS)) return
+  // Running but not connecting: likely dialing an old URL. Start it over.
+  if (how === 'running') {
+    await start(userId, sandboxId, true)
+    if (await waitForDaemon(sandboxId, CONNECT_TIMEOUT_MS)) return
+  }
+  const log = await logTail(userId, sandboxId)
+  throw new HttpError(
+    504,
+    'daemon_unreachable',
+    `The sandbox couldn’t connect to ${env.SANDBOX_API_URL}. Check that SANDBOX_API_URL is reachable from the internet.${log ? `\n\n${log}` : ''}`,
+  )
+}
+
+/** Connects in flight, by sandbox: concurrent callers share one. */
+const connecting = new Map<string, Promise<void>>()
+
+/** Makes sure the sandbox's daemon is connected, starting it if needed. Resumes a paused sandbox. */
+export const ensureDaemon = (userId: string, sandboxId: string) => {
+  if (daemonStatus(sandboxId).connected) return Promise.resolve()
+  const inflight = connecting.get(sandboxId)
+  if (inflight) return inflight
+  const job = connect(userId, sandboxId).finally(() => connecting.delete(sandboxId))
+  connecting.set(sandboxId, job)
+  return job
+}
+
+/**
+ * Calls a method on the sandbox's daemon, connecting it first if needed.
+ * Keeps a sandbox that pauses when idle awake while it runs.
+ */
+export const callSandbox = <M extends DaemonMethod>(
+  userId: string,
+  sandboxId: string,
+  method: M,
+  params: DaemonMethods[M]['params'],
+  options: { timeoutMs?: number } = {},
+): Promise<DaemonMethods[M]['result']> => {
+  const timeoutMs = options.timeoutMs ?? 30_000
+  return withSandboxAwake(userId, sandboxId, timeoutMs, async () => {
+    await ensureDaemon(userId, sandboxId)
+    return callDaemon(sandboxId, method, params, { timeoutMs })
+  })
+}

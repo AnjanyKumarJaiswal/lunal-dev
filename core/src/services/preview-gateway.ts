@@ -1,0 +1,545 @@
+import { randomUUID, timingSafeEqual } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Duplex } from 'node:stream'
+import type { HeaderList, HttpResponseHead } from '@lunal/shared'
+import { WebSocketServer, type RawData, type WebSocket } from 'ws'
+import { env } from '../config/env.js'
+import { devtoolsToken, previewSignature } from '../lib/crypto.js'
+import { prisma } from '../lib/prisma.js'
+import { callDaemon, daemonStatus, followDaemon, notifyDaemon } from './daemon-gateway.js'
+import { ensureDaemon } from './daemon-service.js'
+import { authorizeDesktopRequest, DESKTOP_PORT } from './desktop-access.js'
+import { CHII_TARGET_JS, type createDevtoolsServer } from './devtools-service.js'
+import { sandboxToucher, withSandboxAwake } from './sandbox-service.js'
+
+/*
+ * Serves task previews on their own origin, <sandbox>-<port>-<signature>.<preview domain>,
+ * and carries them to localhost:<port> in the sandbox through its daemon:
+ * the same way on every provider, with nothing in the sandbox exposed.
+ *
+ * The hostname is the credential: it's signed with the server key, and only
+ * handed to the sandbox's owner. Its own origin keeps the previewed app away
+ * from Lunal's cookies and storage.
+ *
+ * Each page gets two scripts, served from the preview's own origin (so a CSP
+ * allowing 'self' allows them): one telling the browser view the page's
+ * title, favicon and address, and Chii's DevTools agent.
+ *
+ * The desktop's port (KasmVNC) is the exception: it only answers under a
+ * ticket from our API (/_desktop/<ticket>/…, see desktop-access), gets its
+ * password added here, and its pages are passed on untouched.
+ */
+
+const base = new URL(env.PREVIEW_BASE_URL)
+const SUFFIX = `.${base.hostname}`
+const LABEL = /^([a-z0-9]{8,40})-(\d{1,5})-([0-9a-f]{24})$/
+const HOP_BY_HOP = ['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'te', 'trailer', 'host']
+const MAX_REQUEST_BYTES = 10 * 1024 * 1024
+/** Larger pages are passed through without our scripts. */
+const MAX_INJECT_BYTES = 5 * 1024 * 1024
+const RESPONSE_HEAD_TIMEOUT_MS = 120_000
+/** Sandbox owner and keep-awake, looked up once a minute per sandbox. */
+const CACHE_MS = 60_000
+
+/** The preview origin for a sandbox's port. */
+export const previewOrigin = (sandboxId: string, port: number) =>
+  `${base.protocol}//${sandboxId}-${port}-${previewSignature(sandboxId, port)}${SUFFIX}${base.port ? `:${base.port}` : ''}`
+
+type Preview = { label: string; sandboxId: string; port: number }
+
+/** The preview label in a Host header, if it is one of ours with a valid signature. */
+const previewLabel = (hostHeader: string | undefined): Preview | null => {
+  const host = (hostHeader ?? '').toLowerCase().replace(/:\d+$/, '')
+  if (!host.endsWith(SUFFIX)) return null
+  const label = host.slice(0, -SUFFIX.length)
+  const match = LABEL.exec(label)
+  if (!match) return null
+  const [, sandboxId, portText, signature] = match as unknown as [string, string, string, string]
+  const port = Number(portText)
+  const expected = Buffer.from(previewSignature(sandboxId, port))
+  if (port < 1 || port > 65535 || signature.length !== expected.length || !timingSafeEqual(Buffer.from(signature), expected)) return null
+  return { label, sandboxId, port }
+}
+
+// ── The sandbox's daemon ──
+
+const sandboxes = new Map<string, { touch: () => void; expires: number }>()
+
+/** Makes sure the sandbox is awake with its daemon connected; counts as use. False if it's gone. */
+const reach = async (sandboxId: string) => {
+  const cached = sandboxes.get(sandboxId)
+  if (cached && cached.expires > Date.now() && daemonStatus(sandboxId).connected) {
+    cached.touch()
+    return true
+  }
+  const sandbox = await prisma.sandbox.findUnique({ where: { id: sandboxId }, select: { userId: true, status: true } })
+  if (!sandbox || sandbox.status === 'TERMINATED' || sandbox.status === 'ERROR') return false
+  await withSandboxAwake(sandbox.userId, sandboxId, 60_000, () => ensureDaemon(sandbox.userId, sandboxId))
+  const touch = await sandboxToucher(sandbox.userId, sandboxId)
+  sandboxes.set(sandboxId, { touch, expires: Date.now() + CACHE_MS })
+  return true
+}
+
+/*
+ * The daemon's events for preview traffic, routed by stream id: one listener
+ * per sandbox rather than one per request.
+ */
+type StreamHandler = (event: string, data: Record<string, unknown> | null) => void
+const routes = new Map<string, { handlers: Map<string, StreamHandler>; stop: () => void }>()
+
+const subscribe = (sandboxId: string, id: string, handler: StreamHandler) => {
+  let route = routes.get(sandboxId)
+  if (!route) {
+    const handlers = new Map<string, StreamHandler>()
+    const stop = followDaemon(sandboxId, {
+      onEvent: (event, data) => {
+        if (!event.startsWith('http.') && !event.startsWith('ws.')) return
+        const fields = typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : null
+        const target = typeof fields?.id === 'string' ? handlers.get(fields.id) : undefined
+        target?.(event, fields)
+      },
+      onDisconnect: () => {
+        if (routes.get(sandboxId)?.handlers === handlers) routes.delete(sandboxId)
+        for (const handle of [...handlers.values()]) handle('disconnect', null)
+        handlers.clear()
+      },
+    })
+    route = { handlers, stop }
+    routes.set(sandboxId, route)
+  }
+  const handlers = route.handlers
+  handlers.set(id, handler)
+  return () => {
+    handlers.delete(id)
+    const current = routes.get(sandboxId)
+    if (current?.handlers === handlers && !handlers.size) {
+      current.stop()
+      routes.delete(sandboxId)
+    }
+  }
+}
+
+/** The browser's headers, as the server in the sandbox should see them: it's being asked for localhost. */
+const localHeaders = (incoming: IncomingMessage['headers'], port: number): HeaderList => {
+  const list: HeaderList = []
+  for (const [name, value] of Object.entries(incoming)) {
+    if (value === undefined || HOP_BY_HOP.includes(name)) continue
+    // Same-origin checks (CSRF, server actions) compare this with the host.
+    if (name === 'origin') {
+      list.push([name, `http://localhost:${port}`])
+      continue
+    }
+    for (const item of Array.isArray(value) ? value : [value]) list.push([name, item])
+  }
+  list.push(['host', `localhost:${port}`])
+  return list
+}
+
+/** Redirects to localhost stay on the preview origin. */
+const localLocation = (location: string, port: number) => {
+  try {
+    const target = new URL(location, `http://localhost:${port}`)
+    const local = ['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(target.hostname) && Number(target.port || 80) === port
+    return local ? `${target.pathname}${target.search}${target.hash}` : location
+  } catch {
+    return location
+  }
+}
+
+const readBody = (req: IncomingMessage) =>
+  new Promise<Buffer | null>((resolve, reject) => {
+    const chunks: Buffer[] = []
+    let size = 0
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length
+      if (size > MAX_REQUEST_BYTES) {
+        req.destroy()
+        return resolve(null)
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => resolve(Buffer.concat(chunks)))
+    req.on('error', reject)
+  })
+
+/**
+ * An HTTP request to localhost:<port> in the sandbox. Calls back with the
+ * response's head, then its body in pieces, then the end (with an error, if
+ * it failed: "refused" when nothing listens there); `cancel` stops it.
+ */
+const requestLocal = (
+  preview: Preview,
+  request: { method: string; path: string; headers: HeaderList; body?: Buffer },
+  on: { head(head: HttpResponseHead): void; data(chunk: Buffer): void; end(error?: string): void },
+) => {
+  const id = randomUUID()
+  let started = false
+  let finished = false
+  // Pieces can arrive before the head's promise settles: held until then.
+  const early: [string, Record<string, unknown> | null][] = []
+  const finish = (error?: string) => {
+    if (finished) return
+    finished = true
+    unsubscribe()
+    on.end(error)
+  }
+  const handle: StreamHandler = (event, data) => {
+    if (finished) return
+    if (!started) return void early.push([event, data])
+    if (event === 'http.data' && typeof data?.data === 'string') on.data(Buffer.from(data.data, 'base64'))
+    else if (event === 'http.end') finish(typeof data?.error === 'string' ? data.error : undefined)
+    else if (event === 'disconnect') finish('The sandbox disconnected.')
+  }
+  const unsubscribe = subscribe(preview.sandboxId, id, handle)
+
+  callDaemon(
+    preview.sandboxId,
+    'http.request',
+    {
+      id,
+      port: preview.port,
+      method: request.method,
+      path: request.path,
+      headers: request.headers,
+      body: request.body?.length ? request.body.toString('base64') : undefined,
+    },
+    { timeoutMs: RESPONSE_HEAD_TIMEOUT_MS },
+  ).then(
+    (head) => {
+      if (finished) return
+      on.head(head)
+      started = true
+      for (const [event, data] of early.splice(0)) handle(event, data)
+    },
+    (error: unknown) => {
+      const code = (error as { code?: string }).code ?? ''
+      finish(`${code} ${error instanceof Error ? error.message : String(error)}`)
+    },
+  )
+  return {
+    cancel: () => {
+      if (finished) return
+      finish('cancelled')
+      notifyDaemon(preview.sandboxId, 'http.cancel', { id })
+    },
+  }
+}
+
+// ── Our scripts in each page ──
+
+const TAB_SCRIPT = `(() => {
+  if (window.parent === window) return
+  let last = ''
+  const send = () => {
+    const links = document.querySelectorAll('link[rel~="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]')
+    const icon = links.length ? links[links.length - 1].href : location.origin + '/favicon.ico'
+    const nav = window.navigation
+    const info = {
+      source: 'lunal-preview',
+      title: document.title,
+      icon,
+      path: location.pathname + location.search + location.hash,
+      back: nav ? nav.canGoBack : history.length > 1,
+      forward: nav ? nav.canGoForward : true,
+    }
+    const text = JSON.stringify(info)
+    if (text === last) return
+    last = text
+    window.parent.postMessage(info, '*')
+  }
+  // The browser view's back and forward buttons.
+  window.addEventListener('message', (event) => {
+    if (event.source !== window.parent || !event.data || event.data.source !== 'lunal-browser') return
+    if (event.data.action === 'back') history.back()
+    else if (event.data.action === 'forward') history.forward()
+  })
+  document.addEventListener('DOMContentLoaded', send)
+  window.addEventListener('load', send)
+  setInterval(send, 1000)
+  send()
+})()`
+const CHII_TARGET = readFileSync(CHII_TARGET_JS)
+const DEVTOOLS_PATH = /^\/__lunal\/devtools\/([A-Za-z0-9_-]{32})\/(target\.js|proxy|target\/([A-Za-z0-9_-]{1,64}))$/
+
+const scriptTags = (sandboxId: string) =>
+  `<script src="/__lunal/tab.js"></script><script src="/__lunal/devtools/${devtoolsToken(sandboxId)}/target.js"></script>`
+
+/** Puts our scripts at the top of a page's <head> (or of the page). */
+export const withScripts = (html: string, tags: string) => {
+  const head = /<head(\s[^>]*)?>/i.exec(html)
+  if (head) return html.slice(0, head.index + head[0].length) + tags + html.slice(head.index + head[0].length)
+  const doctype = /^\s*<!doctype[^>]*>/i.exec(html)
+  return doctype ? doctype[0] + tags + html.slice(doctype[0].length) : tags + html
+}
+
+const page = (res: ServerResponse, status: number, title: string, detail: string, retry = false) => {
+  if (res.headersSent) return void res.destroy()
+  res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+  res.end(
+    `<!doctype html><meta charset="utf-8"><title>${title}</title>${retry ? '<meta http-equiv="refresh" content="3">' : ''}` +
+      `<body style="font:14px system-ui;padding:32px;color:#555"><h2 style="color:#111">${title}</h2><p>${detail}</p></body>`,
+  )
+}
+
+const outgoingHeaders = (head: HttpResponseHead, port: number) => {
+  const headers: Record<string, string | string[]> = {}
+  for (const [rawName, value] of head.headers) {
+    const name = rawName.toLowerCase()
+    if (HOP_BY_HOP.includes(name)) continue
+    const next = name === 'location' ? localLocation(value, port) : value
+    const existing = headers[name]
+    headers[name] = existing === undefined ? next : [...(Array.isArray(existing) ? existing : [existing]), next]
+  }
+  return headers
+}
+
+/** The DevTools agent asking for a stylesheet or script's source: only from this preview. */
+const serveDevtoolsProxy = (preview: Preview, req: IncomingMessage, res: ServerResponse) => {
+  const target = new URL(req.url ?? '/', 'http://preview').searchParams.get('url') ?? ''
+  let path: string
+  try {
+    const url = new URL(target)
+    if (previewLabel(url.host)?.label !== preview.label) return void res.writeHead(403).end()
+    path = `${url.pathname}${url.search}`
+  } catch {
+    return void res.writeHead(400).end()
+  }
+  const chunks: Buffer[] = []
+  let head: HttpResponseHead | null = null
+  requestLocal(
+    preview,
+    { method: 'GET', path, headers: [['host', `localhost:${preview.port}`], ['accept-encoding', 'identity']] },
+    {
+      head: (value) => void (head = value),
+      data: (chunk) => void chunks.push(chunk),
+      end: (error) => {
+        if (error || !head) return void res.writeHead(502).end()
+        const type = head.headers.find(([name]) => name.toLowerCase() === 'content-type')?.[1]
+        res.writeHead(head.status, { 'access-control-allow-origin': '*', ...(type ? { 'content-type': type } : {}) })
+        res.end(Buffer.concat(chunks))
+      },
+    },
+  )
+}
+
+/** Handles a request if it's for a preview host. Returns false otherwise. */
+export const handlePreviewRequest = (req: IncomingMessage, res: ServerResponse) => {
+  const preview = previewLabel(req.headers.host)
+  if (!preview) return false
+
+  void (async () => {
+    let path = req.url ?? '/'
+    const desktop = preview.port === DESKTOP_PORT
+    let authorization: string | undefined
+    if (desktop) {
+      const access = authorizeDesktopRequest(preview.sandboxId, req.url)
+      if (!access) return page(res, 403, 'Link expired', 'Open the desktop again from the task.')
+      path = access.path
+      authorization = access.authorization
+    }
+    const bare = path.split('?')[0]!
+    if (!desktop && req.method === 'GET' && bare === '/__lunal/tab.js') {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'max-age=3600' })
+      return void res.end(TAB_SCRIPT)
+    }
+    const devtools = desktop ? null : DEVTOOLS_PATH.exec(bare)
+    if (devtools) {
+      if (devtools[1] !== devtoolsToken(preview.sandboxId)) return void res.writeHead(404).end()
+      if (devtools[2] === 'target.js') {
+        res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'max-age=3600' })
+        return void res.end(CHII_TARGET)
+      }
+      if (devtools[2] === 'proxy') {
+        if (!(await reach(preview.sandboxId).catch(() => false))) return void res.writeHead(502).end()
+        return serveDevtoolsProxy(preview, req, res)
+      }
+      return void res.writeHead(404).end()
+    }
+
+    try {
+      if (!(await reach(preview.sandboxId))) return page(res, 404, 'Preview not found', 'This sandbox no longer exists.')
+    } catch {
+      return page(res, 502, 'Preview unavailable', 'The sandbox isn’t reachable. It may have stopped; send a message to start it again.')
+    }
+    const body = await readBody(req).catch(() => null)
+    if (body === null) return page(res, 413, 'Request too large', 'Requests to a preview can be up to 10 MB.')
+
+    // A page load: asked for uncompressed, so our scripts can go in.
+    // The browser view frames the page, so a load is an iframe's as often as a tab's (and old browsers don't say).
+    const dest = req.headers['sec-fetch-dest']
+    const document =
+      !desktop &&
+      req.method === 'GET' &&
+      (dest === 'document' || dest === 'iframe' || dest === 'frame' || (!dest && String(req.headers.accept ?? '').includes('text/html')))
+    const headers = localHeaders(req.headers, preview.port).filter(
+      ([name]) => !(document && name === 'accept-encoding') && !(desktop && name === 'authorization'),
+    )
+    if (document) headers.push(['accept-encoding', 'identity'])
+    if (authorization) headers.push(['authorization', authorization])
+
+    let inject = false
+    const held: Buffer[] = []
+    let heldSize = 0
+    let outHeaders: Record<string, string | string[]> = {}
+    let status = 502
+    const request = requestLocal(
+      preview,
+      { method: req.method ?? 'GET', path, headers, body },
+      {
+        head: (head) => {
+          status = head.status
+          outHeaders = outgoingHeaders(head, preview.port)
+          const type = String(outHeaders['content-type'] ?? '').toLowerCase()
+          const encoding = String(outHeaders['content-encoding'] ?? 'identity').toLowerCase()
+          inject =
+            document && type.startsWith('text/html') && encoding === 'identity' && Number(outHeaders['content-length'] ?? 0) <= MAX_INJECT_BYTES
+          if (!inject) res.writeHead(head.status, head.statusText || undefined, outHeaders)
+        },
+        data: (chunk) => {
+          if (!inject) return void res.write(chunk)
+          held.push(chunk)
+          heldSize += chunk.length
+        },
+        end: (error) => {
+          if (error && !res.headersSent) {
+            const refused = error.includes('refused')
+            return page(
+              res,
+              502,
+              refused ? `Nothing is running on port ${preview.port}` : 'Preview unavailable',
+              refused
+                ? `Start your server in the Terminal, listening on port ${preview.port}. This page reloads by itself.`
+                : 'Couldn’t reach the server in the sandbox.',
+              refused,
+            )
+          }
+          if (error) return void res.destroy()
+          if (inject) {
+            const html = Buffer.concat(held)
+            const out = heldSize > MAX_INJECT_BYTES ? html : Buffer.from(withScripts(html.toString('utf8'), scriptTags(preview.sandboxId)))
+            delete outHeaders['content-length']
+            res.writeHead(status, { ...outHeaders, 'content-length': String(out.length) })
+            return void res.end(out)
+          }
+          res.end()
+        },
+      },
+    )
+    res.on('close', () => !res.writableFinished && request.cancel())
+  })().catch(() => page(res, 502, 'Preview unavailable', 'Something went wrong reaching the sandbox.'))
+  return true
+}
+
+// ── WebSockets (hot reload, the DevTools agent) ──
+
+/** The protocol the sandbox's server picked, per upgrade, for the handshake back to the browser. */
+const chosenProtocol = new WeakMap<IncomingMessage, string>()
+const sockets = new WebSocketServer({
+  noServer: true,
+  maxPayload: 32 * 1024 * 1024,
+  handleProtocols: (_protocols, req) => chosenProtocol.get(req) || false,
+})
+
+const reject = (socket: Duplex, status: string) => {
+  socket.write(`HTTP/1.1 ${status}\r\n\r\n`)
+  socket.destroy()
+}
+
+let devtoolsServer: ReturnType<typeof createDevtoolsServer> | null = null
+/** Where DevTools page agents' connections go (set at startup). */
+export const usePreviewDevtools = (server: ReturnType<typeof createDevtoolsServer>) => {
+  devtoolsServer = server
+}
+
+/** Forwards a WebSocket if it's for a preview host. Returns false otherwise. */
+export const handlePreviewUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+  const preview = previewLabel(req.headers.host)
+  if (!preview) return false
+  let path = req.url ?? '/'
+  const desktop = preview.port === DESKTOP_PORT
+  let authorization: string | undefined
+  if (desktop) {
+    const access = authorizeDesktopRequest(preview.sandboxId, req.url)
+    if (!access) {
+      reject(socket, '403 Forbidden')
+      return true
+    }
+    path = access.path
+    authorization = access.authorization
+  }
+
+  const devtools = desktop ? null : DEVTOOLS_PATH.exec(path.split('?')[0]!)
+  if (devtools) {
+    if (devtools[1] !== devtoolsToken(preview.sandboxId) || !devtools[3] || !devtoolsServer) reject(socket, '404 Not Found')
+    else devtoolsServer.connectTarget(req, socket, head, devtools[1], devtools[3])
+    return true
+  }
+
+  void (async () => {
+    try {
+      if (!(await reach(preview.sandboxId))) return reject(socket, '404 Not Found')
+    } catch {
+      return reject(socket, '502 Bad Gateway')
+    }
+    const id = randomUUID()
+    let browser: WebSocket | null = null
+    let closed: { code: number; reason?: string } | null = null
+    const pending: { bytes: Buffer; binary: boolean }[] = []
+    const unsubscribe = subscribe(preview.sandboxId, id, (event, data) => {
+      if (event === 'ws.message' && typeof data?.data === 'string') {
+        const bytes = Buffer.from(data.data, 'base64')
+        const binary = data.binary === true
+        if (!browser) return void pending.push({ bytes, binary })
+        if (browser.readyState === browser.OPEN) browser.send(binary ? bytes : bytes.toString('utf8'))
+      } else if (event === 'ws.close' || event === 'disconnect') {
+        unsubscribe()
+        const raw = typeof data?.code === 'number' ? data.code : 1011
+        const code = raw >= 1000 && raw < 5000 && ![1005, 1006, 1015].includes(raw) ? raw : 1011
+        closed = { code, reason: typeof data?.reason === 'string' ? data.reason.slice(0, 120) : undefined }
+        browser?.close(closed.code, closed.reason)
+      }
+    })
+    const protocols = String(req.headers['sec-websocket-protocol'] ?? '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean)
+    let opened: { protocol: string }
+    try {
+      opened = await callDaemon(
+        preview.sandboxId,
+        'ws.open',
+        {
+          id,
+          port: preview.port,
+          path,
+          headers: [
+            ...localHeaders(req.headers, preview.port).filter(([name]) => !name.startsWith('sec-websocket') && name !== 'authorization'),
+            ...(authorization ? ([['authorization', authorization]] as HeaderList) : []),
+          ],
+          protocols,
+        },
+        { timeoutMs: 15_000 },
+      )
+    } catch {
+      unsubscribe()
+      return reject(socket, '502 Bad Gateway')
+    }
+    if (opened.protocol) chosenProtocol.set(req, opened.protocol)
+    sockets.handleUpgrade(req, socket, head, (ws) => {
+      browser = ws
+      for (const { bytes, binary } of pending.splice(0)) ws.send(binary ? bytes : bytes.toString('utf8'))
+      if (closed) return ws.close(closed.code, closed.reason)
+      ws.on('message', (data: RawData, isBinary) => {
+        const bytes = Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data)
+        notifyDaemon(preview.sandboxId, 'ws.send', { id, data: bytes.toString('base64'), binary: isBinary })
+      })
+      ws.on('close', (code, reason) => {
+        unsubscribe()
+        if (!closed) notifyDaemon(preview.sandboxId, 'ws.close', { id, code, reason: reason.toString().slice(0, 120) })
+      })
+      ws.on('error', () => ws.terminate())
+    })
+  })()
+  return true
+}

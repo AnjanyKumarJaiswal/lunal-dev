@@ -1,0 +1,102 @@
+---
+// The top bar: full width with no background, its contents held to the page
+// column. It sits in the page flow, so it takes up its own space above the hero.
+import Button from './Button.astro'
+import Globe from './Globe.astro'
+import StarButton from './StarButton.astro'
+import { nav, tryUrl } from '../data/site'
+
+const mobileIcons: Record<string, string> = {
+  '#agents': 'M12 8V4H9 M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z M9 13v2m6-2v2M1 13v2m22-2v2',
+  '#features': 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  '#how': 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0Z M10 8l6 4-6 4Z',
+  '#community': 'M15 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z M17 3.5a4 4 0 0 1 0 7.5 M21 21v-2a4 4 0 0 0-3-3.9',
+}
+---
+
+<header class="relative z-10 px-6 max-mobile:px-4">
+  <div class="mx-auto grid h-16 max-w-[72rem] grid-cols-[1fr_auto_1fr] items-center gap-4 max-mobile:grid-cols-[1fr_auto] max-narrow:gap-2">
+    <a class="inline-flex items-center gap-2 justify-self-start text-[16px] font-semibold tracking-[-0.01em] text-ink" href="/landing" aria-label="Lunal home">
+      <img class="rounded-[0.45rem]" src="/logo-128.png" alt="" width="28" height="28" />
+      <span>Lunal</span>
+    </a>
+    <nav class="flex gap-1 max-mobile:hidden" aria-label="Sections">
+      {
+        nav.map((link) => (
+          <a class="rounded-lg px-3 py-1.5 text-[14px] font-medium text-muted transition-colors duration-150 hover:bg-ink/5 hover:text-ink" href={link.href}>
+            {link.label}
+          </a>
+        ))
+      }
+    </nav>
+    <div class="flex items-center gap-2 justify-self-end max-narrow:gap-1.5">
+      <StarButton />
+      <div class="contents max-narrow:[&>a]:px-2 max-narrow:[&>a]:text-[13px] max-narrow:[&_svg]:hidden">
+        <Button href={tryUrl} variant="primary" size="small"><Globe />Try on Web</Button>
+      </div>
+      <details class="mobile-menu mobile:hidden">
+        <summary class="grid size-[2.125rem] cursor-pointer list-none place-items-center rounded-[0.625rem] bg-surface text-ink shadow-control hover:shadow-control-hover">
+          <span class="sr-only">Sections</span>
+          <svg class="menu-icon size-4" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <path d="M2.5 4h11m-11 4h11m-11 4h11" />
+          </svg>
+          <svg class="close-icon hidden size-4" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <path d="m4 4 8 8m0-8-8 8" />
+          </svg>
+        </summary>
+        <nav class="absolute top-[calc(100%-0.25rem)] right-4 w-48 max-w-[calc(100%-2rem)] rounded-xl bg-surface p-1.5 shadow-card" aria-label="Sections">
+          {
+            nav.map((link) => (
+              <a class="flex items-center gap-3 rounded-lg px-3 py-2 text-[14px] font-medium text-ink hover:bg-ink/5" href={link.href}>
+                <svg class="size-4 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d={mobileIcons[link.href]} />
+                </svg>
+                {link.label}
+              </a>
+            ))
+          }
+        </nav>
+      </details>
+    </div>
+  </div>
+</header>
+
+<script>
+  const menu = document.querySelector<HTMLDetailsElement>('.mobile-menu')!
+  const summary = menu.querySelector('summary')!
+
+  const dismissOutside = (event: Event) => {
+    if (event.target instanceof Node && !menu.contains(event.target)) menu.open = false
+  }
+
+  document.addEventListener('click', dismissOutside)
+  document.addEventListener('focusin', dismissOutside)
+  menu.querySelector('nav')!.addEventListener('click', (event) => {
+    if (event.target instanceof Element && event.target.closest('a')) menu.open = false
+  })
+  document.addEventListener('keydown', (event) => {
+    if (!menu.open || event.key !== 'Escape') return
+    event.preventDefault()
+    menu.open = false
+    summary.focus()
+  })
+  window.matchMedia('(width >= 761px)').addEventListener('change', () => {
+    menu.open = false
+  })
+</script>
+
+<style>
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  details[open] .menu-icon {
+    display: none;
+  }
+  details[open] .close-icon {
+    display: block;
+  }
+</style>

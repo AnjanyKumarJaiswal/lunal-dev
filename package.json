@@ -1,0 +1,27 @@
+{
+  "name": "lunal",
+  "private": true,
+  "version": "0.0.0",
+  "description": "An open-source platform to run your coding agents in the cloud on your own subscriptions.",
+  "packageManager": "pnpm@10.27.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "concurrently -n web,core -c cyan,magenta \"pnpm --filter web dev\" \"pnpm --filter core dev\"",
+    "dev:web": "pnpm --filter web dev",
+    "dev:core": "pnpm --filter core dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "db:start": "pnpm --filter core db:start",
+    "db:stop": "pnpm --filter core db:stop",
+    "db:migrate": "pnpm --filter core db:migrate",
+    "db:studio": "pnpm --filter core db:studio",
+    "dev:landing": "pnpm --filter landing dev",
+    "dev:daemon": "pnpm --filter daemon dev"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7"
+  },
+  "license": "FSL-1.1-MIT"
+}

@@ -1,0 +1,686 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { useCallback, useMemo } from 'react'
+import type { AccessMode, RequestReply, RunState } from '@lunal/shared'
+import api from '@/lib/api'
+import type { Sandbox } from '@/hooks/useProviders'
+
+export type TaskStatus = 'IDLE' | 'RUNNING' | 'FAILED'
+
+export interface TaskSummary {
+  id: string
+  title: string
+  status: TaskStatus
+  repoFullName: string
+  archived: boolean
+  pinned: boolean
+  /** The agent is still naming the task: its title is about to change. */
+  naming?: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export type AgentStep =
+  { type: 'text'; text: string } | { type: 'tool'; id: string; name: string; summary: string; status: 'running' | 'done' | 'error' }
+
+export interface TaskMessage {
+  id: string
+  /** The chat (tab) it belongs to. */
+  chatId: string
+  role: 'USER' | 'AGENT'
+  /** QUEUED: a prompt sent while the chat was running, waiting for the run before it to end. */
+  status: 'RUNNING' | 'DONE' | 'FAILED' | 'QUEUED'
+  content: string
+  /** What a running reply is doing right now. */
+  phase: string | null
+  output: string | null
+  /** What the agent did, from before runs. */
+  steps: AgentStep[] | null
+  /** The agent's run: saved a few times a second while it runs, live through useLiveRun. */
+  run: RunState | null
+  error: string | null
+  durationMs: number | null
+  createdAt: string
+}
+
+/** One conversation with the agent in a task: a tab. Chats share the task's sandbox and can run at once. */
+export interface TaskChat {
+  id: string
+  /** 0 for the first chat, then counting up: shown as "Claude Code", "Claude Code 1"… */
+  number: number
+  /** Written by the agent from the chat's first message; null until then. */
+  title: string | null
+  status: TaskStatus
+  /** The agent key it runs with. Null = the task's. */
+  agentCredentialId: string | null
+  /** Its model and effort. Null = the task's. */
+  model: string | null
+  effort: string | null
+  createdAt: string
+}
+
+export interface Task extends TaskSummary {
+  baseBranch: string | null
+  sandboxCredentialId: string
+  agentCredentialId: string
+  model: string | null
+  sandbox: Sandbox | null
+  /** The sandbox was deleted for being unused; the next message restores its saved workspace. */
+  hasSnapshot: boolean
+  /** Oldest first. */
+  environmentId: string | null
+  size: string | null
+  effort: string | null
+  chats: TaskChat[]
+  messages: TaskMessage[]
+}
+
+export interface PullRequestResult {
+  url: string
+  number: number
+  created: boolean
+  commits: number
+}
+
+const TASKS_KEY = ['tasks'] as const
+const taskKey = (id: string) => ['task', id] as const
+/** Changes to a task in flight: polls wait for them, so they don't undo the optimistic state. */
+const taskMutationKey = (id: string) => ['task-change', id] as const
+
+// Creating a task only records it; the run happens in the background.
+const SLOW = { timeout: 60_000 }
+// Commit + push + PR.
+const GIT = { timeout: 300_000 }
+
+/**
+ * The task list. With a limit, pinned and running tasks all come back and the limit counts only the
+ * rest: ask for one more than you show to know whether there are more.
+ */
+export const useTasks = (archived = false, limit?: number) =>
+  useQuery({
+    queryKey: [...TASKS_KEY, archived, limit ?? 'all'],
+    queryFn: async () => (await api.get('/tasks', { params: { archived: String(archived), limit } })).data.data as TaskSummary[],
+    // Showing more keeps the rows already there while the longer list loads.
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+    // While a task runs, or its agent is still naming it.
+    refetchInterval: (query) => (query.state.data?.some((t) => t.status === 'RUNNING' || t.naming) ? 4000 : false),
+  })
+
+export const useTask = (id: string | undefined) => {
+  const queryClient = useQueryClient()
+  return useQuery({
+    queryKey: taskKey(id ?? ''),
+    queryFn: async () => {
+      const cached = queryClient.getQueryData<Task>(taskKey(id ?? ''))
+      if (cached && queryClient.isMutating({ mutationKey: taskMutationKey(id ?? '') })) return cached
+      const task = (await api.get(`/tasks/${id}`)).data.data as Task
+      // Keep the sidebar's status dot in step with what this page sees.
+      queryClient.setQueriesData<TaskSummary[]>({ queryKey: TASKS_KEY }, (list) =>
+        list?.map((t) => (t.id === task.id ? { ...t, status: task.status, title: task.title, naming: task.naming } : t)),
+      )
+      return task
+    },
+    enabled: !!id,
+    staleTime: 0,
+    // Quick while a sandbox gets ready; an agent at work streams live, so then just now and then.
+    refetchInterval: (query) => {
+      const task = query.state.data
+      if (task?.naming && task.status !== 'RUNNING') return 3000
+      if (task?.status !== 'RUNNING') return false
+      const settingUp = task.messages.some((m) => m.status === 'RUNNING' && !m.run)
+      return settingUp ? 1000 : 10_000
+    },
+  })
+}
+
+/** Fetches the task again now: a run just ended. */
+export const useRefreshTask = (taskId: string) => {
+  const queryClient = useQueryClient()
+  return useCallback(() => void queryClient.invalidateQueries({ queryKey: taskKey(taskId) }), [queryClient, taskId])
+}
+
+/** Answers what the agent is waiting on in a chat. */
+export const useReplyToAgent = (taskId: string) =>
+  useMutation({
+    mutationFn: async (input: { chatId: string; requestId: string; reply: RequestReply }) =>
+      api.post(`/tasks/${taskId}/chats/${input.chatId}/reply`, { requestId: input.requestId, reply: input.reply }),
+  })
+
+/*
+ * Optimistic updates: renaming, pinning, archiving, deleting and closing a chat
+ * show at once, and are undone if the server refuses.
+ */
+
+type Snapshot = [QueryKey, unknown][]
+
+/** Stops refetches that would overwrite the optimistic change, and keeps what was there. */
+const snapshot = async (queryClient: QueryClient, taskId: string): Promise<Snapshot> => {
+  await Promise.all([queryClient.cancelQueries({ queryKey: TASKS_KEY }), queryClient.cancelQueries({ queryKey: taskKey(taskId) })])
+  return [...queryClient.getQueriesData({ queryKey: TASKS_KEY }), [taskKey(taskId), queryClient.getQueryData(taskKey(taskId))]]
+}
+
+const restore = (queryClient: QueryClient, saved: Snapshot | undefined) =>
+  saved?.forEach(([key, data]) => queryClient.setQueryData(key, data))
+
+/** Puts a task where the server would list it: pinned ones first (newest pin last), then most recent. */
+const placeTask = (list: TaskSummary[], task: TaskSummary) => {
+  const rest = list.filter((t) => t.id !== task.id)
+  const index = task.pinned ? rest.filter((t) => t.pinned).length : rest.findIndex((t) => !t.pinned && t.updatedAt < task.updatedAt)
+  const at = index < 0 ? rest.length : index
+  return [...rest.slice(0, at), task, ...rest.slice(at)]
+}
+
+const useStoreTask = () => {
+  const queryClient = useQueryClient()
+  return (task: Task) => {
+    queryClient.setQueryData(taskKey(task.id), task)
+    void queryClient.invalidateQueries({ queryKey: TASKS_KEY })
+  }
+}
+
+export const useCreateTask = () => {
+  const store = useStoreTask()
+  return useMutation({
+    mutationFn: async (input: {
+      environmentId: string
+      branch?: string
+      size?: string
+      effort?: string
+      prompt: string
+      sandboxCredentialId?: string
+      agentCredentialId?: string
+      model?: string
+      access?: AccessMode
+    }) => (await api.post('/tasks', input, SLOW)).data.data as Task,
+    onSuccess: store,
+  })
+}
+
+export const useSendMessage = (taskId: string) => {
+  const queryClient = useQueryClient()
+  const store = useStoreTask()
+  return useMutation({
+    mutationKey: taskMutationKey(taskId),
+    mutationFn: async (input: {
+      prompt: string
+      model?: string
+      effort?: string
+      chatId?: string
+      access?: AccessMode
+      agentCredentialId?: string
+    }) => (await api.post(`/tasks/${taskId}/messages`, input, SLOW)).data.data as Task,
+    // The prompt and a "Starting" reply show at once; the server's copies replace them.
+    onMutate: async (input) => {
+      const saved = await snapshot(queryClient, taskId)
+      const now = new Date().toISOString()
+      queryClient.setQueryData<Task>(taskKey(taskId), (task) => {
+        if (!task) return task
+        const chatId = input.chatId ?? task.chats[0]?.id ?? ''
+        const message = { chatId, output: null, steps: null, run: null, error: null, durationMs: null, createdAt: now }
+        // The chat is still running: the prompt waits in line.
+        if (task.chats.find((c) => c.id === chatId)?.status === 'RUNNING') {
+          return {
+            ...task,
+            messages: [...task.messages, { ...message, id: `pending-prompt-${now}`, role: 'USER', status: 'QUEUED', content: input.prompt, phase: null }],
+          }
+        }
+        return {
+          ...task,
+          status: 'RUNNING',
+          chats: task.chats.map((c) => (c.id === chatId ? { ...c, status: 'RUNNING' } : c)),
+          messages: [
+            ...task.messages,
+            { ...message, id: `pending-prompt-${now}`, role: 'USER', status: 'DONE', content: input.prompt, phase: null },
+            { ...message, id: `pending-reply-${now}`, role: 'AGENT', status: 'RUNNING', content: '', phase: 'Starting' },
+          ],
+        }
+      })
+      queryClient.setQueriesData<TaskSummary[]>({ queryKey: TASKS_KEY }, (list) =>
+        list?.map((t) => (t.id === taskId ? { ...t, status: 'RUNNING' } : t)),
+      )
+      return saved
+    },
+    onError: (_error, _input, saved) => restore(queryClient, saved),
+    onSuccess: store,
+  })
+}
+
+/** Opens a new chat (tab) in the task. */
+/** A tab shown before the server has made the chat; it can't take messages yet. */
+export const isPendingChat = (chatId: string | undefined) => !!chatId?.startsWith('pending-')
+
+/** Opens a new chat (tab) in the task. Pass a `pending-…` id: the tab shows under it until the real one arrives. */
+export const useCreateChat = (taskId: string) => {
+  const queryClient = useQueryClient()
+  const store = useStoreTask()
+  return useMutation({
+    mutationKey: taskMutationKey(taskId),
+    mutationFn: async (_pendingId: string) => (await api.post(`/tasks/${taskId}/chats`)).data.data as Task,
+    onMutate: async (pendingId) => {
+      const saved = await snapshot(queryClient, taskId)
+      queryClient.setQueryData<Task>(taskKey(taskId), (task) =>
+        task
+          ? {
+              ...task,
+              chats: [
+                ...task.chats,
+                {
+                  id: pendingId,
+                  number: Math.max(-1, ...task.chats.map((c) => c.number)) + 1,
+                  title: null,
+                  status: 'IDLE',
+                  agentCredentialId: null,
+                  model: null,
+                  effort: null,
+                  createdAt: new Date().toISOString(),
+                },
+              ],
+            }
+          : task,
+      )
+      return saved
+    },
+    onError: (_error, _pendingId, saved) => restore(queryClient, saved),
+    onSuccess: store,
+  })
+}
+
+/** Closes a chat; its messages are deleted. */
+export const useCloseChat = (taskId: string) => {
+  const queryClient = useQueryClient()
+  const store = useStoreTask()
+  return useMutation({
+    mutationKey: taskMutationKey(taskId),
+    mutationFn: async (chatId: string) => (await api.delete(`/tasks/${taskId}/chats/${chatId}`)).data.data as Task,
+    onMutate: async (chatId) => {
+      const saved = await snapshot(queryClient, taskId)
+      queryClient.setQueryData<Task>(taskKey(taskId), (task) =>
+        task
+          ? { ...task, chats: task.chats.filter((c) => c.id !== chatId), messages: task.messages.filter((m) => m.chatId !== chatId) }
+          : task,
+      )
+      return saved
+    },
+    onError: (_error, _chatId, saved) => restore(queryClient, saved),
+    onSuccess: store,
+  })
+}
+
+export const useUpdateTask = (taskId: string) => {
+  const queryClient = useQueryClient()
+  const store = useStoreTask()
+  return useMutation({
+    mutationKey: taskMutationKey(taskId),
+    mutationFn: async (input: { title?: string; archived?: boolean; pinned?: boolean }) =>
+      (await api.patch(`/tasks/${taskId}`, input)).data.data as Task,
+    onMutate: async (input) => {
+      const saved = await snapshot(queryClient, taskId)
+      const apply = <T extends TaskSummary>(task: T): T => ({
+        ...task,
+        ...(input.title !== undefined && { title: input.title }),
+        ...(input.pinned !== undefined && { pinned: input.pinned }),
+        ...(input.archived !== undefined && { archived: input.archived }),
+      })
+      const before = queryClient
+        .getQueriesData<TaskSummary[]>({ queryKey: TASKS_KEY })
+        .flatMap(([, list]) => list ?? [])
+        .find((t) => t.id === taskId)
+      if (before) {
+        const after = apply(before)
+        // Each list (active, archived) holds the task only if it belongs there now.
+        for (const [key, list] of queryClient.getQueriesData<TaskSummary[]>({ queryKey: TASKS_KEY })) {
+          if (!list) continue
+          const archivedList = key[1] === true
+          queryClient.setQueryData<TaskSummary[]>(
+            key,
+            after.archived === archivedList ? placeTask(list, after) : list.filter((t) => t.id !== taskId),
+          )
+        }
+      }
+      queryClient.setQueryData<Task>(taskKey(taskId), (task) => (task ? apply(task) : task))
+      return saved
+    },
+    onError: (_error, _input, saved) => restore(queryClient, saved),
+    onSuccess: store,
+  })
+}
+
+export const useDeleteTask = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (taskId: string) => {
+      await api.delete(`/tasks/${taskId}`, SLOW)
+    },
+    onMutate: async (taskId) => {
+      const saved = await snapshot(queryClient, taskId)
+      queryClient.setQueriesData<TaskSummary[]>({ queryKey: TASKS_KEY }, (list) => list?.filter((t) => t.id !== taskId))
+      return saved
+    },
+    onError: (_error, _taskId, saved) => restore(queryClient, saved),
+    onSuccess: (_, taskId) => {
+      queryClient.removeQueries({ queryKey: taskKey(taskId) })
+      void queryClient.invalidateQueries({ queryKey: TASKS_KEY })
+    },
+  })
+}
+
+/** Deletes the task's sandbox now, saving its work first: the next message brings it back. Saving can take minutes. */
+export const useDeleteTaskSandbox = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (taskId: string) => (await api.post(`/tasks/${taskId}/sandbox/delete`, {}, { timeout: 15 * 60_000 })).data.data as { saved: boolean },
+    onSuccess: (_, taskId) => {
+      void queryClient.invalidateQueries({ queryKey: taskKey(taskId) })
+      void queryClient.invalidateQueries({ queryKey: ['sandboxes'] })
+    },
+  })
+}
+
+/** Stops the chat's run. The task refreshes as the run ends. */
+/** Stops the chat's run. It shows as stopped at once; the server ends it there and then too. */
+export const useStopRun = (taskId: string) => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (chatId: string) => (await api.post(`/tasks/${taskId}/stop`, { chatId })).data.data as Task,
+    onMutate: async (chatId) => {
+      const saved = await snapshot(queryClient, taskId)
+      queryClient.setQueryData<Task>(taskKey(taskId), (task) => {
+        if (!task) return task
+        const chats = task.chats.map((c) => (c.id === chatId && c.status === 'RUNNING' ? { ...c, status: 'IDLE' as const } : c))
+        return {
+          ...task,
+          status: chats.some((c) => c.status === 'RUNNING') ? task.status : 'IDLE',
+          chats,
+          messages: task.messages.map((m) =>
+            m.chatId === chatId && m.role === 'AGENT' && m.status === 'RUNNING' ? { ...m, status: 'DONE' as const, phase: null } : m,
+          ),
+        }
+      })
+      return saved
+    },
+    onError: (_error, _chatId, saved) => restore(queryClient, saved),
+    onSuccess: (task) => queryClient.setQueryData(taskKey(taskId), task),
+  })
+}
+
+/** Takes a queued prompt out of line; it goes at once. */
+export const useRemoveQueuedMessage = (taskId: string) => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (messageId: string) => (await api.delete(`/tasks/${taskId}/messages/${messageId}`)).data.data as Task,
+    onMutate: async (messageId) => {
+      const saved = await snapshot(queryClient, taskId)
+      queryClient.setQueryData<Task>(taskKey(taskId), (task) => (task ? { ...task, messages: task.messages.filter((m) => m.id !== messageId) } : task))
+      return saved
+    },
+    onError: (_error, _messageId, saved) => restore(queryClient, saved),
+    onSuccess: (task) => queryClient.setQueryData(taskKey(taskId), task),
+  })
+}
+
+export const useOpenTaskPullRequest = (taskId: string) => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async () => (await api.post(`/tasks/${taskId}/pull-request`, undefined, GIT)).data.data as PullRequestResult,
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: taskKey(taskId) }),
+  })
+}
+
+export interface FileEntry {
+  name: string
+  path: string
+  type: 'dir' | 'file' | 'symlink'
+  size: number
+}
+
+export interface DirListing {
+  path: string
+  entries: FileEntry[]
+  truncated: boolean
+  /** Every path git reports as changed, repo-relative. Status is git's porcelain code (M, A, D, ??). */
+  changed: { status: string; path: string }[]
+}
+
+export type FileKind = 'text' | 'image' | 'pdf' | 'video' | 'audio' | 'binary'
+
+export interface FileContent {
+  path: string
+  size: number
+  kind: FileKind
+  mime: string | null
+  tooLarge: boolean
+  /** Text files (and SVG). */
+  content: string | null
+  /** Images, PDFs, media and other binaries. */
+  base64: string | null
+}
+
+export const taskFilesKey = (taskId: string) => ['task-files', taskId] as const
+
+const taskDirQuery = (taskId: string, path: string) => ({
+  queryKey: [...taskFilesKey(taskId), 'dir', path],
+  queryFn: async () => (await api.get(`/tasks/${taskId}/files`, { params: { path } })).data.data as DirListing,
+  staleTime: 15_000,
+  retry: false,
+})
+
+export const useTaskDir = (taskId: string, path: string, enabled = true) => useQuery({ ...taskDirQuery(taskId, path), enabled })
+
+/** Loads a folder ahead of time (a fresh copy is left alone), so opening it is instant. */
+export const usePrefetchTaskDir = (taskId: string) => {
+  const queryClient = useQueryClient()
+  return useCallback((path: string) => void queryClient.prefetchQuery(taskDirQuery(taskId, path)), [queryClient, taskId])
+}
+
+/** The task repo's changed files (path → git status) and the root listing they come from. */
+export const useTaskChanges = (task: Task) => {
+  const root = useTaskDir(task.id, '', !!task.sandbox?.workPath)
+  const changes = useMemo(() => new Map<string, string>((root.data?.changed ?? []).map((c) => [c.path, c.status])), [root.data?.changed])
+  return { changes, root }
+}
+
+export const useTaskFile = (taskId: string, path: string | null) =>
+  useQuery({
+    queryKey: [...taskFilesKey(taskId), 'file', path],
+    queryFn: async () => (await api.get(`/tasks/${taskId}/files/content`, { params: { path } })).data.data as FileContent,
+    enabled: path !== null,
+    staleTime: 15_000,
+    retry: false,
+  })
+
+export const useSaveTaskFile = (taskId: string) => {
+  const queryClient = useQueryClient()
+  const fileKey = (path: string) => [...taskFilesKey(taskId), 'file', path]
+  return useMutation({
+    // Saved at once in the cache (so the editor is clean), put back if the write fails.
+    onMutate: async (input: { path: string; content: string }) => {
+      await queryClient.cancelQueries({ queryKey: fileKey(input.path) })
+      const previous = queryClient.getQueryData<FileContent>(fileKey(input.path))
+      queryClient.setQueryData<FileContent>(fileKey(input.path), (file) => (file ? { ...file, content: input.content } : file))
+      return previous
+    },
+    onError: (_error, input, previous) => queryClient.setQueryData(fileKey(input.path), previous),
+    mutationFn: async (input: { path: string; content: string }) =>
+      (await api.put(`/tasks/${taskId}/files/content`, input, SLOW)).data.data as { path: string; size: number },
+    onSuccess: (saved, input) => {
+      // Show the saved text right away instead of refetching it.
+      queryClient.setQueryData<FileContent>([...taskFilesKey(taskId), 'file', input.path], (file) =>
+        file ? { ...file, content: input.content, size: saved.size } : file,
+      )
+      // Folder listings carry git's change markers.
+      void queryClient.invalidateQueries({ queryKey: [...taskFilesKey(taskId), 'dir'] })
+    },
+  })
+}
+
+export interface GitCommit {
+  hash: string
+  short: string
+  subject: string
+  author: string
+  /** Unix seconds. */
+  time: number
+  /** Branches and tags pointing at it: "HEAD -> main", "origin/main", "tag: v1". */
+  refs: string[]
+}
+
+export interface GitRepoState {
+  fullName: string
+  /** Its folder relative to the files root; "" when the root is the repo. */
+  folder: string
+  branch: string
+  upstream: string | null
+  /** Commits not pushed yet. */
+  ahead: number
+  behind: number
+  branches: string[]
+  remoteBranches: string[]
+  tags: string[]
+  /** Newest first: index 0 is stash@{0}. */
+  stashes: string[]
+  remotes: string[]
+  /** A merge or rebase waiting to be finished or aborted. */
+  inProgress: 'merge' | 'rebase' | null
+  commits: GitCommit[]
+}
+
+const taskGitKey = (taskId: string) => ['task-git', taskId] as const
+
+/** Source control: each repo's branch, unpushed commits and recent history. */
+export const useTaskGit = (task: Task) =>
+  useQuery({
+    queryKey: taskGitKey(task.id),
+    queryFn: async () => (await api.get(`/tasks/${task.id}/git`, SLOW)).data.data as { repos: GitRepoState[] },
+    enabled: !!task.sandbox?.workPath,
+    staleTime: 10_000,
+  })
+
+/** A file as git has it (the last commit, or staged), for the diff view. */
+export interface GitFileVersion {
+  exists: boolean
+  content: string | null
+  binary: boolean
+  tooLarge: boolean
+}
+
+export const useGitFile = (taskId: string, path: string, ref: 'HEAD' | 'index', enabled = true) =>
+  useQuery({
+    queryKey: [...taskGitKey(taskId), 'file', ref, path],
+    queryFn: async () => (await api.get(`/tasks/${taskId}/git/file`, { params: { path, ref } })).data.data as GitFileVersion,
+    enabled,
+    staleTime: 10_000,
+    retry: false,
+  })
+
+/** Git actions refresh the changes and the history. */
+const useGitAction = <T, R = unknown>(taskId: string, action: 'run' | 'stage' | 'discard') => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: T) => (await api.post(`/tasks/${taskId}/git/${action}`, input, SLOW)).data.data as R,
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: taskGitKey(taskId) })
+      void queryClient.invalidateQueries({ queryKey: [...taskFilesKey(taskId), 'dir'] })
+      // Discarding, pulling, stashing and checking out change files on disk.
+      void queryClient.invalidateQueries({ queryKey: [...taskFilesKey(taskId), 'file'] })
+    },
+  })
+}
+
+/** A git operation, as core's /git/run takes it. */
+export type GitOperation =
+  | { op: 'commit'; message: string; amend?: boolean; then?: 'none' | 'push' | 'sync' }
+  | { op: 'undoCommit' | 'sync' | 'fetch' | 'abort' | 'stageAll' | 'unstageAll' | 'discardAll' | 'stashClear' | 'pushTags' }
+  | { op: 'pull'; rebase?: boolean }
+  | { op: 'push'; force?: boolean }
+  | { op: 'checkout' | 'merge' | 'rebase'; ref: string }
+  | { op: 'createBranch'; name: string; from?: string }
+  | { op: 'renameBranch' | 'deleteTag' | 'removeRemote'; name: string }
+  | { op: 'deleteBranch'; name: string; force?: boolean }
+  | { op: 'stash'; message?: string; untracked?: boolean; staged?: boolean }
+  | { op: 'stashApply'; index: number; pop?: boolean }
+  | { op: 'stashDrop'; index: number }
+  | { op: 'createTag'; name: string; message?: string }
+  | { op: 'addRemote'; name: string; url: string }
+
+export const useGitRun = (taskId: string) => useGitAction<{ repo: string; operation: GitOperation }, { output: string }>(taskId, 'run')
+export const useGitStage = (taskId: string) => useGitAction<{ repo: string; paths: string[]; stage: boolean }>(taskId, 'stage')
+export const useGitDiscard = (taskId: string) => useGitAction<{ repo: string; paths: string[] }>(taskId, 'discard')
+
+/** What Search in Files looks for: its toggles and include/exclude globs. */
+export interface SearchParams {
+  query: string
+  regex: boolean
+  matchCase: boolean
+  wholeWord: boolean
+  include: string
+  exclude: string
+}
+
+export interface SearchMatch {
+  line: number
+  column: number
+  text: string
+  /** [start, end) of each match in `text`. */
+  ranges: [number, number][]
+}
+
+export interface SearchResults {
+  files: { path: string; matches: SearchMatch[] }[]
+  count: number
+  truncated: boolean
+}
+
+export const useFileSearch = (taskId: string, params: SearchParams | null) =>
+  useQuery({
+    queryKey: [...taskFilesKey(taskId), 'search', params],
+    queryFn: async () => (await api.get(`/tasks/${taskId}/files/search`, { params, ...SLOW })).data.data as SearchResults,
+    enabled: !!params?.query,
+    staleTime: 5_000,
+    retry: false,
+    placeholderData: (previous) => previous,
+  })
+
+export const useReplaceInFiles = (taskId: string) => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: SearchParams & { replace: string; paths?: string[] }) =>
+      (await api.post(`/tasks/${taskId}/files/replace`, input, SLOW)).data.data as { files: number; replaced: number },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: taskFilesKey(taskId) })
+      void queryClient.invalidateQueries({ queryKey: taskGitKey(taskId) })
+    },
+  })
+}
+
+/** Every file's path, for Go to File. */
+export const fileIndexQuery = (taskId: string) => ({
+  queryKey: [...taskFilesKey(taskId), 'index'],
+  queryFn: async () => (await api.get(`/tasks/${taskId}/files/index`, SLOW)).data.data as { paths: string[]; truncated: boolean },
+  staleTime: 30_000,
+})
+
+/** The explorer's changes: new files and folders, renames, deletes. Everything about the files refreshes after. */
+export const useExplorerActions = (taskId: string) => {
+  const queryClient = useQueryClient()
+  const settle = () => {
+    void queryClient.invalidateQueries({ queryKey: taskFilesKey(taskId) })
+    void queryClient.invalidateQueries({ queryKey: taskGitKey(taskId) })
+  }
+  const create = useMutation({
+    mutationFn: async (input: { path: string; kind: 'file' | 'dir' }) =>
+      (await api.post(`/tasks/${taskId}/files/create`, input, SLOW)).data.data as { path: string },
+    onSettled: settle,
+  })
+  const rename = useMutation({
+    mutationFn: async (input: { from: string; to: string }) =>
+      (await api.post(`/tasks/${taskId}/files/rename`, input, SLOW)).data.data as { path: string },
+    onSettled: settle,
+  })
+  const remove = useMutation({
+    mutationFn: async (input: { paths: string[] }) =>
+      (await api.post(`/tasks/${taskId}/files/delete`, input, SLOW)).data.data as { paths: string[] },
+    onSettled: settle,
+  })
+  const refresh = useCallback(() => void queryClient.invalidateQueries({ queryKey: taskFilesKey(taskId) }), [queryClient, taskId])
+  return { create, rename, remove, refresh }
+}

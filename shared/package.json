@@ -1,0 +1,23 @@
+{
+  "name": "@lunal/shared",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Types and constants shared by core, the daemon and the web app",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch --preserveWatchOutput",
+    "typecheck": "tsc --noEmit",
+    "prepare": "tsc"
+  },
+  "devDependencies": {
+    "typescript": "~7.0.2"
+  },
+  "license": "FSL-1.1-MIT"
+}

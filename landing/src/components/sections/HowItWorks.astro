@@ -1,0 +1,26 @@
+---
+import Section from '../Section.astro'
+import { steps } from '../../data/site'
+
+// Enter delays: the steps arrive in order, because the order is the point.
+const delays = [0, 90, 170]
+---
+
+<Section
+  id="how"
+  eyebrow="How it works"
+  title="Your accounts, start to finish"
+  sub="Three steps, and everything runs on accounts you own: the machines, the models and the code."
+>
+  <ol class="mt-10 grid grid-cols-3 gap-3 max-tablet:grid-cols-1" data-reveal-group>
+    {
+      steps.map((step, index) => (
+        <li class="rounded-2xl bg-tray p-[1.375rem] inset-shadow-hairline" data-reveal style={`--rise: 14px; --delay: ${delays[index] ?? 170}ms`}>
+          <span class="mb-5 grid size-7 place-items-center rounded-full bg-ink text-[13px] leading-none font-semibold text-paper">{index + 1}</span>
+          <h3 class="text-[15px] font-semibold tracking-[-0.01em]">{step.title}</h3>
+          <p class="mt-1.5 text-[14px] leading-[1.6] text-body">{step.text}</p>
+        </li>
+      ))
+    }
+  </ol>
+</Section>

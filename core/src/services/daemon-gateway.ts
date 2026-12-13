@@ -1,0 +1,270 @@
+import { randomUUID } from 'node:crypto'
+import { EventEmitter } from 'node:events'
+import type { IncomingMessage } from 'node:http'
+import type { Duplex } from 'node:stream'
+import {
+  CloseCode,
+  DAEMON_PATH,
+  HEARTBEAT_MS,
+  HELLO_TIMEOUT_MS,
+  MAX_MESSAGE_BYTES,
+  parseDaemonMessage,
+  PROTOCOL_VERSION,
+  type CoreMessage,
+  type DaemonError,
+  type DaemonMethod,
+  type DaemonMethods,
+  type DaemonNotification,
+  type DaemonNotifications,
+} from '@lunal/shared'
+import { WebSocketServer, type RawData, type WebSocket } from 'ws'
+import { verifyDaemonToken } from '../lib/crypto.js'
+import { HttpError } from '../lib/http-error.js'
+import { prisma } from '../lib/prisma.js'
+
+/*
+ * Where sandbox daemons connect (see shared/src/daemon-protocol.ts). Each
+ * daemon dials in, says hello with its sandbox's token, and from then on
+ * core calls its methods over that socket. One connection per sandbox: a
+ * new one replaces the old.
+ *
+ * Connections live in this process's memory. With several core instances,
+ * a sandbox is reachable only from the one its daemon is connected to.
+ */
+
+/** Protocol versions core speaks. */
+const SUPPORTED_PROTOCOLS = [PROTOCOL_VERSION]
+/** Silence longer than this (no pings, no responses) means the daemon is gone. */
+const SILENCE_LIMIT_MS = HEARTBEAT_MS * 3
+const DEFAULT_CALL_TIMEOUT_MS = 30_000
+
+interface Pending {
+  resolve(result: unknown): void
+  reject(error: Error): void
+  timer: NodeJS.Timeout
+}
+
+interface DaemonConnection {
+  sandboxId: string
+  socket: WebSocket
+  version: string
+  protocol: number
+  connectedAt: Date
+  lastSeenAt: number
+  pending: Map<string, Pending>
+}
+
+const connections = new Map<string, DaemonConnection>()
+/**
+ * Per sandbox: `connect:<id>`, `disconnect:<id>`, and `event:<id>` with
+ * (event, data) for what its daemon reports. Event data comes from inside a
+ * sandbox: listeners check it before use.
+ */
+const bus = new EventEmitter().setMaxListeners(0)
+const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES })
+
+const send = (socket: WebSocket, message: CoreMessage) => socket.send(JSON.stringify(message))
+
+const isLive = (status: string) => status === 'STARTING' || status === 'RUNNING' || status === 'STOPPED'
+
+/** Takes daemon WebSocket upgrades. Returns false for any other path. */
+export const handleDaemonUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+  if (new URL(req.url ?? '/', 'http://core').pathname !== DAEMON_PATH) return false
+  wss.handleUpgrade(req, socket, head, (ws) => accept(ws))
+  return true
+}
+
+const accept = (socket: WebSocket) => {
+  let connection: DaemonConnection | null = null
+  let greeting = false
+  const helloTimer = setTimeout(() => socket.close(CloseCode.HelloTimeout, 'no hello'), HELLO_TIMEOUT_MS)
+
+  socket.on('message', (data: RawData, isBinary) => {
+    if (isBinary) return
+    const message = parseDaemonMessage(data.toString())
+    if (!message) return
+
+    if (!connection) {
+      if (message.type !== 'hello' || greeting) return
+      greeting = true
+      void greet(socket, message.token, message.protocol, message.version).then(
+        (accepted) => {
+          clearTimeout(helloTimer)
+          connection = accepted
+        },
+        (error: unknown) => {
+          console.error('[daemon] hello failed', error)
+          clearTimeout(helloTimer)
+          socket.close(1011, 'server error')
+        },
+      )
+      return
+    }
+
+    connection.lastSeenAt = Date.now()
+    if (message.type === 'ping') return send(socket, { type: 'pong', at: message.at })
+    if (message.type === 'event') return void bus.emit(`event:${connection.sandboxId}`, message.event, message.data)
+    if (message.type === 'response') {
+      const pending = connection.pending.get(message.id)
+      if (!pending) return
+      connection.pending.delete(message.id)
+      clearTimeout(pending.timer)
+      if (message.ok) pending.resolve(message.result)
+      else pending.reject(daemonError(message.error))
+    }
+  })
+
+  socket.on('close', () => {
+    clearTimeout(helloTimer)
+    if (!connection) return
+    for (const pending of connection.pending.values()) {
+      clearTimeout(pending.timer)
+      pending.reject(new HttpError(503, 'daemon_disconnected', 'The sandbox disconnected.'))
+    }
+    connection.pending.clear()
+    if (connections.get(connection.sandboxId) === connection) {
+      connections.delete(connection.sandboxId)
+      console.log('[daemon] disconnected', connection.sandboxId)
+    }
+    // Also for a replaced connection: what was opened through it went with it.
+    bus.emit(`disconnect:${connection.sandboxId}`, connection.socket)
+  })
+
+  socket.on('error', () => socket.terminate())
+}
+
+/** Checks a hello and registers the daemon. Null when it was turned away (the socket is closed). */
+const greet = async (socket: WebSocket, token: string, protocol: number, version: string) => {
+  const sandboxId = verifyDaemonToken(token)
+  const sandbox = sandboxId ? await prisma.sandbox.findUnique({ where: { id: sandboxId }, select: { status: true } }) : null
+  if (!sandboxId || !sandbox || !isLive(sandbox.status)) {
+    socket.close(CloseCode.Unauthorized, 'unknown sandbox')
+    return null
+  }
+  if (!SUPPORTED_PROTOCOLS.includes(protocol)) {
+    socket.close(CloseCode.UnsupportedProtocol, `protocol ${protocol} is not supported`)
+    return null
+  }
+  // Closed while the database answered.
+  if (socket.readyState !== socket.OPEN) return null
+
+  const previous = connections.get(sandboxId)
+  const connection: DaemonConnection = {
+    sandboxId,
+    socket,
+    version,
+    protocol,
+    connectedAt: new Date(),
+    lastSeenAt: Date.now(),
+    pending: new Map(),
+  }
+  connections.set(sandboxId, connection)
+  previous?.socket.close(CloseCode.Replaced, 'another daemon connected')
+  send(socket, { type: 'welcome', sandboxId, heartbeatMs: HEARTBEAT_MS })
+  console.log('[daemon] connected', sandboxId, `v${version}`)
+  bus.emit(`connect:${sandboxId}`)
+  return connection
+}
+
+const daemonError = (error: DaemonError) => new HttpError(502, `daemon_${error.code}`, error.message)
+
+/** Whether the sandbox's daemon is connected, and which version it runs. */
+export const daemonStatus = (sandboxId: string) => {
+  const connection = connections.get(sandboxId)
+  return connection
+    ? { connected: true as const, version: connection.version, connectedAt: connection.connectedAt }
+    : { connected: false as const }
+}
+
+/** Calls a method on the sandbox's daemon. Rejects with an HttpError if it isn't connected, fails or times out. */
+export const callDaemon = <M extends DaemonMethod>(
+  sandboxId: string,
+  method: M,
+  params: DaemonMethods[M]['params'],
+  options: { timeoutMs?: number } = {},
+): Promise<DaemonMethods[M]['result']> => {
+  const connection = connections.get(sandboxId)
+  if (!connection) return Promise.reject(new HttpError(409, 'daemon_not_connected', 'The sandbox isn’t connected.'))
+
+  const id = randomUUID()
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      connection.pending.delete(id)
+      reject(new HttpError(504, 'daemon_timeout', `The sandbox didn’t answer ${method} in time.`))
+    }, options.timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS)
+    connection.pending.set(id, { resolve: resolve as (result: unknown) => void, reject, timer })
+    send(connection.socket, { type: 'request', id, method, params })
+  })
+}
+
+/** Sends a call that gets no answer. False if the daemon isn't connected. */
+export const notifyDaemon = <N extends DaemonNotification>(sandboxId: string, method: N, params: DaemonNotifications[N]) => {
+  const connection = connections.get(sandboxId)
+  if (!connection) return false
+  send(connection.socket, { type: 'notify', method, params })
+  return true
+}
+
+/** Resolves once the sandbox's daemon is connected; false if it doesn't connect within `timeoutMs`. */
+export const waitForDaemon = (sandboxId: string, timeoutMs: number) =>
+  new Promise<boolean>((resolve) => {
+    if (connections.has(sandboxId)) return resolve(true)
+    const done = (connected: boolean) => {
+      clearTimeout(timer)
+      bus.off(`connect:${sandboxId}`, onConnect)
+      resolve(connected)
+    }
+    const onConnect = () => done(true)
+    const timer = setTimeout(() => done(false), timeoutMs)
+    bus.on(`connect:${sandboxId}`, onConnect)
+  })
+
+/**
+ * Follows one daemon connection: its events, and its end. Returns a function
+ * that stops listening. Something opened through a connection (a terminal)
+ * goes with it, so the listener ends when that connection does.
+ */
+export const followDaemon = (
+  sandboxId: string,
+  listeners: { onEvent(event: string, data: unknown): void; onDisconnect(): void },
+) => {
+  const socket = connections.get(sandboxId)?.socket
+  const onEvent = (event: string, data: unknown) => listeners.onEvent(event, data)
+  const onDisconnect = (closed: WebSocket) => {
+    if (closed !== socket) return
+    stop()
+    listeners.onDisconnect()
+  }
+  const stop = () => {
+    bus.off(`event:${sandboxId}`, onEvent)
+    bus.off(`disconnect:${sandboxId}`, onDisconnect)
+  }
+  if (!socket) {
+    queueMicrotask(() => listeners.onDisconnect())
+    return stop
+  }
+  bus.on(`event:${sandboxId}`, onEvent)
+  bus.on(`disconnect:${sandboxId}`, onDisconnect)
+  return stop
+}
+
+/** Drops the sandbox's daemon, if connected: its sandbox has ended. */
+export const disconnectDaemon = (sandboxId: string) => {
+  connections.get(sandboxId)?.socket.close(CloseCode.Unauthorized, 'sandbox ended')
+}
+
+/** Closes every daemon connection so they reconnect to the next instance. For shutdown. */
+export const closeDaemonConnections = () => {
+  for (const connection of connections.values()) connection.socket.close(1001, 'core restarting')
+}
+
+// Drops daemons that went silent without closing (a dead network, a frozen sandbox).
+setInterval(() => {
+  const cutoff = Date.now() - SILENCE_LIMIT_MS
+  for (const connection of connections.values()) {
+    if (connection.lastSeenAt < cutoff) {
+      console.warn('[daemon] silent, dropping', connection.sandboxId)
+      connection.socket.terminate()
+    }
+  }
+}, HEARTBEAT_MS).unref()

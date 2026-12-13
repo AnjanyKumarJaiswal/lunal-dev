@@ -1,0 +1,50 @@
+/*
+ * What the sandbox desktop needs installed. Kept apart from the service so the
+ * template build script can use it without the server's configuration.
+ */
+
+/** Where the desktop keeps its pids, logs and browser profile. */
+export const DESKTOP_DIR = '/tmp/lunal-desktop'
+const DIR = DESKTOP_DIR
+const KASMVNC_VERSION = '1.5.2'
+/** KasmVNC builds exist for these; it comes from its GitHub release. */
+const SUPPORTED_SYSTEMS = 'debian:bookworm debian:trixie ubuntu:jammy ubuntu:noble'
+/** XFCE: a complete but light desktop, the usual choice for cloud desktops. */
+const PACKAGES = [
+  'xdotool x11-utils imagemagick',
+  'xfce4 xfce4-terminal thunar mousepad dbus-x11 adwaita-icon-theme gnome-themes-extra fonts-dejavu-core',
+  'chromium',
+].join(' ')
+
+/**
+ * Installs whatever's missing: KasmVNC (from its GitHub release) and the desktop's
+ * packages. Run on first start, or ahead of time when building a sandbox template.
+ */
+export const installCommand = () => `
+D=${DIR}; mkdir -p $D
+SUDO=""; [ "$(id -u)" = 0 ] || SUDO="sudo -n"
+has_kasm() { Xvnc -version 2>&1 | grep -q KasmVNC; }
+missing=0; for tool in kasmvncpasswd xfce4-session xfce4-panel xfce4-terminal thunar mousepad dbus-launch xdotool chromium import xdpyinfo; do
+  command -v $tool >/dev/null 2>&1 || missing=1
+done
+has_kasm || missing=1
+[ -d /usr/share/themes/Adwaita-dark ] || missing=1
+if [ $missing = 1 ]; then
+  . /etc/os-release
+  case " ${SUPPORTED_SYSTEMS} " in *" $ID:\${VERSION_CODENAME:-} "*) ;; *)
+    echo "The desktop needs Debian 12 or 13, or Ubuntu 22.04 or 24.04; this sandbox runs \${PRETTY_NAME:-another system}." >&2; exit 127;;
+  esac
+  export DEBIAN_FRONTEND=noninteractive
+  {
+    $SUDO apt-get update -qq || exit 1
+    deb=""
+    if ! has_kasm; then
+      command -v curl >/dev/null 2>&1 || $SUDO apt-get install -y -qq --no-install-recommends curl ca-certificates || exit 1
+      deb=$D/kasmvnc.deb
+      curl -fsSL -o $deb "https://github.com/kasmtech/KasmVNC/releases/download/v${KASMVNC_VERSION}/kasmvncserver_\${ID}_\${VERSION_CODENAME}_${KASMVNC_VERSION}_$(dpkg --print-architecture).deb" || exit 1
+    fi
+    $SUDO apt-get install -y -qq --no-install-recommends $deb ${PACKAGES}
+  } > $D/install.log 2>&1 || { echo "Installing the desktop failed: $(tail -c 400 $D/install.log)" >&2; exit 1; }
+  rm -f $D/kasmvnc.deb
+fi
+`

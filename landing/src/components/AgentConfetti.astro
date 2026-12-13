@@ -1,0 +1,295 @@
+---
+// "agents" in the hero headline. Hovering or tapping it bursts every supported
+// agent's mark out of the word like confetti: up and out, a spin, then they
+// fall and fade. Purely decorative, so it isn't a Tab stop and screen readers
+// read the headline as plain text; the agents are listed further down the page.
+import AgentMark from './AgentMark.astro'
+import { agents } from '../lib/marks'
+---
+
+<span class="word" data-confetti
+  >agents<span class="marks" aria-hidden="true">
+    {
+      agents.map((agent) => (
+        <span class="piece">
+          <span class="rise">
+            <span class="tile">
+              <AgentMark mark={agent} size={16} />
+            </span>
+          </span>
+        </span>
+      ))
+    }
+  </span></span
+>
+
+<script>
+  // One burst per hover or tap. Each piece is thrown like a real object:
+  // the outer layer drifts sideways and slows with air drag, the middle layer
+  // rises and falls on a parabola (decelerating to the top, accelerating down,
+  // zero speed only at the top), and the tile spins at a constant rate while it
+  // grows, then shrinks and fades. Splitting the axes keeps every curve smooth;
+  // one transform with keyframes stopped and restarted the motion at each key.
+  // Only transform and opacity animate, so it runs on the compositor.
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)')
+  const drag = 'cubic-bezier(0.12, 0.7, 0.35, 1)'
+  const rise = 'cubic-bezier(0.12, 0.75, 0.35, 1)' // a hard throw, slowing to the top
+  const fall = 'cubic-bezier(0.4, 0, 0.75, 0.4)' // then gravity, from a standstill
+
+  for (const word of document.querySelectorAll<HTMLElement>('[data-confetti]')) {
+    // The page ships one set of pieces. Each burst throws a set that's back on
+    // the ground, so bursts can overlap without one taking over pieces still in
+    // the air; only when every set is flying is another cloned, up to four.
+    const marks = word.querySelector<HTMLElement>('.marks')!
+    const sets = [[...marks.children] as HTMLElement[]]
+    const flying = (set: HTMLElement[]) => set.some((piece) => piece.getAnimations({ subtree: true }).length > 0)
+    const freeSet = () => {
+      const free = sets.find((set) => !flying(set))
+      if (free || sets.length >= 4) return free
+      const set = sets[0]!.map((piece) => piece.cloneNode(true) as HTMLElement)
+      marks.append(...set)
+      sets.push(set)
+      return set
+    }
+
+    // Making a set's layers when its burst starts stalls that first frame
+    // (16-33ms), so the set that will fly next is promoted ahead of time, but
+    // only while a mouse is within reach of the word (200px), on its way there
+    // or between bursts. The headline alone isn't enough warning: coming from
+    // above, the pointer enters it and the word at the same moment. Idle,
+    // nothing holds a layer.
+    let near = false
+    const ready = (set: HTMLElement[], on: boolean) => set.forEach((piece) => piece.toggleAttribute('data-ready', on))
+    const settle = () => {
+      const next = near && !reduce.matches ? sets.find((set) => !flying(set)) : undefined
+      for (const set of sets) if (set !== next && !flying(set)) ready(set, false)
+      if (next) ready(next, true)
+    }
+    const later = (callback: () => void) =>
+      typeof window.requestIdleCallback === 'function'
+        ? window.requestIdleCallback(callback, { timeout: 200 })
+        : window.setTimeout(callback, 50)
+    const approach = (close: boolean) => {
+      if (close === near) return
+      near = close
+      settle()
+    }
+    window.addEventListener('pointermove', (event) => {
+      if (event.pointerType === 'touch') return
+      const box = word.getBoundingClientRect()
+      const dx = Math.max(box.left - event.clientX, 0, event.clientX - box.right)
+      const dy = Math.max(box.top - event.clientY, 0, event.clientY - box.bottom)
+      approach(dx * dx + dy * dy < 200 * 200)
+    })
+    document.documentElement.addEventListener('pointerleave', () => approach(false))
+    // A tap has no hover to warn us, but pointerdown comes a beat before the
+    // click; the set is let go again when it lands, or if the tap turns into a scroll.
+    word.addEventListener('pointerdown', (event) => {
+      if (event.pointerType !== 'touch' || reduce.matches) return
+      const set = freeSet()
+      if (set) ready(set, true)
+    })
+    word.addEventListener('pointercancel', settle)
+
+    let busyUntil = 0
+    const burst = () => {
+      if (reduce.matches || performance.now() < busyUntil) return
+      const set = freeSet()
+      if (!set) return
+      busyUntil = performance.now() + 450
+      const count = set.length
+      set.forEach((piece, index) => {
+        // Spread across the upper half, evenly with a little jitter, so they never clump.
+        const angle = (-172 + (164 * index) / (count - 1) + (Math.random() - 0.5) * 12) * (Math.PI / 180)
+        const distance = 130 + Math.random() * 110
+        const x = Math.cos(angle) * distance
+        const peak = Math.sin(angle) * distance // negative: up
+        const drop = 110 + Math.random() * 70 // how far below the peak it falls
+        const spin = (Math.random() < 0.5 ? -1 : 1) * (200 + Math.random() * 240)
+        const duration = 1250 + Math.random() * 350
+        const top = 0.4 // share of the flight spent rising
+        const timing = { duration, delay: Math.random() * 70, fill: 'backwards' as const }
+
+        piece.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${(x * 1.3).toFixed(1)}px)` }], {
+          ...timing,
+          easing: drag,
+        })
+        piece.querySelector('.rise')!.animate(
+          [
+            { transform: 'translateY(0)', easing: rise },
+            { transform: `translateY(${peak.toFixed(1)}px)`, offset: top, easing: fall },
+            { transform: `translateY(${(peak + drop).toFixed(1)}px)` },
+          ],
+          { ...timing, easing: 'linear' },
+        )
+        // Small as it leaves the word, biggest at the top, shrinking as it falls.
+        piece.querySelector('.tile')!.animate(
+          [
+            { transform: 'rotate(0deg) scale(0.3)', opacity: 0, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+            { opacity: 1, offset: 0.08 },
+            { transform: `rotate(${(spin * top).toFixed(1)}deg) scale(1.4)`, offset: top, easing: 'cubic-bezier(0.45, 0, 0.55, 1)' },
+            { opacity: 1, offset: 0.75 },
+            { transform: `rotate(${spin.toFixed(1)}deg) scale(0.5)`, opacity: 0 },
+          ],
+          { ...timing, easing: 'linear' },
+        )
+      })
+      // Ready the next set once this one is under way, and drop this one's
+      // layers when it lands (unless it's next).
+      later(settle)
+      Promise.all(set.flatMap((piece) => piece.getAnimations({ subtree: true }).map((animation) => animation.finished))).then(settle, settle)
+    }
+
+    // Fit the dotted underline to whole dots and cut it only where the g's tail
+    // actually crosses it. The g is drawn off-screen in the same font, and the
+    // ink in the underline's rows gives the tail's exact left and right edges;
+    // the gap adds a hair of air and snaps to the spaces between dots, so as many
+    // dots as possible stay on both sides.
+    const text = [...word.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!
+    const tailInk = (font: string, size: number) => {
+      const canvas = document.createElement('canvas')
+      const scale = 4
+      canvas.width = Math.ceil(size * 1.2 * scale)
+      canvas.height = Math.ceil(size * 1.6 * scale)
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+      ctx.scale(scale, scale)
+      ctx.font = font
+      ctx.textBaseline = 'alphabetic'
+      const baseline = size
+      ctx.fillText('g', 0, baseline)
+      // The underline's rows: 0.10em to 0.17em below the baseline.
+      const from = Math.floor((baseline + size * 0.1) * scale)
+      const to = Math.ceil((baseline + size * 0.17) * scale)
+      const data = ctx.getImageData(0, from, canvas.width, to - from).data
+      let left = Infinity
+      let right = -Infinity
+      for (let i = 3; i < data.length; i += 4) {
+        if (data[i] < 24) continue
+        const x = ((i - 3) / 4) % canvas.width
+        left = Math.min(left, x)
+        right = Math.max(right, x + 1)
+      }
+      return left === Infinity ? null : { left: left / scale, right: right / scale }
+    }
+    const fitUnderline = () => {
+      const style = getComputedStyle(word)
+      const size = parseFloat(style.fontSize)
+      const font = `${style.fontWeight} ${size}px ${style.fontFamily}`
+      const word0 = text.textContent!
+      const origin = word.getBoundingClientRect().left
+      const charLeft = (index: number) => {
+        const range = document.createRange()
+        range.setStart(text, index)
+        range.setEnd(text, index + 1)
+        return range.getBoundingClientRect().left - origin
+      }
+      // The line runs from where the first letter's ink starts to where the last
+      // letter's ink ends, not the looser boxes around them.
+      const measure = document.createElement('canvas').getContext('2d')!
+      measure.font = font
+      const first = measure.measureText(word0[0])
+      const last = measure.measureText(word0.at(-1)!)
+      const lineLeft = charLeft(0) - first.actualBoundingBoxLeft
+      const lineRight = charLeft(word0.length - 1) + last.actualBoundingBoxRight
+      const length = lineRight - lineLeft
+      // Whole dots from end to end: the pitch stretches a touch so the last dot
+      // ends exactly where the line does. A dot fills the first half of a pitch.
+      const dots = Math.max(2, Math.round(length / (size * 0.14) + 0.5))
+      const pitch = length / (dots - 0.5)
+      word.style.setProperty('--line-left', `${lineLeft}px`)
+      word.style.setProperty('--line', `${length}px`)
+      word.style.setProperty('--pitch', `${pitch}px`)
+      const ink = tailInk(font, size)
+      if (!ink) return
+      // The gap: the tail's ink plus a hair of air, then out to the nearest spaces
+      // between dots: the last dot that still clears the tail on the left, the
+      // first on the right. No dot is split, none touches the tail, and no dot
+      // is given up that would have fit.
+      const air = size * 0.02
+      const at = word0.indexOf('g')
+      const start = charLeft(at) + ink.left - air - lineLeft
+      const end = charLeft(at) + ink.right + air - lineLeft
+      word.style.setProperty('--cut-from', `${Math.floor((start + pitch / 2) / pitch) * pitch - pitch / 2}px`)
+      word.style.setProperty('--cut-to', `${Math.ceil(end / pitch) * pitch}px`)
+    }
+    fitUnderline()
+    // Inline spans don't report size changes. Watch the heading as it reflows.
+    new ResizeObserver(fitUnderline).observe(word.parentElement!)
+    document.fonts?.ready.then(fitUnderline)
+
+    word.addEventListener('pointerenter', () => finePointer.matches && burst())
+    word.addEventListener('click', (event) => (event as PointerEvent).pointerType !== 'mouse' && burst())
+  }
+</script>
+
+<style>
+  .word {
+    position: relative;
+    cursor: default;
+  }
+  /* The dotted underline, drawn rather than a text-decoration so every dot is
+     whole: just under the letters (the baseline sits 0.97em down Inter's line
+     box), in square dots on a fixed pitch. Where the g's tail drops through, the
+     script cuts a gap whose ends land between dots (--cut-from, --cut-to), and
+     fits the line from the first letter's ink to the last letter's, in whole
+     dots (--line-left, --line, --pitch). Without the script it's an unbroken row. */
+  .word::after {
+    content: '';
+    position: absolute;
+    top: 1.07em;
+    left: var(--line-left, 0px);
+    width: var(--line, 100%);
+    height: 0.07em;
+    background: linear-gradient(to right, currentColor 50%, transparent 50%) 0 0 / var(--pitch, 0.16em) 100% repeat-x;
+    -webkit-mask: linear-gradient(to right, #000 var(--cut-from, 0px), transparent var(--cut-from, 0px) var(--cut-to, 0px), #000 var(--cut-to, 0px));
+    mask: linear-gradient(to right, #000 var(--cut-from, 0px), transparent var(--cut-from, 0px) var(--cut-to, 0px), #000 var(--cut-to, 0px));
+    pointer-events: none;
+    color: var(--faint);
+    transition: color 150ms ease;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .word:hover::after {
+      color: var(--muted);
+    }
+  }
+  .marks {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    pointer-events: none;
+  }
+  /* Each piece waits at the middle of the word until a burst throws it. The
+     piece and .rise only move; the tile carries the look and starts hidden.
+     No permanent will-change: idle pieces would hold dozens of composited
+     layers forever. The script sets data-ready on the set about to fly, while
+     the pointer is near the word, so its layers exist before it's thrown. */
+  .piece {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+  }
+  .rise {
+    display: block;
+  }
+  .piece[data-ready],
+  .piece[data-ready] .rise {
+    will-change: transform;
+  }
+  .piece[data-ready] .tile {
+    will-change: transform, opacity;
+  }
+  .tile {
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin: -0.875rem 0 0 -0.875rem;
+    border-radius: 0.5rem;
+    background: var(--surface);
+    box-shadow:
+      0 0 0 0.5px var(--border-strong),
+      0 4px 10px -4px rgb(0 0 0 / 0.2);
+    opacity: 0;
+  }
+</style>

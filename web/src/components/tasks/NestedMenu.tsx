@@ -1,0 +1,273 @@
+import { Fragment, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { IconCheck, IconChevronDown, IconChevronRight } from '@/icons'
+import Menu, { MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/Menu'
+import { cx } from '@/components/ui/cx'
+
+/** How tall a side list grows before it scrolls. */
+const MAX_LIST_PX = 384
+
+export interface NestedRow {
+  key: string
+  label: string
+  /** The current choice's label, shown on the row. */
+  value?: string
+  /** Shown before the value. */
+  valueIcon?: ReactNode
+  /** A choice with a `section` starts a new group under that heading. */
+  choices: {
+    id: string
+    label: string
+    hint?: ReactNode
+    icon?: ReactNode
+    disabled?: boolean
+    section?: string
+  }[]
+  selected?: string
+  onPick: (id: string) => void
+  /** Keeps a choice's hint beside the check when it's the selected one. */
+  hintWhenSelected?: boolean
+  /** Width class of the choices panel; w-48 by default. */
+  width?: string
+}
+
+/**
+ * A chip that opens a short menu of settings (Model, Effort…). Pointing at a
+ * row opens its choices beside it; a click or the right arrow does too, for
+ * touch and keyboards.
+ */
+export default function NestedMenu({
+  title,
+  summary,
+  rows,
+  icon,
+}: {
+  /** Tooltip and accessible name of the chip. */
+  title: string
+  /** What the chip shows: the current choices. */
+  summary: ReactNode
+  rows: NestedRow[]
+  icon?: ReactNode
+}) {
+  const [sub, setSub] = useState<string | null>(null)
+  return (
+    <Menu
+      align="start"
+      width="w-60"
+      onOpenChange={(open) => !open && setSub(null)}
+      trigger={(props) => (
+        <button
+          type="button"
+          {...props}
+          title={title}
+          className="group/chip flex h-7 min-w-0 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-medium text-fg-muted transition-colors hover:bg-wash hover:text-foreground aria-expanded:bg-wash aria-expanded:text-foreground [&>svg]:size-3.5 [&>svg]:shrink-0"
+        >
+          {icon}
+          {summary}
+          <IconChevronDown className="size-3! text-fg-subtle transition-transform duration-200 ease-soft group-aria-expanded/chip:rotate-180" />
+        </button>
+      )}
+    >
+      {/* Leaving the rows and their side list together closes it. */}
+      <div onMouseLeave={() => setSub(null)}>
+        {rows.map((row) => (
+          <SubRow
+            key={row.key}
+            label={row.label}
+            value={row.value}
+            valueIcon={row.valueIcon}
+            width={row.width}
+            open={sub === row.key}
+            onOpen={() => setSub(row.key)}
+            onClose={() => setSub(null)}
+          >
+            {row.choices.map((choice, index) => (
+              <Fragment key={choice.id}>
+                {choice.section && index > 0 && <MenuSeparator />}
+                {choice.section && <MenuLabel>{choice.section}</MenuLabel>}
+                <MenuItem
+                  icon={choice.icon}
+                  disabled={choice.disabled}
+                  onSelect={() => row.onPick(choice.id)}
+                  hint={
+                    choice.id !== row.selected ? (
+                      choice.hint
+                    ) : row.hintWhenSelected ? (
+                      <span className="flex items-center gap-2">
+                        {choice.hint}
+                        <IconCheck className="size-3.5 text-foreground" />
+                      </span>
+                    ) : (
+                      <IconCheck className="size-3.5 text-foreground" />
+                    )
+                  }
+                >
+                  {choice.label}
+                </MenuItem>
+              </Fragment>
+            ))}
+          </SubRow>
+        ))}
+      </div>
+    </Menu>
+  )
+}
+
+/** A row with its choices in a panel to the right, open while pointed at. Usable in any Menu as a submenu. */
+export function SubRow({
+  label,
+  icon,
+  value,
+  valueIcon,
+  width = 'w-48',
+  dense = false,
+  scrolls = true,
+  open,
+  onOpen,
+  onClose,
+  children,
+}: {
+  /** Matches a dense Menu. */
+  dense?: boolean
+  /** A long list scrolls. Off for a short one holding SubRows of its own, whose panels would be clipped. */
+  scrolls?: boolean
+  label: string
+  /** Before the label, like a MenuItem's. */
+  icon?: ReactNode
+  value?: string
+  valueIcon?: ReactNode
+  width?: string
+  open: boolean
+  onOpen: () => void
+  onClose: () => void
+  children: ReactNode
+}) {
+  const rowRef = useRef<HTMLDivElement>(null)
+  const sideRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  // Fades at the top and bottom while there's more to scroll to that way.
+  const [more, setMore] = useState({ above: false, below: false })
+  const measureMore = () => {
+    const list = listRef.current
+    if (!list) return
+    const above = list.scrollTop > 1
+    const below = list.scrollTop + list.clientHeight < list.scrollHeight - 1
+    setMore((current) => (current.above === above && current.below === below ? current : { above, below }))
+  }
+  // Kept on the screen, measured and placed before paint: beside the row, moved
+  // up just enough to fit, and to the menu's left when there's no room on the
+  // right. A long list scrolls past MAX_LIST_PX, its slim scrollbar in a lane of its own.
+  useLayoutEffect(() => {
+    const side = sideRef.current
+    const list = listRef.current
+    const row = rowRef.current
+    if (!open || !side || !list || !row) return
+    const margin = 8
+    const rowTop = row.getBoundingClientRect().top
+    const height = scrolls ? Math.min(list.scrollHeight, MAX_LIST_PX, window.innerHeight - margin * 2) : list.scrollHeight
+    if (scrolls) list.style.maxHeight = `${height}px`
+    const top = Math.max(margin, Math.min(rowTop + (dense ? -4 : -5), window.innerHeight - margin - height))
+    side.style.top = `${top - rowTop}px`
+    measureMore()
+    const rect = side.getBoundingClientRect()
+    if (rect.right > window.innerWidth - margin) {
+      Object.assign(side.style, {
+        left: 'auto',
+        right: '100%',
+        paddingLeft: '0',
+        paddingRight: '0.5rem',
+      })
+    }
+  }, [open, dense, scrolls])
+
+  const focusFirst = () =>
+    // After the side list renders.
+    requestAnimationFrame(() => sideRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus())
+
+  const onRowKey = (event: KeyboardEvent) => {
+    if (event.key !== 'ArrowRight') return
+    event.preventDefault()
+    onOpen()
+    focusFirst()
+  }
+
+  const onSideKey = (event: KeyboardEvent) => {
+    const items = [...(sideRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
+    const index = items.indexOf(document.activeElement as HTMLElement)
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      // Up and down stay in this list.
+      event.preventDefault()
+      event.stopPropagation()
+      items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      event.stopPropagation()
+      onClose()
+      rowRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+    }
+  }
+
+  return (
+    <div ref={rowRef} className="relative" onMouseEnter={onOpen}>
+      <div onKeyDown={onRowKey}>
+        <MenuItem
+          keepOpen
+          icon={icon}
+          onSelect={() => {
+            onOpen()
+            focusFirst()
+          }}
+          hint={
+            <span className={cx('flex items-center gap-1.5', open && 'text-foreground')}>
+              {valueIcon}
+              <span className="max-w-28 truncate">{value}</span>
+              <IconChevronRight className="size-3.5" />
+            </span>
+          }
+        >
+          {label}
+        </MenuItem>
+      </div>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            ref={sideRef}
+            role="group"
+            aria-label={label}
+            onKeyDown={onSideKey}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, transition: { duration: 0.1 } }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            // The left padding bridges the gap, so the pointer can cross to it without closing it.
+            className={cx('absolute left-full z-10', dense ? 'top-[-4px] pl-1' : 'top-[-5px] pl-2')}
+          >
+            <div className={cx(width, 'relative bg-surface shadow-popover', scrolls && 'overflow-hidden', dense ? 'rounded-[6px]' : 'rounded-[11px]')}>
+              <div
+                ref={listRef}
+                onScroll={measureMore}
+                className={cx(scrolls && 'overflow-y-auto overscroll-contain [scrollbar-gutter:stable]', dense ? 'p-1' : 'p-[5px]')}
+              >
+                {children}
+              </div>
+              <div
+                aria-hidden
+                className={cx(
+                  'pointer-events-none absolute top-0 right-3 left-0 h-7 bg-linear-to-b from-surface to-transparent transition-opacity duration-150',
+                  more.above ? 'opacity-100' : 'opacity-0',
+                )}
+              />
+              <div
+                aria-hidden
+                className={cx(
+                  'pointer-events-none absolute right-3 bottom-0 left-0 h-7 bg-linear-to-t from-surface to-transparent transition-opacity duration-150',
+                  more.below ? 'opacity-100' : 'opacity-0',
+                )}
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}

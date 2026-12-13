@@ -1,0 +1,311 @@
+import { IconAdd, IconArrowUpRight, IconDelete, IconKey, IconMore, IconSync } from '@/icons'
+import Badge, { Dot } from '@/components/ui/Badge'
+import Menu, { MenuItem, MenuSeparator } from '@/components/ui/Menu'
+import Button, { IconButton } from '@/components/ui/Button'
+import ProviderMark from '@/components/providers/ProviderMark'
+import {
+  useDeleteCredential,
+  useDestroySandbox,
+  useVerifyCredential,
+  type ConnectorInfo,
+  type Credential,
+  type CredentialKind,
+  type ProviderInfo,
+  type Sandbox,
+} from '@/hooks/useProviders'
+import { apiErrorCode, apiErrorMessage } from '@/lib/apiError'
+import { toast } from '@/lib/toast'
+import AgentLimits, { limitsAge, planName } from '@/components/agents/AgentLimits'
+import { rowsClass } from '@/components/settings/SettingsFrame'
+
+export type DialogState = {
+  kind: CredentialKind
+  connector: ConnectorInfo
+  credential?: Credential
+} | null
+
+/**
+ * One row per thing you can connect, the connected ones first, each with its
+ * keys right under it.
+ */
+export function ConnectorSection({
+  kind,
+  catalog,
+  credentials,
+  sandboxes,
+  onOpen,
+}: {
+  kind: CredentialKind
+  catalog: ConnectorInfo[]
+  credentials: Credential[]
+  sandboxes: Sandbox[]
+  onOpen: (dialog: DialogState) => void
+}) {
+  const keysOf = (id: string) => credentials.filter((credential) => credential.provider === id)
+  const connected = catalog.filter((connector) => keysOf(connector.id).length > 0)
+  const rest = catalog.filter((connector) => keysOf(connector.id).length === 0)
+
+  return (
+    // One card for all: connected ones first, each with its keys under it.
+    <ul className={rowsClass}>
+      {[...connected, ...rest].map((connector) => (
+        <ConnectorRow key={connector.id} connector={connector} kind={kind} keys={keysOf(connector.id)} sandboxes={sandboxes} onOpen={onOpen} />
+      ))}
+    </ul>
+  )
+}
+
+function ConnectorRow({
+  connector,
+  kind,
+  keys,
+  sandboxes,
+  onOpen,
+}: {
+  connector: ConnectorInfo
+  kind: CredentialKind
+  keys: Credential[]
+  sandboxes: Sandbox[]
+  onOpen: (dialog: DialogState) => void
+}) {
+  return (
+    <li>
+      <div className="flex items-center gap-3 py-3">
+        <ProviderMark id={connector.id} name={connector.name} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1">
+            <h3 className="truncate text-sm font-medium tracking-[-0.01em]">{connector.name}</h3>
+            {connector.beta && (
+              <span className="shrink-0 rounded-[5px] bg-wash-strong px-1.5 py-px text-[11px] font-medium text-fg-muted">Beta</span>
+            )}
+            <a
+              href={connector.website}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`${connector.name} website`}
+              title={new URL(connector.website).hostname}
+              className="flex size-5 shrink-0 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-wash hover:text-foreground"
+            >
+              <IconArrowUpRight className="size-3.5" />
+            </a>
+          </div>
+          <p className="truncate text-[12.5px] leading-[18px] text-fg-subtle" title={connector.description}>
+            {connector.description}
+          </p>
+        </div>
+        {keys.length > 0 ? (
+          <Button size="sm" variant="ghost" icon={<IconAdd />} onClick={() => onOpen({ kind, connector })}>
+            Add key
+          </Button>
+        ) : (
+          <Button size="sm" onClick={() => onOpen({ kind, connector })}>
+            Connect
+          </Button>
+        )}
+      </div>
+      {keys.length > 0 && (
+        <ul className="mb-3 flex flex-col rounded-[10px] px-3 shadow-[inset_0_0_0_var(--hairline)_var(--border)] sm:ml-12">
+          {keys.map((credential) => (
+            <KeyRow
+              key={credential.id}
+              credential={credential}
+              name={connector.name}
+              isSandbox={kind === 'SANDBOX'}
+              activeSandboxes={sandboxes.filter((sandbox) => sandbox.credentialId === credential.id).length}
+              onReplace={() => onOpen({ kind, connector, credential })}
+            />
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+/** A connected key: its label and status, with what you can do to it in a menu. */
+function KeyRow({
+  credential,
+  name,
+  isSandbox,
+  activeSandboxes,
+  onReplace,
+}: {
+  credential: Credential
+  name: string
+  /** A sandbox-provider key (it can have running sandboxes), not an agent key. */
+  isSandbox: boolean
+  activeSandboxes: number
+  onReplace: () => void
+}) {
+  const verify = useVerifyCredential()
+  const remove = useDeleteCredential()
+  const valid = credential.status === 'VALID'
+  const limits = credential.limits
+
+  const onVerify = async () => {
+    try {
+      const result = await verify.mutateAsync(credential.id)
+      if (result.status === 'VALID') toast.success(`${name} key works`)
+      else
+        toast.error(`${name} rejected this key`, {
+          description: 'Update it with a new key.',
+        })
+    } catch (error) {
+      toast.error(`Couldn't check ${name}`, {
+        description: apiErrorMessage(error),
+      })
+    }
+  }
+
+  const onRemove = async () => {
+    const warning =
+      activeSandboxes > 0
+        ? `Remove “${credential.label}”? This also terminates ${activeSandboxes} running sandbox${activeSandboxes === 1 ? '' : 'es'} on ${name}.`
+        : `Remove “${credential.label}”?`
+    if (!window.confirm(warning)) return
+    try {
+      await remove.mutateAsync({
+        id: credential.id,
+        destroySandboxes: activeSandboxes > 0,
+      })
+      toast.success(`${credential.label} removed`)
+    } catch (error) {
+      toast.error(apiErrorCode(error) === 'credential_in_use' ? 'Sandboxes are still running' : `Couldn't remove ${credential.label}`, {
+        description: apiErrorMessage(error),
+      })
+    }
+  }
+
+  return (
+    <li className="border-t border-border py-2.5 first:border-t-0">
+      <div className="flex items-center gap-2">
+        <Dot className={valid ? 'text-success' : 'text-danger'} />
+        <div className="min-w-0 flex-1">
+          <p className="flex min-w-0 items-center gap-2 text-[13px]">
+            <span className="truncate font-medium">{credential.label}</span>
+            <span className="shrink-0 font-mono text-[12px] text-fg-subtle">••••{credential.hint}</span>
+            {isSandbox && activeSandboxes > 0 && (
+              <span className="shrink-0 rounded-[5px] bg-success-soft px-1.5 py-px text-[11.5px] font-medium text-success tabular-nums">
+                {activeSandboxes} running
+              </span>
+            )}
+            {limits?.plan && (
+              <span className="shrink-0 rounded-[5px] bg-wash-strong px-1.5 py-px text-[11.5px] font-medium text-fg-muted">
+                {planName(limits.plan)} plan
+              </span>
+            )}
+          </p>
+          {!valid && (
+            <p className="truncate text-[12.5px] leading-[18px] text-danger">{credential.lastError || 'This key stopped working.'}</p>
+          )}
+        </div>
+        {limits && (
+          <span className="hidden shrink-0 text-[11.5px] text-fg-faint sm:inline" title={new Date(limits.at).toLocaleString()}>
+            Usage as of {limitsAge(limits)}
+          </span>
+        )}
+        {credential.kind === 'AGENT' && valid && (
+          <IconButton label="Check usage" onClick={onVerify} loading={verify.isPending}>
+            <IconSync />
+          </IconButton>
+        )}
+        {!valid && (
+          <Button size="sm" onClick={onReplace}>
+            Update key
+          </Button>
+        )}
+        <Menu
+          trigger={(props) => (
+            <IconButton {...props} label={`${credential.label} options`} loading={remove.isPending}>
+              <IconMore />
+            </IconButton>
+          )}
+        >
+          <MenuItem icon={<IconSync />} onSelect={onVerify}>
+            {credential.kind === 'AGENT' ? 'Check key and usage' : 'Check key'}
+          </MenuItem>
+          <MenuItem icon={<IconKey />} onSelect={onReplace}>
+            Replace key
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem icon={<IconDelete />} danger onSelect={onRemove}>
+            Remove
+          </MenuItem>
+        </Menu>
+      </div>
+      {limits && <AgentLimits limits={limits} className="mt-2" />}
+    </li>
+  )
+}
+
+const STATUS_TONE = {
+  STARTING: 'info',
+  RUNNING: 'success',
+  STOPPED: 'warning',
+  TERMINATED: 'neutral',
+  ERROR: 'danger',
+} as const satisfies Record<Sandbox['status'], string>
+
+export function SandboxList({
+  sandboxes,
+  credentials,
+  providersById,
+  className = 'mt-10',
+}: {
+  sandboxes: Sandbox[]
+  credentials: Credential[]
+  providersById: Map<string, ProviderInfo>
+  className?: string
+}) {
+  const destroy = useDestroySandbox()
+  if (sandboxes.length === 0) return null
+
+  const labels = new Map(credentials.map((c) => [c.id, c.label]))
+
+  const onDestroy = async (sandbox: Sandbox) => {
+    try {
+      await destroy.mutateAsync(sandbox.id)
+      toast.success('Sandbox terminated')
+    } catch (error) {
+      toast.error("Couldn't terminate sandbox", {
+        description: apiErrorMessage(error),
+      })
+    }
+  }
+
+  return (
+    <section className={className}>
+      <h2 className="mb-3 flex items-center gap-2 text-sm font-medium">
+        Running sandboxes <span className="text-[12.5px] font-normal text-fg-subtle tabular-nums">{sandboxes.length}</span>
+      </h2>
+      <ul className={rowsClass}>
+        {sandboxes.map((sandbox) => (
+          <li key={sandbox.id} className="flex items-center gap-3 py-3">
+            <Badge tone={STATUS_TONE[sandbox.status]} dot live={sandbox.status === 'STARTING'} className="h-6 w-[84px] justify-center text-[11.5px]">
+              {sandbox.status.toLowerCase()}
+            </Badge>
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-mono text-[12.5px]">{sandbox.externalId ?? sandbox.id}</p>
+              <p className="truncate text-[12.5px] leading-[18px] text-fg-subtle">
+                {providersById.get(sandbox.provider)?.name ?? sandbox.provider} · {labels.get(sandbox.credentialId)}
+                {sandbox.template && ` · ${sandbox.template}`} · started{' '}
+                {new Date(sandbox.createdAt).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="danger-ghost"
+              icon={<IconDelete />}
+              onClick={() => onDestroy(sandbox)}
+              loading={destroy.isPending && destroy.variables === sandbox.id}
+            >
+              Terminate
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}

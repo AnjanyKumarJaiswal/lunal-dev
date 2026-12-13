@@ -1,0 +1,31 @@
+import { HttpError } from '../lib/http-error.js'
+import { ProviderError } from './types.js'
+
+const MAX_MESSAGE = 300
+
+const clip = (message: string) => (message.length > MAX_MESSAGE ? `${message.slice(0, MAX_MESSAGE)}…` : message)
+
+/**
+ * Maps a provider failure to an API error. Provider messages describe the
+ * user's own account (bad template, quota, ...), so the actionable ones are
+ * passed through; anything unexpected is logged and reported generically.
+ */
+export const toHttpError = (error: ProviderError, providerName: string): HttpError => {
+  switch (error.kind) {
+    case 'auth':
+      return new HttpError(422, 'provider_auth_failed', `${providerName} rejected the saved credentials. Update the API key.`)
+    case 'not_found':
+      return new HttpError(404, 'provider_not_found', clip(error.message))
+    case 'invalid_request':
+      return new HttpError(400, 'provider_invalid_request', clip(error.message))
+    case 'rate_limited':
+      return new HttpError(429, 'provider_rate_limited', `${providerName} is rate limiting this account. Try again shortly.`)
+    case 'quota_exceeded':
+      return new HttpError(402, 'provider_quota_exceeded', clip(`${providerName}: ${error.message}`))
+    case 'timeout':
+      return new HttpError(504, 'provider_timeout', `${providerName} took too long to respond.`)
+    default:
+      console.error(`[sandbox:${error.provider}]`, error.cause ?? error)
+      return new HttpError(502, 'provider_error', `${providerName} returned an unexpected error.`)
+  }
+}
