@@ -364,18 +364,6 @@ export const useDeleteTask = () => {
   })
 }
 
-/** Deletes the task's sandbox now, saving its work first: the next message brings it back. Saving can take minutes. */
-export const useDeleteTaskSandbox = () => {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async (taskId: string) => (await api.post(`/tasks/${taskId}/sandbox/delete`, {}, { timeout: 15 * 60_000 })).data.data as { saved: boolean },
-    onSuccess: (_, taskId) => {
-      void queryClient.invalidateQueries({ queryKey: taskKey(taskId) })
-      void queryClient.invalidateQueries({ queryKey: ['sandboxes'] })
-    },
-  })
-}
-
 /** Stops the chat's run. The task refreshes as the run ends. */
 /** Stops the chat's run. It shows as stopped at once; the server ends it there and then too. */
 export const useStopRun = (taskId: string) => {

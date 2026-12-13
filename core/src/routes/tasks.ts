@@ -24,7 +24,6 @@ import {
   toTaskSummary,
   updateTask,
 } from '../services/task-service.js'
-import { deleteTaskSandbox } from '../services/sandbox-cleanup.js'
 
 export const tasksRouter = Router()
 tasksRouter.use(requireAuth)
@@ -315,12 +314,6 @@ tasksRouter.post('/:id/git/discard', async (req, res) => {
 tasksRouter.delete('/:id/messages/:messageId', async (req, res) => {
   const { id, messageId } = z.object({ id: z.string().min(1).max(64), messageId: z.string().min(1).max(64) }).parse(req.params)
   res.json({ data: toTaskDto(await removeQueuedMessage(req.user!.id, id, messageId)) })
-})
-
-/** Deletes the task's sandbox now, saving its work first (as an unused one would be). */
-tasksRouter.post('/:id/sandbox/delete', async (req, res) => {
-  const { id } = idParam.parse(req.params)
-  res.json({ data: await deleteTaskSandbox(req.user!.id, id) })
 })
 
 tasksRouter.delete('/:id', async (req, res) => {

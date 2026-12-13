@@ -1,5 +1,5 @@
 import type { Sandbox, Task } from '../generated/prisma/client.js'
-import { conflict, HttpError, notFoundError } from '../lib/http-error.js'
+import { HttpError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
 import { requireProvider } from './credential-service.js'
 import { ACTIVE_STATUSES, destroyOnProvider, isSandboxBusy, pauseOnProvider, refreshSandbox, SETTING_LIMITS } from './sandbox-service.js'
@@ -69,21 +69,6 @@ const saveAndDelete = async (sandbox: Sandbox, task: Task | null) => {
   )
   if (task && snapshotId) await pruneSnapshots(sandbox.userId, task.id).catch(() => {})
   return { deleted: true, saved: snapshotId !== null }
-}
-
-/** Deletes the task's sandbox now, as if it had gone unused: its work is saved first and comes back with the next message. */
-export const deleteTaskSandbox = async (userId: string, taskId: string) => {
-  const found = await prisma.task.findFirst({ where: { id: taskId, userId }, include: { sandbox: true } })
-  if (!found) throw notFoundError('Task not found.')
-  const { sandbox, ...task } = found
-  if (task.status === 'RUNNING') throw conflict('task_running', 'Wait for the task to finish first.')
-  if (!sandbox || !(ACTIVE_STATUSES as readonly string[]).includes(sandbox.status)) {
-    throw conflict('no_sandbox', 'This task has no sandbox to delete.')
-  }
-  if (isSandboxBusy(sandbox.id)) throw conflict('sandbox_busy', 'The sandbox is busy. Try again in a moment.')
-  const result = await saveAndDelete(sandbox, task)
-  if (!result.deleted) throw conflict('sandbox_busy', 'The sandbox was used while its work was saved. Try again.')
-  return { saved: result.saved }
 }
 
 /**

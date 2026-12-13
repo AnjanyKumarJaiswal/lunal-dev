@@ -38,7 +38,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { useGithubStatus } from '@/hooks/useGithub'
 import { useGetMe } from '@/hooks/useMe'
 import { useCredentials } from '@/hooks/useProviders'
-import { useDeleteTask, useDeleteTaskSandbox, useTasks, useUpdateTask, type TaskSummary } from '@/hooks/useTasks'
+import { useDeleteTask, useTasks, useUpdateTask, type TaskSummary } from '@/hooks/useTasks'
 import { apiErrorMessage } from '@/lib/apiError'
 import { ONBOARDING_STEPS, onboardingProgress } from '@/lib/onboarding'
 import { shortAge } from '@/lib/time'
@@ -165,7 +165,6 @@ function TaskRow({ task }: { task: TaskSummary }) {
   const active = taskId === task.id
   const update = useUpdateTask(task.id)
   const remove = useDeleteTask()
-  const deleteSandbox = useDeleteTaskSandbox()
   const [menuOpen, setMenuOpen] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -184,21 +183,6 @@ function TaskRow({ task }: { task: TaskSummary }) {
     setRenaming(false)
     const title = value.trim()
     if (title && title !== task.title) void change({ title })
-  }
-
-  // Waits for the save: it can take a while, and the sandbox stays if it fails.
-  const onDeleteSandbox = async () => {
-    const pending = toast.info('Saving your work and deleting the sandbox…', { duration: Infinity })
-    try {
-      const { saved } = await deleteSandbox.mutateAsync(task.id)
-      toast.success(saved ? 'Sandbox deleted. Your work is saved' : 'Sandbox deleted', {
-        description: saved ? 'Your next message brings it back in a fresh sandbox.' : undefined,
-      })
-    } catch (error) {
-      toast.error("Couldn't delete the sandbox", { description: apiErrorMessage(error) })
-    } finally {
-      toast.dismiss(pending)
-    }
   }
 
   // Optimistic: the row goes at once, and comes back if the server refuses.
@@ -287,9 +271,6 @@ function TaskRow({ task }: { task: TaskSummary }) {
               onSelect={() => void change({ archived: !task.archived }, task.archived ? 'Task restored' : 'Task archived')}
             >
               {task.archived ? 'Unarchive' : 'Archive'}
-            </MenuItem>
-            <MenuItem icon={<IconBox />} onSelect={() => void onDeleteSandbox()} disabled={running || deleteSandbox.isPending}>
-              Delete sandbox
             </MenuItem>
             <MenuSeparator />
             <MenuItem icon={<IconDelete />} onSelect={() => setConfirmDelete(true)} disabled={running} danger>
