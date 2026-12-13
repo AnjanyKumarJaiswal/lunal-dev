@@ -287,7 +287,7 @@ function Card({ children }: { children: React.ReactNode }) {
   return <div className="rounded-[16px] bg-tray p-1">{children}</div>
 }
 
-const machineLabel = (machine: Machine) => `${machine.cpus} CPU / ${machine.memoryGB} GB`
+const machineLabel = (machine: Pick<Machine, 'cpus' | 'memoryGB'>) => `${machine.cpus} CPU / ${machine.memoryGB} GB`
 
 /** Every machine size, as the providers that can pick one offer them (4 GB per CPU). */
 const ALL_SIZES = [
