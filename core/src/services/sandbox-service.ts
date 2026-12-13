@@ -2,6 +2,7 @@ import { env } from '../config/env.js'
 import type { Sandbox } from '../generated/prisma/client.js'
 import { badRequest, conflict, HttpError, notFoundError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
+import { getProvider } from '../sandbox/registry.js'
 import { toHttpError } from '../sandbox/errors.js'
 import {
   ProviderError,
@@ -403,8 +404,10 @@ export const destroyOnProvider = async (userId: string, sandbox: Sandbox) => {
   touched.delete(sandbox.id)
   disconnectDaemon(sandbox.id)
   if (!sandbox.externalId) return
+  // A provider Lunal no longer offers can't be reached: the sandbox is only marked ended here.
+  const provider = getProvider(sandbox.provider)
+  if (!provider) return
   const credential = await getCredential(userId, sandbox.credentialId)
-  const provider = requireProvider(sandbox.provider)
   await providerCall({ provider, credentialId: credential.id }, () =>
     provider.destroy(revealCredentials(credential), sandbox.externalId!),
   )
