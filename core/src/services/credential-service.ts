@@ -104,8 +104,11 @@ export const toCredentialDto = (credential: ProviderCredential) => ({
   createdAt: credential.createdAt,
 })
 
-export const listCredentials = (userId: string, kind?: CredentialKind) =>
-  prisma.providerCredential.findMany({ where: { userId, kind }, orderBy: { createdAt: 'asc' } })
+/** The user's keys, leaving out those for a provider or agent Lunal no longer offers (they're kept, in case it returns). */
+export const listCredentials = async (userId: string, kind?: CredentialKind) =>
+  (await prisma.providerCredential.findMany({ where: { userId, kind }, orderBy: { createdAt: 'asc' } })).filter((credential) =>
+    credential.kind === 'AGENT' ? !!getAgent(credential.provider) : !!getProvider(credential.provider),
+  )
 
 /** Loads a credential the user owns; `kind` guards against e.g. launching a sandbox with an agent key. */
 export const getCredential = async (userId: string, id: string, kind?: CredentialKind) => {
