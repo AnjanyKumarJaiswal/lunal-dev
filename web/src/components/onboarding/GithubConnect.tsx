@@ -78,9 +78,9 @@ export default function GithubConnect({ status, returnTo }: { status: GithubStat
 }
 
 /**
- * Lunal and GitHub side by side, joined by a dashed line with dots running
- * along it while they aren't connected; once they are, it turns solid green
- * with a check in the middle.
+ * Lunal and GitHub side by side, joined by a hairline: dashes running toward
+ * GitHub while they aren't connected; once they are, a green line fading out
+ * at both ends, with a small soft-green check in the middle.
  */
 function Bridge({ connected }: { connected: boolean }) {
   const tile = 'grid size-14 shrink-0 place-items-center rounded-2xl bg-surface shadow-card'
@@ -91,17 +91,22 @@ function Bridge({ connected }: { connected: boolean }) {
       </span>
       <span className="relative mx-3 flex h-6 w-28 items-center">
         {connected ? (
-          <span className="h-0.5 w-full rounded-full bg-success" />
+          <span className="h-px w-full bg-linear-to-r from-transparent via-success/70 to-transparent" />
         ) : (
-          <span className="h-0.5 w-full animate-bridge-flow bg-[repeating-linear-gradient(90deg,var(--border-strong)_0_6px,transparent_6px_12px)] bg-[length:12px_2px] motion-reduce:animate-none" />
+          <span className="h-px w-full animate-bridge-flow bg-[repeating-linear-gradient(90deg,var(--border-strong)_0_6px,transparent_6px_12px)] bg-[length:12px_1px] motion-reduce:animate-none" />
         )}
-        <span
-          className={cx(
-            'absolute left-1/2 grid size-6 -translate-x-1/2 place-items-center rounded-full transition-[background-color,color] duration-500',
-            connected ? 'bg-success text-white' : 'bg-surface text-fg-subtle shadow-card',
-          )}
-        >
-          {connected ? <IconCheck className="size-3.5" /> : <span className="size-1.5 rounded-full bg-current" />}
+        {/* On a solid disc of the card's color, so the line stops at its edge. */}
+        <span className="absolute left-1/2 -translate-x-1/2 rounded-full bg-surface p-1">
+          <span
+            className={cx(
+              'grid size-5 place-items-center rounded-full transition-[background-color,color,box-shadow] duration-500',
+              connected
+                ? 'bg-success-soft text-success shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--success)_35%,transparent)]'
+                : 'text-fg-subtle shadow-[inset_0_0_0_var(--hairline)_var(--border-strong)]',
+            )}
+          >
+            {connected ? <IconCheck className="size-3" /> : <span className="size-1 rounded-full bg-current" />}
+          </span>
         </span>
       </span>
       <span className={tile}>
