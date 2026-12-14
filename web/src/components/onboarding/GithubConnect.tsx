@@ -2,15 +2,13 @@ import { FaGithub } from 'react-icons/fa'
 import { Notice } from '@/components/ui/Card'
 import { buttonClass } from '@/components/ui/classes'
 import { cx } from '@/components/ui/cx'
-import { IconAdd, IconCheck, IconError, IconLock, IconPullRequest, IconBranch } from '@/icons'
+import { IconAdd, IconCheck, IconError, IconLock } from '@/icons'
 import type { GithubStatus } from '@/hooks/useGithub'
 import { setGithubReturnTo } from '@/lib/githubReturn'
 
 /**
- * Onboarding's GitHub step: Lunal and GitHub joined by a line that fills in
- * once they're connected, a card with the two things to do (sign in, then
- * pick repos), each with its own button, and what the access allows.
- * GitHub sends you back to `returnTo`.
+ * Onboarding's GitHub step: one card with the two things to do (sign in,
+ * then pick repos), each with its own button. GitHub sends you back to `returnTo`.
  */
 export default function GithubConnect({ status, returnTo }: { status: GithubStatus | undefined; returnTo: string }) {
   if (!status) return <p className="text-[13px] text-fg-muted">Couldn't load GitHub. Refresh to try again.</p>
@@ -29,9 +27,7 @@ export default function GithubConnect({ status, returnTo }: { status: GithubStat
   const installed = signedIn && installations.length > 0
 
   return (
-    <div className="flex flex-col gap-5">
-      <Bridge connected={installed} />
-
+    <div className="flex flex-col gap-3">
       <div className="rounded-xl bg-surface shadow-card">
         <Task
           number={1}
@@ -88,42 +84,10 @@ export default function GithubConnect({ status, returnTo }: { status: GithubStat
         />
       </div>
 
-      <ul className="flex flex-col gap-2 text-[12.5px] leading-5 text-fg-muted">
-        <Perk icon={<IconBranch />}>Clones only the repos you pick, and works on its own branches.</Perk>
-        <Perk icon={<IconPullRequest />}>Pushes those branches and opens pull requests for you to review.</Perk>
-        <Perk icon={<IconLock />}>Change or remove access any time in your GitHub settings.</Perk>
-      </ul>
-    </div>
-  )
-}
-
-/** Lunal and GitHub, joined by a dashed line that turns solid with a check once they're connected. */
-function Bridge({ connected }: { connected: boolean }) {
-  const tile = 'grid size-11 shrink-0 place-items-center rounded-xl bg-surface shadow-card'
-  return (
-    <div className="flex items-center justify-center py-1" aria-hidden>
-      <span className={tile}>
-        <img src="/logo-48.webp" srcSet="/logo-48.webp 2x, /logo-72.webp 3x" alt="" width={24} height={24} className="size-6 rounded-sm" />
-      </span>
-      <span className="relative mx-2 flex w-24 items-center">
-        <span
-          className={cx(
-            'h-px w-full transition-colors duration-500',
-            connected ? 'bg-success' : 'bg-[repeating-linear-gradient(90deg,var(--border-strong)_0_4px,transparent_4px_8px)]',
-          )}
-        />
-        <span
-          className={cx(
-            'absolute left-1/2 grid size-5 -translate-x-1/2 place-items-center rounded-full transition-[background-color,color,box-shadow] duration-500',
-            connected ? 'bg-success text-background' : 'bg-surface text-fg-subtle shadow-[inset_0_0_0_var(--hairline)_var(--border)]',
-          )}
-        >
-          {connected ? <IconCheck className="size-3" /> : <span className="size-1 rounded-full bg-current" />}
-        </span>
-      </span>
-      <span className={tile}>
-        <FaGithub className="size-6" />
-      </span>
+      <p className="flex items-center gap-2 px-1 text-[12.5px] text-fg-subtle">
+        <IconLock className="size-3.5 shrink-0" />
+        Change or remove access any time in your GitHub settings.
+      </p>
     </div>
   )
 }
@@ -158,14 +122,5 @@ function Task({
       </span>
       <span className="shrink-0">{action}</span>
     </div>
-  )
-}
-
-function Perk({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <li className="flex items-start gap-2.5 [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-fg-subtle">
-      {icon}
-      <span>{children}</span>
-    </li>
   )
 }
