@@ -92,13 +92,8 @@ export default function NewTaskPage() {
   const keySizes = useCredentialSizes(chosenSandboxKey)
   const { sizes, fixedSize } = keySizes.data ?? provider ?? { sizes: [] }
   const pickable = sizes.filter((s) => !s.unavailable)
-  // The pick if it's available here, else the saved default, else 2 CPU, else the biggest that is.
-  const chosenSize =
-    pickable.find((s) => s.id === size)?.id ??
-    pickable.find((s) => s.id === defaults?.size)?.id ??
-    pickable.find((s) => s.id === 'small')?.id ??
-    pickable.at(-1)?.id ??
-    ''
+  // The pick if it's available here, else the saved default, else the smallest (1 CPU / 4 GB) this key can run.
+  const chosenSize = pickable.find((s) => s.id === size)?.id ?? pickable.find((s) => s.id === defaults?.size)?.id ?? pickable[0]?.id ?? ''
   const shownMachine = sizes.find((s) => s.id === chosenSize) ?? fixedSize
   const sizeLabel = shownMachine && machineLabel(shownMachine)
 

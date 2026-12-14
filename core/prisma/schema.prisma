@@ -34,7 +34,7 @@ model User {
   defaultAgentCredentialId String?
   defaultModel       String?
   defaultEffort      String?
-  /// New-task defaults: the sandbox key, and the machine size (xsmall … xlarge). Null = the first key / 2 CPU.
+  /// New-task defaults: the sandbox key, and the machine size (xsmall … xlarge). Null = the first key / the smallest size (1 CPU / 4 GB).
   defaultSandboxCredentialId String?
   defaultSize        String?
   /// Finished onboarding (where they heard of us, GitHub, an agent, a sandbox). Null = the app shows onboarding first.

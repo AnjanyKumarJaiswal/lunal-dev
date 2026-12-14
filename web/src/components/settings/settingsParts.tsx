@@ -142,7 +142,8 @@ export function TaskDefaults({ settings }: { settings: Settings }) {
   const sandboxKey = sandboxKeys.find((k) => k.id === settings.defaults.sandboxCredentialId) ?? sandboxKeys[0]
   const keySizes = useCredentialSizes(sandboxKey?.id ?? '')
   const sizes = (keySizes.data?.sizes ?? []).filter((s) => !s.unavailable)
-  const size = sizes.find((s) => s.id === settings.defaults.size)?.id ?? sizes.find((s) => s.id === 'small')?.id ?? sizes.at(-1)?.id ?? ''
+  // Unset: the smallest this key can run (1 CPU / 4 GB).
+  const size = sizes.find((s) => s.id === settings.defaults.size)?.id ?? sizes[0]?.id ?? ''
 
   // Arriving from "Change defaults" scrolls here.
   useEffect(() => {
