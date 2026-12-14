@@ -303,10 +303,10 @@ function StarRepo() {
         target="_blank"
         rel="noreferrer"
         onClick={() => setStarred(true)}
-        className="mt-5 inline-flex h-9 items-stretch overflow-hidden rounded-[9px] bg-brand text-[13px] font-medium text-[#1a1a1a] shadow-card transition-[filter] hover:brightness-105"
+        className="mt-5 inline-flex h-9 items-stretch overflow-hidden rounded-[9px] bg-brand text-[13px] font-medium text-[#111] shadow-card transition-[filter] hover:brightness-105"
       >
         <span className="flex items-center gap-2 px-4">
-          <FaStar className={cx('size-3.5', starred ? 'text-[#b8860b]' : 'text-[#1a1a1a]/70')} />
+          <FaStar className={cx('size-3.5', starred ? 'text-[#b8860b]' : 'text-[#111]')} />
           {starred ? 'Thanks for the star!' : 'Star on GitHub'}
         </span>
       </a>
