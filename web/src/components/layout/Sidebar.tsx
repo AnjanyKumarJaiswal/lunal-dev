@@ -14,12 +14,9 @@ import { useTheme } from 'next-themes'
 import { COLOR_THEMES, setColorTheme, useColorTheme } from '@/lib/colorTheme'
 import Spinner from '@/components/ui/Spinner'
 import { useAuth } from '@/hooks/useAuth'
-import { useGithubStatus } from '@/hooks/useGithub'
 import { useGetMe } from '@/hooks/useMe'
-import { useCredentials } from '@/hooks/useProviders'
 import { useDeleteTask, useTasks, useUpdateTask, type TaskSummary } from '@/hooks/useTasks'
 import { apiErrorMessage } from '@/lib/apiError'
-import { ONBOARDING_STEPS, onboardingProgress } from '@/lib/onboarding'
 import { shortAge } from '@/lib/time'
 import { toast } from '@/lib/toast'
 
@@ -112,7 +109,6 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
         )}
       </div>
 
-      <SetupProgress onNavigate={onNavigate} />
       <PlanButton />
       <UserRow />
     </div>
@@ -330,37 +326,6 @@ function ArchivedGroup() {
         </ul>
       )}
     </section>
-  )
-}
-
-function SetupProgress({ onNavigate }: { onNavigate?: () => void }) {
-  const credentials = useCredentials()
-  const github = useGithubStatus()
-  if (!credentials.data || github.isLoading) return null
-
-  const progress = onboardingProgress(credentials.data, github.data)
-  const done = ONBOARDING_STEPS.filter((step) => progress[step]).length
-  if (done === ONBOARDING_STEPS.length) return null
-
-  return (
-    <Link
-      to="/setup"
-      onClick={onNavigate}
-      className="mx-2 mb-2 flex flex-col gap-2 rounded-xl bg-surface px-3 py-2.5 shadow-card transition-shadow hover:shadow-card-hover dark:bg-primary"
-    >
-      <span className="flex items-center justify-between text-[12.5px] font-medium">
-        Finish setup
-        <span className="text-fg-subtle tabular-nums">
-          {done} of {ONBOARDING_STEPS.length}
-        </span>
-      </span>
-      <span className="h-1.5 overflow-hidden rounded-full bg-tray">
-        <span
-          className="block h-full rounded-full bg-foreground transition-[width] duration-[1100ms] ease-soft"
-          style={{ width: `${(done / ONBOARDING_STEPS.length) * 100}%` }}
-        />
-      </span>
-    </Link>
   )
 }
 
