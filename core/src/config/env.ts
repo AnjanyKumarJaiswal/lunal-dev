@@ -38,6 +38,15 @@ const schema = z.object({
   CLERK_WEBHOOK_SIGNING_SECRET: z.string().startsWith('whsec_').optional(),
 
   /**
+   * Payments on or off. false hides the Self-host plan and lets anyone start
+   * tasks, even with Polar's keys set (for local development).
+   */
+  BILLING_ENABLED: z
+    .enum(['true', 'false', '1', '0'])
+    .default('true')
+    .transform((value) => value === 'true' || value === '1'),
+
+  /**
    * Polar payments for the Self-host license. Without all three, billing is off
    * and anyone can start tasks (a server run for yourself needs no license).
    */

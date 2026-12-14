@@ -11,10 +11,11 @@ import { prisma } from '../lib/prisma.js'
  *   order.paid      the license's order: grant it
  *   order.refunded  a full refund of that order: take it back
  *
- * Without Polar configured, billing is off and nobody needs a license.
+ * Without Polar configured, or with BILLING_ENABLED=false, billing is off and
+ * nobody needs a license.
  */
 
-export const billingEnabled = Boolean(env.POLAR_ACCESS_TOKEN && env.POLAR_WEBHOOK_SECRET && env.POLAR_SELFHOST_PRODUCT_ID)
+export const billingEnabled = env.BILLING_ENABLED && Boolean(env.POLAR_ACCESS_TOKEN && env.POLAR_WEBHOOK_SECRET && env.POLAR_SELFHOST_PRODUCT_ID)
 
 const apiBase = () => (env.POLAR_SERVER === 'production' ? 'https://api.polar.sh/v1' : 'https://sandbox-api.polar.sh/v1')
 
