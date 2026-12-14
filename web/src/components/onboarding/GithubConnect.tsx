@@ -2,15 +2,15 @@ import { FaGithub } from 'react-icons/fa'
 import { Notice } from '@/components/ui/Card'
 import { buttonClass } from '@/components/ui/classes'
 import { cx } from '@/components/ui/cx'
-import { IconAdd, IconCheck, IconError, IconLock } from '@/icons'
+import { IconCheck, IconError, IconLock } from '@/icons'
 import type { GithubStatus } from '@/hooks/useGithub'
 import { setGithubReturnTo } from '@/lib/githubReturn'
 
 /**
- * Onboarding's GitHub step: one card with the two things to do (sign in,
- * then pick repos), each with its own button. GitHub sends you back to `returnTo`.
+ * Onboarding's GitHub step: one row with one button, which signs you in, then
+ * (if no account has the app yet) asks for the repos. GitHub sends you back to `returnTo`.
  */
-/** Every row's button the same width, so they line up. */
+/** A fixed width, so the button doesn't jump as its label changes. */
 const ACTION = 'w-28 justify-center'
 
 export default function GithubConnect({ status, returnTo }: { status: GithubStatus | undefined; returnTo: string }) {
@@ -32,19 +32,21 @@ export default function GithubConnect({ status, returnTo }: { status: GithubStat
   return (
     <div className="flex flex-col gap-3">
       <div className="rounded-xl bg-surface shadow-card">
+        {/* One row, one button: sign in, then (if no account has the app yet) pick repos. */}
         <Task
-          number={1}
-          done={signedIn}
-          title={status.connected && status.needsReconnect ? 'Reconnect GitHub' : 'Sign in with GitHub'}
+          done={installed}
+          title={status.connected && status.needsReconnect ? 'Reconnect GitHub' : 'Connect GitHub'}
           description={
-            signedIn
-              ? 'Agents act as you, only on the repos you allow.'
-              : status.connected
-                ? 'Your GitHub access expired.'
-                : 'So agents can work on your repos as you.'
+            installed
+              ? `Repos from ${installations.map((installation) => installation.account).join(', ')}`
+              : signedIn
+                ? 'Now pick the repos agents can use.'
+                : status.connected
+                  ? 'Your GitHub access expired.'
+                  : 'So agents can work on your repos as you.'
           }
           action={
-            signedIn && status.connected ? (
+            installed && status.connected ? (
               <span className="flex items-center gap-2 text-[13px] font-medium">
                 {status.account.avatarUrl ? (
                   <img src={status.account.avatarUrl} alt="" className="size-5 rounded-full" />
@@ -53,35 +55,14 @@ export default function GithubConnect({ status, returnTo }: { status: GithubStat
                 )}
                 @{status.account.login}
               </span>
-            ) : (
-              <a href={status.connectUrl} onClick={back} className={buttonClass({ variant: 'primary', size: 'sm', className: ACTION })}>
-                <FaGithub /> {status.connected ? 'Reconnect' : 'Connect'}
-              </a>
-            )
-          }
-        />
-        <Task
-          number={2}
-          done={installed}
-          title="Choose repositories"
-          description={
-            installed
-              ? installations.map((installation) => installation.account).join(', ')
-              : 'Install the Lunal app on your account or an organization.'
-          }
-          action={
-            installed ? (
-              <a href={status.installUrl} onClick={back} className={buttonClass({ size: 'sm', className: ACTION })}>
-                <IconAdd /> Add
-              </a>
             ) : signedIn ? (
               <a href={status.installUrl} onClick={back} className={buttonClass({ variant: 'primary', size: 'sm', className: ACTION })}>
                 Choose repos
               </a>
             ) : (
-              <span className={buttonClass({ size: 'sm', className: cx(ACTION, 'pointer-events-none opacity-50') })} aria-disabled>
-                Choose repos
-              </span>
+              <a href={status.connectUrl} onClick={back} className={buttonClass({ variant: 'primary', size: 'sm', className: ACTION })}>
+                <FaGithub /> {status.connected ? 'Reconnect' : 'Connect'}
+              </a>
             )
           }
         />
@@ -95,29 +76,27 @@ export default function GithubConnect({ status, returnTo }: { status: GithubStat
   )
 }
 
-/** One thing to do: its number (a check once done), what it is, and its button or result. */
+/** The thing to do: GitHub's mark (a check once done), what it is, and its button or result. */
 function Task({
-  number,
   done,
   title,
   description,
   action,
 }: {
-  number: number
   done: boolean
   title: string
   description: string
   action: React.ReactNode
 }) {
   return (
-    <div className="flex items-center gap-3 border-b border-border px-4 py-3.5 last:border-b-0">
+    <div className="flex items-center gap-3 px-4 py-3.5">
       <span
         className={cx(
-          'grid size-6 shrink-0 place-items-center rounded-full text-[12px] font-medium tabular-nums transition-colors duration-300',
-          done ? 'bg-foreground text-background' : 'bg-wash text-fg-muted',
+          'grid size-8 shrink-0 place-items-center rounded-lg transition-colors duration-300',
+          done ? 'bg-foreground text-background' : 'bg-wash text-foreground',
         )}
       >
-        {done ? <IconCheck className="size-3.5" /> : number}
+        {done ? <IconCheck className="size-4" /> : <FaGithub className="size-4" />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[13.5px] leading-5 font-medium">{title}</span>
