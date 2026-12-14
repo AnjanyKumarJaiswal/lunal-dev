@@ -9,12 +9,12 @@ import { toast } from '@/lib/toast'
 
 /** What the Self-host plan gives. */
 export const SELF_HOST_PERKS = [
-  'Unlimited tasks and chats',
-  'Claude Code, Codex and more on your own subscriptions',
-  'Any sandbox provider you connect, billed to your account',
-  'Terminal, files and live previews in every task',
-  'Work saved and restored when sandboxes shut down',
-  'Pay once, no subscription',
+  'Unlimited tasks',
+  'Your own agent subscriptions',
+  'Any sandbox provider',
+  'Terminal, files and previews',
+  'Work saved and restored',
+  'Pay once',
 ]
 
 function Perk({ children, featured = false }: { children: ReactNode; featured?: boolean }) {
