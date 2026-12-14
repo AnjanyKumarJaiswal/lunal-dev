@@ -36,6 +36,12 @@ model User {
   defaultEffort      String?
   /// The new task page's picture: its key in R2 (backgrounds/<user>/<id>.<ext>). Null = none.
   backgroundImage    String?
+  /// Polar's customer for this user (checkout sets its external id to the user's id).
+  polarCustomerId    String?  @unique
+  /// When the Self-host license was bought. Null = not bought, or refunded. Starting tasks needs it.
+  selfHostLicensedAt DateTime?
+  /// The Polar order that bought it, so a refund of that order takes it back.
+  selfHostOrderId    String?  @unique
   /// Clerk's updated_at of the version stored here. Older writes are dropped.
   clerkUpdatedAt     DateTime
   createdAt          DateTime @default(now())

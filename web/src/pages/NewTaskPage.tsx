@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { IconAdd, IconArrowRight, IconCube, IconLock, IconPlug } from '@/icons'
 import AgentMenu from '@/components/tasks/AgentMenu'
 import ConnectProviderDialog from '@/components/providers/ConnectProviderDialog'
@@ -24,7 +24,9 @@ import {
   type ProviderInfo,
 } from '@/hooks/useProviders'
 import { useCreateTask } from '@/hooks/useTasks'
-import { apiErrorMessage } from '@/lib/apiError'
+import { apiErrorCode, apiErrorMessage } from '@/lib/apiError'
+import PlanDialog from '@/components/billing/PlanDialog'
+import { useBilling } from '@/hooks/useBilling'
 import { toast } from '@/lib/toast'
 import AccessChip from '@/components/tasks/AccessChip'
 import DotField from '@/components/ui/DotField'
@@ -48,6 +50,19 @@ export default function NewTaskPage() {
   const settings = useSettings()
   const picture = useBackgroundImage(background.style === 'image' ? settings.data?.backgroundImage : null)
   const defaults = settings.data?.defaults
+  const [params, setParams] = useSearchParams()
+  // Back from Polar's checkout: wait for the payment to land.
+  const [checkedOut] = useState(() => params.get('checkout') === 'success')
+  const billing = useBilling(checkedOut)
+  const needsPlan = billing.data?.enabled === true && !billing.data.licensed
+  const [planOpen, setPlanOpen] = useState(false)
+  useEffect(() => {
+    if (!checkedOut) return
+    setParams({}, { replace: true })
+  }, [checkedOut, setParams])
+  useEffect(() => {
+    if (checkedOut && billing.data?.licensed) toast.success('You’re on the Self-host plan', { description: 'Start your first task.' })
+  }, [checkedOut, billing.data?.licensed])
 
   const [prompt, setPrompt] = useState('')
   const [environmentId, setEnvironmentId] = useState('')
@@ -92,6 +107,7 @@ export default function NewTaskPage() {
 
   const submit = async () => {
     if (!environment) return
+    if (needsPlan) return setPlanOpen(true)
     try {
       const task = await create.mutateAsync({
         environmentId: environment.id,
@@ -109,6 +125,7 @@ export default function NewTaskPage() {
       })
       navigate(`/tasks/${task.id}`)
     } catch (error) {
+      if (apiErrorCode(error) === 'license_required') return setPlanOpen(true)
       toast.error("Couldn't start the task", { description: apiErrorMessage(error) })
     }
   }
@@ -129,6 +146,7 @@ export default function NewTaskPage() {
         </>
       )}
       <ConnectProviderDialog provider={connectingProvider} kind="SANDBOX" onClose={() => setConnectingProvider(null)} />
+      <PlanDialog open={planOpen} onClose={() => setPlanOpen(false)} />
       <div className="relative z-10 w-full max-w-2xl">
         <h1 className="sr-only">New task</h1>
         {loading ? (

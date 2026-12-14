@@ -13,6 +13,7 @@ import AgentsSettings from '@/pages/settings/AgentsSettings'
 import AppearanceSettings from '@/pages/settings/AppearanceSettings'
 import GeneralSettings from '@/pages/settings/GeneralSettings'
 import IntegrationsSettings from '@/pages/settings/IntegrationsSettings'
+import PlanSettings from '@/pages/settings/PlanSettings'
 import GithubSettingsPage from '@/components/settings/GithubSettings'
 import SandboxesSettings from '@/pages/settings/SandboxesSettings'
 import SetupPage from '@/pages/SetupPage'
@@ -72,6 +73,7 @@ export default function App() {
         <Route path="/sandboxes" element={<SandboxesSettings />} />
         <Route path="/settings" element={<GeneralSettings />} />
         <Route path="/settings/appearance" element={<AppearanceSettings />} />
+        <Route path="/settings/plan" element={<PlanSettings />} />
         <Route path="/settings/agents" element={<AgentsSettings />} />
         <Route path="/settings/sandboxes" element={<SandboxesSettings />} />
         <Route path="/settings/integrations" element={<IntegrationsSettings />} />

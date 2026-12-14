@@ -17,6 +17,7 @@ import { feedbackRouter } from './routes/feedback.js'
 import { settingsRouter } from './routes/settings.js'
 import { tasksRouter } from './routes/tasks.js'
 import { webhooksRouter } from './routes/webhooks.js'
+import { billingRouter } from './routes/billing.js'
 import { devtoolsRouter } from './services/devtools-service.js'
 import { daemonBinaryRouter } from './services/daemon-binary.js'
 import { handlePreviewRequest } from './services/preview-gateway.js'
@@ -92,6 +93,7 @@ app.use('/api/settings', settingsRouter)
 app.use('/api/tasks', tasksRouter)
 app.use('/api/environments', environmentsRouter)
 app.use('/api/feedback', feedbackRouter)
+app.use('/api/billing', billingRouter)
 
 app.use(notFound)
 app.use(errorHandler)

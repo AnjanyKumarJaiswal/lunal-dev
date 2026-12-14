@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { IconArrowRight, IconBot, IconBox, IconCube, IconPanelLeftClose, IconPlug, IconSearch, IconSettings, IconSun } from '@/icons'
+import { IconArrowRight, IconBot, IconBox, IconCube, IconKey, IconPanelLeftClose, IconPlug, IconSearch, IconSettings, IconSun } from '@/icons'
 import { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import { UserRow } from '@/components/layout/Sidebar'
@@ -9,6 +9,7 @@ import { UserRow } from '@/components/layout/Sidebar'
 export const SETTINGS_PAGES = [
   { group: null, to: '/settings', label: 'General', icon: IconSettings, keywords: 'defaults new task harness model effort' },
   { group: null, to: '/settings/appearance', label: 'Appearance', icon: IconSun, keywords: 'theme dark light background dots color' },
+  { group: null, to: '/settings/plan', label: 'Plan', icon: IconKey, keywords: 'billing payment license self-host price receipt invoice polar' },
   { group: null, to: '/settings/environments', label: 'Environments', icon: IconCube, keywords: 'repos setup script env vars machine snapshot' },
   { group: 'Connections', to: '/settings/agents', label: 'Agents', icon: IconBot, keywords: 'keys api subscription login claude codex opencode gemini' },
   { group: 'Connections', to: '/settings/sandboxes', label: 'Sandboxes', icon: IconBox, keywords: 'vm provider e2b daytona modal vercel pause idle delete running' },

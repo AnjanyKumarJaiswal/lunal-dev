@@ -2,6 +2,7 @@ import { verifyWebhook } from '@clerk/express/webhooks'
 import express, { Router } from 'express'
 import { env } from '../config/env.js'
 import { prisma } from '../lib/prisma.js'
+import { billingEnabled, processPolarWebhook, verifyPolarWebhook } from '../services/billing-service.js'
 import { deleteUserByClerkId, syncUserFromClerk } from '../services/user-service.js'
 
 export const webhooksRouter = Router()
@@ -44,4 +45,30 @@ webhooksRouter.post('/clerk', express.raw({ type: 'application/json', limit: '51
   // Recorded only after a successful sync; a failure returns 500 and Svix retries.
   await prisma.webhookEvent.create({ data: { id: deliveryId, type: event.type } }).catch(() => {})
   res.json({ received: true })
+})
+
+// Polar (Standard Webhooks): the Self-host license's orders.
+webhooksRouter.post('/polar', express.raw({ type: 'application/json', limit: '512kb' }), async (req, res) => {
+  if (!billingEnabled) {
+    res.status(503).json({ error: { code: 'webhooks_disabled', message: 'Payments are not configured.' } })
+    return
+  }
+  const headers = {
+    id: req.header('webhook-id'),
+    timestamp: req.header('webhook-timestamp'),
+    signature: req.header('webhook-signature'),
+  }
+  if (!Buffer.isBuffer(req.body) || !verifyPolarWebhook(req.body, headers)) {
+    res.status(400).json({ error: { code: 'invalid_signature', message: 'Webhook verification failed.' } })
+    return
+  }
+  let event: { type: string; data: unknown }
+  try {
+    event = JSON.parse(req.body.toString('utf8'))
+  } catch {
+    res.status(400).json({ error: { code: 'invalid_body', message: 'The body is not JSON.' } })
+    return
+  }
+  const handled = await processPolarWebhook(headers.id!, event)
+  res.json({ received: true, ...(!handled && { duplicate: true }) })
 })

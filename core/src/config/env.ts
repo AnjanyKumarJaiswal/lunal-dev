@@ -37,6 +37,18 @@ const schema = z.object({
   /** Svix signing secret for /api/webhooks/clerk. Webhooks are disabled without it. */
   CLERK_WEBHOOK_SIGNING_SECRET: z.string().startsWith('whsec_').optional(),
 
+  /**
+   * Polar payments for the Self-host license. Without all three, billing is off
+   * and anyone can start tasks (a server run for yourself needs no license).
+   */
+  POLAR_ACCESS_TOKEN: z.string().trim().min(1).optional(),
+  /** The webhook endpoint's secret, for /api/webhooks/polar. */
+  POLAR_WEBHOOK_SECRET: z.string().trim().min(1).optional(),
+  /** The Self-host license: a one-time product in Polar. */
+  POLAR_SELFHOST_PRODUCT_ID: z.string().trim().min(1).optional(),
+  /** Polar's sandbox (test payments) or production. */
+  POLAR_SERVER: z.enum(['sandbox', 'production']).default('sandbox'),
+
   /** Frontend origins allowed by CORS and accepted as the token's `azp` claim. */
   WEB_ORIGINS: csv.default(['http://localhost:3000']),
   /** Number of reverse proxies in front of the app (for client IPs in rate limiting). */

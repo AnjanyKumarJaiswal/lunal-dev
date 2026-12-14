@@ -97,6 +97,12 @@ What the app actually does. Where these differ from the general notes below, **t
 - Tables in replies are as wide as their content (`width: fit-content`, up to 100%). Headers don't wrap, cells are at least 14ch, and the header corners are rounded.
 - Code blocks, inline code and table headers sit on `--wash`.
 
+**Plan (Self-host)**
+- One plan, Self-host, paid once through Polar. Without it everything works (keys, environments, settings) except starting a task: Send on the new task page opens the "Get the Self-host plan" dialog (`width="sm"`) instead.
+- The offer: "Self-host" with the price on the right (20px semibold, then "once" in `--fg-muted`), the perks as rows with a `--success` check, and a full-width primary **Get Self-host** that goes to Polar's checkout in the same tab.
+- Back from checkout (`/tasks/new?checkout=success`), the page checks every 2s until the payment lands, then a success toast.
+- Settings → **Plan** (key icon, after Appearance): the offer on a card when there's no plan; when there is, an **Active** success badge, the date it was bought, the perks, and **Receipts** (Polar's portal, new tab).
+
 **Sign-in page**
 - Above the card, outside it and left-aligned with the card's edge: the logo (40px, rounded 10px, hairline border) with **Lunal** (22px semibold) to its right, sitting on the logo's bottom edge, and below them the tagline "Run your coding agents in the cloud." in `--fg-muted`. The card has no header of its own.
 - No theme switch on this page: it follows the system or the saved choice.

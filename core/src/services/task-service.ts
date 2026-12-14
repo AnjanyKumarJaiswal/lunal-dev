@@ -2,6 +2,7 @@ import type { AccessMode, RequestReply } from '@lunal/shared'
 import { Prisma, type Sandbox, type Task, type TaskChat, type TaskMessage, type TaskStatus } from '../generated/prisma/client.js'
 import { badRequest, conflict, HttpError, notFoundError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
+import { requireLicense } from './billing-service.js'
 import type { MachineSize } from '../sandbox/types.js'
 import { replyToAgent, resumeAgentRun, startAgentRun, stopAgentRun, titleFromAgent } from './agent-run-service.js'
 import { getCredential } from './credential-service.js'
@@ -166,6 +167,7 @@ export interface CreateTaskRequest {
 }
 
 export const createTask = async (userId: string, input: CreateTaskRequest) => {
+  await requireLicense(userId)
   const sandboxCredentialId = input.sandboxCredentialId ?? (await defaultCredential(userId, 'SANDBOX'))
   const agentCredentialId = input.agentCredentialId ?? (await defaultCredential(userId, 'AGENT'))
   // Ownership and kind checks.
@@ -216,6 +218,7 @@ export const sendMessage = async (
   taskId: string,
   input: { prompt: string; model?: string; effort?: string; chatId?: string; access?: AccessMode; agentCredentialId?: string },
 ) => {
+  await requireLicense(userId)
   const task = await findTask(userId, taskId)
   if (task.archivedAt) throw conflict('task_archived', 'Unarchive this task to continue it.')
   // Without a chat, the task's first one.
