@@ -7,6 +7,7 @@ import { FaXTwitter } from 'react-icons/fa6'
 import { FcGoogle } from 'react-icons/fc'
 import { LuEllipsis, LuSparkles, LuUsers } from 'react-icons/lu'
 import { SiYcombinator } from 'react-icons/si'
+import { useQuery } from '@tanstack/react-query'
 import { useLocation } from 'react-router-dom'
 import GithubConnect from '@/components/onboarding/GithubConnect'
 import ConnectorSelect from '@/components/onboarding/ConnectorSelect'
@@ -284,8 +285,25 @@ function HeardFrom({
   )
 }
 
-/** The last step: Lunal's mark with a star on it, the repo, and a Star on GitHub button. */
+/** The last step: Lunal's mark with a star on it, the repo, and a Star on GitHub button with the star count. */
+/** The repo's star count, from GitHub's public API. Null until it loads, or if it can't. */
+const useStarCount = () =>
+  useQuery({
+    queryKey: ['lunal-repo-stars'],
+    queryFn: async () => {
+      const response = await fetch(`https://api.github.com/repos/${REPO}`, { headers: { accept: 'application/vnd.github+json' } })
+      if (!response.ok) return null
+      const repo = (await response.json()) as { stargazers_count?: number }
+      return typeof repo.stargazers_count === 'number' ? repo.stargazers_count : null
+    },
+    staleTime: 10 * 60_000,
+    retry: false,
+  })
+
+const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
+
 function StarRepo() {
+  const stars = useStarCount()
   const [starred, setStarred] = useState(false)
   return (
     <div className="flex flex-col items-center pt-1 text-center">
@@ -309,6 +327,12 @@ function StarRepo() {
           <FaStar className={cx('size-3.5', starred ? 'text-[#b8860b]' : 'text-[#111]')} />
           {starred ? 'Thanks for the star!' : 'Star on GitHub'}
         </span>
+        {/* The count, split off like GitHub's own button; hidden if GitHub doesn't answer. */}
+        {stars.data != null && (
+          <span className="flex items-center border-l border-black/15 bg-black/5 px-3 text-[#111] tabular-nums">
+            {compact.format(stars.data)}
+          </span>
+        )}
       </a>
     </div>
   )
