@@ -89,6 +89,9 @@ const start = async (userId: string, sandboxId: string, restart: boolean) => {
       LUNAL_URL: env.SANDBOX_API_URL,
       LUNAL_TOKEN: daemonToken(sandboxId),
       RESTART: restart ? '1' : '0',
+      // Tells the agents they run in a sandbox. Claude Code won't skip permission checks as
+      // root without it, and some providers (Modal) run sandboxes as root whatever the image says.
+      IS_SANDBOX: '1',
       ...(manifest && {
         LUNAL_DOWNLOAD: downloadBase(),
         LUNAL_SHA_LINUX_X64: manifest.sha256['linux-x64'] ?? '',

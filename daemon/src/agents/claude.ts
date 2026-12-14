@@ -51,12 +51,15 @@ const todos = (input: Json): TodoItem[] =>
   }))
 
 
+/** Root (Modal runs sandboxes as root); Claude Code won't skip permission checks there. */
+const isRoot = process.getuid?.() === 0
+
 export const claudeDriver = queryDriver({
   name: 'Claude Code',
   command: 'claude',
   // Full access skips permission checks; canUseTool still gets Claude's questions to the user (AskUserQuestion).
   // Claude Code refuses to skip them as root, so there it's the default mode, with canUseTool allowing everything.
-  modes: { full: process.getuid?.() === 0 ? 'default' : 'bypassPermissions', confirm: 'default', plan: 'plan' },
+  modes: { full: isRoot ? 'default' : 'bypassPermissions', confirm: 'default', plan: 'plan' },
   questionTool: 'AskUserQuestion',
   shellTools: new Set(['Bash']),
   editTools: EDIT_TOOLS,
@@ -66,11 +69,14 @@ export const claudeDriver = queryDriver({
       prompt: options.prompt as AsyncIterable<SDKUserMessage>,
       options: {
         cwd: options.cwd,
-        env: options.env,
+        // We are in a sandbox: tells Claude Code so, for its checks that depend on it.
+        env: { ...options.env, IS_SANDBOX: '1' },
         ...(options.executable ? { pathToClaudeCodeExecutable: options.executable } : {}),
         permissionMode: options.permissionMode as 'default' | 'plan' | 'bypassPermissions',
         // Lets full access skip permission checks, now or when the conversation switches to it.
-        allowDangerouslySkipPermissions: true,
+        // Never as root: Claude Code exits with "--dangerously-skip-permissions cannot be used
+        // with root/sudo privileges" (Modal, for one, runs sandboxes as root whatever the image says).
+        allowDangerouslySkipPermissions: !isRoot,
         includePartialMessages: true,
         canUseTool: options.canUseTool as unknown as CanUseTool,
         stderr: options.stderr,
