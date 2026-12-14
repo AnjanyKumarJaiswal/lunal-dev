@@ -1,4 +1,5 @@
 import { IconCheck } from '@/icons'
+import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
 import Dialog from '@/components/ui/Dialog'
 import { formatPrice, useBilling, useCheckout } from '@/hooks/useBilling'
@@ -18,6 +19,10 @@ export function SelfHostPlan({ className }: { className?: string }) {
   const billing = useBilling()
   const checkout = useCheckout()
   const price = formatPrice(billing.data?.price ?? null)
+  const current = billing.data?.price
+  const original = current && billing.data!.originalPrice > current.amount ? billing.data!.originalPrice : 0
+  const was = original ? formatPrice({ amount: original, currency: current!.currency }) : null
+  const off = original ? Math.round((1 - current!.amount / original) * 100) : 0
   const buy = () =>
     checkout.mutate(undefined, {
       onError: (error) => toast.error("Couldn't open checkout", { description: apiErrorMessage(error) }),
@@ -26,8 +31,10 @@ export function SelfHostPlan({ className }: { className?: string }) {
     <div className={className}>
       <div className="flex items-baseline gap-2">
         <span className="text-sm font-medium tracking-[-0.01em]">Self-host</span>
+        {off > 0 && <Badge tone="success">{off}% off</Badge>}
         {price && (
           <span className="ml-auto text-[13px] text-fg-muted">
+            {was && <span className="mr-1.5 text-fg-subtle line-through">{was}</span>}
             <span className="text-[20px] font-semibold tracking-[-0.02em] text-foreground">{price}</span> once
           </span>
         )}

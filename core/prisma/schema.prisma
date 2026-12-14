@@ -58,6 +58,13 @@ model User {
 }
 
 /// Processed Clerk (Svix) webhook deliveries, for idempotency.
+/// App-wide values the admin dashboard changes, by key.
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
 model WebhookEvent {
   id          String   @id
   type        String

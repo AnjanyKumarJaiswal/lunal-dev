@@ -1,12 +1,14 @@
 import express, { Router, type NextFunction, type Request, type Response } from 'express'
 import type { Prisma } from '../generated/prisma/client.js'
+import { HttpError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
+import { pricing, setPrices } from '../services/billing-service.js'
 import { auditLog, requireAdminKey } from './auth.js'
 
 /**
  * Admin API, mounted at /admin/v1 and consumed only by the admin dashboard's
  * server. Accounts, usage counts, and the feedback and bug reports people
- * send from the app. Nothing else users store: no credentials, task prompts
+ * send from the app, and the Self-host plan's prices. Nothing else users store: no credentials, task prompts
  * or messages.
  */
 export const adminRoutes = Router()
@@ -182,6 +184,33 @@ adminRoutes.delete('/feedback/:id', async (req, res) => {
   const { count } = await prisma.feedback.deleteMany({ where: { id: String(req.params.id) } })
   if (!count) return void res.status(404).json({ error: 'Not found' })
   res.json({ ok: true })
+})
+
+// --- Pricing: the Self-host plan ---
+
+const cents = (value: unknown) => (Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 1_000_000 ? (value as number) : null)
+
+/** { pricing: { enabled, currency, licenseCents, originalCents } }: the charged price (Polar's) and the crossed-out one. */
+adminRoutes.get('/pricing', async (_req, res) => {
+  res.json({ pricing: await pricing() })
+})
+
+/** { licenseCents, originalCents }: originalCents 0 for no crossed-out price. */
+adminRoutes.put('/pricing', async (req, res) => {
+  const body = (req.body ?? {}) as { licenseCents?: unknown; originalCents?: unknown }
+  const licenseCents = cents(body.licenseCents)
+  const originalCents = cents(body.originalCents)
+  if (licenseCents === null || licenseCents < 100) return void res.status(400).json({ error: 'The price must be at least $1.00' })
+  if (originalCents === null) return void res.status(400).json({ error: 'originalCents must be a whole number of cents' })
+  if (originalCents && originalCents <= licenseCents) {
+    return void res.status(400).json({ error: 'The original price must be higher than the current price (or 0 for none)' })
+  }
+  try {
+    res.json({ pricing: await setPrices({ licenseCents, originalCents }) })
+  } catch (error) {
+    if (error instanceof HttpError) return void res.status(error.status).json({ error: error.message })
+    throw error
+  }
 })
 
 adminRoutes.use((_req, res) => {

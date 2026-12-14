@@ -10,6 +10,8 @@ export interface Billing {
   licensedAt: string | null
   /** In the currency's smallest unit (cents), or null if it couldn't be read. */
   price: { amount: number; currency: string } | null
+  /** The crossed-out price, in cents; 0 for none. */
+  originalPrice: number
 }
 
 export const BILLING_KEY = ['billing'] as const

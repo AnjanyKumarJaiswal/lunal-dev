@@ -18,7 +18,7 @@ export const billingEnabled = Boolean(env.POLAR_ACCESS_TOKEN && env.POLAR_WEBHOO
 
 const apiBase = () => (env.POLAR_SERVER === 'production' ? 'https://api.polar.sh/v1' : 'https://sandbox-api.polar.sh/v1')
 
-const polar = async (method: 'GET' | 'POST', path: string, body?: unknown) => {
+const polar = async (method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown) => {
   const res = await fetch(`${apiBase()}${path}`, {
     method,
     headers: { Authorization: `Bearer ${env.POLAR_ACCESS_TOKEN}`, ...(body !== undefined && { 'Content-Type': 'application/json' }) },
@@ -55,6 +55,48 @@ const licensePrice = async (): Promise<Price | null> => {
   return price
 }
 
+const ORIGINAL_KEY = 'selfhost.originalCents'
+
+/** The crossed-out price shown beside the real one, in cents; 0 for none. Set from the admin dashboard. */
+const originalCents = async () => {
+  const row = await prisma.appSetting.findUnique({ where: { key: ORIGINAL_KEY } })
+  const cents = Number(row?.value ?? 0)
+  return Number.isInteger(cents) && cents > 0 ? cents : 0
+}
+
+/** For the admin dashboard: the charged price (Polar's) and the crossed-out one. */
+export const pricing = async () => {
+  const price = billingEnabled ? await licensePrice() : null
+  return {
+    enabled: billingEnabled,
+    currency: (price?.currency ?? 'usd').toUpperCase(),
+    licenseCents: price?.amount ?? 0,
+    originalCents: await originalCents(),
+  }
+}
+
+/**
+ * Changes the prices: the charged one on the Polar product (its old price is
+ * archived; a checkout already open keeps it), the crossed-out one here.
+ */
+export const setPrices = async (input: { licenseCents: number; originalCents: number }) => {
+  if (!billingEnabled) throw new HttpError(404, 'billing_disabled', 'Payments are not set up on this server.')
+  const current = await licensePrice()
+  if (!current) throw new HttpError(502, 'billing_unavailable', "Couldn't read the current price from Polar.")
+  if (input.licenseCents !== current.amount) {
+    await polar('PATCH', `/products/${env.POLAR_SELFHOST_PRODUCT_ID}`, {
+      prices: [{ amount_type: 'fixed', price_amount: input.licenseCents, price_currency: current.currency }],
+    })
+    priceCache = null
+  }
+  await prisma.appSetting.upsert({
+    where: { key: ORIGINAL_KEY },
+    create: { key: ORIGINAL_KEY, value: String(input.originalCents) },
+    update: { value: String(input.originalCents) },
+  })
+  return pricing()
+}
+
 // --- The license ---
 
 /** Whether the user may start tasks. */
@@ -79,6 +121,8 @@ export const billingStatus = async (userId: string) => {
     licensedAt: user.selfHostLicensedAt,
     /** In the currency's smallest unit (cents). */
     price: billingEnabled ? await licensePrice() : null,
+    /** The crossed-out price, in cents; 0 for none. */
+    originalPrice: billingEnabled ? await originalCents() : 0,
   }
 }
 
