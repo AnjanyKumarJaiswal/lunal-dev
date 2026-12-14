@@ -90,7 +90,7 @@ export function SelfHostPlan({ className }: { className?: string }) {
       featured
       name="Self-host"
       className={className}
-      badge={<span className="rounded-full bg-brand/15 px-2.5 py-0.5 text-[12px] font-medium text-brand">{licensed ? 'Current' : 'Launch price'}</span>}
+      badge={<span className="rounded-full bg-brand/15 px-2.5 py-0.5 text-[12px] font-medium text-brand">{licensed ? 'Current' : 'One-time'}</span>}
       price={
         <>
           {original > 0 && <span className="text-[15px] text-fg-subtle line-through">{formatPrice({ amount: original, currency: current!.currency })}</span>}
