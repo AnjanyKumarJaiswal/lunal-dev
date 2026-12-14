@@ -1,12 +1,15 @@
 import { FitAddon } from '@xterm/addon-fit'
+import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Terminal, type ITheme } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useTheme } from 'next-themes'
 import { useEffect, useRef, useState } from 'react'
 import { IconAdd, IconClose } from '@/icons'
 import Button from '@/components/ui/Button'
+import { useOpenInBrowser } from '@/components/tasks/openInBrowser'
 import Spinner from '@/components/ui/Spinner'
 import { getAuthToken } from '@/lib/authToken'
+import { isLocalUrl } from '@/lib/localAddress'
 import { LocalEcho } from '@/lib/localEcho'
 import { shortcutFor } from '@/lib/terminalKeys'
 
@@ -219,6 +222,9 @@ function TerminalSession({
   statusRef.current = status
   const activeRef = useRef(active)
   activeRef.current = active
+  const openInBrowser = useOpenInBrowser()
+  const openInBrowserRef = useRef(openInBrowser)
+  openInBrowserRef.current = openInBrowser
 
   useEffect(() => {
     const container = containerRef.current
@@ -234,6 +240,16 @@ function TerminalSession({
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
+    // Links are clickable. A local one (a dev server's http://localhost:4321) is a server in the
+    // sandbox, so it opens in the in-app browser; anything else opens in a new tab.
+    term.loadAddon(
+      new WebLinksAddon((event, uri) => {
+        event.preventDefault()
+        const open = openInBrowserRef.current
+        if (open && isLocalUrl(uri)) open(uri)
+        else window.open(uri, '_blank', 'noopener,noreferrer')
+      }),
+    )
     term.open(container)
     term.attachCustomKeyEventHandler((event) => {
       const data = shortcutFor(event)
