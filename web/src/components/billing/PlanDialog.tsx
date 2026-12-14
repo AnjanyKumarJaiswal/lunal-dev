@@ -40,7 +40,7 @@ function PlanCard({
   badge?: ReactNode
   featured?: boolean
   price: ReactNode
-  description: string
+  description: ReactNode
   children: ReactNode
   action: ReactNode
   className?: string
@@ -87,7 +87,7 @@ export function SelfHostPlan({ className }: { className?: string }) {
       featured
       name="Self-host"
       className={className}
-      badge={<span className="rounded-full bg-brand/15 px-2.5 py-0.5 text-[12px] font-medium text-brand">{licensed ? 'Current' : 'One-time'}</span>}
+      badge={<span className="rounded-full bg-brand/15 px-2.5 py-0.5 text-[12px] font-medium text-brand">{licensed ? 'Current' : 'Launch price'}</span>}
       price={
         <>
           {original > 0 && <span className="text-[15px] text-fg-subtle line-through">{formatPrice({ amount: original, currency: current!.currency })}</span>}
@@ -96,7 +96,7 @@ export function SelfHostPlan({ className }: { className?: string }) {
           {off > 0 && <span className="ml-1 self-center rounded-full bg-success-soft px-2 py-0.5 text-[12px] font-semibold text-success">{off}% off</span>}
         </>
       }
-      description="Pay once and run your coding agents in the cloud on your own subscriptions and keys."
+      description={licensed ? "You have it for good." : "Get it at the launch price, before it goes up. Pay once, yours for good."}
       action={
         <button
           type="button"
