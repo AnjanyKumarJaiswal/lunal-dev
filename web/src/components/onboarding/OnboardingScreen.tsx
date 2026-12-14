@@ -9,7 +9,7 @@ import { LuEllipsis, LuSparkles, LuUsers } from 'react-icons/lu'
 import { SiYcombinator } from 'react-icons/si'
 import { useLocation } from 'react-router-dom'
 import GithubConnect from '@/components/onboarding/GithubConnect'
-import { ConnectorPicker, CredentialSummary } from '@/components/onboarding/Onboarding'
+import ConnectorSelect from '@/components/onboarding/ConnectorSelect'
 import DotColorPicker from '@/components/ui/DotColorPicker'
 import DotField from '@/components/ui/DotField'
 import { Loading } from '@/components/ui/Spinner'
@@ -180,14 +180,10 @@ export default function OnboardingScreen({ me }: { me: MeUser }) {
                     )}
                     {current === 'github' && <GithubConnect status={github.data} returnTo={location.pathname + location.search} />}
                     {current === 'agent' && (
-                      <Connected done={done.agent} summary={<CredentialSummary kind="AGENT" credentials={credentials.data ?? []} catalog={agents.data ?? []} />}>
-                        <ConnectorPicker kind="AGENT" catalog={agents.data ?? []} />
-                      </Connected>
+                      <ConnectorSelect kind="AGENT" catalog={agents.data ?? []} credentials={credentials.data ?? []} />
                     )}
                     {current === 'sandbox' && (
-                      <Connected done={done.sandbox} summary={<CredentialSummary kind="SANDBOX" credentials={credentials.data ?? []} catalog={providers.data ?? []} />}>
-                        <ConnectorPicker kind="SANDBOX" catalog={providers.data ?? []} />
-                      </Connected>
+                      <ConnectorSelect kind="SANDBOX" catalog={providers.data ?? []} credentials={credentials.data ?? []} />
                     )}
                     {current === 'star' && <StarRepo />}
                   </div>
@@ -312,23 +308,6 @@ function HeardFrom({
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
-  )
-}
-
-/** A connector step: what's connected so far, above the picker to add one. */
-function Connected({ done, summary, children }: { done: boolean; summary: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-4">
-      {done && (
-        <p className="flex items-center gap-2 text-[13px] text-fg-muted">
-          <IconCheck className="size-4 text-success" />
-          <span>
-            Connected: <span className="text-foreground">{summary}</span>
-          </span>
-        </p>
-      )}
-      {children}
     </div>
   )
 }
