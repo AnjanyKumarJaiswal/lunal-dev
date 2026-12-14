@@ -400,7 +400,7 @@ function PlanButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="mx-2 mb-1.5 flex h-8 items-center justify-between gap-2 rounded-lg bg-brand px-2.5 text-[12.5px] font-medium text-[#1a1a1a] transition-[filter] hover:brightness-105"
+        className="mx-2 mb-1.5 flex h-8 items-center justify-between gap-2 rounded-[6px] bg-brand px-2.5 text-[12.5px] font-medium text-[#1a1a1a] transition-[filter] hover:brightness-105"
       >
         Get Self-host
         {price && (
