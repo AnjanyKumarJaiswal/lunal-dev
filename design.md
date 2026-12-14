@@ -98,7 +98,7 @@ What the app actually does. Where these differ from the general notes below, **t
 - Code blocks, inline code and table headers sit on `--wash`.
 
 **Sign-in page**
-- The card's header shows the logo (28px, rounded 8px, hairline border) beside **Lunal** at 17px semibold.
+- Above the card, outside it and centered: the logo (44px, rounded 12px, hairline border), **Lunal** at 22px semibold, and the tagline "Run your AI agents in the cloud" in `--fg-muted`. The card has no header of its own.
 - No theme switch on this page: it follows the system or the saved choice.
 
 ---
