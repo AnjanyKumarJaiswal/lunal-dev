@@ -5,6 +5,7 @@ import { prisma } from '../lib/prisma.js'
 import { getProvider } from '../sandbox/registry.js'
 import { toHttpError } from '../sandbox/errors.js'
 import {
+  OVER_ACCOUNT_LIMIT,
   ProviderError,
   type Credentials,
   type ExecInput,
@@ -14,8 +15,10 @@ import {
 } from '../sandbox/types.js'
 import { daemonStatus, disconnectDaemon } from './daemon-gateway.js'
 import {
+  credentialSizes,
   getCredential,
   markCredentialInvalid,
+  noteSizeRejected,
   requireProvider,
   revealCredentials,
 } from './credential-service.js'
@@ -176,8 +179,15 @@ export const createSandbox = async (userId: string, input: CreateSandboxRequest)
   }
 
   const template = input.snapshot ? `snapshot:${input.snapshot}` : input.template?.trim() || provider.info.defaultTemplate || null
-  const option = provider.info.sizes.find((candidate) => candidate.id === input.size)
-  if (option?.unavailable) throw badRequest('size_unavailable', `${option.unavailable}. Pick a smaller size.`)
+  // With this account's limits: those the provider tells us, and sizes it turned down before.
+  const option = input.size
+    ? (await credentialSizes(userId, credential.id)).sizes.find((candidate) => candidate.id === input.size)
+    : undefined
+  if (option?.unavailable) {
+    const cap = credential.sizeCap as { reason?: string } | null
+    const why = option.unavailable === OVER_ACCOUNT_LIMIT && cap?.reason ? `${provider.info.name}: ${cap.reason}` : option.unavailable
+    throw badRequest('size_unavailable', `${why}. Pick a smaller size.`)
+  }
   const size = option?.id
   const pauseWhenIdle = !!input.pauseWhenIdle && provider.info.capabilities.pauseWhenIdle
   // Pausing ones: the idle time. Ones Lunal pauses or saves when idle, and keeps up while used: the idle time and room for that.
@@ -194,19 +204,25 @@ export const createSandbox = async (userId: string, input: CreateSandboxRequest)
   })
 
   try {
-    const created = await providerCall({ provider, credentialId: credential.id }, () =>
-      provider.create(revealCredentials(credential), {
-        sandboxId: sandbox.id,
-        template: input.snapshot ? undefined : (template ?? undefined),
-        snapshot: input.snapshot,
-        size,
-        env: input.env,
-        timeoutMs,
-        pauseWhenIdle,
-        ports: input.ports,
-        labels: { 'lunal-sandbox-id': sandbox.id, 'lunal-user-id': userId },
-      }),
-    )
+    const created = await providerCall({ provider, credentialId: credential.id }, async () => {
+      try {
+        return await provider.create(revealCredentials(credential), {
+          sandboxId: sandbox.id,
+          template: input.snapshot ? undefined : (template ?? undefined),
+          snapshot: input.snapshot,
+          size,
+          env: input.env,
+          timeoutMs,
+          pauseWhenIdle,
+          ports: input.ports,
+          labels: { 'lunal-sandbox-id': sandbox.id, 'lunal-user-id': userId },
+        })
+      } catch (error) {
+        // Too big for this account: that size and bigger get locked for this key.
+        if (option) await noteSizeRejected(credential.id, option, error).catch(() => {})
+        throw error
+      }
+    })
     const { count } = await prisma.sandbox.updateMany({
       where: { id: sandbox.id, status: 'STARTING' },
       data: { externalId: created.externalId, status: created.state, ...(created.template && { template: created.template }) },

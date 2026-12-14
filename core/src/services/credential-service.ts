@@ -2,19 +2,23 @@ import { mergeLimits, type AgentLimits, type AgentLogin } from '@lunal/shared'
 import { z } from 'zod'
 import { getAgent } from '../agents/registry.js'
 import type { AgentDefinition } from '../agents/types.js'
-import type { CredentialKind, Prisma, ProviderCredential } from '../generated/prisma/client.js'
+import { Prisma, type CredentialKind, type ProviderCredential } from '../generated/prisma/client.js'
 import { decrypt, encrypt } from '../lib/crypto.js'
 import { badRequest, conflict, HttpError, notFoundError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
 import { toHttpError } from '../sandbox/errors.js'
 import { getProvider } from '../sandbox/registry.js'
+import { errorReason } from '../lib/error-reason.js'
 import {
   ProviderError,
+  withinCap,
   withinLimits,
   type Connector,
   type Credentials,
   type SandboxProvider,
+  type SizeCap,
   type SizeLimits,
+  type SizeOption,
 } from '../sandbox/types.js'
 
 const MAX_CREDENTIALS_PER_USER = 20
@@ -176,6 +180,8 @@ export const updateCredential = async (
       status: 'VALID' as const,
       lastVerifiedAt: new Date(),
       lastError: null,
+      // A new key may be on another plan: what the old one was refused is forgotten.
+      sizeCap: Prisma.DbNull,
     }
   }
 
@@ -304,14 +310,50 @@ export const deleteCredential = async (
 const LIMITS_TTL_MS = 10 * 60_000
 const limitsCache = new Map<string, { at: number; limits: SizeLimits }>()
 
+/** A size the provider turned down is remembered this long: plans get upgraded. */
+const SIZE_CAP_TTL_MS = 7 * 24 * 60 * 60_000
+
+/** What the provider last turned down as too big for this key, while it's remembered. */
+const sizeCapOf = (credential: ProviderCredential): SizeCap | null => {
+  const cap = credential.sizeCap as SizeCap | null
+  return cap && Date.now() - Date.parse(cap.at) < SIZE_CAP_TTL_MS ? cap : null
+}
+
+/** Words a provider uses when a machine is too big for the account (CPU or memory, over a limit). */
+const RESOURCE_WORDS = /\b(v?cpus?|cores?|memory|ram|mem|resources?)\b/i
+const LIMIT_WORDS = /(limit|quota|exceed|maximum|\bmax\b|too (large|big|many)|not allowed|insufficient|allowed|plan|tier)/i
+
+/**
+ * After a create failed: when the provider turned the size down as too big for
+ * the account, remember it, so it and bigger sizes are locked for this key.
+ * The smallest size is never locked this way: failing that is something else.
+ */
+export const noteSizeRejected = async (credentialId: string, size: SizeOption, error: unknown) => {
+  if (!(error instanceof ProviderError) || ['auth', 'not_found', 'rate_limited', 'timeout', 'dns'].includes(error.kind)) return
+  const reason = errorReason(error.cause ?? error)
+  if (!RESOURCE_WORDS.test(reason) || !LIMIT_WORDS.test(reason)) return
+  const credential = await prisma.providerCredential.findUnique({ where: { id: credentialId } })
+  if (!credential) return
+  const sizes = requireProvider(credential.provider).info.sizes
+  if (size.id === sizes[0]?.id) return
+  const current = sizeCapOf(credential)
+  // Keep the smallest size turned down.
+  if (current && current.cpus <= size.cpus && current.memoryGB <= size.memoryGB) return
+  const cap: SizeCap = { cpus: size.cpus, memoryGB: size.memoryGB, reason, at: new Date().toISOString() }
+  await prisma.providerCredential.update({ where: { id: credentialId }, data: { sizeCap: cap as unknown as Prisma.InputJsonValue } })
+  console.warn(`[sandbox:${credential.provider}] ${size.cpus} CPU / ${size.memoryGB} GB is too big for credential ${credentialId}: ${reason}`)
+}
+
 /**
  * The sizes a sandbox credential can start: the provider's sizes, with those
- * beyond this account's limits locked, where the provider tells us its limits.
+ * beyond this account's limits locked, where the provider tells us its limits,
+ * and those it already turned down as too big.
  */
 export const credentialSizes = async (userId: string, id: string) => {
   const credential = await getCredential(userId, id, 'SANDBOX')
   const provider = requireProvider(credential.provider)
-  const { sizes, fixedSize } = provider.info
+  const { fixedSize } = provider.info
+  const sizes = withinCap(provider.info.sizes, sizeCapOf(credential))
   if (!provider.sizeLimits || !sizes.length) return { sizes, fixedSize }
 
   const key = `${credential.id}:${credential.updatedAt.getTime()}`

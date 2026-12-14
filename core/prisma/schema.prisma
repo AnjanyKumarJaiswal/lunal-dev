@@ -110,6 +110,9 @@ model ProviderCredential {
   models         Json?
   /// Agent keys: the slash commands the agent last listed (AgentCommand[] from @lunal/shared).
   commands       Json?
+  /// Sandbox keys: the smallest size the provider turned down as too big for this account
+  /// ({ cpus, memoryGB, reason, at }); it and bigger sizes are locked. Cleared with a new key.
+  sizeCap        Json?
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 

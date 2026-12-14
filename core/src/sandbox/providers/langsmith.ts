@@ -82,6 +82,19 @@ export const langsmithProvider: SandboxProvider = {
     beta: true,
   },
 
+  // The workspace's sandbox quota: CPU and memory across all its sandboxes, so no one sandbox can be bigger.
+  sizeLimits: async (credentials) => {
+    const response = await fetch(`${credentials.region || US}/api/v2/sandboxes/usage`, {
+      headers: { 'x-api-key': credentials.apiKey! },
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!response.ok) return { maxCpus: null, maxMemoryGB: null }
+    const usage = (await response.json()) as { cpu_limit_millicores?: unknown; memory_limit_bytes?: unknown }
+    const cpu = typeof usage.cpu_limit_millicores === 'number' && usage.cpu_limit_millicores > 0 ? usage.cpu_limit_millicores : null
+    const memory = typeof usage.memory_limit_bytes === 'number' && usage.memory_limit_bytes > 0 ? usage.memory_limit_bytes : null
+    return { maxCpus: cpu && cpu / 1000, maxMemoryGB: memory && memory / 1024 ** 3 }
+  },
+
   verify: (credentials) =>
     call(async () => {
       await client(credentials).listSandboxes()

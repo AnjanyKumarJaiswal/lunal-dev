@@ -45,6 +45,13 @@ const isNotFound = (error: unknown) => error instanceof APIError && error.respon
 const VCPUS: Partial<Record<MachineSize, number>> = { xsmall: 1, small: 2, medium: 4, large: 8 }
 
 /** Vercel sandboxes are addressed by name; `resume` restarts a stopped one. */
+/** The largest sandbox on each Vercel plan (vercel.com/docs/sandbox/pricing). */
+const PLAN_LIMITS: Record<string, { maxCpus: number; maxMemoryGB: number }> = {
+  hobby: { maxCpus: 4, maxMemoryGB: 8 },
+  pro: { maxCpus: 8, maxMemoryGB: 16 },
+  enterprise: { maxCpus: 32, maxMemoryGB: 64 },
+}
+
 const get = (credentials: Credentials, externalId: string, resume = true) =>
   Sandbox.get({ ...auth(credentials), name: externalId, resume })
 
@@ -79,6 +86,17 @@ export const vercelProvider: SandboxProvider = {
       const vcpus = VCPUS[id]
       return vcpus ? { cpus: vcpus, memoryGB: vcpus * 2 } : 'Max 8 CPU'
     }),
+  },
+
+  // Vercel's API names the team's plan; each plan's largest sandbox is published.
+  sizeLimits: async (credentials) => {
+    const response = await fetch(`https://api.vercel.com/v2/teams/${encodeURIComponent(credentials.teamId!)}`, {
+      headers: { authorization: `Bearer ${credentials.token}` },
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!response.ok) return { maxCpus: null, maxMemoryGB: null }
+    const team = (await response.json()) as { billing?: { plan?: string } | null }
+    return PLAN_LIMITS[team.billing?.plan ?? ''] ?? { maxCpus: null, maxMemoryGB: null }
   },
 
   verify: (credentials) =>

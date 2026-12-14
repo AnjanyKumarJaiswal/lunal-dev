@@ -74,6 +74,16 @@ export const unikraftProvider: SandboxProvider = {
     beta: true,
   },
 
+  // The account's per-instance bounds in its metro (user quotas).
+  sizeLimits: async (credentials) => {
+    const [quota] = await cloud(credentials).users.quotas({ metros: metroOf(credentials) })
+    const limits = quota?.limits
+    return {
+      maxCpus: limits?.max_vcpus || null,
+      maxMemoryGB: limits?.max_memory_mb ? limits.max_memory_mb / 1024 : null,
+    }
+  },
+
   verify: (credentials) =>
     call(async () => {
       for await (const _ of cloud(credentials).metro(metroOf(credentials)).sandboxes.list({ pageSize: 1 })) break

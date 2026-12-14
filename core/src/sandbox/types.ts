@@ -103,6 +103,29 @@ export const withinLimits = (sizes: SizeOption[], limits: SizeLimits): SizeOptio
     return { ...size, unavailable: `Plan max ${max}` }
   })
 
+/** The smallest size a provider turned down as too big for an account, and its words for why. */
+export interface SizeCap {
+  cpus: number
+  memoryGB: number
+  reason: string
+  /** When it was turned down (ISO). */
+  at: string
+}
+
+/** The badge on a size the provider already turned down for this account. */
+export const OVER_ACCOUNT_LIMIT = 'Over your account limit'
+
+/** Locks the sizes at least as big as one the provider turned down for this account. */
+export const withinCap = (sizes: SizeOption[], cap: SizeCap | null): SizeOption[] =>
+  cap
+    ? sizes.map((size) =>
+        size.unavailable || size.cpus < cap.cpus || size.memoryGB < cap.memoryGB
+          ? size
+          : // Short: it's shown as a badge beside the size. The provider's words are in cap.reason.
+            { ...size, unavailable: OVER_ACCOUNT_LIMIT },
+      )
+    : sizes
+
 export interface ProviderInfo extends ConnectorInfo {
   description: string
   website: string
@@ -119,7 +142,7 @@ export interface ProviderInfo extends ConnectorInfo {
     /** Can save a sandbox as a snapshot that new sandboxes start from. */
     snapshots: boolean
   }
-  /** Every size, each with its price here and whether it can be picked; empty when the size is fixed. */
+  /** Every size, each with whether it can be picked; empty when the size is fixed. */
   sizes: SizeOption[]
   /** The one machine every sandbox gets, when the size is fixed (an E2B template). */
   fixedSize?: Machine
