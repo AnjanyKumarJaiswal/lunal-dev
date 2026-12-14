@@ -14,9 +14,9 @@ const FEATURED: Record<CredentialKind, string[]> = {
 }
 
 /**
- * Onboarding's agent and sandbox steps: the popular ones as tiles, a dropdown
- * with the rest, and what's connected so far. Picking one opens its connect
- * form over the page.
+ * Onboarding's agent and sandbox steps: the popular ones as tiles (a check on
+ * those connected), and a dropdown with the rest. Picking one opens its
+ * connect form over the page.
  */
 export default function ConnectorSelect({
   kind,
@@ -30,7 +30,6 @@ export default function ConnectorSelect({
   const [connecting, setConnecting] = useState<ConnectorInfo | null>(null)
   const connected = credentials.filter((c) => c.kind === kind && c.status === 'VALID')
   const connectedIds = new Set(connected.map((c) => c.provider))
-  const names = new Map(catalog.map((item) => [item.id, item.name]))
   const logo = (id: string, className = 'size-4') =>
     kind === 'AGENT' ? <AgentLogo agent={id} className={className} /> : <SandboxLogo provider={id} className={className} />
 
@@ -104,13 +103,6 @@ export default function ConnectorSelect({
           </MenuItem>
         ))}
       </Menu>
-
-      {connected.length > 0 && (
-        <p className="flex items-center gap-1.5 px-1 text-[12.5px] text-fg-muted">
-          <IconCheck className="size-3.5 text-success" />
-          Connected: {[...new Set(connected.map((c) => names.get(c.provider) ?? c.provider))].join(', ')}
-        </p>
-      )}
 
       <ConnectProviderDialog provider={connecting} kind={kind} onClose={() => setConnecting(null)} />
     </div>
