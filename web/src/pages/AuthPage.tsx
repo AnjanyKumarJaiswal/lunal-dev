@@ -13,7 +13,7 @@ export default function AuthPage() {
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4">
-      <div className="flex flex-col items-center gap-1.5 text-center">
+      <div className="flex w-full max-w-[380px] flex-col items-start gap-1.5 px-1.5">
         <div className="flex items-center gap-2.5">
           <img src="/logo.png" alt="" width={32} height={32} className="size-8 rounded-lg border border-border" />
           <h1 className="text-[22px] leading-7 font-semibold tracking-[-0.02em] text-foreground">Lunal</h1>
