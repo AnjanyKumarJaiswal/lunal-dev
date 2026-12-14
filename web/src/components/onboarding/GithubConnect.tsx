@@ -11,7 +11,7 @@ import { setGithubReturnTo } from '@/lib/githubReturn'
  * then pick repos), each with its own button. GitHub sends you back to `returnTo`.
  */
 /** Every row's button the same width, so they line up. */
-const ACTION = 'w-32 justify-center'
+const ACTION = 'w-28 justify-center'
 
 export default function GithubConnect({ status, returnTo }: { status: GithubStatus | undefined; returnTo: string }) {
   if (!status) return <p className="text-[13px] text-fg-muted">Couldn't load GitHub. Refresh to try again.</p>
