@@ -1,6 +1,6 @@
 import { useClerk } from '@clerk/react'
-import { AnimatePresence, motion } from 'framer-motion'
-import { useState } from 'react'
+import { AnimatePresence, animate, motion, useMotionValue } from 'framer-motion'
+import { useEffect, useRef, useState } from 'react'
 import type { IconType } from 'react-icons'
 import { FaGithub, FaReddit, FaStar, FaYoutube } from 'react-icons/fa'
 import { FaXTwitter } from 'react-icons/fa6'
@@ -160,37 +160,39 @@ export default function OnboardingScreen({ me }: { me: MeUser }) {
           {!current || !copy ? (
             <Loading className="py-24" />
           ) : (
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={current}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="px-6 pt-5 pb-6"
-              >
-                <h1 className="text-xl leading-7 font-semibold tracking-[-0.015em]">{copy.title}</h1>
-                <p className="mt-1 text-[13.5px] leading-5 text-fg-muted">{copy.subtitle}</p>
+            <SmoothHeight>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={current}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="px-6 pt-5 pb-6"
+                >
+                  <h1 className="text-xl leading-7 font-semibold tracking-[-0.015em]">{copy.title}</h1>
+                  <p className="mt-1 text-[13.5px] leading-5 text-fg-muted">{copy.subtitle}</p>
 
-                <div className="mt-5">
-                  {current === 'heard' && (
-                    <HeardFrom choice={choice} onChoice={setChoice} other={other} onOther={setOther} onSubmit={() => void next()} />
-                  )}
-                  {current === 'github' && <GithubStep status={github.data} returnTo={location.pathname + location.search} />}
-                  {current === 'agent' && (
-                    <Connected done={done.agent} summary={<CredentialSummary kind="AGENT" credentials={credentials.data ?? []} catalog={agents.data ?? []} />}>
-                      <ConnectorPicker kind="AGENT" catalog={agents.data ?? []} />
-                    </Connected>
-                  )}
-                  {current === 'sandbox' && (
-                    <Connected done={done.sandbox} summary={<CredentialSummary kind="SANDBOX" credentials={credentials.data ?? []} catalog={providers.data ?? []} />}>
-                      <ConnectorPicker kind="SANDBOX" catalog={providers.data ?? []} />
-                    </Connected>
-                  )}
-                  {current === 'star' && <StarRepo />}
-                </div>
-              </motion.div>
-            </AnimatePresence>
+                  <div className="mt-5">
+                    {current === 'heard' && (
+                      <HeardFrom choice={choice} onChoice={setChoice} other={other} onOther={setOther} onSubmit={() => void next()} />
+                    )}
+                    {current === 'github' && <GithubStep status={github.data} returnTo={location.pathname + location.search} />}
+                    {current === 'agent' && (
+                      <Connected done={done.agent} summary={<CredentialSummary kind="AGENT" credentials={credentials.data ?? []} catalog={agents.data ?? []} />}>
+                        <ConnectorPicker kind="AGENT" catalog={agents.data ?? []} />
+                      </Connected>
+                    )}
+                    {current === 'sandbox' && (
+                      <Connected done={done.sandbox} summary={<CredentialSummary kind="SANDBOX" credentials={credentials.data ?? []} catalog={providers.data ?? []} />}>
+                        <ConnectorPicker kind="SANDBOX" catalog={providers.data ?? []} />
+                      </Connected>
+                    )}
+                    {current === 'star' && <StarRepo />}
+                  </div>
+                </motion.div>
+              </AnimatePresence>
+            </SmoothHeight>
           )}
 
           <footer className="flex items-center justify-between gap-3 border-t border-border px-6 py-4">
@@ -213,6 +215,36 @@ export default function OnboardingScreen({ me }: { me: MeUser }) {
         </div>
       </main>
     </div>
+  )
+}
+
+/** Grows and shrinks with its content instead of jumping: between steps, and as a step's content changes. */
+function SmoothHeight({ children }: { children: React.ReactNode }) {
+  const inner = useRef<HTMLDivElement>(null)
+  // A motion value (not state), so resizing never re-renders what's inside.
+  const height = useMotionValue<number | 'auto'>('auto')
+
+  useEffect(() => {
+    const node = inner.current
+    if (!node) return
+    let measured = false
+    const observer = new ResizeObserver(([entry]) => {
+      const next = entry!.borderBoxSize[0]?.blockSize ?? node.offsetHeight
+      if (!measured) {
+        measured = true
+        height.jump(next)
+        return
+      }
+      animate(height, next, { duration: 0.3, ease: [0.22, 1, 0.36, 1] })
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [height])
+
+  return (
+    <motion.div style={{ height }} className="overflow-hidden">
+      <div ref={inner}>{children}</div>
+    </motion.div>
   )
 }
 
@@ -255,17 +287,30 @@ function HeardFrom({
           )
         })}
       </div>
-      {choice === OTHER && (
-        <input
-          autoFocus
-          value={other}
-          onChange={(event) => onOther(event.target.value)}
-          onKeyDown={(event) => event.key === 'Enter' && other.trim() && onSubmit()}
-          maxLength={200}
-          placeholder="Tell us where"
-          className="field mt-3"
-        />
-      )}
+      <AnimatePresence initial={false}>
+        {choice === OTHER && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            // Room around the field so its focus ring isn't clipped while it opens.
+            className="-mx-1 -mb-1 overflow-hidden"
+          >
+            <div className="px-1 pt-3 pb-1">
+              <input
+                autoFocus
+                value={other}
+                onChange={(event) => onOther(event.target.value)}
+                onKeyDown={(event) => event.key === 'Enter' && other.trim() && onSubmit()}
+                maxLength={200}
+                placeholder="Tell us where"
+                className="field"
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
