@@ -2,12 +2,11 @@ import { useClerk } from '@clerk/react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useState } from 'react'
 import type { IconType } from 'react-icons'
-import { FaGithub, FaReddit, FaStar, FaYoutube } from 'react-icons/fa'
+import { FaReddit, FaStar, FaYoutube } from 'react-icons/fa'
 import { FaXTwitter } from 'react-icons/fa6'
 import { FcGoogle } from 'react-icons/fc'
 import { LuEllipsis, LuSparkles, LuUsers } from 'react-icons/lu'
 import { SiYcombinator } from 'react-icons/si'
-import { useQuery } from '@tanstack/react-query'
 import { useLocation } from 'react-router-dom'
 import GithubConnect from '@/components/onboarding/GithubConnect'
 import ConnectorSelect from '@/components/onboarding/ConnectorSelect'
@@ -285,25 +284,8 @@ function HeardFrom({
   )
 }
 
-/** The repo's star count, from GitHub's public API. Null until it loads, or if it can't. */
-const useStarCount = () =>
-  useQuery({
-    queryKey: ['lunal-repo-stars'],
-    queryFn: async () => {
-      const response = await fetch(`https://api.github.com/repos/${REPO}`, { headers: { accept: 'application/vnd.github+json' } })
-      if (!response.ok) return null
-      const repo = (await response.json()) as { stargazers_count?: number }
-      return typeof repo.stargazers_count === 'number' ? repo.stargazers_count : null
-    },
-    staleTime: 10 * 60_000,
-    retry: false,
-  })
-
-const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
-
-/** The last step: Lunal's mark with a star on it, the repo, and a GitHub-style Star button with the count. */
+/** The last step: Lunal's mark with a star on it, the repo, and a Star on GitHub button. */
 function StarRepo() {
-  const stars = useStarCount()
   const [starred, setStarred] = useState(false)
   return (
     <div className="flex flex-col items-center pt-1 text-center">
@@ -323,16 +305,10 @@ function StarRepo() {
         onClick={() => setStarred(true)}
         className="mt-5 inline-flex h-9 items-stretch overflow-hidden rounded-[9px] bg-brand text-[13px] font-medium text-[#1a1a1a] shadow-card transition-[filter] hover:brightness-105"
       >
-        <span className="flex items-center gap-2 px-3.5">
-          <FaGithub className="size-4" />
+        <span className="flex items-center gap-2 px-4">
+          <FaStar className={cx('size-3.5', starred ? 'text-[#b8860b]' : 'text-[#1a1a1a]/70')} />
           {starred ? 'Thanks for the star!' : 'Star on GitHub'}
         </span>
-        {stars.data != null && (
-          <span className="flex items-center gap-1.5 border-l border-black/15 bg-black/5 px-3 text-[#1a1a1a]/75 tabular-nums">
-            <FaStar className={cx('size-3', starred ? 'text-[#b8860b]' : 'text-[#1a1a1a]/55')} />
-            {compact.format(stars.data)}
-          </span>
-        )}
       </a>
     </div>
   )
