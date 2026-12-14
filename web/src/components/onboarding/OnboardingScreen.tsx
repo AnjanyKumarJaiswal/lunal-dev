@@ -329,7 +329,8 @@ function StarRepo() {
         </span>
         {/* The count, split off like GitHub's own button; hidden if GitHub doesn't answer. */}
         {stars.data != null && (
-          <span className="flex items-center border-l border-black/15 bg-black/5 px-3 text-[#111] tabular-nums">
+          <span className="flex items-center gap-1.5 border-l border-black/15 bg-black/5 px-3 text-[#111] tabular-nums">
+            <FaStar className={cx('size-3', starred ? 'text-[#b8860b]' : 'text-[#111]')} />
             {compact.format(stars.data)}
           </span>
         )}
