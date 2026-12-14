@@ -2,7 +2,7 @@ import { useClerk } from '@clerk/react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useState } from 'react'
 import type { IconType } from 'react-icons'
-import { FaReddit, FaStar, FaYoutube } from 'react-icons/fa'
+import { FaGithub, FaReddit, FaStar, FaYoutube } from 'react-icons/fa'
 import { FaXTwitter } from 'react-icons/fa6'
 import { FcGoogle } from 'react-icons/fc'
 import { LuEllipsis, LuSparkles, LuUsers } from 'react-icons/lu'
@@ -324,7 +324,7 @@ function StarRepo() {
         className="mt-5 inline-flex h-9 items-stretch overflow-hidden rounded-[9px] bg-brand text-[13px] font-medium text-[#111] shadow-card transition-[filter] hover:brightness-105"
       >
         <span className="flex items-center gap-2 px-4">
-          <FaStar className={cx('size-3.5', starred ? 'text-[#b8860b]' : 'text-[#111]')} />
+          <FaGithub className="size-4 text-[#111]" />
           {starred ? 'Thanks for the star!' : 'Star on GitHub'}
         </span>
         {/* The count, split off like GitHub's own button; hidden if GitHub doesn't answer. */}
