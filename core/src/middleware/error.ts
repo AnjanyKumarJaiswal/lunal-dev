@@ -1,12 +1,14 @@
 import type { NextFunction, Request, Response } from 'express'
 import { ZodError } from 'zod'
+import { isProduction } from '../config/env.js'
+import { errorReason } from '../lib/error-reason.js'
 import { HttpError } from '../lib/http-error.js'
 
 export const notFound = (_req: Request, res: Response) => {
   res.status(404).json({ error: { code: 'not_found', message: 'Route not found.' } })
 }
 
-// Never leaks stack traces or internal messages to the client.
+// Never leaks stack traces, nor internal messages in production.
 export const errorHandler = (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof HttpError) {
     res.status(err.status).json({ error: { code: err.code, message: err.message } })
@@ -27,5 +29,6 @@ export const errorHandler = (err: unknown, _req: Request, res: Response, _next: 
   }
 
   console.error(err)
-  res.status(500).json({ error: { code: 'internal_error', message: 'Something went wrong.' } })
+  const message = isProduction ? 'Something went wrong.' : `Something went wrong: ${errorReason(err)}`
+  res.status(500).json({ error: { code: 'internal_error', message } })
 }

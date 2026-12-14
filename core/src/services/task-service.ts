@@ -1,5 +1,7 @@
 import type { AccessMode, RequestReply } from '@lunal/shared'
 import { Prisma, type Sandbox, type Task, type TaskChat, type TaskMessage, type TaskStatus } from '../generated/prisma/client.js'
+import { isProduction } from '../config/env.js'
+import { errorReason } from '../lib/error-reason.js'
 import { badRequest, conflict, HttpError, notFoundError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
 import { requireLicense } from './billing-service.js'
@@ -465,7 +467,13 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
     // Stopped while it was set up: already ended.
     if (stoppedSetups.has(messageId)) return
     if (!(error instanceof HttpError)) console.error('[task]', taskId, error)
-    const message = error instanceof HttpError ? error.message : 'Something went wrong. Check the server logs.'
+    // Outside production the reason is shown too, so it can be fixed without the logs.
+    const message =
+      error instanceof HttpError
+        ? error.message
+        : isProduction
+          ? 'Something went wrong. Check the server logs.'
+          : `Something went wrong: ${errorReason(error)}`
     await endRun(taskId, chatId, messageId, startedAt, { status: 'FAILED', error: message })
   } finally {
     stoppedSetups.delete(messageId)

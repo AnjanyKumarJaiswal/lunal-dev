@@ -13,6 +13,7 @@ import {
   revokeUserGrant,
   type UserTokenSet,
 } from '../lib/github.js'
+import { errorReason } from '../lib/error-reason.js'
 import { badRequest, conflict, HttpError, notFoundError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
 
@@ -35,7 +36,7 @@ const toHttpError = (error: unknown): never => {
   }
   if (error.status === 422) throw badRequest('github_invalid_request', error.message.slice(0, 300))
   console.error('[github]', error)
-  throw new HttpError(502, 'github_error', 'GitHub returned an unexpected error.')
+  throw new HttpError(502, 'github_error', `GitHub returned an error (${error.status}): ${errorReason(error)}`)
 }
 
 const github = async <T>(fn: () => Promise<T>) => {
