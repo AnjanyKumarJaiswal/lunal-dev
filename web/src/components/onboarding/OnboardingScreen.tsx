@@ -14,7 +14,7 @@ import DotColorPicker from '@/components/ui/DotColorPicker'
 import DotField from '@/components/ui/DotField'
 import { Loading } from '@/components/ui/Spinner'
 import { cx } from '@/components/ui/cx'
-import { IconCheck, IconSignOut } from '@/icons'
+import { IconArrowRight, IconCheck, IconSignOut } from '@/icons'
 import { useGithubStatus } from '@/hooks/useGithub'
 import { useSaveOnboarding, type MeUser } from '@/hooks/useMe'
 import { useAgentCatalog, useCredentials, useProviderCatalog } from '@/hooks/useProviders'
@@ -198,8 +198,8 @@ export default function OnboardingScreen({ me }: { me: MeUser }) {
 
           <footer className="flex items-center justify-between gap-3 border-t border-border px-6 py-4">
             {index > 0 ? (
-              <button type="button" onClick={() => go(STEPS[index - 1]!)} className="btn btn-ghost btn-sm">
-                Back
+              <button type="button" onClick={() => go(STEPS[index - 1]!)} className="btn btn-secondary btn-sm">
+                <IconArrowRight className="rotate-180" /> Back
               </button>
             ) : (
               <span />
