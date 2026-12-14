@@ -10,6 +10,9 @@ import { setGithubReturnTo } from '@/lib/githubReturn'
  * Onboarding's GitHub step: one card with the two things to do (sign in,
  * then pick repos), each with its own button. GitHub sends you back to `returnTo`.
  */
+/** Every row's button the same width, so they line up. */
+const ACTION = 'w-32 justify-center'
+
 export default function GithubConnect({ status, returnTo }: { status: GithubStatus | undefined; returnTo: string }) {
   if (!status) return <p className="text-[13px] text-fg-muted">Couldn't load GitHub. Refresh to try again.</p>
 
@@ -51,7 +54,7 @@ export default function GithubConnect({ status, returnTo }: { status: GithubStat
                 @{status.account.login}
               </span>
             ) : (
-              <a href={status.connectUrl} onClick={back} className={buttonClass({ variant: 'primary', size: 'sm' })}>
+              <a href={status.connectUrl} onClick={back} className={buttonClass({ variant: 'primary', size: 'sm', className: ACTION })}>
                 <FaGithub /> {status.connected ? 'Reconnect' : 'Connect'}
               </a>
             )
@@ -68,15 +71,15 @@ export default function GithubConnect({ status, returnTo }: { status: GithubStat
           }
           action={
             installed ? (
-              <a href={status.installUrl} onClick={back} className={buttonClass({ size: 'sm' })}>
+              <a href={status.installUrl} onClick={back} className={buttonClass({ size: 'sm', className: ACTION })}>
                 <IconAdd /> Add
               </a>
             ) : signedIn ? (
-              <a href={status.installUrl} onClick={back} className={buttonClass({ variant: 'primary', size: 'sm' })}>
+              <a href={status.installUrl} onClick={back} className={buttonClass({ variant: 'primary', size: 'sm', className: ACTION })}>
                 Choose repos
               </a>
             ) : (
-              <span className={buttonClass({ size: 'sm', className: 'pointer-events-none opacity-50' })} aria-disabled>
+              <span className={buttonClass({ size: 'sm', className: cx(ACTION, 'pointer-events-none opacity-50') })} aria-disabled>
                 Choose repos
               </span>
             )
