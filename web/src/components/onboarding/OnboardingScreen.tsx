@@ -112,7 +112,7 @@ export default function OnboardingScreen({ me }: { me: MeUser }) {
         <button
           type="button"
           onClick={() => void clerk.signOut({ redirectUrl: '/auth' })}
-          className="btn btn-ghost btn-sm text-fg-muted"
+          className="btn btn-secondary btn-sm shadow-card"
         >
           <IconSignOut /> Sign out
         </button>
