@@ -1,7 +1,12 @@
 import { useClerk } from '@clerk/react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useState } from 'react'
-import { FaGithub, FaStar } from 'react-icons/fa'
+import type { IconType } from 'react-icons'
+import { FaGithub, FaReddit, FaStar, FaYoutube } from 'react-icons/fa'
+import { FaXTwitter } from 'react-icons/fa6'
+import { FcGoogle } from 'react-icons/fc'
+import { LuEllipsis, LuSparkles, LuUsers } from 'react-icons/lu'
+import { SiYcombinator } from 'react-icons/si'
 import { useLocation } from 'react-router-dom'
 import { ConnectorPicker, CredentialSummary, GithubStep } from '@/components/onboarding/Onboarding'
 import DotField from '@/components/ui/DotField'
@@ -29,6 +34,19 @@ const SOURCES = [
   'A friend or colleague',
 ] as const
 const OTHER = 'Other'
+
+/** Each choice's mark, in its brand's color where it has one. */
+const SOURCE_ICONS: Record<string, { Icon: IconType; className?: string }> = {
+  'X (Twitter)': { Icon: FaXTwitter },
+  GitHub: { Icon: FaGithub },
+  YouTube: { Icon: FaYoutube, className: 'text-[#ff0033]' },
+  Reddit: { Icon: FaReddit, className: 'text-[#ff4500]' },
+  'Hacker News': { Icon: SiYcombinator, className: 'text-[#ff6600]' },
+  'Google search': { Icon: FcGoogle },
+  'An AI assistant': { Icon: LuSparkles, className: 'text-fg-muted' },
+  'A friend or colleague': { Icon: LuUsers, className: 'text-fg-muted' },
+  [OTHER]: { Icon: LuEllipsis, className: 'text-fg-muted' },
+}
 
 type StepId = 'heard' | 'github' | 'agent' | 'sandbox' | 'star'
 const STEPS: StepId[] = ['heard', 'github', 'agent', 'sandbox', 'star']
@@ -216,6 +234,7 @@ function HeardFrom({
       <div role="radiogroup" aria-label="Where did you hear about Lunal?" className="grid gap-2 sm:grid-cols-2">
         {[...SOURCES, OTHER].map((source) => {
           const active = source === choice
+          const { Icon, className } = SOURCE_ICONS[source]!
           return (
             <button
               key={source}
@@ -224,11 +243,12 @@ function HeardFrom({
               aria-checked={active}
               onClick={() => onChoice(source)}
               className={cx(
-                'flex h-10 items-center justify-between rounded-xl px-3.5 text-left text-[13.5px] transition-[box-shadow,background-color] duration-150',
+                'flex h-10 items-center gap-2.5 rounded-xl px-3.5 text-left text-[13.5px] transition-[box-shadow,background-color] duration-150',
                 active ? 'bg-wash shadow-[0_0_0_1.5px_var(--brand)]' : 'bg-surface shadow-card hover:shadow-card-hover',
               )}
             >
-              {source}
+              <Icon className={cx('size-4 shrink-0', className)} aria-hidden />
+              <span className="flex-1">{source}</span>
               {active && <IconCheck className="size-4" />}
             </button>
           )
