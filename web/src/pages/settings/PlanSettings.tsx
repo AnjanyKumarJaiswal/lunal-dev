@@ -1,5 +1,5 @@
 import { SelfHostPlan, SELF_HOST_PERKS } from '@/components/billing/PlanDialog'
-import { cardClass, rowsClass, SettingRow, SettingsFrame, SettingsSection } from '@/components/settings/SettingsFrame'
+import { rowsClass, SettingRow, SettingsFrame, SettingsSection } from '@/components/settings/SettingsFrame'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
 import { Loading } from '@/components/ui/Spinner'
@@ -71,7 +71,7 @@ export default function PlanSettings() {
             formatPrice(data.price) ? `, ${formatPrice(data.price)} once` : ''
           }.`}
         >
-          <SelfHostPlan className={`${cardClass} p-5`} />
+          <SelfHostPlan className="max-w-sm" />
         </SettingsSection>
       )}
     </SettingsFrame>

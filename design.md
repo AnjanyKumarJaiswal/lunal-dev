@@ -98,8 +98,10 @@ What the app actually does. Where these differ from the general notes below, **t
 - Code blocks, inline code and table headers sit on `--wash`.
 
 **Plan (Self-host)**
-- One plan, Self-host, paid once through Polar. Without it everything works (keys, environments, settings) except starting a task: Send on the new task page opens the "Get the Self-host plan" dialog (`width="sm"`) instead.
-- The offer: "Self-host", a success **N% off** badge when there's a crossed-out price, and the price on the right: the crossed-out one in `--fg-subtle` with a line through, the real one at 20px semibold, then "once" in `--fg-muted`. Both prices are set in the admin dashboard; the perks as rows with a `--success` check, and a full-width primary **Get Self-host** that goes to Polar's checkout in the same tab.
+- One plan, Self-host, paid once through Polar. Without it everything works (keys, environments, settings) except starting a task: Send on the new task page opens the plans overlay instead.
+- The plans overlay: Dialog `width="lg"`, "Choose your plan", two cards side by side (stacked on mobile), each with its name and a pill on the right, the price at 26px semibold, a line, the perks (16px checks), and a full-width 36px button at the bottom.
+  - **Free**: on `--wash` with a hairline, a "Current" pill on `--muted`, $0, what works free, then "Starting tasks" with an × in `--fg-faint`; its button "Current plan", disabled.
+  - **Self-host** (featured): `--brand` at 5% with a 40% brand inset ring, a brand crown before the name, a "One-time" brand pill, the crossed-out price in `--fg-subtle`, the price, "once", and a success **N% off** pill; brand checks; the button filled `--brand` with dark text (#1a1a1a) and a crown: **Get Self-host**, which opens Polar's checkout in the same tab. Both prices are set in the admin dashboard.
 - Back from checkout (`/tasks/new?checkout=success`), the page checks every 2s until the payment lands, then a success toast.
 - Sidebar, without the plan: a **Get Self-host** button above the account row (and below Finish setup): 32px tall, rounded 6px like the sidebar rows, filled `--brand` with dark text (#1a1a1a) in both themes, a solid crown (14px) before the label, 12.5px medium, the crossed-out price at 55% then the price on the right; hover brightens it a little. It opens the plan dialog.
 - Settings → **Plan** (key icon, after Appearance): the offer on a card when there's no plan; when there is, an **Active** success badge, the date it was bought, the perks, and **Receipts** (Polar's portal, new tab).
