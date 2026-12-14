@@ -23,6 +23,7 @@ import {
   type ProviderInfo,
 } from '@/hooks/useProviders'
 import { useCreateTask } from '@/hooks/useTasks'
+import { useTabState } from '@/hooks/useTabState'
 import { apiErrorCode, apiErrorMessage } from '@/lib/apiError'
 import PlanDialog from '@/components/billing/PlanDialog'
 import { useBilling } from '@/hooks/useBilling'
@@ -65,24 +66,32 @@ export default function NewTaskPage() {
 
   const [prompt, setPrompt] = useState('')
   const [environmentId, setEnvironmentId] = useState('')
-  const [sandboxKey, setSandboxKey] = useState('')
+  // The task box's picks last for this browser tab; a new tab starts from the saved defaults (Settings → General).
+  const [sandboxKey, setSandboxKey] = useTabState('new-task.sandbox', '')
   // A sandbox provider picked from the menu that has no key yet: its connect dialog.
   const [connectingProvider, setConnectingProvider] = useState<ProviderInfo | null>(null)
-  const [agentKey, setAgentKey] = useState('')
+  const [agentKey, setAgentKey] = useTabState('new-task.agent', '')
   // Empty until picked: the saved defaults apply.
-  const [model, setModel] = useState('')
-  const [effort, setEffort] = useState('')
-  const [size, setSize] = useState('')
+  const [model, setModel] = useTabState('new-task.model', '')
+  const [effort, setEffort] = useTabState('new-task.effort', '')
+  const [size, setSize] = useTabState('new-task.size', '')
 
   const sandboxKeys = (credentials.data ?? []).filter((c) => c.kind === 'SANDBOX' && c.status === 'VALID')
   const agentKeys = (credentials.data ?? []).filter((c) => c.kind === 'AGENT' && c.status === 'VALID')
   const names = new Map([...(providers.data ?? []), ...(agents.data ?? [])].map((c) => [c.id, c.name]))
 
   const environment = environments.data?.find((e) => e.id === environmentId) ?? environments.data?.[0]
+  // A pick only counts while its key still exists (it may have been removed since).
   const chosenSandboxKey =
-    sandboxKey || sandboxKeys.find((k) => k.id === defaults?.sandboxCredentialId)?.id || sandboxKeys[0]?.id || ''
+    sandboxKeys.find((k) => k.id === sandboxKey)?.id ||
+    sandboxKeys.find((k) => k.id === defaults?.sandboxCredentialId)?.id ||
+    sandboxKeys[0]?.id ||
+    ''
   const chosenAgentKey =
-    agentKey || agentKeys.find((k) => k.id === defaults?.agentCredentialId)?.id || agentKeys[0]?.id || ''
+    agentKeys.find((k) => k.id === agentKey)?.id ||
+    agentKeys.find((k) => k.id === defaults?.agentCredentialId)?.id ||
+    agentKeys[0]?.id ||
+    ''
   const chosenKey = agentKeys.find((k) => k.id === chosenAgentKey)
   const agent = withKeyModels(agents.data?.find((a) => a.id === chosenKey?.provider), chosenKey)
   const chosenModel = model || defaults?.model || ''
