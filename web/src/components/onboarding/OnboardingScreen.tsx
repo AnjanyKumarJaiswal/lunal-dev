@@ -159,7 +159,7 @@ export default function OnboardingScreen({ me }: { me: MeUser }) {
           </div>
 
           {/* One height for every step, so the card never changes size; a longer step scrolls inside it. */}
-          <div className="h-[min(420px,calc(100dvh-220px))] overflow-y-auto">
+          <div className="h-[min(300px,calc(100dvh-220px))] overflow-y-auto">
             {!current || !copy ? (
               <Loading className="h-full" />
             ) : (
