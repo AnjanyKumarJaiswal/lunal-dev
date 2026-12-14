@@ -1,29 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
-import {
-  IconArchive,
-  IconBot,
-  IconBox,
-  IconSupport,
-  IconCheck,
-  IconChevronRight,
-  IconChevronUpDown,
-  IconCompose,
-  IconMail,
-  IconDelete,
-  IconDesktop,
-  IconMoon,
-  IconMore,
-  IconPanelLeftClose,
-  IconPin,
-  IconRename,
-  IconCube,
-  IconSettings,
-  IconSignOut,
-  IconSun,
-  IconUnarchive,
-  IconUnpin,
-} from '@/icons'
+import { IconArchive, IconBot, IconBox, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
 import Button, { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import Dialog from '@/components/ui/Dialog'
@@ -402,7 +379,10 @@ function PlanButton() {
         onClick={() => setOpen(true)}
         className="mx-2 mb-1.5 flex h-8 items-center justify-between gap-2 rounded-[6px] bg-brand px-2.5 text-[12.5px] font-medium text-[#1a1a1a] transition-[filter] hover:brightness-105"
       >
-        Get Self-host
+        <span className="flex items-center gap-1.5">
+          <IconCrown className="size-3.5" />
+          Get Self-host
+        </span>
         {price && (
           <span className="tabular-nums">
             {was && <span className="mr-1.5 line-through opacity-55">{was}</span>}

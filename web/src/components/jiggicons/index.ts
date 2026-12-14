@@ -22,6 +22,7 @@ export { ClipboardPaste } from './clipboard-paste';
 export { Code } from './code';
 export { Compose } from './compose';
 export { Copy } from './copy';
+export { Crown } from './crown';
 export { Cube } from './cube';
 export { CursorClick } from './cursor-click';
 export { Delete } from './delete';
