@@ -31,6 +31,7 @@ export default function GithubConnect({ status, returnTo }: { status: GithubStat
 
   return (
     <div className="flex flex-col gap-3">
+      <Bridge connected={installed} />
       <div className="rounded-xl bg-surface shadow-card">
         {/* One row, one button: sign in, then (if no account has the app yet) pick repos. */}
         <Task
@@ -72,6 +73,40 @@ export default function GithubConnect({ status, returnTo }: { status: GithubStat
         <IconLock className="size-3.5 shrink-0" />
         Change or remove access any time in your GitHub settings.
       </p>
+    </div>
+  )
+}
+
+/**
+ * Lunal and GitHub side by side, joined by a dashed line with dots running
+ * along it while they aren't connected; once they are, it turns solid green
+ * with a check in the middle.
+ */
+function Bridge({ connected }: { connected: boolean }) {
+  const tile = 'grid size-14 shrink-0 place-items-center rounded-2xl bg-surface shadow-card'
+  return (
+    <div className="flex items-center justify-center pt-1 pb-3" aria-hidden>
+      <span className={tile}>
+        <img src="/logo-80.webp" srcSet="/logo-80.webp 2x, /logo-120.webp 3x" alt="" width={32} height={32} className="size-8 rounded-md" />
+      </span>
+      <span className="relative mx-3 flex h-6 w-28 items-center">
+        {connected ? (
+          <span className="h-0.5 w-full rounded-full bg-success" />
+        ) : (
+          <span className="h-0.5 w-full animate-bridge-flow bg-[repeating-linear-gradient(90deg,var(--border-strong)_0_6px,transparent_6px_12px)] bg-[length:12px_2px] motion-reduce:animate-none" />
+        )}
+        <span
+          className={cx(
+            'absolute left-1/2 grid size-6 -translate-x-1/2 place-items-center rounded-full transition-[background-color,color] duration-500',
+            connected ? 'bg-success text-white' : 'bg-surface text-fg-subtle shadow-card',
+          )}
+        >
+          {connected ? <IconCheck className="size-3.5" /> : <span className="size-1.5 rounded-full bg-current" />}
+        </span>
+      </span>
+      <span className={tile}>
+        <FaGithub className="size-8" />
+      </span>
     </div>
   )
 }
