@@ -321,15 +321,15 @@ function StarRepo() {
         target="_blank"
         rel="noreferrer"
         onClick={() => setStarred(true)}
-        className="mt-5 inline-flex h-9 items-stretch overflow-hidden rounded-[9px] bg-surface text-[13px] font-medium shadow-card transition-colors hover:bg-surface-hover"
+        className="mt-5 inline-flex h-9 items-stretch overflow-hidden rounded-[9px] bg-brand text-[13px] font-medium text-[#1a1a1a] shadow-card transition-[filter] hover:brightness-105"
       >
         <span className="flex items-center gap-2 px-3.5">
           <FaGithub className="size-4" />
           {starred ? 'Thanks for the star!' : 'Star on GitHub'}
         </span>
         {stars.data != null && (
-          <span className="flex items-center gap-1.5 border-l border-border px-3 text-fg-muted tabular-nums">
-            <FaStar className={cx('size-3', starred ? 'text-[#e3b341]' : 'text-fg-subtle')} />
+          <span className="flex items-center gap-1.5 border-l border-black/15 bg-black/5 px-3 text-[#1a1a1a]/75 tabular-nums">
+            <FaStar className={cx('size-3', starred ? 'text-[#b8860b]' : 'text-[#1a1a1a]/55')} />
             {compact.format(stars.data)}
           </span>
         )}
