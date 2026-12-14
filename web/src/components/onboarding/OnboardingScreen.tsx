@@ -12,7 +12,7 @@ import { ConnectorPicker, CredentialSummary, GithubStep } from '@/components/onb
 import DotField from '@/components/ui/DotField'
 import { Loading } from '@/components/ui/Spinner'
 import { cx } from '@/components/ui/cx'
-import { IconArrowRight, IconCheck, IconSignOut } from '@/icons'
+import { IconCheck, IconSignOut } from '@/icons'
 import { useGithubStatus } from '@/hooks/useGithub'
 import { useSaveOnboarding, type MeUser } from '@/hooks/useMe'
 import { useAgentCatalog, useCredentials, useProviderCatalog } from '@/hooks/useProviders'
@@ -207,7 +207,7 @@ export default function OnboardingScreen({ me }: { me: MeUser }) {
               disabled={!canContinue || save.isPending}
               className="btn btn-primary btn-sm"
             >
-              {current === 'star' ? 'Start using Lunal' : 'Continue'} <IconArrowRight />
+              {current === 'star' ? 'Start using Lunal' : 'Continue'}
             </button>
           </footer>
         </div>
