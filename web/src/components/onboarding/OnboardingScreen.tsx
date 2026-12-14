@@ -1,6 +1,6 @@
 import { useClerk } from '@clerk/react'
-import { AnimatePresence, animate, motion, useMotionValue } from 'framer-motion'
-import { useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { useState } from 'react'
 import type { IconType } from 'react-icons'
 import { FaGithub, FaReddit, FaStar, FaYoutube } from 'react-icons/fa'
 import { FaXTwitter } from 'react-icons/fa6'
@@ -158,10 +158,11 @@ export default function OnboardingScreen({ me }: { me: MeUser }) {
             </span>
           </div>
 
-          {!current || !copy ? (
-            <Loading className="py-24" />
-          ) : (
-            <SmoothHeight>
+          {/* One height for every step, so the card never changes size; a longer step scrolls inside it. */}
+          <div className="h-[min(420px,calc(100dvh-220px))] overflow-y-auto">
+            {!current || !copy ? (
+              <Loading className="h-full" />
+            ) : (
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={current}
@@ -189,8 +190,8 @@ export default function OnboardingScreen({ me }: { me: MeUser }) {
                   </div>
                 </motion.div>
               </AnimatePresence>
-            </SmoothHeight>
-          )}
+            )}
+          </div>
 
           <footer className="flex items-center justify-between gap-3 border-t border-border px-6 py-4">
             {index > 0 ? (
@@ -212,36 +213,6 @@ export default function OnboardingScreen({ me }: { me: MeUser }) {
         </div>
       </main>
     </div>
-  )
-}
-
-/** Grows and shrinks with its content instead of jumping: between steps, and as a step's content changes. */
-function SmoothHeight({ children }: { children: React.ReactNode }) {
-  const inner = useRef<HTMLDivElement>(null)
-  // A motion value (not state), so resizing never re-renders what's inside.
-  const height = useMotionValue<number | 'auto'>('auto')
-
-  useEffect(() => {
-    const node = inner.current
-    if (!node) return
-    let measured = false
-    const observer = new ResizeObserver(([entry]) => {
-      const next = entry!.borderBoxSize[0]?.blockSize ?? node.offsetHeight
-      if (!measured) {
-        measured = true
-        height.jump(next)
-        return
-      }
-      animate(height, next, { duration: 0.3, ease: [0.22, 1, 0.36, 1] })
-    })
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [height])
-
-  return (
-    <motion.div style={{ height }} className="overflow-hidden">
-      <div ref={inner}>{children}</div>
-    </motion.div>
   )
 }
 
