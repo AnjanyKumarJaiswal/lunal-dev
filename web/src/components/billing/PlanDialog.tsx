@@ -14,10 +14,10 @@ export const SELF_HOST_PERKS = [
   'Connect any sandbox provider',
   'Terminal, previews, computer use, etc.',
   'Work saved and restored',
-  'Priority support',
   'Early access to new features',
   'Free lifetime updates',
   'Pay once',
+  'Priority support',
 ]
 
 function Perk({ children, featured = false }: { children: ReactNode; featured?: boolean }) {
