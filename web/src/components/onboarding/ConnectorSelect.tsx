@@ -48,7 +48,7 @@ export default function ConnectorSelect({
               key={item.id}
               type="button"
               onClick={() => setConnecting(item)}
-              className="relative flex flex-col items-center gap-2 rounded-xl bg-surface px-2 pt-4 pb-3 shadow-card transition-shadow hover:shadow-card-hover"
+              className="relative flex flex-col items-center gap-2 rounded-xl bg-surface px-2 pt-4 pb-3 shadow-card transition-colors hover:bg-surface-hover"
             >
               <span className="grid size-10 place-items-center rounded-xl bg-wash">{logo(item.id, 'size-5')}</span>
               <span className="text-[13px] font-medium">{item.name}</span>
@@ -73,8 +73,8 @@ export default function ConnectorSelect({
             type="button"
             {...props}
             className={cx(
-              'flex h-11 w-full items-center gap-3 rounded-xl bg-surface px-3.5 text-left text-[13.5px] shadow-card transition-shadow hover:shadow-card-hover',
-              props['aria-expanded'] && 'shadow-card-hover',
+              'flex h-11 w-full items-center gap-3 rounded-xl bg-surface px-3.5 text-left text-[13.5px] shadow-card transition-colors hover:bg-surface-hover',
+              props['aria-expanded'] && 'bg-surface-hover',
             )}
           >
             <span className="flex -space-x-1.5" aria-hidden>
