@@ -40,7 +40,7 @@ export default function AuthPage() {
           <img src="/logo.png" alt="" width={32} height={32} className="size-8 rounded-lg border border-border" />
           <h1 className="text-[22px] leading-7 font-semibold tracking-[-0.02em] text-foreground">Lunal</h1>
         </div>
-        <p className="text-[14px] text-fg-muted">Run your AI agents in the cloud</p>
+        <p className="text-[14px] text-fg-muted">Run your coding agents in the cloud</p>
       </div>
       <AuthCard
         mode={mode}
