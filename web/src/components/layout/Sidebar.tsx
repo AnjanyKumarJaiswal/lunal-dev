@@ -400,12 +400,12 @@ function PlanButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="mx-2 mb-2 flex items-center justify-between gap-2 rounded-xl bg-foreground px-3 py-2.5 text-[12.5px] font-medium text-background transition-opacity hover:opacity-90"
+        className="mx-2 mb-1.5 flex h-8 items-center justify-between gap-2 rounded-lg bg-brand px-2.5 text-[12.5px] font-medium text-[#1a1a1a] transition-[filter] hover:brightness-105"
       >
         Get Self-host
         {price && (
           <span className="tabular-nums">
-            {was && <span className="mr-1.5 line-through opacity-50">{was}</span>}
+            {was && <span className="mr-1.5 line-through opacity-55">{was}</span>}
             {price}
           </span>
         )}

@@ -101,7 +101,7 @@ What the app actually does. Where these differ from the general notes below, **t
 - One plan, Self-host, paid once through Polar. Without it everything works (keys, environments, settings) except starting a task: Send on the new task page opens the "Get the Self-host plan" dialog (`width="sm"`) instead.
 - The offer: "Self-host", a success **N% off** badge when there's a crossed-out price, and the price on the right: the crossed-out one in `--fg-subtle` with a line through, the real one at 20px semibold, then "once" in `--fg-muted`. Both prices are set in the admin dashboard; the perks as rows with a `--success` check, and a full-width primary **Get Self-host** that goes to Polar's checkout in the same tab.
 - Back from checkout (`/tasks/new?checkout=success`), the page checks every 2s until the payment lands, then a success toast.
-- Sidebar, without the plan: a **Get Self-host** button above the account row (and below Finish setup), filled `--foreground` with `--background` text, 12.5px medium, the crossed-out price at 50% then the price on the right. It opens the plan dialog.
+- Sidebar, without the plan: a **Get Self-host** button above the account row (and below Finish setup): 32px tall, rounded 8px, filled `--brand` with dark text (#1a1a1a) in both themes, 12.5px medium, the crossed-out price at 55% then the price on the right; hover brightens it a little. It opens the plan dialog.
 - Settings → **Plan** (key icon, after Appearance): the offer on a card when there's no plan; when there is, an **Active** success badge, the date it was bought, the perks, and **Receipts** (Polar's portal, new tab).
 
 **Sign-in page**
