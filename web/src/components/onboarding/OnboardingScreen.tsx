@@ -8,7 +8,8 @@ import { FcGoogle } from 'react-icons/fc'
 import { LuEllipsis, LuSparkles, LuUsers } from 'react-icons/lu'
 import { SiYcombinator } from 'react-icons/si'
 import { useLocation } from 'react-router-dom'
-import { ConnectorPicker, CredentialSummary, GithubStep } from '@/components/onboarding/Onboarding'
+import GithubConnect from '@/components/onboarding/GithubConnect'
+import { ConnectorPicker, CredentialSummary } from '@/components/onboarding/Onboarding'
 import DotColorPicker from '@/components/ui/DotColorPicker'
 import DotField from '@/components/ui/DotField'
 import { Loading } from '@/components/ui/Spinner'
@@ -52,7 +53,7 @@ const STEPS: StepId[] = ['heard', 'github', 'agent', 'sandbox', 'star']
 
 const COPY: Record<StepId, { title: string; subtitle: string }> = {
   heard: { title: 'Where did you hear about Lunal?', subtitle: 'It helps us know what’s working.' },
-  github: { title: 'Connect GitHub', subtitle: 'Pick the repos agents can clone and open pull requests on.' },
+  github: { title: 'Connect GitHub', subtitle: 'Agents clone your repos and open pull requests. You choose which repos.' },
   agent: { title: 'Add a coding agent', subtitle: 'Your own subscription or API key: Claude Code, Codex and more.' },
   sandbox: { title: 'Choose a sandbox provider', subtitle: 'The machines your agents run in. They bill to your own account.' },
   star: { title: 'One last thing', subtitle: 'Lunal is open source. A star helps more people find it.' },
@@ -177,7 +178,7 @@ export default function OnboardingScreen({ me }: { me: MeUser }) {
                     {current === 'heard' && (
                       <HeardFrom choice={choice} onChoice={setChoice} other={other} onOther={setOther} onSubmit={() => void next()} />
                     )}
-                    {current === 'github' && <GithubStep status={github.data} returnTo={location.pathname + location.search} />}
+                    {current === 'github' && <GithubConnect status={github.data} returnTo={location.pathname + location.search} />}
                     {current === 'agent' && (
                       <Connected done={done.agent} summary={<CredentialSummary kind="AGENT" credentials={credentials.data ?? []} catalog={agents.data ?? []} />}>
                         <ConnectorPicker kind="AGENT" catalog={agents.data ?? []} />
