@@ -234,6 +234,8 @@ export type ProviderErrorKind =
   | 'quota_exceeded'
   | 'timeout'
   | 'unavailable'
+  /** This machine couldn't look up the provider's address (DNS). */
+  | 'dns'
   | 'unknown'
 
 /** Normalized error every adapter throws, whatever its SDK throws. */

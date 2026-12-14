@@ -22,6 +22,12 @@ export const toHttpError = (error: ProviderError, providerName: string): HttpErr
       return new HttpError(429, 'provider_rate_limited', `${providerName} is rate limiting this account. Try again shortly.`)
     case 'quota_exceeded':
       return new HttpError(402, 'provider_quota_exceeded', clip(`${providerName}: ${error.message}`))
+    case 'dns':
+      return new HttpError(
+        503,
+        'provider_dns_failed',
+        `Couldn't reach ${providerName}: this machine's DNS couldn't look up its address. Switch to another DNS server (1.1.1.1 or 8.8.8.8) and try again.`,
+      )
     case 'timeout':
       return new HttpError(504, 'provider_timeout', `${providerName} took too long to respond.`)
     default:
