@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { IconCheck, IconClose, IconCrown } from '@/icons'
+import { IconCheck, IconCrown } from '@/icons'
 import Dialog from '@/components/ui/Dialog'
 import { cx } from '@/components/ui/cx'
 import Spinner from '@/components/ui/Spinner'
@@ -17,16 +17,10 @@ export const SELF_HOST_PERKS = [
   'Pay once, no subscription',
 ]
 
-const FREE_PERKS = ['Connect your coding agents and sandbox providers', 'Set up environments and repos', 'Connect GitHub']
-
-function Perk({ children, included = true, featured = false }: { children: ReactNode; included?: boolean; featured?: boolean }) {
+function Perk({ children, featured = false }: { children: ReactNode; featured?: boolean }) {
   return (
-    <li className={cx('flex items-start gap-2 text-[13px] leading-5', included ? 'text-foreground/80' : 'text-fg-faint')}>
-      {included ? (
-        <IconCheck className={cx('mt-0.5 size-4 shrink-0', featured ? 'text-brand' : 'text-foreground')} />
-      ) : (
-        <IconClose className="mt-0.5 size-4 shrink-0" />
-      )}
+    <li className="flex items-start gap-2 text-[13px] leading-5 text-foreground/80">
+      <IconCheck className={cx('mt-0.5 size-4 shrink-0', featured ? 'text-brand' : 'text-foreground')} />
       {children}
     </li>
   )
@@ -124,42 +118,17 @@ export function SelfHostPlan({ className }: { className?: string }) {
   )
 }
 
-/** Free: what works before paying. */
-function FreePlan() {
-  return (
-    <PlanCard
-      name="Free"
-      badge={<span className="rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-medium text-fg-muted">Current</span>}
-      price={<span className="text-[26px] font-semibold tracking-[-0.02em]">$0</span>}
-      description="Set everything up before you pay."
-      action={
-        <button type="button" disabled className="h-9 w-full rounded-lg bg-muted px-4 text-[13.5px] font-semibold text-fg-muted opacity-70">
-          Current plan
-        </button>
-      }
-    >
-      {FREE_PERKS.map((perk) => (
-        <Perk key={perk}>{perk}</Perk>
-      ))}
-      <Perk included={false}>Starting tasks</Perk>
-    </PlanCard>
-  )
-}
-
-/** The plans, side by side: offered when starting a task without one, and from the sidebar. */
+/** The Self-host plan: offered when starting a task without it, and from the sidebar. */
 export default function PlanDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      width="lg"
-      title="Choose your plan"
-      description="Set up for free. Pay once to start tasks on your own subscriptions and keys."
+      width="md"
+      title="Get the Self-host plan"
+      description="Everything is set up for free. Starting tasks needs the plan."
     >
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <FreePlan />
-        <SelfHostPlan />
-      </div>
+      <SelfHostPlan />
     </Dialog>
   )
 }
