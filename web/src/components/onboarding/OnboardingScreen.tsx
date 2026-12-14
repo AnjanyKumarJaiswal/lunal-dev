@@ -9,6 +9,7 @@ import { LuEllipsis, LuSparkles, LuUsers } from 'react-icons/lu'
 import { SiYcombinator } from 'react-icons/si'
 import { useLocation } from 'react-router-dom'
 import { ConnectorPicker, CredentialSummary, GithubStep } from '@/components/onboarding/Onboarding'
+import DotColorPicker from '@/components/ui/DotColorPicker'
 import DotField from '@/components/ui/DotField'
 import { Loading } from '@/components/ui/Spinner'
 import { cx } from '@/components/ui/cx'
@@ -119,6 +120,7 @@ export default function OnboardingScreen({ me }: { me: MeUser }) {
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-background">
       <DotField color={background.color} className="pointer-events-none fixed inset-0 size-full opacity-70 dark:opacity-50" />
+      <DotColorPicker color={background.color} className="fixed right-4 bottom-4" />
 
       <header className="relative flex items-center justify-between px-5 pt-5">
         <div className="flex items-center gap-2">

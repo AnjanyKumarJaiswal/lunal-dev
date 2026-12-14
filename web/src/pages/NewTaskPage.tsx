@@ -28,9 +28,9 @@ import PlanDialog from '@/components/billing/PlanDialog'
 import { useBilling } from '@/hooks/useBilling'
 import { toast } from '@/lib/toast'
 import AccessChip from '@/components/tasks/AccessChip'
+import DotColorPicker from '@/components/ui/DotColorPicker'
 import DotField from '@/components/ui/DotField'
-import { cx } from '@/components/ui/cx'
-import { DOT_COLORS, setBackground, useBackground } from '@/lib/background'
+import { useBackground } from '@/lib/background'
 import { useAccessMode } from '@/lib/accessMode'
 import { useHarnesses } from '@/hooks/useHarnesses'
 
@@ -141,7 +141,7 @@ export default function NewTaskPage() {
       {background.style === 'dots' && (
         <>
           <DotField color={background.color} className="absolute inset-0 z-0 size-full opacity-70 dark:opacity-50" />
-          <DotColorPicker color={background.color} />
+          <DotColorPicker color={background.color} className="absolute right-4 bottom-4" />
         </>
       )}
       <ConnectProviderDialog provider={connectingProvider} kind="SANDBOX" onClose={() => setConnectingProvider(null)} />
@@ -323,66 +323,5 @@ function LockHint({ reason }: { reason: string }) {
       <IconLock className="size-3" />
       {reason}
     </span>
-  )
-}
-
-/** Bottom right of the page: the dots' color; hover it for the choices. */
-function DotColorPicker({ color }: { color: string }) {
-  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
-  const custom = !DOT_COLORS.some((preset) => same(preset.value, color))
-  // Each choice is a dot inside a round hit area; the chosen one gets a ring inside that area, so nothing spills out.
-  const choice = (chosen: boolean) =>
-    cx(
-      'relative grid size-6 shrink-0 cursor-pointer place-items-center rounded-full transition-colors',
-      chosen ? 'ring-1 ring-foreground/50 ring-inset' : 'hover:bg-surface-hover',
-    )
-  const dot = 'size-3.5 rounded-full'
-  return (
-    <div className="group absolute right-4 bottom-4 z-20 flex items-center rounded-full border border-border bg-surface/90 p-1 shadow-card backdrop-blur">
-      <div
-        role="radiogroup"
-        aria-label="Dot color"
-        className="flex max-w-0 items-center overflow-hidden opacity-0 transition-[max-width,opacity] duration-200 ease-soft group-focus-within:max-w-72 group-focus-within:opacity-100 group-hover:max-w-72 group-hover:opacity-100 motion-reduce:transition-none"
-      >
-        <div className="flex items-center gap-0.5 pr-1">
-          {DOT_COLORS.map((preset) => {
-            const chosen = same(preset.value, color)
-            return (
-              <button
-                key={preset.value}
-                type="button"
-                role="radio"
-                aria-checked={chosen}
-                aria-label={preset.label}
-                title={preset.label}
-                onClick={() => setBackground({ color: preset.value })}
-                className={choice(chosen)}
-              >
-                <span className={dot} style={{ backgroundColor: preset.value }} />
-              </button>
-            )
-          })}
-          <label title="Any color" className={choice(custom)}>
-            <span className={cx(dot, 'bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]')} />
-            <span className="sr-only">Any color</span>
-            <input
-              type="color"
-              value={color}
-              onChange={(event) => setBackground({ color: event.target.value })}
-              className="absolute inset-0 size-full cursor-pointer opacity-0"
-            />
-          </label>
-          <span className="mx-1 h-4 w-px bg-border" aria-hidden />
-        </div>
-      </div>
-      <button
-        type="button"
-        aria-label="Dot color"
-        title="Dot color"
-        className="grid size-6 shrink-0 place-items-center rounded-full transition-colors hover:bg-surface-hover"
-      >
-        <span className="size-4 rounded-full" style={{ backgroundColor: color }} />
-      </button>
-    </div>
   )
 }
