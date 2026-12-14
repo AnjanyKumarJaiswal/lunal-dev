@@ -8,7 +8,7 @@ import { rowsClass, SettingsSection } from '@/components/settings/SettingsFrame'
 import Segmented from '@/components/ui/Segmented'
 import Spinner from '@/components/ui/Spinner'
 import { fieldClass } from '@/components/ui/classes'
-import { useAgentCatalog, useCredentials, useProviderCatalog } from '@/hooks/useProviders'
+import { machineLabel, useAgentCatalog, useCredentialSizes, useCredentials, useProviderCatalog } from '@/hooks/useProviders'
 import {
   useBackgroundImage,
   useRemoveBackground,
@@ -136,6 +136,14 @@ export function TaskDefaults({ settings }: { settings: Settings }) {
   const model = agent?.models.some((m) => m.id === settings.defaults.model) ? settings.defaults.model! : (agent?.models[0]?.id ?? '')
   const effort = agent?.efforts.includes(settings.defaults.effort ?? '') ? settings.defaults.effort! : (agent?.defaultEffort ?? '')
 
+  // The sandbox key, and the sizes it can start (those past its account's limits left out).
+  const providers = useProviderCatalog()
+  const sandboxKeys = (credentials.data ?? []).filter((c) => c.kind === 'SANDBOX' && c.status === 'VALID')
+  const sandboxKey = sandboxKeys.find((k) => k.id === settings.defaults.sandboxCredentialId) ?? sandboxKeys[0]
+  const keySizes = useCredentialSizes(sandboxKey?.id ?? '')
+  const sizes = (keySizes.data?.sizes ?? []).filter((s) => !s.unavailable)
+  const size = sizes.find((s) => s.id === settings.defaults.size)?.id ?? sizes.find((s) => s.id === 'small')?.id ?? sizes.at(-1)?.id ?? ''
+
   // Arriving from "Change defaults" scrolls here.
   useEffect(() => {
     if (location.hash === '#defaults') document.getElementById('defaults')?.scrollIntoView({ block: 'center' })
@@ -206,6 +214,39 @@ export function TaskDefaults({ settings }: { settings: Settings }) {
                 />,
               )}
           </>
+        )}
+        {sandboxKey ? (
+          <>
+            {row(
+              'Sandbox',
+              'The sandbox provider, and which of its keys.',
+              <ChipSelect
+                label="Sandbox"
+                value={sandboxKey.id}
+                onChange={(id) => save({ sandboxCredentialId: id, size: null })}
+                menuWidth="w-64"
+                options={sandboxKeys.map((k) => ({
+                  value: k.id,
+                  label: providers.data?.find((p) => p.id === k.provider)?.name ?? k.provider,
+                  hint: k.label,
+                }))}
+              />,
+            )}
+            {sizes.length > 0 &&
+              row(
+                'Machine size',
+                'CPU and memory for each task’s sandbox. Sizes your account can’t run aren’t listed.',
+                <ChipSelect
+                  label="Machine size"
+                  value={size}
+                  onChange={(next) => save({ size: next })}
+                  menuWidth="w-48"
+                  options={sizes.map((s) => ({ value: s.id, label: machineLabel(s) }))}
+                />,
+              )}
+          </>
+        ) : (
+          <p className="py-5 text-[13px] text-fg-subtle">Add a sandbox provider to pick the default sandbox.</p>
         )}
       </div>
     </SettingsSection>

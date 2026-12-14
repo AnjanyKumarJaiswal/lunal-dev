@@ -16,10 +16,10 @@ import {
   useAgentCatalog,
   withKeyModels,
   effortChoices,
+  machineLabel,
   useCredentialSizes,
   useCredentials,
   useProviderCatalog,
-  type Machine,
   type ProviderInfo,
 } from '@/hooks/useProviders'
 import { useCreateTask } from '@/hooks/useTasks'
@@ -79,7 +79,8 @@ export default function NewTaskPage() {
   const names = new Map([...(providers.data ?? []), ...(agents.data ?? [])].map((c) => [c.id, c.name]))
 
   const environment = environments.data?.find((e) => e.id === environmentId) ?? environments.data?.[0]
-  const chosenSandboxKey = sandboxKey || sandboxKeys[0]?.id || ''
+  const chosenSandboxKey =
+    sandboxKey || sandboxKeys.find((k) => k.id === defaults?.sandboxCredentialId)?.id || sandboxKeys[0]?.id || ''
   const chosenAgentKey =
     agentKey || agentKeys.find((k) => k.id === defaults?.agentCredentialId)?.id || agentKeys[0]?.id || ''
   const chosenKey = agentKeys.find((k) => k.id === chosenAgentKey)
@@ -91,9 +92,13 @@ export default function NewTaskPage() {
   const keySizes = useCredentialSizes(chosenSandboxKey)
   const { sizes, fixedSize } = keySizes.data ?? provider ?? { sizes: [] }
   const pickable = sizes.filter((s) => !s.unavailable)
-  // The pick if it's available here, else 2 CPU, else the biggest that is.
+  // The pick if it's available here, else the saved default, else 2 CPU, else the biggest that is.
   const chosenSize =
-    pickable.find((s) => s.id === size)?.id ?? pickable.find((s) => s.id === 'small')?.id ?? pickable.at(-1)?.id ?? ''
+    pickable.find((s) => s.id === size)?.id ??
+    pickable.find((s) => s.id === defaults?.size)?.id ??
+    pickable.find((s) => s.id === 'small')?.id ??
+    pickable.at(-1)?.id ??
+    ''
   const shownMachine = sizes.find((s) => s.id === chosenSize) ?? fixedSize
   const sizeLabel = shownMachine && machineLabel(shownMachine)
 
@@ -305,7 +310,6 @@ function Card({ children }: { children: React.ReactNode }) {
   return <div className="rounded-[16px] bg-tray p-1">{children}</div>
 }
 
-const machineLabel = (machine: Pick<Machine, 'cpus' | 'memoryGB'>) => `${machine.cpus} CPU / ${machine.memoryGB} GB`
 
 /** Every machine size, as the providers that can pick one offer them (4 GB per CPU). */
 const ALL_SIZES = [

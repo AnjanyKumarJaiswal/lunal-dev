@@ -265,3 +265,6 @@ export const useDestroySandbox = () => {
     onSettled: invalidate,
   })
 }
+
+/** A machine as the size menus show it: "2 CPU / 8 GB". */
+export const machineLabel = (machine: Pick<Machine, 'cpus' | 'memoryGB'>) => `${machine.cpus} CPU / ${machine.memoryGB} GB`

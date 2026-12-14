@@ -9,7 +9,14 @@ export interface Settings {
   /** Work is saved before an unused sandbox is deleted, and restored on the next message. */
   snapshotsEnabled: boolean
   /** What new tasks start with. Null = the first agent key / the agent's default. */
-  defaults: { agentCredentialId: string | null; model: string | null; effort: string | null }
+  defaults: {
+    agentCredentialId: string | null
+    model: string | null
+    effort: string | null
+    /** The sandbox key and machine size new tasks start with. */
+    sandboxCredentialId: string | null
+    size: string | null
+  }
   limits: Record<'sandboxIdleMinutes' | 'sandboxDeleteDays', { min: number; max: number }>
   /** The new task page's picture, by id, or null. */
   backgroundImage: string | null

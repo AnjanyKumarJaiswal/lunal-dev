@@ -7,13 +7,24 @@ import { prisma } from '../lib/prisma.js'
 import { deleteObject, getObject, putObject, r2Enabled } from '../lib/r2.js'
 import { requireAuth } from '../middleware/auth.js'
 import { getCredential } from '../services/credential-service.js'
+import { MACHINE_SIZES } from '../sandbox/types.js'
 import { SETTING_LIMITS, updateSandboxSettings } from '../services/sandbox-service.js'
 
 export const settingsRouter = Router()
 settingsRouter.use(requireAuth)
 
 const toSettingsDto = (
-  user: Pick<User, 'sandboxIdleMinutes' | 'sandboxDeleteDays' | 'defaultAgentCredentialId' | 'defaultModel' | 'defaultEffort' | 'backgroundImage'>,
+  user: Pick<
+    User,
+    | 'sandboxIdleMinutes'
+    | 'sandboxDeleteDays'
+    | 'defaultAgentCredentialId'
+    | 'defaultModel'
+    | 'defaultEffort'
+    | 'defaultSandboxCredentialId'
+    | 'defaultSize'
+    | 'backgroundImage'
+  >,
 ) => ({
   sandboxIdleMinutes: user.sandboxIdleMinutes,
   sandboxDeleteDays: user.sandboxDeleteDays,
@@ -22,6 +33,9 @@ const toSettingsDto = (
     agentCredentialId: user.defaultAgentCredentialId,
     model: user.defaultModel,
     effort: user.defaultEffort,
+    /** The sandbox key and machine size. */
+    sandboxCredentialId: user.defaultSandboxCredentialId,
+    size: user.defaultSize,
   },
   limits: SETTING_LIMITS,
   /** The new task page's picture, by its id (fetch it from /settings/background-image/<id>), or null. */
@@ -62,17 +76,22 @@ settingsRouter.patch('/', async (req, res) => {
           agentCredentialId: z.string().min(1).max(64).nullable().optional(),
           model: z.string().trim().max(128).nullable().optional(),
           effort: z.string().trim().max(16).nullable().optional(),
+          sandboxCredentialId: z.string().min(1).max(64).nullable().optional(),
+          size: z.enum(MACHINE_SIZES).nullable().optional(),
         })
         .optional(),
     })
     .parse(req.body)
   const { defaults, ...sandbox } = body
   if (defaults?.agentCredentialId) await getCredential(req.user!.id, defaults.agentCredentialId, 'AGENT')
+  if (defaults?.sandboxCredentialId) await getCredential(req.user!.id, defaults.sandboxCredentialId, 'SANDBOX')
   const user = await updateSandboxSettings(req.user!.id, {
     ...sandbox,
     ...(defaults?.agentCredentialId !== undefined && { defaultAgentCredentialId: defaults.agentCredentialId }),
     ...(defaults?.model !== undefined && { defaultModel: defaults.model || null }),
     ...(defaults?.effort !== undefined && { defaultEffort: defaults.effort || null }),
+    ...(defaults?.sandboxCredentialId !== undefined && { defaultSandboxCredentialId: defaults.sandboxCredentialId }),
+    ...(defaults?.size !== undefined && { defaultSize: defaults.size }),
   })
   res.json({ data: toSettingsDto(user) })
 })

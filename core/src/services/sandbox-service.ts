@@ -150,6 +150,8 @@ export const updateSandboxSettings = async (
     defaultAgentCredentialId?: string | null
     defaultModel?: string | null
     defaultEffort?: string | null
+    defaultSandboxCredentialId?: string | null
+    defaultSize?: string | null
   },
 ) => {
   const user = await prisma.user.update({ where: { id: userId }, data: input })
