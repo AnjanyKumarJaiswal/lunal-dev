@@ -10,7 +10,7 @@ import type { ConnectorInfo, Credential, CredentialKind } from '@/hooks/useProvi
 /** The ones most people pick, shown as tiles; the rest are in the dropdown. */
 const FEATURED: Record<CredentialKind, string[]> = {
   AGENT: ['claude-code', 'codex', 'opencode'],
-  SANDBOX: ['modal', 'daytona', 'vercel'],
+  SANDBOX: ['modal', 'vercel', 'sprites'],
 }
 
 /**
