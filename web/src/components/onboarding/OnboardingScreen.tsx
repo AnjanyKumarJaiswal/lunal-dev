@@ -1,0 +1,287 @@
+import { useClerk } from '@clerk/react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { useState } from 'react'
+import { FaGithub, FaStar } from 'react-icons/fa'
+import { useLocation } from 'react-router-dom'
+import { ConnectorPicker, CredentialSummary, GithubStep } from '@/components/onboarding/Onboarding'
+import DotField from '@/components/ui/DotField'
+import { Loading } from '@/components/ui/Spinner'
+import { cx } from '@/components/ui/cx'
+import { IconArrowRight, IconCheck, IconSignOut } from '@/icons'
+import { useGithubStatus } from '@/hooks/useGithub'
+import { useSaveOnboarding, type MeUser } from '@/hooks/useMe'
+import { useAgentCatalog, useCredentials, useProviderCatalog } from '@/hooks/useProviders'
+import { apiErrorMessage } from '@/lib/apiError'
+import { useBackground } from '@/lib/background'
+import { onboardingProgress } from '@/lib/onboarding'
+import { toast } from '@/lib/toast'
+
+const REPO_URL = 'https://github.com/rinkitadhana/lunal'
+
+const SOURCES = [
+  'X (Twitter)',
+  'GitHub',
+  'YouTube',
+  'Reddit',
+  'Hacker News',
+  'Google search',
+  'An AI assistant',
+  'A friend or colleague',
+] as const
+const OTHER = 'Other'
+
+type StepId = 'heard' | 'github' | 'agent' | 'sandbox' | 'star'
+const STEPS: StepId[] = ['heard', 'github', 'agent', 'sandbox', 'star']
+
+const COPY: Record<StepId, { title: string; subtitle: string }> = {
+  heard: { title: 'Where did you hear about Lunal?', subtitle: 'It helps us know what’s working.' },
+  github: { title: 'Connect GitHub', subtitle: 'Pick the repos agents can clone and open pull requests on.' },
+  agent: { title: 'Add a coding agent', subtitle: 'Your own subscription or API key: Claude Code, Codex and more.' },
+  sandbox: { title: 'Choose a sandbox provider', subtitle: 'The machines your agents run in. They bill to your own account.' },
+  star: { title: 'One last thing', subtitle: 'Lunal is open source. A star helps more people find it.' },
+}
+
+/**
+ * New accounts go through this before anything else, over the whole screen:
+ * where they heard of us, GitHub, a coding agent, a sandbox provider, then a
+ * star on the repo. It reopens where it was left (GitHub sends you away and
+ * back) until it's finished.
+ */
+export default function OnboardingScreen({ me }: { me: MeUser }) {
+  const location = useLocation()
+  const clerk = useClerk()
+  const background = useBackground()
+  const credentials = useCredentials()
+  const github = useGithubStatus()
+  const agents = useAgentCatalog()
+  const providers = useProviderCatalog()
+  const save = useSaveOnboarding()
+
+  const loading = credentials.isLoading || github.isLoading || agents.isLoading || providers.isLoading
+  const progress = onboardingProgress(credentials.data ?? [], github.data)
+  const done: Record<StepId, boolean> = {
+    heard: !!me.heardFrom,
+    // A server without the GitHub App has nothing to connect.
+    github: progress.github || github.data?.configured === false,
+    agent: progress.agent,
+    sandbox: progress.sandbox,
+    star: false,
+  }
+
+  // Opens on the first step not done yet; from then on, Back and Continue move it.
+  const [step, setStep] = useState<StepId | null>(null)
+  const current = step ?? (loading ? null : (STEPS.find((id) => !done[id]) ?? 'star'))
+  const index = current ? STEPS.indexOf(current) : 0
+
+  // Where you heard of us: a choice, or your own words for Other.
+  const saved = me.heardFrom ?? ''
+  const savedIsChoice = (SOURCES as readonly string[]).includes(saved)
+  const [choice, setChoice] = useState<string>(saved ? (savedIsChoice ? saved : OTHER) : '')
+  const [other, setOther] = useState(saved && !savedIsChoice ? saved : '')
+  const heardFrom = choice === OTHER ? other.trim() : choice
+
+  const go = (to: StepId) => setStep(to)
+
+  const next = async () => {
+    if (!current) return
+    try {
+      if (current === 'heard') {
+        if (heardFrom !== me.heardFrom) await save.mutateAsync({ heardFrom })
+      } else if (current === 'star') {
+        await save.mutateAsync({ complete: true })
+        return
+      }
+      go(STEPS[index + 1]!)
+    } catch (error) {
+      toast.error("Couldn't save that", { description: apiErrorMessage(error) })
+    }
+  }
+
+  const canContinue = current === 'heard' ? !!heardFrom : current ? done[current] || current === 'star' : false
+  const copy = current ? COPY[current] : null
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-background">
+      <DotField color={background.color} className="pointer-events-none fixed inset-0 size-full opacity-70 dark:opacity-50" />
+
+      <header className="relative flex items-center justify-between px-5 pt-5">
+        <div className="flex items-center gap-2">
+          <img src="/logo-48.webp" srcSet="/logo-48.webp 2x, /logo-72.webp 3x" alt="" width={24} height={24} className="size-6 rounded-sm" />
+          <span className="text-[15px] font-semibold tracking-[-0.01em]">Lunal</span>
+        </div>
+        <button
+          type="button"
+          onClick={() => void clerk.signOut({ redirectUrl: '/auth' })}
+          className="btn btn-ghost btn-sm text-fg-muted"
+        >
+          <IconSignOut /> Sign out
+        </button>
+      </header>
+
+      <main className="relative mx-auto flex min-h-[calc(100%-64px)] w-full max-w-xl flex-col justify-center px-4 py-10">
+        <div className="rounded-2xl bg-surface shadow-popover">
+          {/* Progress: one segment per step. */}
+          <div className="flex items-center gap-3 px-6 pt-6">
+            <div className="flex flex-1 gap-1.5" aria-hidden>
+              {STEPS.map((id, i) => (
+                <span key={id} className="h-1 flex-1 overflow-hidden rounded-full bg-wash-strong">
+                  <motion.span
+                    className="block h-full rounded-full bg-foreground"
+                    initial={false}
+                    animate={{ width: i < index || (i === index && current && done[current]) ? '100%' : '0%' }}
+                    transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+                  />
+                </span>
+              ))}
+            </div>
+            <span className="shrink-0 text-[12.5px] text-fg-subtle tabular-nums">
+              {index + 1} of {STEPS.length}
+            </span>
+          </div>
+
+          {!current || !copy ? (
+            <Loading className="py-24" />
+          ) : (
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={current}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="px-6 pt-5 pb-6"
+              >
+                <h1 className="text-xl leading-7 font-semibold tracking-[-0.015em]">{copy.title}</h1>
+                <p className="mt-1 text-[13.5px] leading-5 text-fg-muted">{copy.subtitle}</p>
+
+                <div className="mt-5">
+                  {current === 'heard' && (
+                    <HeardFrom choice={choice} onChoice={setChoice} other={other} onOther={setOther} onSubmit={() => void next()} />
+                  )}
+                  {current === 'github' && <GithubStep status={github.data} returnTo={location.pathname + location.search} />}
+                  {current === 'agent' && (
+                    <Connected done={done.agent} summary={<CredentialSummary kind="AGENT" credentials={credentials.data ?? []} catalog={agents.data ?? []} />}>
+                      <ConnectorPicker kind="AGENT" catalog={agents.data ?? []} />
+                    </Connected>
+                  )}
+                  {current === 'sandbox' && (
+                    <Connected done={done.sandbox} summary={<CredentialSummary kind="SANDBOX" credentials={credentials.data ?? []} catalog={providers.data ?? []} />}>
+                      <ConnectorPicker kind="SANDBOX" catalog={providers.data ?? []} />
+                    </Connected>
+                  )}
+                  {current === 'star' && <StarRepo />}
+                </div>
+              </motion.div>
+            </AnimatePresence>
+          )}
+
+          <footer className="flex items-center justify-between gap-3 border-t border-border px-6 py-4">
+            {index > 0 ? (
+              <button type="button" onClick={() => go(STEPS[index - 1]!)} className="btn btn-ghost btn-sm">
+                Back
+              </button>
+            ) : (
+              <span />
+            )}
+            <button
+              type="button"
+              onClick={() => void next()}
+              disabled={!canContinue || save.isPending}
+              className="btn btn-primary btn-sm"
+            >
+              {current === 'star' ? 'Start using Lunal' : 'Continue'} <IconArrowRight />
+            </button>
+          </footer>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+function HeardFrom({
+  choice,
+  onChoice,
+  other,
+  onOther,
+  onSubmit,
+}: {
+  choice: string
+  onChoice: (value: string) => void
+  other: string
+  onOther: (value: string) => void
+  onSubmit: () => void
+}) {
+  return (
+    <div>
+      <div role="radiogroup" aria-label="Where did you hear about Lunal?" className="grid gap-2 sm:grid-cols-2">
+        {[...SOURCES, OTHER].map((source) => {
+          const active = source === choice
+          return (
+            <button
+              key={source}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onChoice(source)}
+              className={cx(
+                'flex h-10 items-center justify-between rounded-xl px-3.5 text-left text-[13.5px] transition-[box-shadow,background-color] duration-150',
+                active ? 'bg-wash shadow-[0_0_0_1.5px_var(--brand)]' : 'bg-surface shadow-card hover:shadow-card-hover',
+              )}
+            >
+              {source}
+              {active && <IconCheck className="size-4" />}
+            </button>
+          )
+        })}
+      </div>
+      {choice === OTHER && (
+        <input
+          autoFocus
+          value={other}
+          onChange={(event) => onOther(event.target.value)}
+          onKeyDown={(event) => event.key === 'Enter' && other.trim() && onSubmit()}
+          maxLength={200}
+          placeholder="Tell us where"
+          className="field mt-3"
+        />
+      )}
+    </div>
+  )
+}
+
+/** A connector step: what's connected so far, above the picker to add one. */
+function Connected({ done, summary, children }: { done: boolean; summary: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-4">
+      {done && (
+        <p className="flex items-center gap-2 text-[13px] text-fg-muted">
+          <IconCheck className="size-4 text-success" />
+          <span>
+            Connected: <span className="text-foreground">{summary}</span>
+          </span>
+        </p>
+      )}
+      {children}
+    </div>
+  )
+}
+
+function StarRepo() {
+  return (
+    <a
+      href={REPO_URL}
+      target="_blank"
+      rel="noreferrer"
+      className="flex items-center gap-3.5 rounded-xl bg-surface p-4 shadow-card transition-shadow hover:shadow-card-hover"
+    >
+      <FaGithub className="size-8 shrink-0" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14px] font-medium">rinkitadhana/lunal</span>
+        <span className="block text-[12.5px] text-fg-muted">Run your coding agents in the cloud.</span>
+      </span>
+      <span className="btn btn-secondary btn-sm shrink-0">
+        <FaStar className="size-3.5 text-[#e3b341]" /> Star
+      </span>
+    </a>
+  )
+}

@@ -51,7 +51,7 @@ export default function App() {
       <Route
         path="/github/callback"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute skipOnboarding>
             <GithubCallbackPage />
           </ProtectedRoute>
         }

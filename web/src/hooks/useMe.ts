@@ -1,5 +1,5 @@
 import { useAuth as useClerkAuth } from '@clerk/react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
 
 export interface MeUser {
@@ -10,6 +10,10 @@ export interface MeUser {
   imageUrl: string | null
   role: 'USER' | 'ADMIN'
   createdAt: string
+  /** Null until onboarding is done: the app shows it before anything else. */
+  onboardedAt: string | null
+  /** Onboarding's first answer: where they heard of Lunal. */
+  heardFrom: string | null
 }
 
 /** Query key for the current-user profile (shared so mutations can patch it). */
@@ -58,4 +62,14 @@ export const useGetMe = () => {
     isError: query.isError,
     refetch,
   }
+}
+
+/** Saves onboarding's answers; `complete` finishes it (the server checks everything's connected). */
+export const useSaveOnboarding = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: { heardFrom?: string; complete?: true }) =>
+      (await api.patch('/auth/me/onboarding', input)).data.data as MeUser,
+    onSuccess: (me) => queryClient.setQueriesData({ queryKey: GET_ME_QUERY_KEY }, me),
+  })
 }

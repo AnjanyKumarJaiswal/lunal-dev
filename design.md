@@ -40,6 +40,12 @@ What the app actually does. Where these differ from the general notes below, **t
 **Sign-in**
 - The sign-in page tags the method this browser used last time (Google, GitHub or email) with a small **Last used** pill: `bg-wash-strong`, 11px, muted, at the right edge inside the button, or beside the Email label. Only on Sign in, not Sign up. A method counts once its sign-in succeeds (kept in the browser).
 
+**Onboarding** (`components/onboarding/OnboardingScreen.tsx`)
+- New accounts get onboarding over the whole screen before anything else (every signed-in page except GitHub's callback). The background is the dot field in the user's dot color; the Lunal mark top left and a ghost **Sign out** top right.
+- One centered card (`max-w-xl`, `bg-surface`, `rounded-2xl`, `shadow-popover`): a progress bar of five thin segments (`bg-wash-strong`, filled `bg-foreground`) with "2 of 5", the step's title (20px semibold) and a muted line, its content, then a footer with a hairline: Back (ghost) on the left, Continue (primary) on the right, enabled once the step is done. Steps slide and fade between each other.
+- Steps: **Where did you hear about Lunal?** (a two-column grid of choices, 40px, the chosen one ringed in the brand color with a check; Other opens a text field), **Connect GitHub**, **Add a coding agent**, **Choose a sandbox provider** (both the connector grid, with "Connected: …" above once one is), and **One last thing**: a card for the repo with a Star button (opens GitHub). Its button is **Start using Lunal**.
+- It reopens on the first step not done yet. Accounts from before onboarding existed skip it.
+
 **Loading and waiting**
 - Full-screen loading (`AppLoader`) is the **coin** (front `web/public/coin.webp`, back `coin-back.webp` with LUNAL, 128px) turning on its vertical axis (`animate-coin-spin`, 2.4s, still with reduced motion). It's built in 3D: a rim of darkened slices gives it thickness. No tilt, sheen or shadow. No spinner, no text under it.
 - **No loader on the new task page.** The task box shows at once (you can type straight away) and its menus fill in as the data arrives. The setup cards (Almost ready, Set up an environment) replace it only once the data says something is missing.

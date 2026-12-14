@@ -1,4 +1,5 @@
 import AppLoader from "@/components/shared/AppLoader"
+import OnboardingScreen from "@/components/onboarding/OnboardingScreen"
 import Button from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/Card"
 import { useGetMe } from "@/hooks/useMe"
@@ -9,7 +10,14 @@ import { useEffect } from "react"
 import { IconOffline } from "@/icons"
 import { useNavigate } from "react-router-dom"
 
-export default function ProtectedRoute({ children }: { children: React.ReactNode }) {
+export default function ProtectedRoute({
+  children,
+  skipOnboarding = false,
+}: {
+  children: React.ReactNode
+  /** Shown even before onboarding is done: GitHub's callback, which onboarding sends you through. */
+  skipOnboarding?: boolean
+}) {
   const { data: user, isLoading, isError, refetch } = useGetMe()
   const { isLoaded, isSignedIn } = useAuth()
   const clerk = useClerk()
@@ -67,6 +75,9 @@ export default function ProtectedRoute({ children }: { children: React.ReactNode
   if (!user) {
     return null
   }
+
+  // New accounts finish onboarding before anything else.
+  if (!user.onboardedAt && !skipOnboarding) return <OnboardingScreen me={user} />
 
   return <>{children}</>
 }

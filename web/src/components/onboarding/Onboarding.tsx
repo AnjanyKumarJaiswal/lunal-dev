@@ -193,7 +193,7 @@ function Step({
   )
 }
 
-function CredentialSummary({
+export function CredentialSummary({
   kind,
   credentials,
   catalog,
@@ -209,7 +209,7 @@ function CredentialSummary({
   return <>{connected.join(', ')}</>
 }
 
-function ConnectorPicker({ kind, catalog }: { kind: CredentialKind; catalog: ConnectorInfo[] }) {
+export function ConnectorPicker({ kind, catalog }: { kind: CredentialKind; catalog: ConnectorInfo[] }) {
   const [selected, setSelected] = useState<string | null>(null)
   const connector = catalog.find((c) => c.id === selected) ?? null
 
@@ -270,8 +270,9 @@ function ConnectorPicker({ kind, catalog }: { kind: CredentialKind; catalog: Con
   )
 }
 
-function GithubStep({ status }: { status: GithubStatus | undefined }) {
-  const back = () => setGithubReturnTo('/setup')
+/** Connecting GitHub: sign in, then install the app on the repos. GitHub sends you back to `returnTo`. */
+export function GithubStep({ status, returnTo = '/setup' }: { status: GithubStatus | undefined; returnTo?: string }) {
+  const back = () => setGithubReturnTo(returnTo)
 
   if (!status) return <p className="text-[13px] text-fg-muted">Couldn't load GitHub status. Refresh to try again.</p>
 
