@@ -25,7 +25,6 @@ const REPO_URL = 'https://github.com/rinkitadhana/lunal'
 
 const SOURCES = [
   'X (Twitter)',
-  'GitHub',
   'YouTube',
   'Reddit',
   'Hacker News',
@@ -38,7 +37,6 @@ const OTHER = 'Other'
 /** Each choice's mark, in its brand's color where it has one. */
 const SOURCE_ICONS: Record<string, { Icon: IconType; className?: string }> = {
   'X (Twitter)': { Icon: FaXTwitter },
-  GitHub: { Icon: FaGithub },
   YouTube: { Icon: FaYoutube, className: 'text-[#ff0033]' },
   Reddit: { Icon: FaReddit, className: 'text-[#ff4500]' },
   'Hacker News': { Icon: SiYcombinator, className: 'text-[#ff6600]' },
