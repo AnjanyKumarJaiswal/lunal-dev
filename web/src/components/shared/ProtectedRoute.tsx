@@ -3,6 +3,7 @@ import Button from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/Card"
 import { useGetMe } from "@/hooks/useMe"
 import { toast } from "@/lib/toast"
+import { confirmSignIn } from "@/lib/lastSignIn"
 import { useAuth, useClerk } from "@clerk/react"
 import { useEffect } from "react"
 import { IconOffline } from "@/icons"
@@ -25,6 +26,11 @@ export default function ProtectedRoute({ children }: { children: React.ReactNode
   // unverified account). End the session so /auth doesn't bounce straight
   // back here.
   const isRejected = isLoaded && !!isSignedIn && !isLoading && !isError && !user
+
+  // In: the method just used to sign in is the one to tag "Last used" next time.
+  useEffect(() => {
+    if (user) confirmSignIn()
+  }, [user])
 
   useEffect(() => {
     if (isLoading || isSessionSettling || isError) return

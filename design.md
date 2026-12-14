@@ -36,6 +36,9 @@ What the app actually does. Where these differ from the general notes below, **t
 - **Brand color:** `--brand`, default pink `#FF98B1`. It is used for your own chat messages (`bg-brand/10` with a 30% brand edge) and selection rings. It applies over any theme. Use `var(--brand)` for "yours / chosen", and `--accent` / `--info` for links and focus.
 - **New task background:** dots (in a chosen color), a picture of your own (stored in R2; shown `object-cover`, behind everything, not clickable), or plain.
 
+**Sign-in**
+- The sign-in page tags the method this browser used last time (Google, GitHub or email) with a small **Last used** pill: `bg-wash-strong`, 11px, muted, at the right edge inside the button, or beside the Email label. Only on Sign in, not Sign up. A method counts once its sign-in succeeds (kept in the browser).
+
 **Loading and waiting**
 - Full-screen loading (`AppLoader`) is the **coin** (front `web/public/coin.webp`, back `coin-back.webp` with LUNAL, 128px) turning on its vertical axis (`animate-coin-spin`, 2.4s, still with reduced motion). It's built in 3D: a rim of darkened slices gives it thickness. No tilt, sheen or shadow. No spinner, no text under it.
 - **No loader on the new task page.** The task box shows at once (you can type straight away) and its menus fill in as the data arrives. The setup cards (Almost ready, Set up an environment) replace it only once the data says something is missing.

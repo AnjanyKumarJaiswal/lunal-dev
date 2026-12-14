@@ -12,6 +12,7 @@ import Spinner from "@/components/ui/Spinner";
 
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/lib/toast";
+import { lastSignInMethod, noteSignInAttempt } from "@/lib/lastSignIn";
 
 export type AuthMode = "signin" | "signup";
 
@@ -35,6 +36,12 @@ const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
     sendPasswordResetCode,
     resetPassword,
   } = useAuth();
+
+  // Read once: how this browser signed in last time.
+  const [lastUsed] = useState(lastSignInMethod);
+  // Only on Sign in: on Sign up it would read as a suggestion to make a second account.
+  const tag = (method: "google" | "github" | "email") =>
+    mode === "signin" && lastUsed === method ? <LastUsed /> : null;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -102,6 +109,7 @@ const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
   };
 
   const handleGoogle = async () => {
+    noteSignInAttempt("google");
     try {
       await loginWithGoogle();
     } catch {
@@ -110,6 +118,7 @@ const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
   };
 
   const handleGithub = async () => {
+    noteSignInAttempt("github");
     try {
       await loginWithGithub();
     } catch {
@@ -122,6 +131,7 @@ const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
     if (isSubmitting) return;
 
     setIsSubmitting(true);
+    noteSignInAttempt("email");
 
     const result =
       mode === "signin"
@@ -429,19 +439,21 @@ const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
                 <button
                   type="button"
                   onClick={handleGoogle}
-                  className="btn btn-secondary w-full"
+                  className="btn btn-secondary relative w-full"
                 >
                   <FcGoogle size={18} />
                   <span>Continue with Google</span>
+                  {tag("google")}
                 </button>
 
                 <button
                   type="button"
                   onClick={handleGithub}
-                  className="btn btn-secondary w-full"
+                  className="btn btn-secondary relative w-full"
                 >
                   <FaGithub size={18} />
                   <span>Continue with GitHub</span>
+                  {tag("github")}
                 </button>
 
                 <div className="flex items-center gap-3">
@@ -457,9 +469,10 @@ const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
                   <div>
                     <label
                       htmlFor="email"
-                      className={labelClass}
+                      className={`${labelClass.replace("block", "flex")} items-center justify-between`}
                     >
                       Email
+                      {mode === "signin" && lastUsed === "email" && <LastUsed inline />}
                     </label>
                     <input
                       id="email"
@@ -563,5 +576,16 @@ const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
     </motion.div>
   );
 };
+
+/** Tags the sign-in method this browser used last time: inside a button's right edge, or inline beside a label. */
+const LastUsed = ({ inline = false }: { inline?: boolean }) => (
+  <span
+    className={`pointer-events-none rounded-full bg-wash-strong px-2 py-0.5 text-[11px] font-medium text-fg-muted ${
+      inline ? "" : "absolute top-1/2 right-2.5 -translate-y-1/2"
+    }`}
+  >
+    Last used
+  </span>
+);
 
 export default AuthCard;
