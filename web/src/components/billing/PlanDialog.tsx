@@ -14,6 +14,8 @@ export const SELF_HOST_PERKS = [
   'Any sandbox provider',
   'Terminal, files and previews',
   'Work saved and restored',
+  'Priority support',
+  'Early access to new features',
   'Pay once',
 ]
 
