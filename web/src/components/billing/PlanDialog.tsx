@@ -99,7 +99,15 @@ export function SelfHostPlan({ className }: { className?: string }) {
           {off > 0 && <span className="ml-1 self-center rounded-full bg-success-soft px-2 py-0.5 text-[12px] font-semibold text-success">{off}% off</span>}
         </>
       }
-      description={licensed ? "You have it for good." : "Get it at the launch price, before it goes up. Pay once, yours for good."}
+      description={
+        licensed ? (
+          'You have it for good.'
+        ) : (
+          <>
+            Get it at the <span className="font-medium text-brand">launch price</span>, before it goes up. Pay once, yours for good.
+          </>
+        )
+      }
       action={
         <button
           type="button"
