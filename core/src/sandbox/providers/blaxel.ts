@@ -16,8 +16,6 @@ const API = 'https://api.blaxel.ai/v0'
 const API_VERSION = '2026-09-22'
 const BASE_IMAGE = 'blaxel/base-image:latest'
 const READY_TIMEOUT_MS = 3 * 60_000
-/** Memory picks the CPU: one core per 2 GB. Rough list prices per hour. */
-const RATES = { perCpu: 0.083, perGB: 0 }
 
 interface BlaxelSandbox {
   metadata: { name: string; url?: string }
@@ -97,7 +95,7 @@ export const blaxelProvider: SandboxProvider = {
     templateLabel: 'Image',
     defaultTemplate: BASE_IMAGE,
     capabilities: { portsAtCreate: false, pauseWhenIdle: true, snapshots: false },
-    sizes: sizeOptions(RATES, (id) => ({ cpus: memoryMb(id) / 2048, memoryGB: memoryMb(id) / 1024 })),
+    sizes: sizeOptions((id) => ({ cpus: memoryMb(id) / 2048, memoryGB: memoryMb(id) / 1024 })),
     beta: true,
   },
 

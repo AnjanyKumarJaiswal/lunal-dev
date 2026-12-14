@@ -22,8 +22,6 @@ const INSTANCE: Record<MachineSize, { type: string; cpus: number; memoryGB: numb
   large: 'Not on Koyeb',
   xlarge: 'Not on Koyeb',
 }
-/** Koyeb prices per instance type; no per-CPU list price to show. */
-const RATES = { perCpu: 0, perGB: 0 }
 
 const classify = (error: unknown) => {
   if (error instanceof SandboxApiError) return statusToKind(error.status)
@@ -83,7 +81,7 @@ export const koyebProvider: SandboxProvider = {
     templateLabel: 'Image',
     defaultTemplate: BASE_IMAGE,
     capabilities: { portsAtCreate: false, pauseWhenIdle: true, snapshots: false },
-    sizes: sizeOptions(RATES, (id) => INSTANCE[id]),
+    sizes: sizeOptions((id) => INSTANCE[id]),
     beta: true,
   },
 

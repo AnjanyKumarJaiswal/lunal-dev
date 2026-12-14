@@ -43,8 +43,6 @@ const isNotFound = (error: unknown) => error instanceof APIError && error.respon
 
 /** vCPUs by size: Vercel gives 2 GB of memory per vCPU, and up to 8 vCPUs. */
 const VCPUS: Partial<Record<MachineSize, number>> = { xsmall: 1, small: 2, medium: 4, large: 8 }
-/** List prices: $0.128 per vCPU (while it computes) and $0.0212 per GB, per hour. */
-const RATES = { perCpu: 0.128, perGB: 0.0212 }
 
 /** Vercel sandboxes are addressed by name; `resume` restarts a stopped one. */
 const get = (credentials: Credentials, externalId: string, resume = true) =>
@@ -77,7 +75,7 @@ export const vercelProvider: SandboxProvider = {
     templateLabel: 'Runtime or image',
     defaultTemplate: DEFAULT_IMAGE,
     capabilities: { portsAtCreate: true, pauseWhenIdle: false, snapshots: true },
-    sizes: sizeOptions(RATES, (id) => {
+    sizes: sizeOptions((id) => {
       const vcpus = VCPUS[id]
       return vcpus ? { cpus: vcpus, memoryGB: vcpus * 2 } : 'Max 8 CPU'
     }),

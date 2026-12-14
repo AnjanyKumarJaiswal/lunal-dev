@@ -12,8 +12,6 @@ import { statusToKind, truncateOutput, withProviderErrors } from '../util.js'
  */
 
 const ID = 'sprites'
-/** List prices per hour: $0.07 per CPU and $0.04375 per GB of memory. */
-const RATES = { perCpu: 0.07, perGB: 0.04375 }
 
 const classify = (error: unknown) => {
   if (error instanceof APIError) return statusToKind(error.statusCode)
@@ -50,7 +48,7 @@ export const spritesProvider: SandboxProvider = {
     templateLabel: 'Base image',
     defaultTemplate: '',
     capabilities: { portsAtCreate: false, pauseWhenIdle: true, snapshots: false },
-    sizes: sizeOptions(RATES),
+    sizes: sizeOptions(),
     beta: true,
   },
 

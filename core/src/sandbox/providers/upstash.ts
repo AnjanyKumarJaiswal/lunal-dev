@@ -59,8 +59,6 @@ export const upstashProvider: SandboxProvider = {
     sizes: (['xsmall', 'small', 'medium', 'large', 'xlarge'] as const).map((id) => ({
       id,
       ...MACHINE_SPECS[id],
-      // Billed by active CPU time: no hourly price to show.
-      pricePerHour: 0,
       ...(SIZE[id]!.startsWith('Not') && { unavailable: SIZE[id] }),
     })),
     beta: true,

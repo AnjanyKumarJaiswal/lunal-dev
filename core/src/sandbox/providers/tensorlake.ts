@@ -10,8 +10,6 @@ import { statusToKind, truncateOutput, withProviderErrors } from '../util.js'
  */
 
 const ID = 'tensorlake'
-/** Rough list prices per hour. */
-const RATES = { perCpu: 0.0432, perGB: 0.0108 }
 
 const classify = (error: unknown) => {
   if (error instanceof RemoteAPIError) return statusToKind(error.statusCode)
@@ -54,7 +52,7 @@ export const tensorlakeProvider: SandboxProvider = {
     templateLabel: 'Image',
     defaultTemplate: '',
     capabilities: { portsAtCreate: false, pauseWhenIdle: true, snapshots: true },
-    sizes: sizeOptions(RATES),
+    sizes: sizeOptions(),
     beta: true,
   },
 

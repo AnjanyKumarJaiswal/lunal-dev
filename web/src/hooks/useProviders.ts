@@ -56,8 +56,6 @@ export type MachineSize = 'xsmall' | 'small' | 'medium' | 'large' | 'xlarge'
 export interface Machine {
   cpus: number
   memoryGB: number
-  /** The provider's list price per running hour, in USD (an estimate). */
-  pricePerHour: number
 }
 
 export interface SizeOption extends Machine {

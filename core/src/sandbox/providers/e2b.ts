@@ -8,7 +8,7 @@ import {
   TimeoutError,
 } from 'e2b'
 import { env } from '../../config/env.js'
-import { machine, MACHINE_SPECS, sizeOptions, type Credentials, type MachineSize, type SandboxProvider, type SandboxState } from '../types.js'
+import { MACHINE_SPECS, sizeOptions, type Credentials, type MachineSize, type SandboxProvider, type SandboxState } from '../types.js'
 import { statusToKind, truncateOutput, withProviderErrors } from '../util.js'
 import { E2B_TEMPLATE_SIZE } from './e2b-template.js'
 
@@ -32,8 +32,8 @@ interface E2bCloud {
   desktopTemplate?: string
   /** Whether our template is resizable; otherwise it has its default size (E2B_TEMPLATE_SIZE). */
   resizable?: boolean
-  /** CPU and memory of the base image (a fixed size), and the list prices per hour. */
-  machine: { cpus: number; memoryGB: number; perCpu: number; perGB: number }
+  /** CPU and memory of the base image (a fixed size). */
+  machine: { cpus: number; memoryGB: number }
   /** How long a sandbox may run at a stretch. */
   maxTimeoutMs: number
   snapshots: boolean
@@ -83,11 +83,11 @@ export const makeE2bProvider = (cloud: E2bCloud): SandboxProvider => {
       defaultTemplate: DESKTOP_TEMPLATE ?? BASE_TEMPLATE,
       capabilities: { portsAtCreate: false, pauseWhenIdle: true, snapshots: cloud.snapshots },
       // A resizable template: every size that fits it. Otherwise one fixed size: our template's, or the base image's.
-      sizes: resizable ? sizeOptions(cloud.machine, sizeOn) : [],
+      sizes: resizable ? sizeOptions(sizeOn) : [],
       ...(!resizable && {
         fixedSize: DESKTOP_TEMPLATE
-          ? machine(cloud.machine, E2B_TEMPLATE_SIZE.cpuCount, E2B_TEMPLATE_SIZE.memoryMB / 1024)
-          : machine(cloud.machine, cloud.machine.cpus, cloud.machine.memoryGB),
+          ? { cpus: E2B_TEMPLATE_SIZE.cpuCount, memoryGB: E2B_TEMPLATE_SIZE.memoryMB / 1024 }
+          : { cpus: cloud.machine.cpus, memoryGB: cloud.machine.memoryGB },
       }),
     },
 
@@ -224,8 +224,8 @@ export const e2bProvider = makeE2bProvider({
   // Our public template: the sandbox image, with the daemon.
   desktopTemplate: env.E2B_DESKTOP_TEMPLATE,
   resizable: env.E2B_TEMPLATE_RESIZABLE,
-  // E2B's base image: 2 CPU, 512 MB. List prices: $0.0504 per vCPU and $0.0162 per GiB, per hour.
-  machine: { cpus: 2, memoryGB: 0.5, perCpu: 0.0504, perGB: 0.0162 },
+  // E2B's base image: 2 CPU, 512 MB.
+  machine: { cpus: 2, memoryGB: 0.5 },
   // E2B caps how long a sandbox runs at a stretch: 1 hour on Hobby (24 on Pro).
   maxTimeoutMs: 60 * 60_000,
   snapshots: true,

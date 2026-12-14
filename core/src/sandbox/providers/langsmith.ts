@@ -10,8 +10,6 @@ import { truncateOutput, withProviderErrors } from '../util.js'
 
 const ID = 'langsmith'
 const US = 'https://api.smith.langchain.com'
-/** LangSmith bills per resource; no list price to show. */
-const RATES = { perCpu: 0, perGB: 0 }
 const DISK_BYTES = 20 * 1024 ** 3
 
 // The SDK's error classes aren't exported; their names are.
@@ -80,7 +78,7 @@ export const langsmithProvider: SandboxProvider = {
     templateLabel: 'Snapshot name',
     defaultTemplate: '',
     capabilities: { portsAtCreate: false, pauseWhenIdle: true, snapshots: true },
-    sizes: sizeOptions(RATES),
+    sizes: sizeOptions(),
     beta: true,
   },
 

@@ -14,8 +14,6 @@ import { env } from '../../config/env.js'
 
 const ID = 'northflank'
 const IMAGE = env.SANDBOX_IMAGE
-/** Northflank's list prices per hour. */
-const RATES = { perCpu: 0.01667, perGB: 0.00833 }
 
 /** Our sizes on Northflank's compute plans. */
 const PLANS: Record<MachineSize, string> = {
@@ -79,7 +77,7 @@ export const northflankProvider: SandboxProvider = {
     templateLabel: 'Image',
     defaultTemplate: IMAGE,
     capabilities: { portsAtCreate: false, pauseWhenIdle: false, snapshots: false },
-    sizes: sizeOptions(RATES),
+    sizes: sizeOptions(),
     beta: true,
   },
 

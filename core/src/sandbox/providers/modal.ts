@@ -16,8 +16,6 @@ const APP_NAME = 'lunal-sandboxes'
 /** Our sandbox image, with the daemon. */
 const DEFAULT_IMAGE = env.SANDBOX_IMAGE
 /** Modal counts physical cores, two vCPUs each; memory in MiB. Small unless picked. */
-/** Sandbox list prices: $0.1419 per physical core (two vCPUs) and $0.024 per GiB, per hour. */
-const RATES = { perCpu: 0.071, perGB: 0.024 }
 const resources = (size: MachineSize = 'small') => ({
   cpu: MACHINE_SPECS[size].cpus / 2,
   memoryMiB: MACHINE_SPECS[size].memoryGB * 1024,
@@ -93,7 +91,7 @@ export const modalProvider: SandboxProvider = {
     templateLabel: 'Container image',
     defaultTemplate: DEFAULT_IMAGE,
     capabilities: { portsAtCreate: true, pauseWhenIdle: false, snapshots: true },
-    sizes: sizeOptions(RATES),
+    sizes: sizeOptions(),
   },
 
   verify: (credentials) =>

@@ -13,8 +13,6 @@ import { MACHINE_SPECS, ProviderError, sizeOptions, type Credentials, type Sandb
 import { statusToKind, truncateOutput, withProviderErrors } from '../util.js'
 
 const ID = 'daytona'
-/** List prices: $0.0504 per vCPU and $0.0162 per GiB, per hour. */
-const RATES = { perCpu: 0.0504, perGB: 0.0162 }
 const DEFAULT_API_URL = 'https://app.daytona.io/api'
 
 const classify = (error: unknown) => {
@@ -84,7 +82,7 @@ export const daytonaProvider: SandboxProvider = {
     // Blank: our sandbox image, at the size picked. A named snapshot fixes its own size.
     defaultTemplate: '',
     capabilities: { portsAtCreate: false, pauseWhenIdle: true, snapshots: true },
-    sizes: sizeOptions(RATES),
+    sizes: sizeOptions(),
   },
 
   verify: (credentials) =>

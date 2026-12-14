@@ -11,8 +11,6 @@ import { statusToKind, truncateOutput, withProviderErrors } from '../util.js'
 const ID = 'unikraft'
 const IMAGE = 'debian-slim:latest'
 const DEFAULT_METRO = 'fra'
-/** Unikraft bills per resource; no list price to show. */
-const RATES = { perCpu: 0, perGB: 0 }
 
 const call = <T>(fn: () => Promise<T>) =>
   withProviderErrors(ID, (error) => (error instanceof UnikraftCloudError ? statusToKind(error.status) : undefined), fn)
@@ -72,7 +70,7 @@ export const unikraftProvider: SandboxProvider = {
     templateLabel: 'Image',
     defaultTemplate: IMAGE,
     capabilities: { portsAtCreate: false, pauseWhenIdle: false, snapshots: false },
-    sizes: sizeOptions(RATES),
+    sizes: sizeOptions(),
     beta: true,
   },
 

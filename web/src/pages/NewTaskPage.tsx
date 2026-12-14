@@ -242,16 +242,16 @@ export default function NewTaskPage() {
                                   id: s.id,
                                   label: machineLabel(s),
                                   disabled: !!s.unavailable,
-                                  hint: <SizeHint price={s.pricePerHour} locked={s.unavailable} />,
+                                  hint: s.unavailable ? <LockHint reason={s.unavailable} /> : undefined,
                                 }))
                               : // The provider's template fixes the size: that one machine, then every other size, locked.
                                 [
-                                  { id: 'fixed', label: machineLabel(fixedSize!), hint: <SizeHint price={fixedSize!.pricePerHour} /> },
+                                  { id: 'fixed', label: machineLabel(fixedSize!) },
                                   ...ALL_SIZES.filter((s) => s.cpus !== fixedSize!.cpus || s.memoryGB !== fixedSize!.memoryGB).map((s) => ({
                                     id: `locked:${s.cpus}-${s.memoryGB}`,
                                     label: machineLabel(s),
                                     disabled: true,
-                                    hint: <SizeHint price={0} locked={`${provider?.name ?? 'It'}: needs a template at this size`} />,
+                                    hint: <LockHint reason={`${provider?.name ?? 'It'}: needs a template at this size`} />,
                                   })),
                                 ],
                             selected: sizes.length ? chosenSize : 'fixed',
@@ -316,18 +316,12 @@ const ALL_SIZES = [
   { cpus: 16, memoryGB: 64 },
 ]
 
-/** A size's price per hour, and a lock with the reason when it can't be picked. */
-function SizeHint({ price, locked }: { price: number; locked?: string }) {
+/** Why a size can't be picked, as a lock chip. */
+function LockHint({ reason }: { reason: string }) {
   return (
-    <span className="flex items-center gap-2">
-      {/* No price when the provider doesn't list one per CPU and memory. */}
-      {price > 0 && <span className="tabular-nums">${price.toFixed(2)}/hr</span>}
-      {locked && (
-        <span className="flex items-center gap-1 rounded-full border border-border px-1.5 py-px text-[11px] text-fg-muted">
-          <IconLock className="size-3" />
-          {locked}
-        </span>
-      )}
+    <span className="flex items-center gap-1 rounded-full border border-border px-1.5 py-px text-[11px] text-fg-muted">
+      <IconLock className="size-3" />
+      {reason}
     </span>
   )
 }

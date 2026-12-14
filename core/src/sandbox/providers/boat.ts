@@ -10,8 +10,6 @@ import { statusToKind, truncateOutput, withProviderErrors } from '../util.js'
 
 const ID = 'boat'
 const BASE = 'https://boat.dev/api/v1'
-/** Boat bills per machine type; no per-CPU list price to show. */
-const RATES = { perCpu: 0, perGB: 0 }
 
 /** Our sizes on Boat's machine types. */
 const TYPES: Record<MachineSize, 'small' | 'default' | 'large' | 'xlarge' | undefined> = {
@@ -59,7 +57,7 @@ export const boatProvider: SandboxProvider = {
     templateLabel: 'Environment',
     defaultTemplate: '',
     capabilities: { portsAtCreate: false, pauseWhenIdle: false, snapshots: false },
-    sizes: sizeOptions(RATES, (id) => (TYPES[id] ? MACHINE_SPECS[id] : 'Not on Boat')),
+    sizes: sizeOptions((id) => (TYPES[id] ? MACHINE_SPECS[id] : 'Not on Boat')),
     beta: true,
   },
 

@@ -65,8 +65,6 @@ export const MACHINE_SPECS: Record<MachineSize, { cpus: number; memoryGB: number
 export interface Machine {
   cpus: number
   memoryGB: number
-  /** The provider's list price per running hour, in USD: an estimate (storage, network and discounts aside). 0 when it has no such price. */
-  pricePerHour: number
 }
 
 export interface SizeOption extends Machine {
@@ -75,32 +73,19 @@ export interface SizeOption extends Machine {
   unavailable?: string
 }
 
-/** A provider's list prices, per hour. */
-export interface Rates {
-  perCpu: number
-  perGB: number
-}
-
-export const machine = (rates: Rates, cpus: number, memoryGB: number): Machine => ({
-  cpus,
-  memoryGB,
-  pricePerHour: Math.round((cpus * rates.perCpu + memoryGB * rates.perGB) * 1000) / 1000,
-})
-
 /**
  * All sizes on a provider: as specified, or as `adapt` maps a size to what
  * the provider runs, or the reason it can't run it.
  */
 export const sizeOptions = (
-  rates: Rates,
   adapt: (id: MachineSize) => { cpus: number; memoryGB: number } | string = (id) => MACHINE_SPECS[id],
 ): SizeOption[] =>
   MACHINE_SIZES.map((id) => {
     const adapted = adapt(id)
     if (typeof adapted === 'string') {
-      return { id, ...machine(rates, MACHINE_SPECS[id].cpus, MACHINE_SPECS[id].memoryGB), unavailable: adapted }
+      return { id, cpus: MACHINE_SPECS[id].cpus, memoryGB: MACHINE_SPECS[id].memoryGB, unavailable: adapted }
     }
-    return { id, ...machine(rates, adapted.cpus, adapted.memoryGB) }
+    return { id, cpus: adapted.cpus, memoryGB: adapted.memoryGB }
   })
 
 /** Locks the sizes bigger than an account's limits. */

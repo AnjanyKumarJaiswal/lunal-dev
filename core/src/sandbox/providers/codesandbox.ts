@@ -9,8 +9,6 @@ import { truncateOutput, withProviderErrors } from '../util.js'
  */
 
 const ID = 'codesandbox'
-/** CodeSandbox bills credits per tier; no per-CPU list price to show. */
-const RATES = { perCpu: 0, perGB: 0 }
 /** Hibernation's bounds, in seconds. */
 const HIBERNATE_MIN_S = 60
 const HIBERNATE_MAX_S = 86_400
@@ -67,7 +65,7 @@ export const codesandboxProvider: SandboxProvider = {
     templateLabel: 'Template ID',
     defaultTemplate: '',
     capabilities: { portsAtCreate: false, pauseWhenIdle: true, snapshots: false },
-    sizes: sizeOptions(RATES, (id) => ({ cpus: TIERS[id].cpuCores, memoryGB: TIERS[id].memoryGiB })),
+    sizes: sizeOptions((id) => ({ cpus: TIERS[id].cpuCores, memoryGB: TIERS[id].memoryGiB })),
     beta: true,
   },
 

@@ -12,8 +12,6 @@ import { env } from '../../config/env.js'
 const ID = 'maritime'
 /** Lunal's sandbox image (a public container image, which Maritime takes as `from`): the daemon's in it. */
 const BASE = env.SANDBOX_IMAGE
-/** Maritime bills per size preset; no per-CPU list price to show. */
-const RATES = { perCpu: 0, perGB: 0 }
 /** Maritime's bounds on the idle timeout, in seconds. */
 const IDLE_MIN_S = 60
 const IDLE_MAX_S = 86_400
@@ -63,7 +61,7 @@ export const maritimeProvider: SandboxProvider = {
     templateLabel: 'Template or image',
     defaultTemplate: BASE,
     capabilities: { portsAtCreate: false, pauseWhenIdle: true, snapshots: true },
-    sizes: sizeOptions(RATES),
+    sizes: sizeOptions(),
     beta: true,
   },
 

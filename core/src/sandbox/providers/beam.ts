@@ -16,8 +16,6 @@ import { env } from '../../config/env.js'
 
 const ID = 'beam'
 const GATEWAY = 'https://app.beam.cloud'
-/** Beam's list prices per hour. */
-const RATES = { perCpu: 0.19, perGB: 0.02 }
 const POLL_MS = 1_000
 
 type Reply = { ok?: boolean; errorMsg?: string }
@@ -80,7 +78,7 @@ export const beamProvider: SandboxProvider = {
     templateLabel: 'Image',
     defaultTemplate: env.SANDBOX_IMAGE,
     capabilities: { portsAtCreate: false, pauseWhenIdle: false, snapshots: true },
-    sizes: sizeOptions(RATES),
+    sizes: sizeOptions(),
     beta: true,
   },
 

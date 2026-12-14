@@ -14,8 +14,6 @@ const API = 'https://cloud.morph.so/api'
 const BASE_IMAGE = 'morphvm-minimal'
 const DISK_MB = 20 * 1024
 const READY_TIMEOUT_MS = 3 * 60_000
-/** Morph bills in its own compute units; no per-CPU list price to show. */
-const RATES = { perCpu: 0, perGB: 0 }
 
 interface Instance {
   id: string
@@ -54,7 +52,7 @@ export const morphProvider: SandboxProvider = {
     templateLabel: 'Base image',
     defaultTemplate: BASE_IMAGE,
     capabilities: { portsAtCreate: false, pauseWhenIdle: true, snapshots: true },
-    sizes: sizeOptions(RATES),
+    sizes: sizeOptions(),
     beta: true,
   },
 

@@ -13,8 +13,6 @@ import { env } from '../../config/env.js'
 const ID = 'islo'
 const COMPUTE = 'https://ca.compute.islo.dev'
 const API_VERSION = '2026-09-15'
-/** Islo bills per resource; no list price to show. */
-const RATES = { perCpu: 0, perGB: 0 }
 const DISK_GB = 20
 const POLL_MS = 1_000
 
@@ -77,7 +75,7 @@ export const isloProvider: SandboxProvider = {
     templateLabel: 'Image',
     defaultTemplate: env.SANDBOX_IMAGE,
     capabilities: { portsAtCreate: false, pauseWhenIdle: true, snapshots: false },
-    sizes: sizeOptions(RATES),
+    sizes: sizeOptions(),
     beta: true,
   },
 

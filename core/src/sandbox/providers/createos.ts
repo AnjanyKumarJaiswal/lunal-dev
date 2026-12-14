@@ -18,8 +18,6 @@ import { statusToKind, truncateOutput, withProviderErrors } from '../util.js'
 
 const ID = 'createos'
 const ROOTFS = 'devbox:1'
-/** CreateOS bills per shape; no per-CPU list price to show. */
-const RATES = { perCpu: 0, perGB: 0 }
 
 const classify = (error: unknown) => {
   if (error instanceof CreateosSandboxAuthError) return 'auth'
@@ -75,7 +73,7 @@ export const createosProvider: SandboxProvider = {
     templateLabel: 'Root filesystem',
     defaultTemplate: ROOTFS,
     capabilities: { portsAtCreate: false, pauseWhenIdle: true, snapshots: true },
-    sizes: sizeOptions(RATES),
+    sizes: sizeOptions(),
     beta: true,
   },
 
