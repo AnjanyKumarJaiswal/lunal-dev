@@ -51,7 +51,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
           onClick={onNavigate}
           className="flex h-8 items-center gap-2 rounded-lg px-0.5 text-[15px] font-semibold tracking-[-0.015em]"
         >
-          <img src="/logo.png" alt="" width={24} height={24} className="size-6 shrink-0 rounded-sm" />
+          <img src="/logo-48.webp" srcSet="/logo-48.webp 2x, /logo-72.webp 3x" alt="" width={24} height={24} className="size-6 shrink-0 rounded-sm" />
           Lunal
         </Link>
         <span className="flex-1" />
