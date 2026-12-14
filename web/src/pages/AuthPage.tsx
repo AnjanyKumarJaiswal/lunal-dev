@@ -1,6 +1,6 @@
 import { useAuth } from '@clerk/react'
 import { Navigate, useSearchParams } from 'react-router-dom'
-import { FaDiscord } from 'react-icons/fa'
+import { FaDiscord, FaGithub } from 'react-icons/fa'
 import { SiGithubsponsors } from 'react-icons/si'
 import AuthCard, { type AuthMode } from '@/components/auth/AuthCard'
 import AppLoader from '@/components/shared/AppLoader'
@@ -8,6 +8,7 @@ import AppLoader from '@/components/shared/AppLoader'
 const LINKS = [
   { label: 'Sponsor on GitHub', href: 'https://github.com/sponsors/rinkitadhana', Icon: SiGithubsponsors },
   { label: 'Join the Discord', href: 'https://discord.gg/3jJSy3HWX9', Icon: FaDiscord },
+  { label: 'Lunal on GitHub', href: 'https://github.com/rinkitadhana/lunal', Icon: FaGithub },
 ]
 
 export default function AuthPage() {
