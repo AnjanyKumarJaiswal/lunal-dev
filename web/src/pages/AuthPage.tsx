@@ -13,12 +13,12 @@ export default function AuthPage() {
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <img src="/logo.png" alt="" width={44} height={44} className="size-11 rounded-xl border border-border" />
-        <div>
+      <div className="flex flex-col items-center gap-1.5 text-center">
+        <div className="flex items-center gap-2.5">
+          <img src="/logo.png" alt="" width={32} height={32} className="size-8 rounded-lg border border-border" />
           <h1 className="text-[22px] leading-7 font-semibold tracking-[-0.02em] text-foreground">Lunal</h1>
-          <p className="mt-1 text-[14px] text-fg-muted">Run your AI agents in the cloud</p>
         </div>
+        <p className="text-[14px] text-fg-muted">Run your AI agents in the cloud</p>
       </div>
       <AuthCard
         mode={mode}
