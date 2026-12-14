@@ -12,7 +12,7 @@ export const SELF_HOST_PERKS = [
   'Unlimited tasks',
   'Connect any coding agent',
   'Connect any sandbox provider',
-  'Terminal, previews, computer use',
+  'Terminal, previews, computer use, etc.',
   'Work saved and restored',
   'Priority support',
   'Early access to new features',
