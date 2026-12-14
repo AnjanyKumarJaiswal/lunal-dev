@@ -7,6 +7,7 @@ import { FaXTwitter } from 'react-icons/fa6'
 import { FcGoogle } from 'react-icons/fc'
 import { LuEllipsis, LuSparkles, LuUsers } from 'react-icons/lu'
 import { SiYcombinator } from 'react-icons/si'
+import { useQuery } from '@tanstack/react-query'
 import { useLocation } from 'react-router-dom'
 import GithubConnect from '@/components/onboarding/GithubConnect'
 import ConnectorSelect from '@/components/onboarding/ConnectorSelect'
@@ -23,7 +24,8 @@ import { useBackground } from '@/lib/background'
 import { onboardingProgress } from '@/lib/onboarding'
 import { toast } from '@/lib/toast'
 
-const REPO_URL = 'https://github.com/rinkitadhana/lunal'
+const REPO = 'rinkitadhana/lunal'
+const REPO_URL = `https://github.com/${REPO}`
 
 const SOURCES = [
   'X (Twitter)',
@@ -56,7 +58,7 @@ const COPY: Record<StepId, { title: string; subtitle: string }> = {
   github: { title: 'Connect GitHub', subtitle: 'Agents clone your repos and open pull requests. You choose which repos.' },
   agent: { title: 'Add a coding agent', subtitle: 'Your own subscription or API key: Claude Code, Codex and more.' },
   sandbox: { title: 'Choose a sandbox provider', subtitle: 'The machines your agents run in. They bill to your own account.' },
-  star: { title: 'One last thing', subtitle: 'Lunal is open source. A star helps more people find it.' },
+  star: { title: 'One last thing', subtitle: 'If Lunal looks useful, a star on GitHub helps more people find it.' },
 }
 
 /**
@@ -283,22 +285,55 @@ function HeardFrom({
   )
 }
 
+/** The repo's star count, from GitHub's public API. Null until it loads, or if it can't. */
+const useStarCount = () =>
+  useQuery({
+    queryKey: ['lunal-repo-stars'],
+    queryFn: async () => {
+      const response = await fetch(`https://api.github.com/repos/${REPO}`, { headers: { accept: 'application/vnd.github+json' } })
+      if (!response.ok) return null
+      const repo = (await response.json()) as { stargazers_count?: number }
+      return typeof repo.stargazers_count === 'number' ? repo.stargazers_count : null
+    },
+    staleTime: 10 * 60_000,
+    retry: false,
+  })
+
+const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
+
+/** The last step: Lunal's mark with a star on it, the repo, and a GitHub-style Star button with the count. */
 function StarRepo() {
+  const stars = useStarCount()
+  const [starred, setStarred] = useState(false)
   return (
-    <a
-      href={REPO_URL}
-      target="_blank"
-      rel="noreferrer"
-      className="flex items-center gap-3.5 rounded-xl bg-surface p-4 shadow-card transition-shadow hover:shadow-card-hover"
-    >
-      <FaGithub className="size-8 shrink-0" />
-      <span className="min-w-0 flex-1">
-        <span className="block text-[14px] font-medium">rinkitadhana/lunal</span>
-        <span className="block text-[12.5px] text-fg-muted">Run your coding agents in the cloud.</span>
+    <div className="flex flex-col items-center pt-1 text-center">
+      <span className="relative grid size-14 place-items-center rounded-2xl bg-surface shadow-card">
+        <img src="/logo-80.webp" srcSet="/logo-80.webp 2x, /logo-120.webp 3x" alt="" width={32} height={32} className="size-8 rounded-md" />
+        <span className="absolute -right-1.5 -bottom-1.5 grid size-6 place-items-center rounded-full bg-surface shadow-card">
+          <FaStar className="size-3.5 text-[#e3b341]" />
+        </span>
       </span>
-      <span className="btn btn-secondary btn-sm shrink-0">
-        <FaStar className="size-3.5 text-[#e3b341]" /> Star
-      </span>
-    </a>
+      <p className="mt-3 text-[14px] font-medium">{REPO}</p>
+      <p className="mt-0.5 text-[12.5px] text-fg-muted">Free and open source. Run your coding agents in the cloud.</p>
+
+      <a
+        href={REPO_URL}
+        target="_blank"
+        rel="noreferrer"
+        onClick={() => setStarred(true)}
+        className="mt-5 inline-flex h-9 items-stretch overflow-hidden rounded-[9px] bg-surface text-[13px] font-medium shadow-card transition-colors hover:bg-surface-hover"
+      >
+        <span className="flex items-center gap-2 px-3.5">
+          <FaGithub className="size-4" />
+          {starred ? 'Thanks for the star!' : 'Star on GitHub'}
+        </span>
+        {stars.data != null && (
+          <span className="flex items-center gap-1.5 border-l border-border px-3 text-fg-muted tabular-nums">
+            <FaStar className={cx('size-3', starred ? 'text-[#e3b341]' : 'text-fg-subtle')} />
+            {compact.format(stars.data)}
+          </span>
+        )}
+      </a>
+    </div>
   )
 }
