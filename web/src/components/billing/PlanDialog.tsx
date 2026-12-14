@@ -10,13 +10,13 @@ import { toast } from '@/lib/toast'
 /** What the Self-host plan gives. */
 export const SELF_HOST_PERKS = [
   'Unlimited tasks',
-  'Your own agent subscriptions',
-  'Any sandbox provider',
+  'Connect any coding agent',
+  'Connect any sandbox provider',
   'Terminal, files and previews',
   'Work saved and restored',
   'Priority support',
   'Early access to new features',
-  'All future updates',
+  'Free lifetime updates',
   'Pay once',
 ]
 
