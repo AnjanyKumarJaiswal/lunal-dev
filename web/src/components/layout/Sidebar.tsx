@@ -28,6 +28,8 @@ import Button, { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import Dialog from '@/components/ui/Dialog'
 import FeedbackMenu from '@/components/layout/FeedbackMenu'
+import PlanDialog from '@/components/billing/PlanDialog'
+import { formatPrice, useBilling } from '@/hooks/useBilling'
 import Menu, { MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/Menu'
 import { SubRow } from '@/components/tasks/NestedMenu'
 import { FaXTwitter } from 'react-icons/fa6'
@@ -134,6 +136,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
       </div>
 
       <SetupProgress onNavigate={onNavigate} />
+      <PlanButton />
       <UserRow />
     </div>
   )
@@ -381,6 +384,34 @@ function SetupProgress({ onNavigate }: { onNavigate?: () => void }) {
         />
       </span>
     </Link>
+  )
+}
+
+/** Without the Self-host plan: a button above the account row that opens the plan. */
+function PlanButton() {
+  const billing = useBilling()
+  const [open, setOpen] = useState(false)
+  const data = billing.data
+  if (!data?.enabled || data.licensed) return null
+  const price = formatPrice(data.price)
+  const was = data.price && data.originalPrice > data.price.amount ? formatPrice({ amount: data.originalPrice, currency: data.price.currency }) : null
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mx-2 mb-2 flex items-center justify-between gap-2 rounded-xl bg-foreground px-3 py-2.5 text-[12.5px] font-medium text-background transition-opacity hover:opacity-90"
+      >
+        Get Self-host
+        {price && (
+          <span className="tabular-nums">
+            {was && <span className="mr-1.5 line-through opacity-50">{was}</span>}
+            {price}
+          </span>
+        )}
+      </button>
+      <PlanDialog open={open} onClose={() => setOpen(false)} />
+    </>
   )
 }
 
