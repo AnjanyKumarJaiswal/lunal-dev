@@ -100,6 +100,7 @@ What the app actually does. Where these differ from the general notes below, **t
 **Sign-in page**
 - Above the card, outside it and left-aligned with the card's edge: the logo (32px, rounded 8px, hairline border) beside **Lunal** at 22px semibold, and below them the tagline "Run your AI agents in the cloud" in `--fg-muted`. The card has no header of its own.
 - No theme switch on this page: it follows the system or the saved choice.
+- Top right: GitHub Sponsors and Discord as 32px icon links (16px glyph, `--fg-muted`, hover `--surface-hover` and `--foreground`), opening in a new tab.
 
 ---
 

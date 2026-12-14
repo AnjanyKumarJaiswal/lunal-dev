@@ -1,7 +1,14 @@
 import { useAuth } from '@clerk/react'
 import { Navigate, useSearchParams } from 'react-router-dom'
+import { FaDiscord } from 'react-icons/fa'
+import { SiGithubsponsors } from 'react-icons/si'
 import AuthCard, { type AuthMode } from '@/components/auth/AuthCard'
 import AppLoader from '@/components/shared/AppLoader'
+
+const LINKS = [
+  { label: 'Sponsor on GitHub', href: 'https://github.com/sponsors/rinkitadhana', Icon: SiGithubsponsors },
+  { label: 'Join the Discord', href: 'https://discord.gg/3jJSy3HWX9', Icon: FaDiscord },
+]
 
 export default function AuthPage() {
   const { isLoaded, isSignedIn } = useAuth()
@@ -13,6 +20,21 @@ export default function AuthPage() {
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4">
+      <nav className="fixed top-4 right-4 flex items-center gap-1">
+        {LINKS.map(({ label, href, Icon }) => (
+          <a
+            key={label}
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={label}
+            title={label}
+            className="flex size-8 items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+          >
+            <Icon className="size-4" />
+          </a>
+        ))}
+      </nav>
       <div className="flex w-full max-w-[380px] flex-col items-start gap-1.5 px-1.5">
         <div className="flex items-center gap-2.5">
           <img src="/logo.png" alt="" width={32} height={32} className="size-8 rounded-lg border border-border" />
