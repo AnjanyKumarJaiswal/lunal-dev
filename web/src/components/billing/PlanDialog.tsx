@@ -16,6 +16,7 @@ export const SELF_HOST_PERKS = [
   'Work saved and restored',
   'Priority support',
   'Early access to new features',
+  'All future updates',
   'Pay once',
 ]
 
