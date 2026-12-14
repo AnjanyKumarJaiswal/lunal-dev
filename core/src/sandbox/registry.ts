@@ -22,7 +22,7 @@ import { vercelProvider } from './providers/vercel.js'
 import type { SandboxProvider } from './types.js'
 
 /**
- * Every supported provider, in the order Settings lists them. Adding one =
+ * Every supported provider, in the order Settings lists them: alphabetical, by name. Adding one =
  * write an adapter and list it here. Any Linux machine with a way to run a
  * command works: the daemon is installed at start where the image lacks it.
  */
@@ -30,27 +30,27 @@ import type { SandboxProvider } from './types.js'
 // build resizable ones. Its adapter (providers/e2b.ts) is kept: listing
 // e2bProvider here again turns it back on.
 const providers: SandboxProvider[] = [
-  daytonaProvider,
-  modalProvider,
-  vercelProvider,
-  spritesProvider,
-  blaxelProvider,
-  morphProvider,
-  freestyleProvider,
-  koyebProvider,
-  upstashProvider,
-  tensorlakeProvider,
-  maritimeProvider,
-  beamProvider,
-  codesandboxProvider,
-  northflankProvider,
-  createosProvider,
-  superserveProvider,
-  boatProvider,
-  langsmithProvider,
-  unikraftProvider,
-  isloProvider,
   agent37Provider,
+  beamProvider,
+  blaxelProvider,
+  boatProvider,
+  codesandboxProvider,
+  createosProvider,
+  daytonaProvider,
+  freestyleProvider,
+  isloProvider,
+  koyebProvider,
+  langsmithProvider,
+  maritimeProvider,
+  modalProvider,
+  morphProvider,
+  northflankProvider,
+  spritesProvider,
+  superserveProvider,
+  tensorlakeProvider,
+  unikraftProvider,
+  upstashProvider,
+  vercelProvider,
 ]
 
 const byId = new Map(providers.map((provider) => [provider.info.id, provider]))
