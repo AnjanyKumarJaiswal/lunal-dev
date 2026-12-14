@@ -37,9 +37,9 @@ export default function AuthPage() {
         ))}
       </nav>
       <div className="flex w-full max-w-[380px] flex-col items-start gap-1.5 px-1.5">
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-end gap-2">
           <img src="/logo.png" alt="" width={40} height={40} className="size-10 rounded-[10px] border border-border" />
-          <h1 className="text-[22px] leading-7 font-semibold tracking-[-0.02em] text-foreground">Lunal</h1>
+          <h1 className="text-[22px] leading-none font-semibold tracking-[-0.02em] text-foreground">Lunal</h1>
         </div>
         <p className="text-[14px] text-fg-muted">Run your coding agents in the cloud.</p>
       </div>
