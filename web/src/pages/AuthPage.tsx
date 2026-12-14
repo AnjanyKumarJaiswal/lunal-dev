@@ -2,7 +2,6 @@ import { useAuth } from '@clerk/react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import AuthCard, { type AuthMode } from '@/components/auth/AuthCard'
 import AppLoader from '@/components/shared/AppLoader'
-import ThemeToggle from '@/components/shared/ThemeToggle'
 
 export default function AuthPage() {
   const { isLoaded, isSignedIn } = useAuth()
@@ -14,7 +13,6 @@ export default function AuthPage() {
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4">
-      <ThemeToggle />
       <AuthCard
         mode={mode}
         onModeChange={(next) => setParams(next === 'signup' ? { mode: 'signup' } : {}, { replace: true })}

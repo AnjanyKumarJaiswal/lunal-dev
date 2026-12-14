@@ -212,7 +212,8 @@ const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
       transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
       className="relative w-full max-w-[380px] rounded-[18px] bg-tray p-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.03),0_8px_24px_rgba(0,0,0,0.035)]"
     >
-      <div className="flex items-center gap-2 px-3 pt-1.5 pb-2.5 text-[14px] font-semibold tracking-[-0.015em]">
+      <div className="flex items-center gap-2.5 px-2.5 pt-1.5 pb-2.5 text-[17px] font-semibold tracking-[-0.015em]">
+        <img src="/logo.png" alt="" width={28} height={28} className="size-7 shrink-0 rounded-lg border border-border" />
         Lunal
       </div>
       <motion.div
