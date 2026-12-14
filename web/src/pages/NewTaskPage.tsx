@@ -8,7 +8,6 @@ import ChipSelect from '@/components/tasks/ChipSelect'
 import NestedMenu from '@/components/tasks/NestedMenu'
 import Composer from '@/components/tasks/Composer'
 import { EmptyState } from '@/components/ui/Card'
-import { Loading } from '@/components/ui/Spinner'
 import { buttonClass } from '@/components/ui/classes'
 import { useEnvironments } from '@/hooks/useEnvironments'
 import { useBackgroundImage, useSettings } from '@/hooks/useSettings'
@@ -149,9 +148,9 @@ export default function NewTaskPage() {
       <PlanDialog open={planOpen} onClose={() => setPlanOpen(false)} />
       <div className="relative z-10 w-full max-w-2xl">
         <h1 className="sr-only">New task</h1>
-        {loading ? (
-          <Loading />
-        ) : missing.length > 0 ? (
+        {/* No loader: the box shows at once and its menus fill in as the data arrives. The setup
+            cards below replace it only once the data says something is missing. */}
+        {!loading && missing.length > 0 ? (
           <Card>
             <EmptyState
               className="rounded-2xl bg-surface py-10 shadow-card"
@@ -164,7 +163,7 @@ export default function NewTaskPage() {
               </Link>
             </EmptyState>
           </Card>
-        ) : !environment ? (
+        ) : !loading && !environment ? (
           <Card>
             <EmptyState
               className="rounded-2xl bg-surface py-10 shadow-card"
@@ -279,7 +278,8 @@ export default function NewTaskPage() {
                 <ChipSelect
                   label="Environment"
                   icon={<IconCube />}
-                  value={environment.id}
+                  value={environment?.id ?? ''}
+                  placeholder="Environment"
                   onChange={setEnvironmentId}
                   searchable={(environments.data?.length ?? 0) > 6}
                   menuWidth="w-80"

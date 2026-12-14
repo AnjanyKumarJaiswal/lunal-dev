@@ -38,6 +38,7 @@ What the app actually does. Where these differ from the general notes below, **t
 
 **Loading and waiting**
 - Full-screen loading (`AppLoader`) is the **coin** (front `web/public/coin.webp`, back `coin-back.webp` with LUNAL, 128px) turning on its vertical axis (`animate-coin-spin`, 2.4s, still with reduced motion). It's built in 3D: a rim of darkened slices gives it thickness. No tilt, sheen or shadow. No spinner, no text under it.
+- **No loader on the new task page.** The task box shows at once (you can type straight away) and its menus fill in as the data arrives. The setup cards (Almost ready, Set up an environment) replace it only once the data says something is missing.
 - An agent at work shows **three bouncing dots** (`components/ui/BouncingDots.tsx`), not a spinner.
 - Loading placeholders are `Skeleton` (`components/ui/Skeleton.tsx`): lines in a clear gray, 14% of the text color (`color-mix`), pulsing. Never a dark block: the washes read as near black on dark surfaces.
 - **Sounds** (`web/src/lib/sounds.ts`, Web Audio, no files): any agent asking for a permission, choice or question plays a double pop (once per request); a run ending plays a ting. On by default, kept in the browser; Settings → General → Sounds has an On/Off toggle (turning it on plays a preview).
