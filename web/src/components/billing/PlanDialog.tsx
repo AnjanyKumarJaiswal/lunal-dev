@@ -124,7 +124,7 @@ export default function PlanDialog({ open, onClose }: { open: boolean; onClose: 
     <Dialog
       open={open}
       onClose={onClose}
-      width="md"
+      width="sm"
       title="Get the Self-host plan"
       description="Everything is set up for free. Starting tasks needs the plan."
     >
