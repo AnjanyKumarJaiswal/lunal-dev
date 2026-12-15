@@ -8,7 +8,6 @@ import ChipSelect from '@/components/tasks/ChipSelect'
 import Button, { IconButton } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/Card'
 import { cardClass, rowsClass, SettingRow, SettingsSection } from '@/components/settings/SettingsFrame'
-import ProviderMark from '@/components/providers/ProviderMark'
 import Dialog from '@/components/ui/Dialog'
 import Menu, { MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/Menu'
 import { Loading } from '@/components/ui/Spinner'
@@ -21,9 +20,7 @@ import {
   useEnvironment,
   useUpdateEnvironment,
   type Environment,
-  type EnvironmentSnapshot,
 } from '@/hooks/useEnvironments'
-import { useCredentials, useProviderCatalog } from '@/hooks/useProviders'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
 import { parseDotenv } from '@/lib/dotenv'
@@ -508,8 +505,6 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
         onSave={(rows) => setVars((all) => (filter === 'all' ? rows : [...all.filter((row) => row.repo !== filter), ...rows]))}
       />
 
-      {environment && <SavedMachines environment={environment} />}
-
       <div className="mt-10 flex items-center gap-2">
         {environment && (
           <Button variant="danger-ghost" size="sm" icon={<IconDelete />} onClick={() => setConfirmDelete(true)}>
@@ -839,64 +834,3 @@ function ScriptRow({
   )
 }
 
-/** The environment's saved machine for each sandbox key that can save one. */
-function SavedMachines({ environment }: { environment: Environment }) {
-  const credentials = useCredentials()
-  const providers = useProviderCatalog()
-  const keys = (credentials.data ?? []).filter((c) => c.kind === 'SANDBOX' && c.status === 'VALID')
-  const providerOf = (id: string) => providers.data?.find((p) => p.id === id)
-
-  return (
-    <SettingsSection
-      title="Saved machine"
-      description="Built the first time a task needs it, and again when the repos, branches, setup script or variables change."
-    >
-      <div className={rowsClass}>
-        {keys.length === 0 ? (
-          <p className="py-4 text-[13px] text-fg-subtle">Add a sandbox provider to build one.</p>
-        ) : (
-          keys.map((key) => {
-            const provider = providerOf(key.provider)
-            const snapshot = environment.snapshots.find((s) => s.credentialId === key.id)
-            const canSave = provider?.capabilities.snapshots ?? false
-            return (
-              <div key={key.id} className="flex flex-col gap-2 py-3">
-                <div className="flex items-center gap-3">
-                  <ProviderMark id={key.provider} name={provider?.name ?? key.provider} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">
-                      {provider?.name ?? key.provider} <span className="font-normal text-fg-subtle">· {key.label}</span>
-                    </p>
-                    <p className="mt-0.5 text-[13px] text-fg-muted">
-                      {canSave ? <SnapshotStatus snapshot={snapshot} /> : "Can't save machines: each task runs the setup script."}
-                    </p>
-                  </div>
-                </div>
-                {snapshot?.error && <p className="pl-12 text-[12.5px] text-danger">{snapshot.error}</p>}
-                {snapshot?.log && (
-                  <details className="group pl-12">
-                    <summary className="cursor-pointer text-[12.5px] text-fg-subtle select-none hover:text-foreground">
-                      Setup output
-                    </summary>
-                    <pre className="mt-2 max-h-64 overflow-auto rounded-[9px] bg-wash p-3 font-mono text-[11.5px] leading-[17px] whitespace-pre-wrap text-fg-muted">
-                      {snapshot.log}
-                    </pre>
-                  </details>
-                )}
-              </div>
-            )
-          })
-        )}
-      </div>
-    </SettingsSection>
-  )
-}
-
-function SnapshotStatus({ snapshot }: { snapshot: EnvironmentSnapshot | undefined }) {
-  if (!snapshot) return <>Not built yet. The first task builds it.</>
-  const when = new Date(snapshot.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-  if (snapshot.status === 'BUILDING') return <span className="text-info">Building… cloning, running the setup script, saving.</span>
-  if (snapshot.status === 'FAILED') return <span className="text-danger">Build failed · {when}</span>
-  if (!snapshot.upToDate) return <span className="text-warning">Out of date: the next task rebuilds it.</span>
-  return <span className="text-success">Ready · built {when}</span>
-}
