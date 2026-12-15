@@ -49,6 +49,9 @@ What the app actually does. Where these differ from the general notes below, **t
 **Scrolling**
 - Every page that scrolls fades to the background at its top and bottom edge while there's more that way (48px, in `AppShell`); a page that doesn't scroll shows no fade.
 
+**git in a sandbox**
+- `git push` / `git pull` to GitHub work from a task's terminal and by its agent with no login: a credential helper (`~/.lunal/bin/git-credential-lunal`, set for github.com only) asks core with the sandbox's own token, and core answers with a short-lived token for that repo, only for repos cloned in that sandbox (push where the user can, else read). Nothing is stored in the sandbox. Not covered: SSH remotes, and the `gh` CLI.
+
 **Confirming**
 - Never the browser's own `confirm` box. Ask with `confirm()` from `components/ui/ConfirmDialog.tsx`: the app's small dialog (title, a muted line, then Cancel as ghost and the action as a red destructive button named for what it does: Remove, Delete, Discard, Force push; `danger: false` makes it primary for something safe, like Replace). Escape or a click outside cancels; the action button has focus.
 

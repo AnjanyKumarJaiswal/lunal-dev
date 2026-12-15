@@ -20,6 +20,7 @@ import { webhooksRouter } from './routes/webhooks.js'
 import { billingRouter } from './routes/billing.js'
 import { devtoolsRouter } from './services/devtools-service.js'
 import { daemonBinaryRouter } from './services/daemon-binary.js'
+import { sandboxGitRouter } from './routes/sandbox-git.js'
 import { handlePreviewRequest } from './services/preview-gateway.js'
 
 export const app = express()
@@ -50,6 +51,13 @@ app.use(
   '/daemon',
   rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: 'draft-8', legacyHeaders: false }),
   daemonBinaryRouter,
+)
+
+// git's GitHub logins for a sandbox, behind its own token: no CORS, no session.
+app.use(
+  '/sandbox-git',
+  rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false }),
+  sandboxGitRouter,
 )
 
 app.get('/health', (_req, res) => {
