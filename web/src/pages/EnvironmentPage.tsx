@@ -3,7 +3,7 @@ import { FaGithub } from 'react-icons/fa'
 import { LuBraces } from 'react-icons/lu'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useEnvironmentsBase } from '@/hooks/useEnvironmentsBase'
-import { IconAdd, IconBranch, IconChevronRight, IconClose, IconCube, IconDelete, IconEye, IconEyeOff, IconFile, IconFolder, IconGlobe, IconMore, IconSearch } from '@/icons'
+import { IconAdd, IconBranch, IconChevronRight, IconCube, IconDelete, IconEye, IconEyeOff, IconFile, IconFolder, IconGlobe, IconMore, IconSearch } from '@/icons'
 import ChipSelect from '@/components/tasks/ChipSelect'
 import Button, { IconButton } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/Card'
@@ -75,6 +75,8 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   const [setupScript, setSetupScript] = useState(environment?.setupScript ?? '')
   const [updateScript, setUpdateScript] = useState(environment?.updateScript ?? '')
   const [importing, setImporting] = useState(false)
+  /** The repo row whose starting branch is being changed. */
+  const [branchFor, setBranchFor] = useState<number | null>(null)
   const [vars, setVars] = useState<VarRow[]>(() => [
     ...(environment?.envVarNames.map((key) => ({ id: newRowId(), key, value: '', saved: true, repo: '' })) ?? []),
     ...Object.entries(environment?.repoEnvVarNames ?? {}).flatMap(([repo, keys]) =>
@@ -268,60 +270,90 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
 
       <SettingsSection
         title="Repositories"
-        description="Each is cloned into its own folder. With more than one, each gets its own pull request."
+        description="Each is cloned into its own folder, from its default branch. With more than one, each gets its own pull request."
+        action={
+          <Button
+            size="sm"
+            icon={<IconAdd />}
+            disabled={repoRows.length >= MAX_REPOS}
+            onClick={() => setRepoRows((rows) => [...rows, { fullName: '', branch: '' }])}
+          >
+            Add repository
+          </Button>
+        }
       >
-        <div className={rowsClass}>
+        {/* Compact rows like the variables: the repo, a "from <branch>" tag only when it isn't the default, a menu. */}
+        <div className={cx(cardClass, 'py-1.5')}>
           {repoRows.map((row, i) => (
-            <div
-              key={i}
-              className={cx(
-                'grid items-center gap-2 py-3',
-                repoRows.length > 1 ? 'grid-cols-[1fr_2rem] sm:grid-cols-[1fr_11rem_2rem]' : 'grid-cols-1 sm:grid-cols-[1fr_11rem]',
-              )}
-            >
-              <ChipSelect
-                variant="field"
-                label={`Repository ${i + 1}`}
-                icon={<FaGithub />}
-                value={row.fullName}
-                onChange={(next) => setRow(i, { fullName: next })}
-                placeholder={githubReady ? 'Pick a repository' : 'Connect GitHub first'}
-                searchable={(repos.data?.length ?? 0) > 6}
-                menuWidth="w-96"
-                // A repo is in the list once.
-                options={(repos.data ?? [])
-                  .filter((r) => r.fullName === row.fullName || !repoRows.some((other) => other.fullName === r.fullName))
-                  .map((r) => ({ value: r.fullName, label: r.fullName, hint: r.canPush ? undefined : 'read-only' }))}
-              />
-              <label className="relative col-start-1 sm:col-start-auto">
-                <IconBranch className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-subtle" />
-                <input
-                  aria-label={`Base branch for ${row.fullName || `repository ${i + 1}`}`}
-                  value={row.branch}
-                  onChange={(event) => setRow(i, { branch: event.target.value })}
-                  placeholder={row.fullName ? defaultBranch(row.fullName) : 'main'}
-                  spellCheck={false}
-                  className={fieldClass('md', 'w-full pl-8 font-mono text-[12.5px]')}
+            <div key={i} className="flex items-center gap-2 px-4 py-1">
+              <div className="min-w-0 flex-1">
+                <ChipSelect
+                  variant="field"
+                  small
+                  label={`Repository ${i + 1}`}
+                  icon={<FaGithub />}
+                  value={row.fullName}
+                  onChange={(next) => setRow(i, { fullName: next })}
+                  placeholder={githubReady ? 'Pick a repository' : 'Connect GitHub first'}
+                  searchable={(repos.data?.length ?? 0) > 6}
+                  menuWidth="w-96"
+                  // A repo is in the list once.
+                  options={(repos.data ?? [])
+                    .filter((r) => r.fullName === row.fullName || !repoRows.some((other) => other.fullName === r.fullName))
+                    .map((r) => ({ value: r.fullName, label: r.fullName, hint: r.canPush ? undefined : 'read-only' }))}
                 />
-              </label>
-              {repoRows.length > 1 && (
-                <IconButton
-                  label="Remove repository"
-                  onClick={() => setRepoRows((rows) => rows.filter((_, j) => j !== i))}
-                  className="row-start-1 self-center sm:row-start-auto"
+              </div>
+              {row.branch.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setBranchFor(i)}
+                  title="Change the branch tasks start from"
+                  className="flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-wash px-2 font-mono text-[12px] text-fg-muted transition-colors hover:bg-wash-strong hover:text-foreground"
                 >
-                  <IconClose />
-                </IconButton>
+                  <IconBranch className="size-3.5" />
+                  from {row.branch.trim()}
+                </button>
               )}
+              <Menu
+                width="w-60"
+                trigger={(props) => (
+                  <IconButton {...props} label={`${row.fullName || `Repository ${i + 1}`} options`}>
+                    <IconMore />
+                  </IconButton>
+                )}
+              >
+                <MenuItem icon={<IconBranch />} disabled={!row.fullName} onSelect={() => setBranchFor(i)}>
+                  Start from another branch…
+                </MenuItem>
+                {row.branch.trim() && (
+                  <MenuItem icon={<IconBranch />} onSelect={() => setRow(i, { branch: '' })}>
+                    Use the default branch
+                  </MenuItem>
+                )}
+                {repoRows.length > 1 && (
+                  <>
+                    <MenuSeparator />
+                    <MenuItem icon={<IconDelete />} danger onSelect={() => setRepoRows((rows) => rows.filter((_, j) => j !== i))}>
+                      Remove
+                    </MenuItem>
+                  </>
+                )}
+              </Menu>
             </div>
           ))}
-          <AddRow
-            label="Add repository"
-            onClick={() => setRepoRows((rows) => [...rows, { fullName: '', branch: '' }])}
-            disabled={repoRows.length >= MAX_REPOS}
-          />
         </div>
       </SettingsSection>
+
+      <BranchDialog
+        repo={branchFor === null ? null : (repoRows[branchFor]?.fullName ?? null)}
+        value={branchFor === null ? '' : (repoRows[branchFor]?.branch ?? '')}
+        defaultBranch={branchFor === null ? 'main' : defaultBranch(repoRows[branchFor]?.fullName ?? '')}
+        onClose={() => setBranchFor(null)}
+        onSave={(branch) => {
+          if (branchFor !== null) setRow(branchFor, { branch })
+          setBranchFor(null)
+        }}
+      />
 
       <SettingsSection
         title="Scripts"
@@ -692,6 +724,68 @@ const dotenvLine = (row: VarRow) => {
   return `${row.key.trim()}=${value}`
 }
 
+/** Which branch a repo's tasks start from: empty for its default branch. */
+function BranchDialog({
+  repo,
+  value,
+  defaultBranch,
+  onClose,
+  onSave,
+}: {
+  repo: string | null
+  value: string
+  defaultBranch: string
+  onClose: () => void
+  onSave: (branch: string) => void
+}) {
+  const [branch, setBranch] = useState('')
+  const [shownFor, setShownFor] = useState<string | null>(null)
+  if (repo !== shownFor) {
+    setShownFor(repo)
+    if (repo) setBranch(value)
+  }
+  const save = () => onSave(branch.trim() === defaultBranch ? '' : branch.trim())
+  return (
+    <Dialog
+      open={!!repo}
+      onClose={onClose}
+      width="sm"
+      title="Start from another branch"
+      description={`Tasks in ${repo ?? 'this repo'} branch off this one. Empty: ${defaultBranch}, its default.`}
+      footer={
+        <>
+          <Button variant="ghost" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" size="sm" onClick={save}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          save()
+        }}
+      >
+        <label className={fieldClass('md', 'flex items-center gap-2')}>
+          <IconBranch className="size-4 shrink-0 text-fg-subtle" />
+          <input
+            autoFocus
+            value={branch}
+            onChange={(event) => setBranch(event.target.value)}
+            placeholder={defaultBranch}
+            spellCheck={false}
+            aria-label="Branch"
+            className="min-w-0 flex-1 bg-transparent font-mono text-[13px] outline-none"
+          />
+        </label>
+      </form>
+    </Dialog>
+  )
+}
+
 /** Where a variable goes, as a path: "Shared", "furlo/.env", or "furlo/core/.env" for a file in it. */
 const placeLabel = (key: string) => {
   if (!key) return 'Shared'
@@ -778,23 +872,6 @@ function NewEnvFileDialog({
         </div>
       </form>
     </Dialog>
-  )
-}
-
-function AddRow({ label, line, onClick, disabled }: { label: string; line?: string; onClick: () => void; disabled?: boolean }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className="flex w-full items-center gap-3 py-3 text-left text-[13px] text-fg-muted transition-colors last:rounded-b-[inherit] hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-    >
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-[7px] bg-wash">
-        <IconAdd className="size-3.5" />
-      </span>
-      <span className="font-medium">{label}</span>
-      {line && <span className="truncate text-fg-subtle">{line}</span>}
-    </button>
   )
 }
 
