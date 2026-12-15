@@ -18,18 +18,26 @@ export function SettingsSection({
   description,
   id,
   className,
+  action,
   children,
 }: {
   title?: ReactNode
   description?: ReactNode
   id?: string
   className?: string
+  /** A small button on the right of the title and description. */
+  action?: ReactNode
   children: ReactNode
 }) {
   return (
     <section id={id} className={cx('mt-10 first:mt-8', className)}>
-      {title && <h2 className="text-sm font-medium tracking-[-0.01em]">{title}</h2>}
-      {description && <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">{description}</p>}
+      <div className="flex items-end justify-between gap-4">
+        <div className="min-w-0">
+          {title && <h2 className="text-sm font-medium tracking-[-0.01em]">{title}</h2>}
+          {description && <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">{description}</p>}
+        </div>
+        {action && <div className="shrink-0">{action}</div>}
+      </div>
       <div className={cx(title || description ? 'mt-3' : undefined)}>{children}</div>
     </section>
   )

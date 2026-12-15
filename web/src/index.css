@@ -446,8 +446,9 @@
   .btn-destructive:hover:not(:disabled) {
     background: color-mix(in srgb, var(--danger) 16%, var(--danger-soft));
   }
+  /* Deletes: red from the start, a soft red behind it on hover. */
   .btn-danger-ghost {
-    color: var(--fg-muted);
+    color: var(--danger);
     background: transparent;
   }
   .btn-danger-ghost:hover:not(:disabled) {

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { FaGithub } from 'react-icons/fa'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useEnvironmentsBase } from '@/hooks/useEnvironmentsBase'
-import { IconAdd, IconBranch, IconChevronRight, IconClose, IconCube, IconDelete, IconReload } from '@/icons'
+import { IconAdd, IconBranch, IconChevronRight, IconClose, IconCube, IconDelete, IconFile, IconReload } from '@/icons'
 import ChipSelect from '@/components/tasks/ChipSelect'
 import Button, { IconButton } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/Card'
@@ -10,7 +10,7 @@ import { rowsClass, SettingRow, SettingsSection } from '@/components/settings/Se
 import ProviderMark from '@/components/providers/ProviderMark'
 import Dialog from '@/components/ui/Dialog'
 import { Loading } from '@/components/ui/Spinner'
-import { fieldClass } from '@/components/ui/classes'
+import { buttonClass, fieldClass } from '@/components/ui/classes'
 import { cx } from '@/components/ui/cx'
 import { useGithubRepos, useGithubStatus } from '@/hooks/useGithub'
 import {
@@ -24,6 +24,7 @@ import {
 } from '@/hooks/useEnvironments'
 import { useCredentials, useProviderCatalog } from '@/hooks/useProviders'
 import { apiErrorMessage } from '@/lib/apiError'
+import { parseDotenv } from '@/lib/dotenv'
 import { toast } from '@/lib/toast'
 
 /** /environments/new, or /environments/:id to edit one. */
@@ -70,6 +71,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   )
   const [setupScript, setSetupScript] = useState(environment?.setupScript ?? '')
   const [updateScript, setUpdateScript] = useState(environment?.updateScript ?? '')
+  const [importing, setImporting] = useState(false)
   const [vars, setVars] = useState<VarRow[]>(environment?.envVarNames.map((key) => ({ key, value: '', saved: true })) ?? [])
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -248,6 +250,11 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
       <SettingsSection
         title="Environment variables"
         description="Set in every sandbox for this environment. Stored encrypted; values aren't shown again."
+        action={
+          <Button size="sm" variant="ghost" icon={<IconFile />} onClick={() => setImporting(true)}>
+            Import .env
+          </Button>
+        }
       >
         <div className={rowsClass}>
           {vars.map((row, index) => (
@@ -288,6 +295,23 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
         </div>
       </SettingsSection>
 
+      <ImportEnvDialog
+        open={importing}
+        onClose={() => setImporting(false)}
+        onImport={(pairs) =>
+          setVars((rows) => {
+            // Same name: the file's value replaces it. Empty rows go; the rest are added in the file's order.
+            const next = rows.filter((row) => row.key.trim() || row.value)
+            for (const [key, value] of pairs) {
+              const existing = next.findIndex((row) => row.key.trim() === key)
+              if (existing >= 0) next[existing] = { ...next[existing]!, value, saved: next[existing]!.saved && !value }
+              else next.push({ key, value, saved: false })
+            }
+            return next
+          })
+        }
+      />
+
       {environment && <SavedMachines environment={environment} />}
 
       <div className="mt-10 flex items-center gap-2">
@@ -324,6 +348,83 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
 }
 
 /** A row that adds one more of something to the card above it. */
+/**
+ * Variables from a whole .env file at once, pasted or picked from the computer
+ * (like Railway's raw editor). They're added to the list, replacing any with
+ * the same name, and saved with the rest.
+ */
+function ImportEnvDialog({
+  open,
+  onClose,
+  onImport,
+}: {
+  open: boolean
+  onClose: () => void
+  onImport: (pairs: [string, string][]) => void
+}) {
+  const [text, setText] = useState('')
+  const pairs = parseDotenv(text)
+  const close = () => {
+    setText('')
+    onClose()
+  }
+  const pickFile = async (file: File | undefined) => {
+    if (!file) return
+    if (file.size > 256 * 1024) return toast.error('That file is too big for a .env file')
+    setText(await file.text())
+  }
+  return (
+    <Dialog
+      open={open}
+      onClose={close}
+      width="lg"
+      title="Import a .env file"
+      description="Paste it, or choose the file. Variables with the same name are replaced."
+      footer={
+        <>
+          <label className="mr-auto">
+            <span className={buttonClass({ size: 'sm', variant: 'ghost', className: 'cursor-pointer' })}>
+              <IconFile /> Choose file
+            </span>
+            <input
+              type="file"
+              className="sr-only"
+              onChange={(event) => {
+                void pickFile(event.target.files?.[0])
+                event.target.value = ''
+              }}
+            />
+          </label>
+          <Button variant="ghost" size="sm" onClick={close}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={!pairs.length}
+            onClick={() => {
+              onImport(pairs)
+              toast.success(`${pairs.length} variable${pairs.length === 1 ? '' : 's'} added`, { description: 'Save changes to keep them.' })
+              close()
+            }}
+          >
+            {pairs.length ? `Add ${pairs.length} variable${pairs.length === 1 ? '' : 's'}` : 'Add variables'}
+          </Button>
+        </>
+      }
+    >
+      <textarea
+        autoFocus
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        spellCheck={false}
+        placeholder={'DATABASE_URL=postgres://…\nAPI_KEY=sk-…\n# comments and export lines are fine'}
+        className={fieldClass('md', 'h-64 resize-none py-2.5 font-mono text-[12.5px] leading-5')}
+      />
+    </Dialog>
+  )
+}
+
 function AddRow({ label, line, onClick, disabled }: { label: string; line?: string; onClick: () => void; disabled?: boolean }) {
   return (
     <button

@@ -65,7 +65,8 @@ What the app actually does. Where these differ from the general notes below, **t
 **Form pages (an environment)**
 - Built like the GitHub page: a "‹ Environments" back link, a header with an icon tile on `bg-wash`, then `SettingsSection`s, each with one `rowsClass` card. No trays or panels.
 - Lists you add to (repos, variables) end in an "Add …" row inside the card: a small `bg-wash` plus tile and muted text. Remove buttons only show when there's something left to remove.
-- Saved machines show the provider's logo (`ProviderMark`). Delete sits bottom left and Save bottom right, below the last card.
+- Saved machines show the provider's logo (`ProviderMark`). Delete sits bottom left (red text, a soft red behind it on hover, like every `danger-ghost` button) and Save bottom right, below the last card.
+- Environment variables have **Import .env** (ghost, file icon) on the right of the section title, which a section can now have (`SettingsSection` `action`). It opens a large dialog with a monospace text area to paste a whole .env file, or **Choose file** (bottom left), then **Add N variables**: they join the list (same name replaces) and are saved with the rest. Comments, `export`, quotes and multi-line quoted values are read like dotenv.
 
 **Tabs inside a settings page**
 - A page with two kinds of thing gets a segmented toggle under its header (track style, `role="tablist"`), with the chosen tab kept in the URL (`?tab=…`). Content starts 24px below the toggle. For example, Sandboxes has Providers (the connectors) and Settings (running sandboxes, then when idle).
