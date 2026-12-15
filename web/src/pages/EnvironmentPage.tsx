@@ -385,7 +385,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
               icon={scriptTarget.includes('#') ? <IconFolder /> : scriptTarget ? <FaGithub /> : <IconFolder />}
               value={scriptTarget}
               onChange={setScriptFor}
-              menuWidth="w-80"
+              menuWidth="w-64"
               searchable={scriptPlaces.length > 8}
               options={scriptPlaces.map((key) => ({
                 value: key,
