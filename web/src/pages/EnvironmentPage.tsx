@@ -251,7 +251,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
 
       <SettingsSection>
         <div className={rowsClass}>
-          <SettingRow title="Name" description="Shown in the task box. The repos' names when left empty.">
+          <SettingRow title="Name" description="Shown in the task box.">
             <input
               id="env-name"
               aria-label="Name"
@@ -267,7 +267,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
 
       <SettingsSection
         title="Repositories"
-        description="Each is cloned into its own folder, from the branch beside it. With more than one, each gets its own pull request."
+        description="Cloned into their own folders. One pull request each."
         action={
           <Button
             size="sm"
@@ -323,15 +323,15 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
         title="Scripts"
         description={
           picked.length > 1
-            ? 'Run with bash in the folder that holds the repos (cd into each), with the variables below set.'
-            : 'Run with bash in the repo, with the variables below set.'
+            ? 'Bash, in the folder holding the repos.'
+            : 'Bash, in the repo.'
         }
       >
         <div className={rowsClass}>
           <ScriptRow
             id="env-setup"
             title="Setup script"
-            line="Runs once to prepare the machine: install dependencies and tools. Saved, so tasks don't wait for it."
+            line="Install dependencies and tools."
             value={setupScript}
             onChange={setSetupScript}
             placeholder={'pnpm install\npnpm build'}
@@ -339,7 +339,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
           <ScriptRow
             id="env-update"
             title="Update script"
-            line="Runs when a task starts, after the latest code is pulled. Keep it quick."
+            line="Runs as each task starts. Keep it quick."
             value={updateScript}
             onChange={setUpdateScript}
             placeholder="pnpm install"
@@ -350,7 +350,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
 
       <SettingsSection
         title="Environment variables"
-        description="Shared ones are set in every sandbox. A repo's own go in env files inside it, at the root or any path (core/.env, site/.env.local), kept out of git. Stored encrypted."
+        description="Shared ones apply everywhere; the rest go in a repo's .env files. Encrypted."
         action={
           <div className="flex items-center gap-2">
             <Button size="sm" icon={<LuBraces />} onClick={() => setImporting(true)}>
@@ -521,7 +521,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
         title={`Delete ${environment?.name}?`}
-        description="Its saved machines are deleted too. Tasks already in it keep working from their repos."
+        description="Tasks already in it keep working from their repos."
         width="sm"
         footer={
           <>
