@@ -7,6 +7,7 @@ import {
   deleteEnvironment,
   ENV_VAR_NAME,
   splitRepoEnvKey,
+  splitRepoFolderKey,
   environmentVars,
   repoEnvironmentVars,
   getEnvironment,
@@ -34,9 +35,9 @@ const fields = {
     .max(MAX_REPOS, `Up to ${MAX_REPOS} repositories.`),
   setupScript: script,
   updateScript: script,
-  /** Each repo's own scripts, run in its folder. */
+  /** Each repo's own scripts: "owner/name" at its root, "owner/name#core" in that folder. */
   repoScripts: z.record(
-    z.string().regex(REPO_PATTERN, 'Use the owner/name form.'),
+    z.string().refine((key) => splitRepoFolderKey(key) !== null, 'Use owner/name, or owner/name#folder inside it.'),
     z.object({ setup: script.optional(), update: script.optional() }),
   ),
   /** null keeps a variable's saved value. */

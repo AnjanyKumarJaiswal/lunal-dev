@@ -56,20 +56,31 @@ export interface RepoScripts {
   update: string
 }
 
-/** Each repo's own scripts, by "owner/name" (only repos with one). */
+/**
+ * Each repo's own scripts: "owner/name" runs at its root (./), "owner/name#core"
+ * in that folder of it. Only places with a script.
+ */
 export const environmentRepoScripts = (environment: Pick<Environment, 'repoScripts'>): Record<string, RepoScripts> =>
   environment.repoScripts && typeof environment.repoScripts === 'object' && !Array.isArray(environment.repoScripts)
     ? (environment.repoScripts as unknown as Record<string, RepoScripts>)
     : {}
 
-/** Only repos in the environment, and only those with a script. */
+/** A repo's folder from a scripts key: '' for its root, else the path in it ("core"). Null if it isn't one. */
+export const splitRepoFolderKey = (key: string) => {
+  const split = splitRepoEnvKey(key)
+  return split ? { repo: split.repo, folder: key.includes('#') ? split.path : '' } : null
+}
+
+/** Only repos in the environment, folders inside them, and only places with a script. */
 const cleanRepoScripts = (repos: RepoRef[], next: Record<string, Partial<RepoScripts>>) => {
   const kept: Record<string, RepoScripts> = {}
-  for (const [repo, scripts] of Object.entries(next)) {
-    const fullName = repos.find((r) => r.fullName.toLowerCase() === repo.toLowerCase())?.fullName
+  for (const [key, scripts] of Object.entries(next)) {
+    const split = splitRepoFolderKey(key)
+    if (!split) throw badRequest('invalid_script_folder', `${key} isn't a repo, or a folder in one.`)
+    const fullName = repos.find((r) => r.fullName.toLowerCase() === split.repo.toLowerCase())?.fullName
     const setup = scripts.setup ?? ''
     const update = scripts.update ?? ''
-    if (fullName && (setup.trim() || update.trim())) kept[fullName] = { setup, update }
+    if (fullName && (setup.trim() || update.trim())) kept[split.folder ? `${fullName}#${split.folder}` : fullName] = { setup, update }
   }
   return Object.keys(kept).length ? (kept as unknown as Prisma.InputJsonValue) : Prisma.DbNull
 }

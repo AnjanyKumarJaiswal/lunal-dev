@@ -118,8 +118,28 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   /** Repos a variable can be for: those picked above. */
   const repoNames = picked.map((row) => row.fullName)
 
-  // Scripts: the environment's, or one repo's (only with several repos; one repo's run in it already).
-  const scriptTarget = repoNames.length > 1 && repoNames.includes(scriptFor) ? scriptFor : ''
+  // Scripts: the environment's (''), a repo's root ("owner/name", ./) or a folder in it ("owner/name#core").
+  // With one repo, its root is the environment's own place, so '' stands for it.
+  const [newFolders, setNewFolders] = useState<string[]>([])
+  const [folderDialog, setFolderDialog] = useState(false)
+  const scriptPlaces = [
+    '',
+    ...repoNames.flatMap((repo) => [
+      ...(repoNames.length > 1 ? [repo] : []),
+      ...[
+        ...new Set(
+          [...Object.keys(repoScripts), ...newFolders].filter((key) => key.startsWith(`${repo}#`)),
+        ),
+      ].sort(),
+    ]),
+  ]
+  const scriptTarget = scriptPlaces.includes(scriptFor) ? scriptFor : ''
+  const scriptLabel = (key: string) => {
+    if (!key) return repoNames.length > 1 ? 'All repos' : `${repoNames[0]?.split('/')[1] ?? 'Repo'} · ./`
+    const [repo = '', folder] = key.split('#')
+    return `${repo.split('/')[1] ?? repo} · ${folder ? `${folder}/` : './'}`
+  }
+  const hasScripts = (key: string) => !!(repoScripts[key]?.setup.trim() || repoScripts[key]?.update.trim())
   const setScript = (which: 'setup' | 'update', value: string) => {
     if (!scriptTarget) return which === 'setup' ? setSetupScript(value) : setUpdateScript(value)
     setRepoScripts((all) => {
@@ -219,8 +239,10 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
       repos: picked.map((row) => ({ fullName: row.fullName, baseBranch: row.branch.trim() || null })),
       setupScript,
       updateScript,
-      // Only repos still in the environment.
-      repoScripts: Object.fromEntries(repoNames.filter((repo) => repoScripts[repo]).map((repo) => [repo, repoScripts[repo]!])),
+      // Only repos still in the environment (their roots and folders).
+      repoScripts: Object.fromEntries(
+        Object.entries(repoScripts).filter(([key]) => repoNames.includes(key.split('#')[0]!)),
+      ),
       envVars,
       repoEnvVars,
     }
@@ -345,25 +367,25 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
         title="Scripts"
         description="Bash, with your variables, when a task’s sandbox starts: the environment’s first, then each repo’s in its folder."
       >
-        {/* Several repos: the environment's scripts (in the folder holding them) or one repo's (in its folder). */}
-        {repoNames.length > 1 && (
+        {/* Whose scripts the boxes edit: the environment's, a repo's root (./), or a folder in a repo (core/). */}
+        {repoNames.length > 0 && (
           <div className="mb-3 w-64">
             <ChipSelect
               label="Scripts for"
               variant="field"
               small
-              icon={scriptTarget ? <FaGithub /> : <IconFolder />}
+              mono={!!scriptTarget || repoNames.length === 1}
+              icon={scriptTarget.includes('#') ? <IconFolder /> : scriptTarget ? <FaGithub /> : <IconFolder />}
               value={scriptTarget}
               onChange={setScriptFor}
               menuWidth="w-72"
-              options={[
-                { value: '', label: 'All repos', hint: 'folder holding them' },
-                ...repoNames.map((repo) => ({
-                  value: repo,
-                  label: repo.split('/')[1] ?? repo,
-                  hint: repoScripts[repo]?.setup.trim() || repoScripts[repo]?.update.trim() ? 'has scripts' : undefined,
-                })),
-              ]}
+              searchable={scriptPlaces.length > 8}
+              options={scriptPlaces.map((key) => ({
+                value: key,
+                label: scriptLabel(key),
+                hint: !key && repoNames.length > 1 ? 'folder holding them' : key && hasScripts(key) ? 'has scripts' : undefined,
+              }))}
+              action={{ label: 'Add folder…', icon: <IconAdd />, onSelect: () => setFolderDialog(true) }}
             />
           </div>
         )}
@@ -374,7 +396,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
             title="Setup script"
             line={
               scriptTarget
-                ? `Runs in ${scriptTarget.split('/')[1]}. Install its dependencies and tools; it must finish, so no servers (pnpm dev).`
+                ? `Runs in ${scriptLabel(scriptTarget).replace(' · ', '/').replace('/./', '/')}. It must finish: no servers (pnpm dev) here.`
                 : 'Install dependencies and tools. It must finish: no servers (pnpm dev) here.'
             }
             value={scriptTarget ? (repoScripts[scriptTarget]?.setup ?? '') : setupScript}
@@ -393,6 +415,17 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
           />
         </div>
       </SettingsSection>
+
+      <FolderDialog
+        open={folderDialog}
+        repos={repoNames}
+        onClose={() => setFolderDialog(false)}
+        onCreate={(key) => {
+          setNewFolders((folders) => [...new Set([...folders, key])])
+          setScriptFor(key.includes('#') || repoNames.length > 1 ? key : '')
+          setFolderDialog(false)
+        }}
+      />
 
       <SettingsSection
         title="Environment variables"
@@ -771,6 +804,93 @@ const placeLabel = (key: string) => {
   return `${repo.split('/')[1] ?? repo}/${path}`
 }
 
+/** Adds a folder of a repo ("core") to give scripts of its own, run inside it. "./" is the repo itself. */
+function FolderDialog({
+  open,
+  repos,
+  onClose,
+  onCreate,
+}: {
+  open: boolean
+  repos: string[]
+  onClose: () => void
+  onCreate: (key: string) => void
+}) {
+  const [repo, setRepo] = useState('')
+  const [folder, setFolder] = useState('')
+  const [wasOpen, setWasOpen] = useState(false)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setRepo(repos[0] ?? '')
+      setFolder('')
+    }
+  }
+  const clean = folder.trim().replace(/^\.\//, '').replace(/\/+$/, '')
+  const segments = clean.split('/')
+  const root = clean === '' || clean === '.'
+  const valid =
+    !!repo &&
+    (root ||
+      (/^[\w./-]+$/.test(clean) && segments[0] !== '.git' && !segments.some((part) => !part || part === '.' || part === '..')))
+  const create = () => valid && onCreate(root ? repo : `${repo}#${clean}`)
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      width="sm"
+      title="Add folder"
+      description="Scripts of its own, run inside this folder of the repo. ./ is the repo itself."
+      footer={
+        <>
+          <Button variant="ghost" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" size="sm" disabled={!valid} onClick={create}>
+            Add
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault()
+          create()
+        }}
+      >
+        {repos.length > 1 && (
+          <div>
+            <p className="mb-1.5 text-[12.5px] font-medium text-fg-muted">Repository</p>
+            <ChipSelect
+              label="Repository"
+              value={repo}
+              onChange={setRepo}
+              variant="field"
+              menuWidth="w-72"
+              options={repos.map((name) => ({ value: name, label: name }))}
+            />
+          </div>
+        )}
+        <div>
+          <p className="mb-1.5 text-[12.5px] font-medium text-fg-muted">Folder</p>
+          <input
+            autoFocus
+            value={folder}
+            onChange={(event) => setFolder(event.target.value)}
+            placeholder="core (or ./ for the repo itself)"
+            spellCheck={false}
+            aria-label="Folder in the repo"
+            className={fieldClass('md', 'font-mono text-[13px]')}
+          />
+          {folder.trim() && !valid && <p className="mt-1.5 text-[12px] text-danger">A folder inside the repo, like core or apps/web.</p>}
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
 /** Makes an env file at a path in one of the repos ("core/.env"), for a monorepo's apps. */
 function NewEnvFileDialog({
   open,
@@ -873,7 +993,7 @@ function ScriptRow({
   return (
     <div className="py-4">
       <label htmlFor={id} className="text-sm font-medium tracking-[-0.01em]">
-        {title} <span className="font-normal text-fg-subtle">Optional</span>
+        {title} <span className="font-normal text-fg-subtle">(optional)</span>
       </label>
       <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">{line}</p>
       <textarea

@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
+import { posix } from 'node:path'
 import type { Environment, Sandbox } from '../generated/prisma/client.js'
 import { HttpError } from '../lib/http-error.js'
 import { callSandbox } from './daemon-service.js'
-import { environmentRepoScripts, environmentVars, repoEnvironmentVars } from './environment-service.js'
+import { environmentRepoScripts, environmentVars, repoEnvironmentVars, splitRepoFolderKey } from './environment-service.js'
 import { quote, sandboxRepos, tail } from './repo-service.js'
 
 /*
@@ -106,10 +107,24 @@ const stepsFor = (sandbox: Sandbox, environment: Environment): Step[] => {
     const shared = which === 'setup' ? environment.setupScript : environment.updateScript
     if (shared.trim()) steps.push({ name: `${which} script`, file: which, script: shared, cwd: workspace, timeoutMs })
     for (const [i, repo] of repos.entries()) {
-      const script = own[repo.fullName]?.[which] ?? ''
-      if (!script.trim()) continue
-      const short = repo.fullName.split('/')[1]
-      steps.push({ name: `${short}'s ${which} script`, file: `${which}-${i}`, script, cwd: repo.path, timeoutMs })
+      // Its root (./) first, then its folders A to Z.
+      const places = Object.keys(own)
+        .map((key) => ({ key, split: splitRepoFolderKey(key) }))
+        .filter(({ split }) => split?.repo.toLowerCase() === repo.fullName.toLowerCase())
+        .sort((a, b) => a.split!.folder.localeCompare(b.split!.folder))
+      for (const [j, { key, split }] of places.entries()) {
+        const script = own[key]?.[which] ?? ''
+        if (!script.trim()) continue
+        const short = repo.fullName.split('/')[1]
+        const where = split!.folder ? `${short}/${split!.folder}` : short
+        steps.push({
+          name: `${where}'s ${which} script`,
+          file: `${which}-${i}-${j}`,
+          script,
+          cwd: split!.folder ? posix.join(repo.path, split!.folder) : repo.path,
+          timeoutMs,
+        })
+      }
     }
   }
   return steps
