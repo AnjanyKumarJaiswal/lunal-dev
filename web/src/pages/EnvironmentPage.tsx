@@ -134,10 +134,18 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
     ]),
   ]
   const scriptTarget = scriptPlaces.includes(scriptFor) ? scriptFor : ''
+  // In plain words: "Whole environment", "furlo" (the whole repo), "furlo › core" (a folder in it).
   const scriptLabel = (key: string) => {
-    if (!key) return repoNames.length > 1 ? 'All repos' : `${repoNames[0]?.split('/')[1] ?? 'Repo'} · ./`
+    if (!key) return repoNames.length > 1 ? 'Whole environment' : (repoNames[0]?.split('/')[1] ?? 'Repo')
     const [repo = '', folder] = key.split('#')
-    return `${repo.split('/')[1] ?? repo} · ${folder ? `${folder}/` : './'}`
+    const name = repo.split('/')[1] ?? repo
+    return folder ? `${name} › ${folder.split('/').join(' › ')}` : name
+  }
+  /** Where a place's scripts run, for the line under the setup box. */
+  const scriptWhere = (key: string) => {
+    const [repo = '', folder] = key.split('#')
+    const name = repo.split('/')[1] ?? repo
+    return folder ? `the ${folder} folder of ${name}` : name
   }
   const hasScripts = (key: string) => !!(repoScripts[key]?.setup.trim() || repoScripts[key]?.update.trim())
   const setScript = (which: 'setup' | 'update', value: string) => {
@@ -374,7 +382,6 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
               label="Scripts for"
               variant="field"
               small
-              mono={!!scriptTarget || repoNames.length === 1}
               icon={scriptTarget.includes('#') ? <IconFolder /> : scriptTarget ? <FaGithub /> : <IconFolder />}
               value={scriptTarget}
               onChange={setScriptFor}
@@ -383,7 +390,14 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
               options={scriptPlaces.map((key) => ({
                 value: key,
                 label: scriptLabel(key),
-                hint: !key && repoNames.length > 1 ? 'folder holding them' : key && hasScripts(key) ? 'has scripts' : undefined,
+                hint:
+                  !key && repoNames.length > 1
+                    ? 'runs once, for all repos'
+                    : key.includes('#')
+                      ? hasScripts(key) ? 'folder · has scripts' : 'folder'
+                      : hasScripts(key) || (!key && (setupScript.trim() || updateScript.trim()))
+                        ? 'whole repo · has scripts'
+                        : 'whole repo',
               }))}
               action={{ label: 'Add folder…', icon: <IconAdd />, onSelect: () => setFolderDialog(true) }}
             />
@@ -396,7 +410,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
             title="Setup script"
             line={
               scriptTarget
-                ? `Runs in ${scriptLabel(scriptTarget).replace(' · ', '/').replace('/./', '/')}. It must finish: no servers (pnpm dev) here.`
+                ? `Runs in ${scriptWhere(scriptTarget)}. It must finish: no servers (pnpm dev) here.`
                 : 'Install dependencies and tools. It must finish: no servers (pnpm dev) here.'
             }
             value={scriptTarget ? (repoScripts[scriptTarget]?.setup ?? '') : setupScript}
@@ -841,7 +855,7 @@ function FolderDialog({
       onClose={onClose}
       width="sm"
       title="Add folder"
-      description="Scripts of its own, run inside this folder of the repo. ./ is the repo itself."
+      description="Give a folder of a repo its own scripts, run inside that folder."
       footer={
         <>
           <Button variant="ghost" size="sm" onClick={onClose}>
@@ -879,12 +893,16 @@ function FolderDialog({
             autoFocus
             value={folder}
             onChange={(event) => setFolder(event.target.value)}
-            placeholder="core (or ./ for the repo itself)"
+            placeholder="core"
             spellCheck={false}
             aria-label="Folder in the repo"
             className={fieldClass('md', 'font-mono text-[13px]')}
           />
-          {folder.trim() && !valid && <p className="mt-1.5 text-[12px] text-danger">A folder inside the repo, like core or apps/web.</p>}
+          {folder.trim() && !valid ? (
+            <p className="mt-1.5 text-[12px] text-danger">A folder inside the repo, like core or apps/web.</p>
+          ) : (
+            <p className="mt-1.5 text-[12px] text-fg-subtle">Like core or apps/web. Leave empty for the whole repo.</p>
+          )}
         </div>
       </form>
     </Dialog>
