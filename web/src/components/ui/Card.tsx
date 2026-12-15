@@ -58,8 +58,8 @@ export function PageHeader({
   className?: string
 }) {
   return (
-    // The action sits top right, level with the title.
-    <div className={cx('flex items-start justify-between gap-4', className)}>
+    // The action sits on the right, level with the bottom of the title and description, like a section's.
+    <div className={cx('flex items-end justify-between gap-4', className)}>
       <div className="min-w-0">
         <h1 className="text-xl leading-7 font-semibold tracking-[-0.015em]">{title}</h1>
         {description && <p className="mt-1 text-[13.5px] leading-5 text-fg-muted">{description}</p>}

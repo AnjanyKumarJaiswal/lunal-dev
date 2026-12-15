@@ -25,7 +25,15 @@ export default function EnvironmentsPage() {
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:py-14">
-      <PageHeader title="Environments" description="Repos, scripts and variables your tasks start with." />
+      <PageHeader
+        title="Environments"
+        description="Repos, scripts and variables your tasks start with."
+        action={
+          <Link to={`${base}/new`} className={buttonClass({ size: 'sm' })}>
+            <IconAdd /> New environment
+          </Link>
+        }
+      />
 
       <div className="mt-8">
         {environments.isLoading ? (
@@ -86,16 +94,6 @@ export default function EnvironmentsPage() {
                 </Link>
               )
             })}
-            {/* Adding one is the list's last row. */}
-            <Link
-              to={`${base}/new`}
-              className="flex items-center gap-3 px-4 py-3 text-[13.5px] font-medium text-fg-muted transition-colors last:rounded-b-[inherit] hover:bg-wash hover:text-foreground"
-            >
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-wash [&>svg]:size-4">
-                <IconAdd />
-              </span>
-              New environment
-            </Link>
           </div>
         )}
       </div>

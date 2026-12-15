@@ -61,7 +61,7 @@ What the app actually does. Where these differ from the general notes below, **t
 - **Sounds** (`web/src/lib/sounds.ts`, Web Audio, no files): any agent asking for a permission, choice or question plays a double pop (once per request); a run ending plays a ting. On by default, kept in the browser; Settings → General → Sounds has an On/Off toggle (turning it on plays a preview).
 
 **Settings pages**
-- A page header's action sits top right, level with the title, not centered against the description. The Environments list has none: **New environment** is the list card's last row (a `bg-wash` plus tile and muted medium text, like the environments above it). Each environment row shows its name, its repos, and on the right, faint, what else it has ("Scripts · 12 variables").
+- A page header's action ("New environment", a small secondary button) sits on the right, level with the bottom of the title and description, like a section's actions. Each environment row shows its name, its repos, and on the right, faint, what else it has ("Scripts · 12 variables").
 - The settings sidebar lists: General, Appearance, Environments, then Connections (Agents, Sandboxes, Integrations). Icons: Environments a cube, Sandboxes a box (not a monitor). Environments, Agents and Sandboxes are also in the main sidebar, under New task (`/environments`, `/agents`, `/sandboxes`). Both use the same pages, and links stay on whichever side you came from (`useEnvironmentsBase`).
 - Lists of things you open (environments, integrations) are one plain card (`cardClass`) with rows: an icon tile on `bg-wash`, a name and a line, the state, and a chevron.
 
