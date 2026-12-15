@@ -52,9 +52,10 @@ export default function EnvironmentPage() {
 }
 
 /** A variable: shared by every repo (repo ''), or one repo's own ("owner/name"), written to a .env in its folder. */
-type VarRow = { key: string; value: string; saved: boolean; repo: string }
-/** One row's identity, for showing its value. */
-const rowId = (row: Pick<VarRow, 'key' | 'repo'>) => `${row.repo}\u0000${row.key}`
+type VarRow = { id: string; key: string; value: string; saved: boolean; repo: string }
+/** Each row's own identity (for showing its value): never its name, which new rows share (empty). */
+const newRowId = () => crypto.randomUUID()
+const rowId = (row: Pick<VarRow, 'id'>) => row.id
 type RepoRow = { fullName: string; branch: string }
 
 const VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
@@ -79,8 +80,10 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   const [updateScript, setUpdateScript] = useState(environment?.updateScript ?? '')
   const [importing, setImporting] = useState(false)
   const [vars, setVars] = useState<VarRow[]>(() => [
-    ...(environment?.envVarNames.map((key) => ({ key, value: '', saved: true, repo: '' })) ?? []),
-    ...Object.entries(environment?.repoEnvVarNames ?? {}).flatMap(([repo, keys]) => keys.map((key) => ({ key, value: '', saved: true, repo }))),
+    ...(environment?.envVarNames.map((key) => ({ id: newRowId(), key, value: '', saved: true, repo: '' })) ?? []),
+    ...Object.entries(environment?.repoEnvVarNames ?? {}).flatMap(([repo, keys]) =>
+      keys.map((key) => ({ id: newRowId(), key, value: '', saved: true, repo })),
+    ),
   ])
   // The saved values, fetched on their own (never cached), filled into rows not touched yet.
   useEffect(() => {
@@ -129,7 +132,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   const setVar = (index: number, change: Partial<VarRow>) => setVars((rows) => rows.map((r, i) => (i === index ? { ...r, ...change } : r)))
   const addVar = () => {
     setQuery('')
-    setVars((rows) => [...rows, { key: '', value: '', saved: false, repo: scope }])
+    setVars((rows) => [...rows, { id: newRowId(), key: '', value: '', saved: false, repo: scope }])
   }
   const toggleShown = (row: VarRow) =>
     setShown((current) => {
@@ -375,7 +378,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
             </p>
           ) : (
             visible.map(({ row, index }) => (
-              <div key={index} className="flex items-center gap-2 py-1">
+              <div key={row.id} className="flex items-center gap-2 py-1">
                 <input
                   value={row.key}
                   onChange={(event) => setVar(index, { key: event.target.value, saved: false })}
@@ -522,7 +525,15 @@ function RawEnvEditor({
             variant="primary"
             size="sm"
             onClick={() => {
-              onSave(pairs.map(([key, value]) => ({ key, value, repo: scope, saved: saved.has(key) && !value })))
+              onSave(
+                pairs.map(([key, value]) => ({
+                  id: rows.find((row) => row.key.trim() === key)?.id ?? newRowId(),
+                  key,
+                  value,
+                  repo: scope,
+                  saved: saved.has(key) && !value,
+                })),
+              )
               onClose()
             }}
           >
