@@ -4,6 +4,7 @@ import { FaDiscord, FaGithub } from 'react-icons/fa'
 import { SiGithubsponsors } from 'react-icons/si'
 import AuthCard, { type AuthMode } from '@/components/auth/AuthCard'
 import AppLoader from '@/components/shared/AppLoader'
+import BetaTag from '@/components/shared/BetaTag'
 
 const LINKS = [
   { label: 'Sponsor on GitHub', href: 'https://github.com/sponsors/rinkitadhana', Icon: SiGithubsponsors },
@@ -40,6 +41,7 @@ export default function AuthPage() {
         <div className="flex items-end gap-2">
           <img src="/logo-80.webp" srcSet="/logo-80.webp 2x, /logo-120.webp 3x" alt="" width={40} height={40} className="size-10 rounded-[10px] border border-border" />
           <h1 className="text-[22px] leading-none font-semibold tracking-[-0.02em] text-foreground">Lunal</h1>
+          <BetaTag className="mb-px" />
         </div>
         <p className="text-[14px] text-fg-muted">Run your coding agents in the cloud.</p>
       </div>

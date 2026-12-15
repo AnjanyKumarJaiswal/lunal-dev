@@ -37,6 +37,9 @@ What the app actually does. Where these differ from the general notes below, **t
 - **Brand color:** `--brand`, default pink `#FF98B1`. It is used for your own chat messages (`bg-brand/10` with a 30% brand edge) and selection rings. It applies over any theme. Use `var(--brand)` for "yours / chosen", and `--accent` / `--info` for links and focus.
 - **New task background:** dots (in a chosen color), a picture of your own (stored in R2; shown `object-cover`, behind everything, not clickable), or plain.
 
+**Beta**
+- While the app is in beta, a small **Beta** pill (`components/shared/BetaTag.tsx`: `bg-wash-strong`, 11px, muted, like Last used) sits right after the Lunal name wherever it's shown: the sidebar, the sign-in page and onboarding's header.
+
 **Sign-in**
 - The sign-in page tags the method this browser used last time (Google, GitHub or email) with a small **Last used** pill: `bg-wash-strong`, 11px, muted, at the right edge inside the button, or beside the Email label. Only on Sign in, not Sign up. A method counts once its sign-in succeeds (kept in the browser).
 

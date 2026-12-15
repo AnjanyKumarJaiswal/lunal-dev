@@ -19,6 +19,7 @@ import { useDeleteTask, useTasks, useUpdateTask, type TaskSummary } from '@/hook
 import { apiErrorMessage } from '@/lib/apiError'
 import { shortAge } from '@/lib/time'
 import { toast } from '@/lib/toast'
+import BetaTag from '@/components/shared/BetaTag'
 
 /** Sidebar rows: a wash on hover, a raised white row when active. */
 const rowClass = (active: boolean) =>
@@ -50,6 +51,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
         >
           <img src="/logo-48.webp" srcSet="/logo-48.webp 2x, /logo-72.webp 3x" alt="" width={24} height={24} className="size-6 shrink-0 rounded-sm" />
           Lunal
+          <BetaTag />
         </Link>
         <span className="flex-1" />
         {onCollapse && (

@@ -23,6 +23,7 @@ import { apiErrorMessage } from '@/lib/apiError'
 import { useBackground } from '@/lib/background'
 import { onboardingProgress } from '@/lib/onboarding'
 import { toast } from '@/lib/toast'
+import BetaTag from '@/components/shared/BetaTag'
 
 const REPO = 'rinkitadhana/lunal'
 const REPO_URL = `https://github.com/${REPO}`
@@ -137,6 +138,7 @@ export default function OnboardingScreen({
         <div className="flex items-center gap-2">
           <img src="/logo-48.webp" srcSet="/logo-48.webp 2x, /logo-72.webp 3x" alt="" width={24} height={24} className="size-6 rounded-sm" />
           <span className="text-[15px] font-semibold tracking-[-0.01em]">Lunal</span>
+          <BetaTag />
         </div>
         <button
           type="button"
