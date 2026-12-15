@@ -38,7 +38,7 @@ export default function AppShell() {
   // Again when the page or the window changes size (a new page, a list that grew).
   useEffect(() => {
     const main = mainRef.current
-    if (!main || !inSettings) return
+    if (!main) return
     measureEdges()
     const observer = new ResizeObserver(measureEdges)
     observer.observe(main)
@@ -52,7 +52,7 @@ export default function AppShell() {
       observer.disconnect()
       mutations.disconnect()
     }
-  }, [inSettings, location.pathname])
+  }, [location.pathname])
   const [backTo, setBackTo] = useState('/tasks/new')
   if (!inSettings && backTo !== location.pathname + location.search) setBackTo(location.pathname + location.search)
 
@@ -144,25 +144,21 @@ export default function AppShell() {
             <main ref={mainRef} onScroll={measureEdges} className="min-h-0 flex-1 overflow-y-auto">
               <Outlet context={{ sidebarCollapsed: collapsed }} />
             </main>
-            {/* Settings pages fade at an edge while there's more to scroll that way. */}
-            {inSettings && (
-              <>
-                <div
-                  aria-hidden
-                  className={cx(
-                    'pointer-events-none absolute inset-x-0 top-0 h-12 bg-linear-to-b from-background to-transparent transition-opacity duration-200',
-                    edges.top ? 'opacity-100' : 'opacity-0',
-                  )}
-                />
-                <div
-                  aria-hidden
-                  className={cx(
-                    'pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-linear-to-t from-background to-transparent transition-opacity duration-200',
-                    edges.bottom ? 'opacity-100' : 'opacity-0',
-                  )}
-                />
-              </>
-            )}
+            {/* Every page fades at an edge while there's more to scroll that way (none shows on a page that doesn't scroll). */}
+            <div
+              aria-hidden
+              className={cx(
+                'pointer-events-none absolute inset-x-0 top-0 h-12 bg-linear-to-b from-background to-transparent transition-opacity duration-200',
+                edges.top ? 'opacity-100' : 'opacity-0',
+              )}
+            />
+            <div
+              aria-hidden
+              className={cx(
+                'pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-linear-to-t from-background to-transparent transition-opacity duration-200',
+                edges.bottom ? 'opacity-100' : 'opacity-0',
+              )}
+            />
           </div>
         </div>
       </div>

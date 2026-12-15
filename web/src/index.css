@@ -446,14 +446,14 @@
   .btn-destructive:hover:not(:disabled) {
     background: color-mix(in srgb, var(--danger) 16%, var(--danger-soft));
   }
-  /* Deletes: red from the start, a soft red behind it on hover. */
+  /* Deletes: red text on a soft red, a little stronger on hover. */
   .btn-danger-ghost {
     color: var(--danger);
-    background: transparent;
+    background: var(--danger-soft);
   }
   .btn-danger-ghost:hover:not(:disabled) {
     color: var(--danger);
-    background: var(--danger-soft);
+    background: color-mix(in srgb, var(--danger) 18%, transparent);
   }
 
   /* Long chats: messages off screen skip layout and paint until scrolled to. The
