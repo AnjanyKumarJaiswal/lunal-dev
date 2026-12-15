@@ -3,10 +3,11 @@ import { FaGithub } from 'react-icons/fa'
 import { LuBraces } from 'react-icons/lu'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useEnvironmentsBase } from '@/hooks/useEnvironmentsBase'
-import { IconAdd, IconBranch, IconChevronRight, IconClose, IconCube, IconDelete, IconEye, IconEyeOff, IconFile, IconReload } from '@/icons'
+import { IconAdd, IconBranch, IconChevronRight, IconClose, IconCube, IconDelete, IconEye, IconEyeOff, IconFile, IconReload, IconSearch } from '@/icons'
 import ChipSelect from '@/components/tasks/ChipSelect'
 import Button, { IconButton } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/Card'
+import Segmented from '@/components/ui/Segmented'
 import { rowsClass, SettingRow, SettingsSection } from '@/components/settings/SettingsFrame'
 import ProviderMark from '@/components/providers/ProviderMark'
 import Dialog from '@/components/ui/Dialog'
@@ -115,6 +116,38 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   const twice = vars.find((row, i) => row.key.trim() && vars.findIndex((r) => r.key.trim() === row.key.trim() && r.repo === row.repo) !== i)
   /** Repos a variable can be for: those picked above. */
   const repoNames = picked.map((row) => row.fullName)
+
+  // The variables list: one scope at a time (shared, or a repo's own), filtered by name.
+  const [scope, setScope] = useState('')
+  const [query, setQuery] = useState('')
+  // A repo taken out of the environment: back to the shared tab.
+  if (scope && !repoNames.includes(scope)) setScope('')
+  const countIn = (repo: string) => vars.filter((row) => row.repo === repo && row.key.trim()).length
+  const visible = vars
+    .map((row, index) => ({ row, index }))
+    .filter(({ row }) => row.repo === scope && (!query || row.key.toLowerCase().includes(query.trim().toLowerCase())))
+  const setVar = (index: number, change: Partial<VarRow>) => setVars((rows) => rows.map((r, i) => (i === index ? { ...r, ...change } : r)))
+  const addVar = () => {
+    setQuery('')
+    setVars((rows) => [...rows, { key: '', value: '', saved: false, repo: scope }])
+  }
+  const toggleShown = (row: VarRow) =>
+    setShown((current) => {
+      const next = new Set(current)
+      if (next.has(rowId(row))) next.delete(rowId(row))
+      else next.add(rowId(row))
+      return next
+    })
+  const allShown = visible.length > 0 && visible.every(({ row }) => shown.has(rowId(row)))
+  const toggleAll = (show: boolean) =>
+    setShown((current) => {
+      const next = new Set(current)
+      for (const { row } of visible) {
+        if (show) next.add(rowId(row))
+        else next.delete(rowId(row))
+      }
+      return next
+    })
   const saving = create.isPending || update.isPending
 
   const save = async () => {
@@ -289,85 +322,98 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
       <SettingsSection
         title="Environment variables"
         description="Shared ones are set in every sandbox; a repo's own go in a .env file in its folder (kept out of git). Stored encrypted."
-        action={
+      >
+        {/* One scope at a time: shared, or a repo's own. Built for hundreds: tabs, a search, compact rows. */}
+        <div className="overflow-x-auto [scrollbar-width:none]">
+          <Segmented<string>
+            label="Variables for"
+            role="tablist"
+            value={scope}
+            onChange={(next) => {
+              setScope(next)
+              setQuery('')
+            }}
+            options={[
+              { value: '', label: 'Shared', extra: <Count n={countIn('')} /> },
+              ...repoNames.map((repo) => ({ value: repo, label: repo.split('/')[1] ?? repo, extra: <Count n={countIn(repo)} /> })),
+            ]}
+          />
+        </div>
+
+        <div className="mt-3 flex items-center gap-2">
+          <label className={fieldClass('md', 'flex min-w-0 flex-1 items-center gap-2')}>
+            <IconSearch className="size-4 shrink-0 text-fg-subtle" />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={`Search ${countIn(scope)} variable${countIn(scope) === 1 ? '' : 's'}`}
+              spellCheck={false}
+              aria-label="Search variables"
+              className="min-w-0 flex-1 bg-transparent outline-none"
+            />
+          </label>
+          <IconButton label={allShown ? 'Hide values' : 'Show values'} onClick={() => toggleAll(!allShown)}>
+            {allShown ? <IconEyeOff /> : <IconEye />}
+          </IconButton>
           <Button size="sm" variant="ghost" icon={<LuBraces />} onClick={() => setImporting(true)}>
             Raw Editor
           </Button>
-        }
-      >
-        <div className={rowsClass}>
-          {vars.map((row, index) => (
-            <div key={index} className="flex items-center gap-2 py-3">
-              {/* Which repos it's for: all of them, or one (a .env in its folder). */}
-              <ChipSelect
-                label="For"
-                value={row.repo}
-                onChange={(repo) => setVars((rows) => rows.map((r, i) => (i === index ? { ...r, repo, saved: false } : r)))}
-                menuWidth="w-64"
-                options={[
-                  { value: '', label: 'All repos' },
-                  ...[...new Set([...repoNames, ...(row.repo ? [row.repo] : [])])].map((repo) => ({
-                    value: repo,
-                    label: repo.split('/')[1] ?? repo,
-                    hint: repoNames.includes(repo) ? repo.split('/')[0] : 'not in this environment',
-                  })),
-                ]}
-              />
-              <input
-                value={row.key}
-                onChange={(event) =>
-                  setVars((rows) => rows.map((r, i) => (i === index ? { ...r, key: event.target.value, saved: false } : r)))
-                }
-                placeholder="NAME"
-                spellCheck={false}
-                aria-label="Variable name"
-                className={fieldClass(
-                  'md',
-                  cx('w-2/5 font-mono text-[12.5px]', row.key.trim() && !VAR_NAME.test(row.key.trim()) && 'text-danger'),
-                )}
-              />
-              <input
-                value={row.value}
-                onChange={(event) => setVars((rows) => rows.map((r, i) => (i === index ? { ...r, value: event.target.value } : r)))}
-                placeholder={row.saved ? 'Loading…' : 'value'}
-                spellCheck={false}
-                type={shown.has(rowId(row)) ? 'text' : 'password'}
-                autoComplete="off"
-                aria-label={`Value of ${row.key || 'variable'}`}
-                className={fieldClass('md', 'min-w-0 flex-1 font-mono text-[12.5px]')}
-              />
-              <IconButton
-                label={shown.has(rowId(row)) ? 'Hide value' : 'Show value'}
-                onClick={() =>
-                  setShown((current) => {
-                    const next = new Set(current)
-                    if (next.has(rowId(row))) next.delete(rowId(row))
-                    else next.add(rowId(row))
-                    return next
-                  })
-                }
-              >
-                {shown.has(rowId(row)) ? <IconEyeOff /> : <IconEye />}
-              </IconButton>
-              <IconButton label="Remove variable" onClick={() => setVars((rows) => rows.filter((_, i) => i !== index))}>
-                <IconClose />
-              </IconButton>
-            </div>
-          ))}
-          <AddRow
-            label={vars.length ? 'Add variable' : 'Add a variable'}
-            line={vars.length ? undefined : 'API keys and URLs your code needs.'}
-            onClick={() => setVars((rows) => [...rows, { key: '', value: '', saved: false, repo: '' }])}
-          />
+          <Button size="sm" icon={<IconAdd />} onClick={addVar}>
+            Add
+          </Button>
+        </div>
+
+        <div className={cx(rowsClass, 'mt-3')}>
+          {visible.length === 0 ? (
+            <p className="py-6 text-center text-[13px] text-fg-subtle">
+              {query
+                ? `No variables match “${query}”.`
+                : scope
+                  ? `No variables of ${scope.split('/')[1]}'s own yet. They go in a .env file in its folder.`
+                  : 'No shared variables yet. Add one, or paste a whole .env file in the Raw Editor.'}
+            </p>
+          ) : (
+            visible.map(({ row, index }) => (
+              <div key={index} className="flex items-center gap-2 py-2">
+                <input
+                  value={row.key}
+                  onChange={(event) => setVar(index, { key: event.target.value, saved: false })}
+                  placeholder="NAME"
+                  spellCheck={false}
+                  aria-label="Variable name"
+                  className={fieldClass(
+                    'sm',
+                    cx('w-2/5 font-mono text-[12.5px]', row.key.trim() && !VAR_NAME.test(row.key.trim()) && 'text-danger'),
+                  )}
+                />
+                <input
+                  value={row.value}
+                  onChange={(event) => setVar(index, { value: event.target.value })}
+                  placeholder={row.saved ? 'Loading…' : 'value'}
+                  spellCheck={false}
+                  type={shown.has(rowId(row)) ? 'text' : 'password'}
+                  autoComplete="off"
+                  aria-label={`Value of ${row.key || 'variable'}`}
+                  className={fieldClass('sm', 'min-w-0 flex-1 font-mono text-[12.5px]')}
+                />
+                <IconButton label={shown.has(rowId(row)) ? 'Hide value' : 'Show value'} onClick={() => toggleShown(row)}>
+                  {shown.has(rowId(row)) ? <IconEyeOff /> : <IconEye />}
+                </IconButton>
+                <IconButton label="Remove variable" onClick={() => setVars((rows) => rows.filter((_, i) => i !== index))}>
+                  <IconClose />
+                </IconButton>
+              </div>
+            ))
+          )}
         </div>
       </SettingsSection>
 
       <RawEnvEditor
         open={importing}
-        rows={vars}
-        repos={repoNames}
+        scope={scope}
+        rows={vars.filter((row) => row.repo === scope)}
         onClose={() => setImporting(false)}
-        onSave={setVars}
+        onSave={(rows) => setVars((all) => [...all.filter((row) => row.repo !== scope), ...rows])}
       />
 
       {environment && <SavedMachines environment={environment} />}
@@ -407,22 +453,21 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
 
 /** A row that adds one more of something to the card above it. */
 /**
- * Every variable as text, NAME=value a line, like Railway's raw editor: paste
- * a whole .env file, or edit the list in place. Lines at the top are shared;
- * under a `# owner/name` line they're that repo's own. A line taken out takes
+ * One scope's variables as text, NAME=value a line, like Railway's raw editor:
+ * paste a whole .env file, or edit the list in place. A line taken out takes
  * the variable out. Applied to the list, then saved with the rest.
  */
 function RawEnvEditor({
   open,
+  scope,
   rows,
-  repos,
   onClose,
   onSave,
 }: {
   open: boolean
+  /** '' for the shared variables, else the repo ("owner/name"). */
+  scope: string
   rows: VarRow[]
-  /** The environment's repos: a `# owner/name` line for one of them starts its section. */
-  repos: string[]
   onClose: () => void
   onSave: (rows: VarRow[]) => void
 }) {
@@ -431,10 +476,10 @@ function RawEnvEditor({
   const [wasOpen, setWasOpen] = useState(false)
   if (open !== wasOpen) {
     setWasOpen(open)
-    if (open) setText(toSections(rows, repos))
+    if (open) setText(rows.filter((row) => row.key.trim()).map(dotenvLine).join('\n'))
   }
-  const parsed = fromSections(text, repos)
-  const saved = new Set(rows.filter((row) => row.saved).map(rowId))
+  const pairs = parseDotenv(text)
+  const saved = new Set(rows.filter((row) => row.saved).map((row) => row.key.trim()))
 
   const pickFile = async (file: File | undefined) => {
     if (!file) return
@@ -448,11 +493,11 @@ function RawEnvEditor({
       open={open}
       onClose={onClose}
       width="lg"
-      title="Raw Editor"
+      title={scope ? `Raw Editor · ${scope.split('/')[1]}` : 'Raw Editor · Shared'}
       description={
-        repos.length
-          ? 'One NAME=value a line. Lines at the top are shared by every repo; under a “# owner/name” line, they’re that repo’s own (its .env file). Remove a line to remove the variable.'
-          : 'One NAME=value a line; paste a whole .env file. Remove a line to remove the variable.'
+        scope
+          ? `${scope}'s own variables, written to a .env in its folder. One NAME=value a line; paste its whole .env file. Remove a line to remove the variable.`
+          : 'Variables shared by every repo. One NAME=value a line; paste a whole .env file. Remove a line to remove the variable.'
       }
       footer={
         <>
@@ -476,7 +521,7 @@ function RawEnvEditor({
             variant="primary"
             size="sm"
             onClick={() => {
-              onSave(parsed.map((row) => ({ ...row, saved: saved.has(rowId(row)) && !row.value })))
+              onSave(pairs.map(([key, value]) => ({ key, value, repo: scope, saved: saved.has(key) && !value })))
               onClose()
             }}
           >
@@ -490,11 +535,11 @@ function RawEnvEditor({
         value={text}
         onChange={(event) => setText(event.target.value)}
         spellCheck={false}
-        placeholder={`DATABASE_URL=postgres://…\nAPI_KEY=sk-…${repos[0] ? `\n\n# ${repos[0]}\nPORT=3000` : ''}`}
-        className={fieldClass('md', 'h-72 resize-none py-2.5 font-mono text-[12.5px] leading-5')}
+        placeholder={'DATABASE_URL=postgres://…\nAPI_KEY=sk-…'}
+        className={fieldClass('md', 'h-80 resize-none py-2.5 font-mono text-[12.5px] leading-5')}
       />
       <p className="mt-2 text-[12px] text-fg-subtle tabular-nums">
-        {parsed.length} variable{parsed.length === 1 ? '' : 's'}
+        {pairs.length} variable{pairs.length === 1 ? '' : 's'}
       </p>
     </Dialog>
   )
@@ -506,40 +551,9 @@ const dotenvLine = (row: VarRow) => {
   return `${row.key.trim()}=${value}`
 }
 
-/** The list as .env text: shared variables first, then a `# owner/name` section for each repo with its own. */
-const toSections = (rows: VarRow[], repos: string[]) => {
-  const named = rows.filter((row) => row.key.trim())
-  const sections = [named.filter((row) => !row.repo).map(dotenvLine).join('\n')]
-  for (const repo of [...new Set([...repos, ...named.map((row) => row.repo).filter(Boolean)])]) {
-    const own = named.filter((row) => row.repo === repo)
-    if (own.length) sections.push(`# ${repo}\n${own.map(dotenvLine).join('\n')}`)
-  }
-  return sections.filter(Boolean).join('\n\n')
-}
-
-/** Back from text: a `# owner/name` line naming one of the repos starts that repo's section. */
-const fromSections = (text: string, repos: string[]): Omit<VarRow, 'saved'>[] => {
-  const rows: Omit<VarRow, 'saved'>[] = []
-  let repo = ''
-  let chunk: string[] = []
-  const flush = () => {
-    for (const [key, value] of parseDotenv(chunk.join('\n'))) {
-      const at = rows.findIndex((row) => row.key === key && row.repo === repo)
-      if (at >= 0) rows[at] = { key, value, repo }
-      else rows.push({ key, value, repo })
-    }
-    chunk = []
-  }
-  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
-    const header = /^#\s*([\w.-]+\/[\w.-]+)\s*$/.exec(line)?.[1]
-    const match = header && repos.find((r) => r.toLowerCase() === header.toLowerCase())
-    if (match) {
-      flush()
-      repo = match
-    } else chunk.push(line)
-  }
-  flush()
-  return rows
+/** A tab's count, faint. */
+function Count({ n }: { n: number }) {
+  return n ? <span className="ml-1.5 text-[11.5px] text-fg-subtle tabular-nums">{n}</span> : null
 }
 
 function AddRow({ label, line, onClick, disabled }: { label: string; line?: string; onClick: () => void; disabled?: boolean }) {
