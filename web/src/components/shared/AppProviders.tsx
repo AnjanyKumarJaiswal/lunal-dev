@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import ClerkTokenSync from '@/components/shared/ClerkTokenSync'
+import { ConfirmHost } from '@/components/ui/ConfirmDialog'
 import ToastHost from '@/components/shared/ToastHost'
 
 const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
@@ -58,6 +59,7 @@ function ThemedApp({ children }: { children: React.ReactNode }) {
       <QueryClientProvider client={queryClient}>
         <ClerkTokenSync />
         {children}
+        <ConfirmHost />
       </QueryClientProvider>
     </ClerkProvider>
   )

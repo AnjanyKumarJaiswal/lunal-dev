@@ -6,6 +6,7 @@ import type { OpenOptions } from '@/hooks/useEditorTabs'
 import { useFileSearch, useReplaceInFiles, type SearchMatch, type SearchParams, type Task } from '@/hooks/useTasks'
 import { apiErrorMessage } from '@/lib/apiError'
 import { toast } from '@/lib/toast'
+import { confirm } from '@/components/ui/ConfirmDialog'
 
 /*
  * The Search view: the query with Match Case, Match Whole Word and
@@ -64,11 +65,17 @@ export default function SearchPanel({
   const files = (settled && search.data?.files.filter((file) => !dismissed.has(file.path))) || []
   const count = files.reduce((sum, file) => sum + file.matches.reduce((n, match) => n + match.ranges.length, 0), 0)
 
-  const doReplace = (paths?: string[]) => {
+  const doReplace = async (paths?: string[]) => {
     if (!settled || locked) return
     const scope = paths ? files.filter((file) => paths.includes(file.path)) : files
     const hits = scope.reduce((sum, file) => sum + file.matches.reduce((n, match) => n + match.ranges.length, 0), 0)
-    if (!window.confirm(`Replace ${plural(hits, 'occurrence')} across ${plural(scope.length, 'file')} with "${replace}"?`)) return
+    const ok = await confirm({
+      title: `Replace ${plural(hits, 'occurrence')}?`,
+      description: `Across ${plural(scope.length, 'file')}, with "${replace}".`,
+      confirmLabel: 'Replace',
+      danger: false,
+    })
+    if (!ok) return
     replaceAll.mutate(
       { ...settled, replace, paths: paths ?? (dismissed.size ? scope.map((file) => file.path) : undefined) },
       {

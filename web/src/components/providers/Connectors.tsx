@@ -17,6 +17,7 @@ import { apiErrorCode, apiErrorMessage } from '@/lib/apiError'
 import { toast } from '@/lib/toast'
 import AgentLimits, { limitsAge, planName } from '@/components/agents/AgentLimits'
 import { rowsClass } from '@/components/settings/SettingsFrame'
+import { confirm } from '@/components/ui/ConfirmDialog'
 
 export type DialogState = {
   kind: CredentialKind
@@ -157,11 +158,15 @@ function KeyRow({
   }
 
   const onRemove = async () => {
-    const warning =
-      activeSandboxes > 0
-        ? `Remove “${credential.label}”? This also terminates ${activeSandboxes} running sandbox${activeSandboxes === 1 ? '' : 'es'} on ${name}.`
-        : `Remove “${credential.label}”?`
-    if (!window.confirm(warning)) return
+    const ok = await confirm({
+      title: `Remove “${credential.label}”?`,
+      description:
+        activeSandboxes > 0
+          ? `This also stops ${activeSandboxes} running sandbox${activeSandboxes === 1 ? '' : 'es'} on ${name}. Tasks using this key won't start until you add another.`
+          : `Tasks using this ${name} key won't start until you add another.`,
+      confirmLabel: 'Remove',
+    })
+    if (!ok) return
     try {
       await remove.mutateAsync({
         id: credential.id,

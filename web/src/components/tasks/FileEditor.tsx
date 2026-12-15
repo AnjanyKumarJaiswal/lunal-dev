@@ -17,6 +17,7 @@ import { CollapseAllGlyph, EntryIcon, NewFileGlyph, NewFolderGlyph, TreeSkeleton
 import { changeStyle, parseTarget } from '@/lib/gitStatus'
 import type { OpenOptions } from '@/hooks/useEditorTabs'
 import SourceControl from '@/components/tasks/SourceControl'
+import { confirm } from '@/components/ui/ConfirmDialog'
 
 export type Changes = Map<string, string>
 
@@ -129,7 +130,7 @@ function Explorer({
   const remove = async (target: Target) => {
     const name = target.path.split('/').pop()
     const what = target.type === 'dir' ? `the folder "${name}" and everything in it` : `"${name}"`
-    if (!window.confirm(`Delete ${what}? This can't be undone.`)) return
+    if (!(await confirm({ title: `Delete ${what}?`, description: "This can't be undone.", confirmLabel: 'Delete' }))) return
     try {
       await actions.remove.mutateAsync({ paths: [target.path] })
       onRemoved?.([target.path])

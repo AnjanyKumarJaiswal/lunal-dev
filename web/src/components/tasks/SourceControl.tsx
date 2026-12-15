@@ -37,6 +37,7 @@ import {
 } from '@/hooks/useTasks'
 import { apiErrorMessage } from '@/lib/apiError'
 import { toast } from '@/lib/toast'
+import { confirm } from '@/components/ui/ConfirmDialog'
 
 /*
  * The Source Control view: per repo, a toolbar and its "…" menu,
@@ -212,7 +213,7 @@ function RepoChanges({
   // ── Files ──
   const doStage = (paths: string[], on: boolean) =>
     stage.mutate({ repo: repo.fullName, paths, stage: on }, { onError: failed(on ? "Couldn't stage" : "Couldn't unstage") })
-  const doDiscard = (files: [string, string][]) => {
+  const doDiscard = async (files: [string, string][]) => {
     const fresh = files.filter(([, code]) => code === '??').length
     const question =
       files.length === 1
@@ -220,12 +221,17 @@ function RepoChanges({
           ? `Delete ${files[0]![0]}? It's a new file, so this can't be undone.`
           : `Discard the changes in ${files[0]![0]}? This can't be undone.`
         : `Discard the changes in ${plural(files.length, 'file')}${fresh ? ` (deleting ${fresh} new)` : ''}? This can't be undone.`
-    if (!window.confirm(question)) return
+    if (!(await confirm({ title: question, confirmLabel: fresh && files.length === 1 ? 'Delete' : 'Discard' }))) return
     discard.mutate({ repo: repo.fullName, paths: files.map(([path]) => path) }, { onError: failed("Couldn't discard") })
   }
-  const discardAll = () =>
-    window.confirm(`Discard every unstaged change in ${repo.fullName}, deleting new files? This can't be undone.`) &&
-    void exec({ op: 'discardAll' }, 'Discard All Changes')
+  const discardAll = async () => {
+    const ok = await confirm({
+      title: `Discard every unstaged change in ${repo.fullName}?`,
+      description: "New files are deleted too. This can't be undone.",
+      confirmLabel: 'Discard all',
+    })
+    if (ok) void exec({ op: 'discardAll' }, 'Discard All Changes')
+  }
 
   // ── Pickers ──
   const refItems = (options: { remote?: boolean; tags?: boolean; skipCurrent?: boolean } = {}): QuickItem[] => [
@@ -272,7 +278,10 @@ function RepoChanges({
     if (!name) return
     const first = await exec({ op: 'deleteBranch', name }, `Delete Branch ${name}`, { quiet: true })
     if (first.ok) return
-    if (/not fully merged/i.test(first.error) && window.confirm(`"${name}" isn't fully merged. Delete it anyway?`))
+    if (
+      /not fully merged/i.test(first.error) &&
+      (await confirm({ title: `"${name}" isn't fully merged`, description: 'Delete it anyway? Its commits that aren’t on another branch are lost.', confirmLabel: 'Delete anyway' }))
+    )
       await exec({ op: 'deleteBranch', name, force: true }, `Delete Branch ${name} (Force)`)
     else if (!/not fully merged/i.test(first.error)) toast.error('Delete Branch failed', { description: first.error })
   }
@@ -289,7 +298,7 @@ function RepoChanges({
   }
   const dropStash = async () => {
     const index = await pickStash('Pick a stash to drop')
-    if (index !== null && window.confirm(`Drop stash@{${index}}? It can't be recovered.`))
+    if (index !== null && (await confirm({ title: `Drop stash@{${index}}?`, description: "It can't be recovered.", confirmLabel: 'Drop' })))
       await exec({ op: 'stashDrop', index: Number(index) }, 'Drop Stash')
   }
 
@@ -310,12 +319,16 @@ function RepoChanges({
   }
   const removeRemote = async () => {
     const name = await quickInput({ placeholder: 'Select a remote to remove', items: repo.remotes.map((remote) => ({ label: remote, value: remote })) })
-    if (name && window.confirm(`Remove the remote "${name}"?`)) await exec({ op: 'removeRemote', name }, `Remove Remote ${name}`)
+    if (name && (await confirm({ title: `Remove the remote "${name}"?`, confirmLabel: 'Remove' }))) await exec({ op: 'removeRemote', name }, `Remove Remote ${name}`)
   }
 
   const pull = (rebase = false) => exec({ op: 'pull', rebase }, rebase ? 'Pull (Rebase)' : 'Pull', { success: `Pulled from ${target}` })
-  const push = (force = false) => {
-    if (force && !window.confirm(`Force push "${repo.branch}"? Commits on GitHub that aren't here will be lost.`)) return
+  const push = async (force = false) => {
+    if (
+      force &&
+      !(await confirm({ title: `Force push "${repo.branch}"?`, description: "Commits on GitHub that aren't here will be lost.", confirmLabel: 'Force push' }))
+    )
+      return
     return exec({ op: 'push', force }, force ? 'Force Push' : 'Push', { success: `Pushed to ${target}` })
   }
   const sync = () =>
@@ -357,8 +370,9 @@ function RepoChanges({
             onAbort={() => void exec({ op: 'abort' }, repo.inProgress === 'rebase' ? 'Abort Rebase' : 'Abort Merge')}
             onPushTags={() => void exec({ op: 'pushTags' }, 'Push Tags', { success: 'Pushed tags' })}
             onClearStashes={() =>
-              window.confirm(`Drop all ${plural(repo.stashes.length, 'stash')}? They can't be recovered.`) &&
-              void exec({ op: 'stashClear' }, 'Drop All Stashes')
+              void confirm({ title: `Drop all ${plural(repo.stashes.length, 'stash')}?`, description: "They can't be recovered.", confirmLabel: 'Drop all' }).then(
+                (ok) => ok && void exec({ op: 'stashClear' }, 'Drop All Stashes'),
+              )
             }
             onShowGraph={onShowGraph}
             onShowOutput={onShowOutput}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { confirm } from '@/components/ui/ConfirmDialog'
 
 /*
  * The editor's tabs. A tab is a file path or a diff (see
@@ -84,14 +85,14 @@ export function useEditorTabs() {
 
   /** Closes tabs, asking first about unsaved edits. Returns whether they closed. */
   const close = useCallback(
-    (targets: string[]) => {
+    async (targets: string[]) => {
       const unsaved = targets.filter((target) => dirtyRef.current.has(target))
       if (unsaved.length) {
         const question =
           unsaved.length === 1
             ? `Close ${unsaved[0]!.split('/').pop()} without saving? Your changes will be lost.`
             : `Close ${unsaved.length} files without saving? Your changes will be lost.`
-        if (!window.confirm(question)) return false
+        if (!(await confirm({ title: question, confirmLabel: 'Close without saving' }))) return false
       }
       const closing = new Set(targets)
       const list = tabsRef.current

@@ -70,6 +70,7 @@ import { useLiveRun } from '@/lib/liveRun'
 import { duration } from '@/lib/time'
 import { readSidebarWidth } from '@/lib/sidebarWidth'
 import { toast } from '@/lib/toast'
+import { confirm } from '@/components/ui/ConfirmDialog'
 
 export default function TaskPage() {
   const { taskId } = useParams()
@@ -326,7 +327,7 @@ function TaskView({ task }: { task: Task }) {
   const onCloseChat = async (id: string) => {
     const index = task.chats.findIndex((c) => c.id === id)
     const hasMessages = task.messages.some((m) => m.chatId === id)
-    if (hasMessages && !window.confirm('Close this chat? Its messages are deleted.')) return
+    if (hasMessages && !(await confirm({ title: 'Close this chat?', description: 'Its messages are deleted.', confirmLabel: 'Close chat' }))) return
     // Closing the open tab moves to its neighbor; the tab goes at once and comes back if the server refuses.
     const previous = chat?.id
     if (id === previous) setChatId((task.chats[index + 1] ?? task.chats[index - 1])?.id)
@@ -554,7 +555,10 @@ function TaskView({ task }: { task: Task }) {
                 }
                 const closing = tabs.tabs.map((tab) => tab.target).filter(gone)
                 const wasOpen = closing.some((target) => target === paths[0])
-                if (closing.length && tabs.close(closing) && renamedTo && wasOpen) open(renamedTo, { pin: true })
+                if (closing.length)
+                  void tabs.close(closing).then((closed) => {
+                    if (closed && renamedTo && wasOpen) open(renamedTo, { pin: true })
+                  })
               }}
               onOpenFile={(path, options) => {
                 open(path, options)

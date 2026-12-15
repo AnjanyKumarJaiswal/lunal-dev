@@ -5,6 +5,7 @@ import Button from '@/components/ui/Button'
 import type { Task } from '@/hooks/useTasks'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
+import { confirm } from '@/components/ui/ConfirmDialog'
 
 type Status =
   | { state: 'idle' }
@@ -47,7 +48,7 @@ export default function DesktopView({ task, visible }: { task: Task; visible: bo
   const [stopping, setStopping] = useState(false)
   /** Shuts the desktop down, with everything open on it. */
   const stop = async () => {
-    if (!window.confirm('Stop the desktop? Everything open on it closes.')) return
+    if (!(await confirm({ title: 'Stop the desktop?', description: 'Everything open on it closes.', confirmLabel: 'Stop' }))) return
     setStopping(true)
     try {
       await api.delete(`/tasks/${task.id}/desktop`, { timeout: 60_000 })

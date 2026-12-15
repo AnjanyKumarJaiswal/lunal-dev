@@ -14,6 +14,7 @@ import { apiErrorMessage } from '@/lib/apiError'
 import { setGithubReturnTo } from '@/lib/githubReturn'
 import { shortAge } from '@/lib/time'
 import { toast } from '@/lib/toast'
+import { confirm } from '@/components/ui/ConfirmDialog'
 
 const RETURN_TO = '/settings/integrations/github'
 const back = () => setGithubReturnTo(RETURN_TO)
@@ -65,7 +66,12 @@ export default function GithubSettings() {
   const data = status.data
 
   const onDisconnect = async () => {
-    if (!window.confirm('Disconnect GitHub? Running sandboxes keep their clones but can’t push.')) return
+    const ok = await confirm({
+      title: 'Disconnect GitHub?',
+      description: 'Running sandboxes keep their clones, but agents can’t push or open pull requests until you reconnect.',
+      confirmLabel: 'Disconnect',
+    })
+    if (!ok) return
     try {
       await disconnect.mutateAsync()
       toast.success('GitHub disconnected')
