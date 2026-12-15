@@ -57,6 +57,22 @@ const formOf = (provider: Connector, fields: unknown) => {
 }
 
 /** Validates submitted fields against the connector's declared form. Unknown keys are rejected. */
+/**
+ * A secret as the provider expects it, however it was pasted: a key never has
+ * whitespace in it, so a line break from a wrapped terminal line, spaces, and
+ * invisible characters copied from a web page go; so do quotes around it and
+ * an `export NAME=` / `NAME=` in front. Login files (JSON) are left whole.
+ */
+export const cleanSecret = (value: string) => {
+  const trimmed = value.trim()
+  if (trimmed.startsWith('{')) return trimmed
+  return trimmed
+    // Only names that look like environment variables (ANTHROPIC_API_KEY=), so a key with `=` in it stays whole.
+    .replace(/^(?:export\s+)?[A-Z][A-Z0-9]*_[A-Z0-9_]*\s*=\s*(?=\S)/, '')
+    .replace(/^(['"`])([\s\S]*)\1$/, '$2')
+    .replace(/[\s\u00a0\u200b-\u200d\u2060\ufeff]+/g, '')
+}
+
 const parseFields = (provider: Connector, fields: unknown): Credentials => {
   const shape = Object.fromEntries(
     formOf(provider, fields).map((field) => {
@@ -72,6 +88,12 @@ const parseFields = (provider: Connector, fields: unknown): Credentials => {
     }),
   )
   const parsed = z.strictObject(shape).parse(fields) as Record<string, string | undefined>
+  // Secrets on one line are cleaned up as pasted; multi-line ones (keys in PEM, login files) only trimmed.
+  const form = new Map(formOf(provider, fields).map((field) => [field.key, field]))
+  for (const [key, value] of Object.entries(parsed)) {
+    const field = form.get(key)
+    if (value && field?.secret && !field.long) parsed[key] = cleanSecret(value)
+  }
   return Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, string] => !!entry[1]))
 }
 
