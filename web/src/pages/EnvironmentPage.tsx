@@ -3,13 +3,14 @@ import { FaGithub } from 'react-icons/fa'
 import { LuBraces } from 'react-icons/lu'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useEnvironmentsBase } from '@/hooks/useEnvironmentsBase'
-import { IconAdd, IconBranch, IconChevronRight, IconClose, IconCube, IconDelete, IconEye, IconEyeOff, IconFile, IconReload, IconSearch } from '@/icons'
+import { IconAdd, IconBranch, IconChevronRight, IconClose, IconCube, IconDelete, IconEye, IconEyeOff, IconFile, IconFolder, IconGlobe, IconMore, IconReload, IconSearch } from '@/icons'
 import ChipSelect from '@/components/tasks/ChipSelect'
 import Button, { IconButton } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/Card'
 import { cardClass, rowsClass, SettingRow, SettingsSection } from '@/components/settings/SettingsFrame'
 import ProviderMark from '@/components/providers/ProviderMark'
 import Dialog from '@/components/ui/Dialog'
+import Menu, { MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/Menu'
 import { Loading } from '@/components/ui/Spinner'
 import { buttonClass, fieldClass } from '@/components/ui/classes'
 import { cx } from '@/components/ui/cx'
@@ -152,10 +153,14 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   const placeOptions = places.map((key) => ({ value: key, label: placeLabel(key), hint: key ? undefined : 'every repo' }))
   const newFileAction = { label: 'New env file…', icon: <IconAdd />, onSelect: () => setNewFileOpen(true) }
   const setVar = (index: number, change: Partial<VarRow>) => setVars((rows) => rows.map((r, i) => (i === index ? { ...r, ...change } : r)))
-  const addVar = () => {
+  const addVar = (place = filter === 'all' ? '' : filter) => {
     setQuery('')
-    setVars((rows) => [...rows, { id: newRowId(), key: '', value: '', saved: false, repo: filter === 'all' ? '' : filter }])
+    setVars((rows) => [...rows, { id: newRowId(), key: '', value: '', saved: false, repo: place }])
   }
+  /** What the list shows: one group per place with rows, in places order (just the one when filtered). */
+  const groups = (filter === 'all' ? places : [filter])
+    .map((place) => ({ place, rows: visible.filter(({ row }) => row.repo === place) }))
+    .filter((group) => group.rows.length > 0)
   const toggleShown = (row: VarRow) =>
     setShown((current) => {
       const next = new Set(current)
@@ -357,18 +362,24 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
       >
         {/* One list of every variable, filtered by where it goes; each row says where. Built for hundreds. */}
         <div className="flex flex-wrap items-center gap-2">
-          <ChipSelect
-            label="Show"
-            value={filter}
-            onChange={setFilter}
-            menuWidth="w-72"
-            searchable={places.length > 8}
-            options={[
-              { value: 'all', label: 'All variables', hint: String(vars.filter((row) => row.key.trim()).length) },
-              ...placeOptions.map((option) => ({ ...option, hint: String(countIn(option.value)) })),
-            ]}
-            action={repoNames.length ? newFileAction : undefined}
-          />
+          <div className="w-52 shrink-0">
+            <ChipSelect
+              label="Show"
+              icon={filter === 'all' ? <IconFolder /> : filter ? <IconFile /> : <IconGlobe />}
+              value={filter}
+              onChange={setFilter}
+              variant="field"
+              small
+              mono={filter.length > 0 && filter !== 'all'}
+              menuWidth="w-72"
+              searchable={places.length > 8}
+              options={[
+                { value: 'all', label: 'All variables', hint: String(vars.filter((row) => row.key.trim()).length) },
+                ...placeOptions.map((option) => ({ ...option, hint: String(countIn(option.value)) })),
+              ]}
+              action={repoNames.length ? newFileAction : undefined}
+            />
+          </div>
           <label className={fieldClass('sm', 'flex min-w-40 flex-1 items-center gap-2')}>
             <IconSearch className="size-4 shrink-0 text-fg-subtle" />
             <input
@@ -386,64 +397,93 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
           <Button size="sm" icon={<LuBraces />} onClick={() => setImporting(true)}>
             Raw Editor
           </Button>
-          <Button size="sm" icon={<IconAdd />} onClick={addVar}>
+          <Button size="sm" icon={<IconAdd />} onClick={() => addVar()}>
             Add
           </Button>
         </div>
 
-        <div className={cx(cardClass, 'mt-3 py-1.5 [&>*]:px-4')}>
-          {visible.length === 0 ? (
-            <p className="py-8 text-center text-[13px] text-fg-subtle">
-              {query
-                ? `No variables match “${query}”.`
-                : filter === 'all'
-                  ? 'No variables yet. Add one, or paste a whole .env file in the Raw Editor.'
-                  : `Nothing in ${placeLabel(filter)} yet. Add one, or paste the file in the Raw Editor.`}
-            </p>
+        <div className={cx(cardClass, 'mt-3 py-1.5')}>
+          {groups.length === 0 ? (
+            <div className="flex flex-col items-center px-6 py-10 text-center">
+              <span className="grid size-10 place-items-center rounded-xl bg-wash text-fg-muted">
+                {query ? <IconSearch className="size-4.5" /> : <LuBraces className="size-4.5" />}
+              </span>
+              <p className="mt-3 text-[13.5px] font-medium">{query ? 'No matches' : 'No variables yet'}</p>
+              <p className="mt-1 max-w-sm text-[12.5px] text-fg-muted">
+                {query
+                  ? `Nothing named like “${query}”${filter === 'all' ? '' : ` in ${placeLabel(filter)}`}.`
+                  : 'Add them one by one, or paste a whole .env file in the Raw Editor.'}
+              </p>
+            </div>
           ) : (
-            visible.map(({ row, index }) => (
-              <div key={row.id} className="flex items-center gap-2 py-1">
-                {/* Where it goes; change it to move the variable. */}
-                <div className="w-40 shrink-0">
-                <ChipSelect
-                  label="Goes to"
-                  value={row.repo}
-                  onChange={(repo) => setVar(index, { repo, saved: false })}
-                  menuWidth="w-72"
-                  searchable={places.length > 8}
-                  options={placeOptions}
-                  action={repoNames.length ? newFileAction : undefined}
-                  mono
-                />
-                </div>
-                <input
-                  value={row.key}
-                  onChange={(event) => setVar(index, { key: event.target.value, saved: false })}
-                  placeholder="NAME"
-                  spellCheck={false}
-                  aria-label="Variable name"
-                  className={fieldClass(
-                    'sm',
-                    cx('w-1/3 min-w-0 font-mono text-[12.5px]', row.key.trim() && !VAR_NAME.test(row.key.trim()) && 'text-danger'),
-                  )}
-                />
-                <input
-                  value={row.value}
-                  onChange={(event) => setVar(index, { value: event.target.value })}
-                  placeholder={row.saved ? 'Loading…' : 'value'}
-                  spellCheck={false}
-                  type={shown.has(rowId(row)) ? 'text' : 'password'}
-                  autoComplete="off"
-                  aria-label={`Value of ${row.key || 'variable'}`}
-                  className={fieldClass('sm', 'min-w-0 flex-1 font-mono text-[12.5px]')}
-                />
-                <IconButton label={shown.has(rowId(row)) ? 'Hide value' : 'Show value'} onClick={() => toggleShown(row)}>
-                  {shown.has(rowId(row)) ? <IconEyeOff /> : <IconEye />}
-                </IconButton>
-                <IconButton label="Remove variable" onClick={() => setVars((rows) => rows.filter((_, i) => i !== index))}>
-                  <IconClose />
-                </IconButton>
-              </div>
+            groups.map(({ place, rows }, groupIndex) => (
+              <section key={place || 'shared'} className={cx(groupIndex > 0 && 'mt-1.5 border-t border-border pt-1.5')}>
+                {/* Headings only when everything shows: a filtered list is one place already. */}
+                {filter === 'all' && (
+                  <header className="flex h-8 items-center gap-2 px-4 text-[12px] text-fg-muted [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-fg-subtle">
+                    {place ? <IconFile /> : <IconGlobe />}
+                    <span className={cx('min-w-0 truncate font-medium', place && 'font-mono')}>{placeLabel(place)}</span>
+                    <span className="text-fg-subtle tabular-nums">{countIn(place)}</span>
+                    {!place && <span className="text-fg-faint">· every repo</span>}
+                    <IconButton label={`Add to ${placeLabel(place)}`} className="ml-auto" onClick={() => addVar(place)}>
+                      <IconAdd />
+                    </IconButton>
+                  </header>
+                )}
+                {rows.map(({ row, index }) => (
+                  <div key={row.id} className="flex items-center gap-2 px-4 py-1">
+                    <input
+                      value={row.key}
+                      onChange={(event) => setVar(index, { key: event.target.value, saved: false })}
+                      placeholder="NAME"
+                      spellCheck={false}
+                      aria-label="Variable name"
+                      className={fieldClass(
+                        'sm',
+                        cx('w-2/5 min-w-0 font-mono text-[12.5px]', row.key.trim() && !VAR_NAME.test(row.key.trim()) && 'text-danger'),
+                      )}
+                    />
+                    <input
+                      value={row.value}
+                      onChange={(event) => setVar(index, { value: event.target.value })}
+                      placeholder={row.saved ? 'Loading…' : 'value'}
+                      spellCheck={false}
+                      type={shown.has(rowId(row)) ? 'text' : 'password'}
+                      autoComplete="off"
+                      aria-label={`Value of ${row.key || 'variable'}`}
+                      className={fieldClass('sm', 'min-w-0 flex-1 font-mono text-[12.5px]')}
+                    />
+                    <IconButton label={shown.has(rowId(row)) ? 'Hide value' : 'Show value'} onClick={() => toggleShown(row)}>
+                      {shown.has(rowId(row)) ? <IconEyeOff /> : <IconEye />}
+                    </IconButton>
+                    <Menu
+                      width="w-64 max-h-80 overflow-y-auto"
+                      trigger={(props) => (
+                        <IconButton {...props} label={`${row.key || 'Variable'} options`}>
+                          <IconMore />
+                        </IconButton>
+                      )}
+                    >
+                      {places.length > 1 && (
+                        <>
+                          <MenuLabel>Move to</MenuLabel>
+                          {places
+                            .filter((place) => place !== row.repo)
+                            .map((place) => (
+                              <MenuItem key={place || 'shared'} icon={place ? <IconFile /> : <IconGlobe />} onSelect={() => setVar(index, { repo: place, saved: false })}>
+                                <span className={place ? 'font-mono text-[12.5px]' : undefined}>{placeLabel(place)}</span>
+                              </MenuItem>
+                            ))}
+                          <MenuSeparator />
+                        </>
+                      )}
+                      <MenuItem icon={<IconDelete />} danger onSelect={() => setVars((all) => all.filter((_, i) => i !== index))}>
+                        Remove
+                      </MenuItem>
+                    </Menu>
+                  </div>
+                ))}
+              </section>
             ))
           )}
         </div>

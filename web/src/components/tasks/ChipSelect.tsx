@@ -25,6 +25,7 @@ export default function ChipSelect<T extends string>({
   menuWidth = 'w-56',
   mono = false,
   variant = 'chip',
+  small = false,
   placeholder = 'Pick one',
   action,
 }: {
@@ -39,6 +40,8 @@ export default function ChipSelect<T extends string>({
   mono?: boolean
   /** `field`: a full-width input-like box, for forms. */
   variant?: 'chip' | 'field'
+  /** The field variant at 32px, beside small buttons. */
+  small?: boolean
   placeholder?: string
   /** A last row that does something else, like "New environment…". */
   action?: { label: string; icon?: ReactNode; onSelect: () => void }
@@ -62,7 +65,10 @@ export default function ChipSelect<T extends string>({
           title={label}
           className={
             variant === 'field'
-              ? cx('field group/chip flex w-full items-center gap-2 text-left [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-fg-subtle')
+              ? cx(
+                  'field group/chip flex w-full items-center gap-2 text-left [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-fg-subtle',
+                  small && 'field-sm',
+                )
               : cx(
                   'group/chip flex h-7 max-w-56 min-w-0 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-medium text-fg-muted transition-colors',
                   'hover:bg-wash hover:text-foreground aria-expanded:bg-wash aria-expanded:text-foreground [&>svg]:size-3.5 [&>svg]:shrink-0',
