@@ -1,0 +1,115 @@
+---
+// An environment's settings page (repos with their branches, the setup
+// script and environment variables) and the task box that reuses it.
+import './scene.css'
+import Glyph from './Glyph.astro'
+import Icon from '../Icon.astro'
+import AgentMark from '../AgentMark.astro'
+import { agents } from '../../lib/marks'
+
+const repos = [
+  { name: 'acme/storefront', branch: 'main' },
+  { name: 'acme/checkout-api', branch: 'main' },
+  { name: 'acme/design-system', branch: 'next' },
+]
+const script = ['cd storefront && pnpm install', 'cd ../checkout-api && pnpm install', 'pnpm db:migrate']
+const vars = ['DATABASE_URL', 'STRIPE_SECRET_KEY']
+---
+
+<div class="fx-scene env" role="img"
+  aria-label="An environment named checkout with three GitHub repositories and their branches, a setup script and two environment variables, picked in the box for a new task.">
+  <div class="fx-win">
+    <div class="title">
+      <span class="cube"><Glyph name="cube" size={17} /></span>
+      <div>
+        <p class="name">checkout</p>
+        <p class="fx-muted">3 repositories · 2 variables</p>
+      </div>
+    </div>
+
+    <section>
+      <p class="label">Repositories</p>
+      <ul class="group">
+        {repos.map((repo) => (
+          <li class="repo">
+            <span class="gh"><Icon name="github" /></span>
+            <span class="fx-ink fx-grow fx-trunc">{repo.name}</span>
+            <span class="fx-chip branch"><Glyph name="branch" size={11} class="fx-faint" />{repo.branch}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section class="split">
+      <div>
+        <p class="label">Setup script</p>
+        <pre class="script">{script.map((line, n) => <code><span class="fx-faint">{n + 1}</span>{line}</code>)}</pre>
+      </div>
+      <div class="vars">
+        <p class="label">Environment variables</p>
+        <ul class="group">
+          {vars.map((name) => (
+            <li class="var"><span class="fx-mono fx-ink fx-grow fx-trunc">{name}</span><span class="fx-faint dots">••••••</span></li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  </div>
+
+  <div class="fx-card task">
+    <p class="prompt">Add a gift card field to checkout</p>
+    <div class="row">
+      <span class="fx-faint"><Glyph name="plus" size={14} /></span>
+      <span class="fx-chip picked"><Glyph name="cube" size={12} />checkout<Glyph name="down" size={11} class="fx-faint" /></span>
+      <span class="fx-chip agent"><AgentMark mark={agents.find((a) => a.name === 'Codex')!} size={12} />Codex</span>
+      <span class="fx-grow" />
+      <span class="send"><Glyph name="send" size={13} /></span>
+    </div>
+  </div>
+</div>
+
+
+<style>
+  .env { padding: 0 0 4.5rem 3rem; }
+  .title { display: flex; align-items: center; gap: 10px; padding: 16px 18px 6px; }
+  .cube { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--fx-wash); color: var(--muted); flex: none; }
+  .name { color: var(--ink); font-size: 1.2em; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; }
+  section { padding: 10px 18px 4px; }
+  section:last-child { padding-bottom: 18px; }
+  .label { margin-bottom: 6px; color: var(--muted); font-weight: 500; font-size: 0.94em; }
+  .group { border-radius: 10px; box-shadow: 0 0 0 0.5px var(--border-strong); overflow: hidden; }
+  .group li + li { box-shadow: inset 0 0.5px 0 var(--border); }
+  .repo, .var { display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 0 10px; }
+  .gh { display: flex; flex: none; color: var(--ink); }
+  .gh :global(svg) { width: 14px; height: 14px; }
+  .branch { height: 21px; padding: 0 7px; font-family: var(--fx-mono); font-size: 0.9em; font-weight: 400; }
+  .split { display: grid; grid-template-columns: 1.25fr 1fr; gap: 12px; }
+  .script {
+    margin: 0;
+    padding: 9px 10px;
+    border-radius: 10px;
+    background: var(--tray);
+    box-shadow: inset 0 0 0 0.5px var(--border);
+    font-family: var(--fx-mono);
+    font-size: 0.9em;
+    line-height: 1.75;
+    color: var(--ink);
+    overflow: hidden;
+  }
+  .script code { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .script code span { display: inline-block; width: 1.4em; user-select: none; }
+  .dots { letter-spacing: 1px; }
+
+  .task { left: 0; bottom: 0; width: min(21rem, 70%); padding: 12px 12px 10px 14px; border-radius: 14px; }
+  .prompt { color: var(--ink); }
+  .task .row { display: flex; align-items: center; gap: 7px; margin-top: 12px; }
+  .picked { background: var(--fx-wash-strong); box-shadow: none; color: var(--ink); }
+  .send { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--ink); color: var(--surface); flex: none; }
+
+  @container stage (max-width: 30rem) {
+    .title, section { padding-inline: 12px; }
+    .split { grid-template-columns: 1fr; }
+    .vars { display: none; }
+    section:last-child { padding-bottom: 2rem; }
+  }
+</style>
