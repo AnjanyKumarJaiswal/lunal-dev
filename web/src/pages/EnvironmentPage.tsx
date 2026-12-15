@@ -344,7 +344,8 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
         </div>
 
         <div className="mt-3 flex items-center gap-2">
-          <label className={fieldClass('md', 'flex min-w-0 flex-1 items-center gap-2')}>
+          {/* Small, like the buttons beside it (32px). */}
+          <label className={fieldClass('sm', 'flex min-w-0 flex-1 items-center gap-2')}>
             <IconSearch className="size-4 shrink-0 text-fg-subtle" />
             <input
               value={query}
