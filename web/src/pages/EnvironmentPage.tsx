@@ -385,14 +385,14 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
               icon={scriptTarget.includes('#') ? <IconFolder /> : scriptTarget ? <FaGithub /> : <IconFolder />}
               value={scriptTarget}
               onChange={setScriptFor}
-              menuWidth="w-72"
+              menuWidth="w-80"
               searchable={scriptPlaces.length > 8}
               options={scriptPlaces.map((key) => ({
                 value: key,
                 label: scriptLabel(key),
                 hint:
                   !key && repoNames.length > 1
-                    ? 'runs once, for all repos'
+                    ? 'all repos'
                     : key.includes('#')
                       ? hasScripts(key) ? 'folder · has scripts' : 'folder'
                       : hasScripts(key) || (!key && (setupScript.trim() || updateScript.trim()))
