@@ -8,7 +8,7 @@ import ChipSelect from '@/components/tasks/ChipSelect'
 import Button, { IconButton } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/Card'
 import Segmented from '@/components/ui/Segmented'
-import { rowsClass, SettingRow, SettingsSection } from '@/components/settings/SettingsFrame'
+import { cardClass, rowsClass, SettingRow, SettingsSection } from '@/components/settings/SettingsFrame'
 import ProviderMark from '@/components/providers/ProviderMark'
 import Dialog from '@/components/ui/Dialog'
 import { Loading } from '@/components/ui/Spinner'
@@ -363,7 +363,8 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
           </Button>
         </div>
 
-        <div className={cx(rowsClass, 'mt-3')}>
+        {/* One card, no lines between the rows: the fields already separate them. */}
+        <div className={cx(cardClass, 'mt-3 py-1.5 [&>*]:px-4')}>
           {visible.length === 0 ? (
             <p className="py-6 text-center text-[13px] text-fg-subtle">
               {query
@@ -374,7 +375,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
             </p>
           ) : (
             visible.map(({ row, index }) => (
-              <div key={index} className="flex items-center gap-2 py-2">
+              <div key={index} className="flex items-center gap-2 py-1">
                 <input
                   value={row.key}
                   onChange={(event) => setVar(index, { key: event.target.value, saved: false })}
