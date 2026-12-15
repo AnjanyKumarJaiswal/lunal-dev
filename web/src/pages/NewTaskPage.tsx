@@ -7,6 +7,7 @@ import SandboxLogo from '@/components/providers/SandboxLogo'
 import ChipSelect from '@/components/tasks/ChipSelect'
 import NestedMenu from '@/components/tasks/NestedMenu'
 import Composer from '@/components/tasks/Composer'
+import { useAttachments } from '@/components/tasks/Attachments'
 import { EmptyState } from '@/components/ui/Card'
 import { buttonClass } from '@/components/ui/classes'
 import { useEnvironments } from '@/hooks/useEnvironments'
@@ -65,6 +66,7 @@ export default function NewTaskPage() {
   }, [checkedOut, billing.data?.licensed])
 
   const [prompt, setPrompt] = useState('')
+  const attachments = useAttachments()
   const [environmentId, setEnvironmentId] = useState('')
   // The task box's picks last for this browser tab; a new tab starts from the saved defaults (Settings → General).
   const [sandboxKey, setSandboxKey] = useTabState('new-task.sandbox', '')
@@ -118,10 +120,12 @@ export default function NewTaskPage() {
   const submit = async () => {
     if (!environment) return
     if (needsPlan) return setPlanOpen(true)
+    const files = await attachments.take()
     try {
       const task = await create.mutateAsync({
         environmentId: environment.id,
         prompt: prompt.trim(),
+        attachments: files.payload.length ? files.payload : undefined,
         sandboxCredentialId: chosenSandboxKey,
         agentCredentialId: chosenAgentKey,
         // Sent as picked, so a task keeps what it started with.
@@ -135,6 +139,7 @@ export default function NewTaskPage() {
       })
       navigate(`/tasks/${task.id}`)
     } catch (error) {
+      files.restore()
       if (apiErrorCode(error) === 'license_required') return setPlanOpen(true)
       toast.error("Couldn't start the task", { description: apiErrorMessage(error) })
     }
@@ -209,6 +214,7 @@ export default function NewTaskPage() {
             pending={create.isPending}
             autoFocus
             minRows={3}
+            attachments={attachments}
             placeholder="Describe a change, a bug to fix, or a question about the code…"
             commands={chosenKey?.commands?.length ? chosenKey.commands : agent?.commands}
             footer={

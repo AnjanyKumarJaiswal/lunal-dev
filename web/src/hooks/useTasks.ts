@@ -3,6 +3,7 @@ import { useCallback, useMemo } from 'react'
 import type { AccessMode, RequestReply, RunState } from '@lunal/shared'
 import api from '@/lib/api'
 import type { Sandbox } from '@/hooks/useProviders'
+import type { AttachmentInfo, AttachmentPayload } from '@/components/tasks/Attachments'
 
 export type TaskStatus = 'IDLE' | 'RUNNING' | 'FAILED'
 
@@ -39,6 +40,8 @@ export interface TaskMessage {
   run: RunState | null
   error: string | null
   durationMs: number | null
+  /** Files sent with a prompt. */
+  attachments?: AttachmentInfo[]
   createdAt: string
 }
 
@@ -191,6 +194,7 @@ export const useCreateTask = () => {
       agentCredentialId?: string
       model?: string
       access?: AccessMode
+      attachments?: AttachmentPayload[]
     }) => (await api.post('/tasks', input, SLOW)).data.data as Task,
     onSuccess: store,
   })
@@ -208,7 +212,13 @@ export const useSendMessage = (taskId: string) => {
       chatId?: string
       access?: AccessMode
       agentCredentialId?: string
-    }) => (await api.post(`/tasks/${taskId}/messages`, input, SLOW)).data.data as Task,
+      attachments?: AttachmentPayload[]
+      /** Shown on the prompt until the server's copy arrives; not sent. */
+      attachmentInfo?: AttachmentInfo[]
+    }) => {
+      const { attachmentInfo: _shown, ...body } = input
+      return (await api.post(`/tasks/${taskId}/messages`, body, SLOW)).data.data as Task
+    },
     // The prompt and a "Starting" reply show at once; the server's copies replace them.
     onMutate: async (input) => {
       const saved = await snapshot(queryClient, taskId)
@@ -221,7 +231,7 @@ export const useSendMessage = (taskId: string) => {
         if (task.chats.find((c) => c.id === chatId)?.status === 'RUNNING') {
           return {
             ...task,
-            messages: [...task.messages, { ...message, id: `pending-prompt-${now}`, role: 'USER', status: 'QUEUED', content: input.prompt, phase: null }],
+            messages: [...task.messages, { ...message, id: `pending-prompt-${now}`, role: 'USER', status: 'QUEUED', content: input.prompt, phase: null, attachments: input.attachmentInfo }],
           }
         }
         return {
@@ -230,7 +240,7 @@ export const useSendMessage = (taskId: string) => {
           chats: task.chats.map((c) => (c.id === chatId ? { ...c, status: 'RUNNING' } : c)),
           messages: [
             ...task.messages,
-            { ...message, id: `pending-prompt-${now}`, role: 'USER', status: 'DONE', content: input.prompt, phase: null },
+            { ...message, id: `pending-prompt-${now}`, role: 'USER', status: 'DONE', content: input.prompt, phase: null, attachments: input.attachmentInfo },
             { ...message, id: `pending-reply-${now}`, role: 'AGENT', status: 'RUNNING', content: '', phase: 'Starting' },
           ],
         }

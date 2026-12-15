@@ -1,13 +1,17 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AgentCommand } from '@lunal/shared'
-import { IconChevronUp, IconStop } from '@/icons'
+import { IconAdd, IconChevronUp, IconCode, IconFile, IconImage, IconStop } from '@/icons'
 import { IconButton } from '@/components/ui/Button'
+import Menu, { MenuItem, MenuSeparator } from '@/components/ui/Menu'
+import { cx } from '@/components/ui/cx'
+import { AttachmentTray, type AttachmentsState } from '@/components/tasks/Attachments'
 import ComposerSuggest, { offeredCommands, PAGE, suggestionsFor, triggerAt, type Suggestion } from '@/components/tasks/ComposerSuggest'
 
 /**
  * Prompt box. Enter sends, Shift+Enter adds a line. "/" at the start lists the
  * agent's commands, "@" anywhere the task's files. `footer` holds chips
  * inside the box, beside Send; `tray` holds them on the darker band under it.
+ * With `attachments`, "+" adds pictures and files, and so do paste and drop.
  */
 export default function Composer({
   value,
@@ -24,6 +28,7 @@ export default function Composer({
   loadFiles,
   autoFocus,
   minRows = 1,
+  attachments,
 }: {
   value: string
   onChange: (value: string) => void
@@ -43,8 +48,13 @@ export default function Composer({
   loadFiles?: () => Promise<string[]>
   autoFocus?: boolean
   minRows?: number
+  /** Files sent with the prompt: "+", paste and drop add them. */
+  attachments?: AttachmentsState
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
+  const photoInput = useRef<HTMLInputElement>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [dragging, setDragging] = useState(false)
 
   // Grow with the content, up to a cap.
   useLayoutEffect(() => {
@@ -94,6 +104,29 @@ export default function Composer({
   const shownPlaceholder = !disabled && offers.length ? `${placeholder} Type ${offers.join(', ')}` : placeholder
 
   const syncCaret = () => setCaret(ref.current?.selectionStart ?? 0)
+
+  /** Types "@" or "/" at the caret, opening its list ("/" only at the start). */
+  const insertTrigger = (kind: '@' | '/') => {
+    const textarea = ref.current
+    const at = kind === '/' ? 0 : (textarea?.selectionStart ?? value.length)
+    const before = value.slice(0, at)
+    const space = kind === '@' && before && !/\s$/.test(before) ? ' ' : ''
+    const next = kind === '/' ? `/${value ? ` ${value}` : ''}` : `${before}${space}@${value.slice(at)}`
+    const caretAt = at + space.length + 1
+    onChange(next)
+    setDismissed(null)
+    requestAnimationFrame(() => {
+      textarea?.focus()
+      textarea?.setSelectionRange(caretAt, caretAt)
+      setCaret(caretAt)
+    })
+  }
+
+  const pickFiles = (input: HTMLInputElement) => {
+    if (input.files?.length) attachments?.add([...input.files])
+    input.value = ''
+    ref.current?.focus()
+  }
   const pick = (item: Suggestion) => {
     if (!trigger) return
     const end = trigger.start + 1 + trigger.query.length
@@ -115,11 +148,34 @@ export default function Composer({
         if (canSend) onSubmit()
       }}
       className="relative rounded-[16px] bg-tray p-1"
+      onDragOver={(event) => {
+        if (!attachments || disabled || !event.dataTransfer.types.includes('Files')) return
+        event.preventDefault()
+        setDragging(true)
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+      }}
+      onDrop={(event) => {
+        if (!attachments || disabled) return
+        const files = [...event.dataTransfer.files]
+        setDragging(false)
+        if (!files.length) return
+        event.preventDefault()
+        attachments.add(files)
+        ref.current?.focus()
+      }}
     >
       {showList && (
         <ComposerSuggest items={items} active={current} kind={trigger.kind} more={more} onMore={showMore} onPick={pick} onHover={setActive} />
       )}
-      <div className="rounded-2xl bg-surface shadow-card transition-shadow duration-150 hover:shadow-card-hover focus-within:shadow-control-focus focus-within:hover:shadow-control-focus">
+      <div
+        className={cx(
+          'rounded-2xl bg-surface shadow-card transition-shadow duration-150 hover:shadow-card-hover focus-within:shadow-control-focus focus-within:hover:shadow-control-focus',
+          dragging && 'shadow-control-focus',
+        )}
+      >
+      {attachments && <AttachmentTray items={attachments.items} onRemove={attachments.remove} />}
       <textarea
         ref={ref}
         rows={minRows}
@@ -135,6 +191,14 @@ export default function Composer({
           setDismissed(null)
         }}
         onSelect={syncCaret}
+        onPaste={(event) => {
+          if (!attachments) return
+          const files = [...event.clipboardData.files]
+          // Copied text that also comes as a picture (a spreadsheet's cells) pastes as text.
+          if (!files.length || event.clipboardData.getData('text/plain')) return
+          event.preventDefault()
+          attachments.add(files)
+        }}
         onBlur={() => setDismissed(trigger?.start ?? null)}
         onFocus={() => setDismissed(null)}
         onKeyDown={(event) => {
@@ -169,6 +233,40 @@ export default function Composer({
         className="block w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-[15px] leading-6 outline-none placeholder:text-fg-faint focus-visible:outline-none disabled:opacity-55"
       />
       <div className="flex items-center gap-1 px-2 pb-2">
+        {attachments && (
+          <>
+            <Menu
+              side="top"
+              align="start"
+              width="w-56"
+              trigger={(props) => (
+                <IconButton {...props} label="Add photos, files and more" size="sm" disabled={disabled} className="btn-round shrink-0">
+                  <IconAdd className="size-4" />
+                </IconButton>
+              )}
+            >
+              <MenuItem icon={<IconImage />} onSelect={() => photoInput.current?.click()}>
+                Add photos
+              </MenuItem>
+              <MenuItem icon={<IconFile />} onSelect={() => fileInput.current?.click()}>
+                Add files
+              </MenuItem>
+              {(!!loadFiles || !!commands?.length) && <MenuSeparator />}
+              {loadFiles && (
+                <MenuItem icon={<IconFile />} hint="@" onSelect={() => insertTrigger('@')}>
+                  Mention a file
+                </MenuItem>
+              )}
+              {!!commands?.length && (
+                <MenuItem icon={<IconCode />} hint="/" onSelect={() => insertTrigger('/')}>
+                  Run a command
+                </MenuItem>
+              )}
+            </Menu>
+            <input ref={photoInput} type="file" accept="image/*" multiple hidden onChange={(event) => pickFiles(event.currentTarget)} />
+            <input ref={fileInput} type="file" multiple hidden onChange={(event) => pickFiles(event.currentTarget)} />
+          </>
+        )}
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5">{footer}</div>
         {onStop && !value.trim() ? (
           <IconButton

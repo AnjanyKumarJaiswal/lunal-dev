@@ -32,6 +32,7 @@ import BrowserView from '@/components/tasks/BrowserView'
 import ChatTabs from '@/components/tasks/ChatTabs'
 import { OpenInBrowserContext } from '@/components/tasks/openInBrowser'
 import Composer from '@/components/tasks/Composer'
+import { SentAttachments, useAttachments } from '@/components/tasks/Attachments'
 import QueuedMessages from '@/components/tasks/QueuedMessages'
 import EditorArea from '@/components/tasks/EditorArea'
 import { Favicon, FileTabs, HeaderTab, TabStrip } from '@/components/tasks/WorkTabs'
@@ -257,6 +258,7 @@ function TaskView({ task }: { task: Task }) {
     }
   }
   const send = useSendMessage(task.id)
+  const attachments = useAttachments()
   const stop = useStopRun(task.id)
   const stopRun = () =>
     chat &&
@@ -358,15 +360,26 @@ function TaskView({ task }: { task: Task }) {
   const submit = async () => {
     const text = prompt.trim()
     const target = chat?.id
+    const files = await attachments.take()
     setPrompt('')
     nearBottom.current = true
     try {
       // An effort the model doesn't take (picked for another model) becomes the model's own default.
       const { efforts, defaultEffort } = effortChoices(agentInfo, model)
       const sentEffort = !effort || efforts.includes(effort) ? effort : defaultEffort
-      await send.mutateAsync({ prompt: text, model, effort: sentEffort, chatId: target, access, agentCredentialId: pick.harness })
+      await send.mutateAsync({
+        prompt: text,
+        model,
+        effort: sentEffort,
+        chatId: target,
+        access,
+        agentCredentialId: pick.harness,
+        attachments: files.payload.length ? files.payload : undefined,
+        attachmentInfo: files.info,
+      })
     } catch (error) {
       if (target) setDrafts((all) => ({ ...all, [target]: text }))
+      files.restore()
       toast.error("Couldn't send", { description: apiErrorMessage(error) })
     }
   }
@@ -498,6 +511,7 @@ function TaskView({ task }: { task: Task }) {
                     placeholder={running ? 'The agent is working. Queue a message…' : 'Ask for a follow-up…'}
                     commands={commandsOf(harness)}
                     loadFiles={loadFiles}
+                    attachments={attachments}
                     footer={
                       <>
                         {/* A chat picks its harness before its first message; then it's fixed. */}
@@ -758,6 +772,7 @@ function UserMessage({ message }: { message: TaskMessage }) {
         >
           {message.content}
         </p>
+        <SentAttachments files={message.attachments} />
         {long && (
           <button
             type="button"

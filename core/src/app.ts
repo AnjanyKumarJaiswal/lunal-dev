@@ -75,11 +75,14 @@ const json = express.json({ limit: '100kb' })
 // Saving an edited file (up to 1 MB of text) is the one large body.
 const fileJson = express.json({ limit: '2mb' })
 const isFileSave = (req: express.Request) => req.method === 'PUT' && /^\/tasks\/[^/]+\/files\/content$/.test(req.path)
+// A prompt can carry files (10 MB, as base64).
+const promptJson = express.json({ limit: '15mb' })
+const isPrompt = (req: express.Request) => req.method === 'POST' && /^\/tasks(\/[^/]+\/messages)?\/?$/.test(req.path)
 
 app.use(
   '/api',
   rateLimit({ windowMs: 15 * 60_000, limit: 300, standardHeaders: 'draft-8', legacyHeaders: false }),
-  (req, res, next) => (isFileSave(req) ? fileJson : json)(req, res, next),
+  (req, res, next) => (isFileSave(req) ? fileJson : isPrompt(req) ? promptJson : json)(req, res, next),
   clerkEnabled
     ? clerkMiddleware({
         clerkClient: clerk,

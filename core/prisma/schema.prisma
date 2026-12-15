@@ -15,51 +15,51 @@ enum Role {
 /// Local mirror of a Clerk user. Clerk owns identity (credentials, sessions,
 /// email verification); this table owns app data and authorization (role).
 model User {
-  id                 String   @id @default(cuid())
-  clerkId            String   @unique
-  email              String
-  emailVerified      Boolean  @default(false)
-  firstName          String?
-  lastName           String?
-  imageUrl           String?
+  id                         String    @id @default(cuid())
+  clerkId                    String    @unique
+  email                      String
+  emailVerified              Boolean   @default(false)
+  firstName                  String?
+  lastName                   String?
+  imageUrl                   String?
   /// App-level authorization. Never derived from Clerk or the client.
-  role               Role     @default(USER)
+  role                       Role      @default(USER)
   /// Mirrored from Clerk (banned or locked). Blocks API access immediately.
-  blocked            Boolean  @default(false)
+  blocked                    Boolean   @default(false)
   /// Minutes of inactivity before a task's sandbox pauses, on providers that can pause.
-  sandboxIdleMinutes Int      @default(15)
+  sandboxIdleMinutes         Int       @default(15)
   /// Days a paused sandbox is kept after its last activity before it's deleted.
-  sandboxDeleteDays  Int      @default(7)
+  sandboxDeleteDays          Int       @default(7)
   /// New-task defaults: the agent key (harness), its model and effort. Null = the first key / the agent's default.
-  defaultAgentCredentialId String?
-  defaultModel       String?
-  defaultEffort      String?
+  defaultAgentCredentialId   String?
+  defaultModel               String?
+  defaultEffort              String?
   /// New-task defaults: the sandbox key, and the machine size (xsmall … xlarge). Null = the first key / the smallest size (1 CPU / 4 GB).
   defaultSandboxCredentialId String?
-  defaultSize        String?
+  defaultSize                String?
   /// Finished onboarding (where they heard of us, GitHub, an agent, a sandbox). Null = the app shows onboarding first.
-  onboardedAt        DateTime?
+  onboardedAt                DateTime?
   /// Onboarding's first question: where they heard of Lunal.
-  heardFrom          String?
+  heardFrom                  String?
   /// The new task page's picture: its key in R2 (backgrounds/<user>/<id>.<ext>). Null = none.
-  backgroundImage    String?
+  backgroundImage            String?
   /// Polar's customer for this user (checkout sets its external id to the user's id).
-  polarCustomerId    String?  @unique
+  polarCustomerId            String?   @unique
   /// When the Self-host license was bought. Null = not bought, or refunded. Starting tasks needs it.
-  selfHostLicensedAt DateTime?
+  selfHostLicensedAt         DateTime?
   /// The Polar order that bought it, so a refund of that order takes it back.
-  selfHostOrderId    String?  @unique
+  selfHostOrderId            String?   @unique
   /// Clerk's updated_at of the version stored here. Older writes are dropped.
-  clerkUpdatedAt     DateTime
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  clerkUpdatedAt             DateTime
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
 
-  credentials ProviderCredential[]
-  sandboxes   Sandbox[]
-  github      GitHubConnection?
-  tasks       Task[]
+  credentials  ProviderCredential[]
+  sandboxes    Sandbox[]
+  github       GitHubConnection?
+  tasks        Task[]
   environments Environment[]
-  feedback    Feedback[]
+  feedback     Feedback[]
 
   @@index([email])
 }
@@ -123,7 +123,7 @@ model ProviderCredential {
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 
-  sandboxes Sandbox[]
+  sandboxes            Sandbox[]
   environmentSnapshots EnvironmentSnapshot[]
 
   @@unique([userId, label])
@@ -144,34 +144,34 @@ enum SandboxStatus {
 
 /// A sandbox (VM/container) running on a user's provider account.
 model Sandbox {
-  id             String             @id @default(cuid())
-  userId         String
-  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  credentialId   String
-  credential     ProviderCredential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
-  provider       String
+  id            String             @id @default(cuid())
+  userId        String
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialId  String
+  credential    ProviderCredential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+  provider      String
   /// The provider's id for the sandbox. Null until the provider call returns.
-  externalId     String?
-  status         SandboxStatus      @default(STARTING)
+  externalId    String?
+  status        SandboxStatus      @default(STARTING)
   /// Template / snapshot / image / runtime the sandbox was started from.
-  template       String?
+  template      String?
   /// Pauses after the owner's idle timeout and resumes on use, instead of being
   /// killed when its lifetime ends. Our calls keep it awake while they run.
-  pauseWhenIdle  Boolean            @default(false)
+  pauseWhenIdle Boolean            @default(false)
   /// Last call through us that kept it awake (about once a minute while in use).
   /// Pausing sandboxes idle past the owner's limit are deleted.
-  lastActiveAt   DateTime           @default(now())
-  lastError      String?
+  lastActiveAt  DateTime           @default(now())
+  lastError     String?
   /// Repos cloned into the sandbox, in order: [{ fullName, baseBranch (PRs
   /// target it), branch (the work branch, pushed), path, pullRequestUrl }].
   /// Null = none yet.
-  repos          Json?
+  repos         Json?
   /// Where the agent works: the clone, or with several repos the folder that
   /// holds them. Default cwd for agent runs, scripts and terminals.
-  repoPath       String?
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
-  terminatedAt   DateTime?
+  repoPath      String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  terminatedAt  DateTime?
 
   tasks Task[]
 
@@ -209,11 +209,11 @@ enum TaskStatus {
 /// A conversation with a coding agent about one repo. Runs in a sandbox that
 /// is created on demand and replaced if the provider has discarded it.
 model Task {
-  id                  String     @id @default(cuid())
+  id                  String       @id @default(cuid())
   userId              String
-  user                User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user                User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   title               String
-  status              TaskStatus @default(IDLE)
+  status              TaskStatus   @default(IDLE)
   /// The first repo, shown with the task.
   repoFullName        String
   /// Branch to start from. Null = the repo's default branch.
@@ -235,15 +235,15 @@ model Task {
   size                String?
   /// Current sandbox. Null before the first run or after it's discarded.
   sandboxId           String?
-  sandbox             Sandbox?   @relation(fields: [sandboxId], references: [id], onDelete: SetNull)
+  sandbox             Sandbox?     @relation(fields: [sandboxId], references: [id], onDelete: SetNull)
   /// Latest saved workspace in R2 (users/<userId>/tasks/<taskId>/snapshots/<snapshotId>/),
   /// taken before an unused sandbox was deleted. Restored into the next sandbox, then cleared.
   snapshotId          String?
   archivedAt          DateTime?
   /// Pinned tasks list first in the sidebar.
   pinnedAt            DateTime?
-  createdAt           DateTime   @default(now())
-  updatedAt           DateTime   @updatedAt
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
 
   chats    TaskChat[]
   messages TaskMessage[]
@@ -267,22 +267,22 @@ enum MessageStatus {
 /// One conversation with the agent in a task (a tab). A task's chats share its
 /// sandbox and repo, each with its own agent session; they can run at once.
 model TaskChat {
-  id             String     @id @default(cuid())
-  taskId         String
-  task           Task       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  id                String     @id @default(cuid())
+  taskId            String
+  task              Task       @relation(fields: [taskId], references: [id], onDelete: Cascade)
   /// 0 for the task's first chat, then one more than the highest so far: "Claude Code", "Claude Code 1"…
-  number         Int
+  number            Int
   /// Written by the agent from the chat's first message; null until then.
-  title          String?
-  status         TaskStatus @default(IDLE)
+  title             String?
+  status            TaskStatus @default(IDLE)
   /// The agent CLI's session id in the current sandbox, so follow-ups keep context.
-  agentSessionId String?
+  agentSessionId    String?
   /// The agent key this chat runs with, picked before its first message. Null = the task's.
   agentCredentialId String?
   /// The chat's model and effort. Null = the task's.
-  model          String?
-  effort         String?
-  createdAt      DateTime   @default(now())
+  model             String?
+  effort            String?
+  createdAt         DateTime   @default(now())
 
   messages TaskMessage[]
 
@@ -290,32 +290,49 @@ model TaskChat {
 }
 
 model TaskMessage {
-  id         String        @id @default(cuid())
-  taskId     String
-  task       Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  chatId     String
-  chat       TaskChat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
-  role       MessageRole
-  status     MessageStatus @default(DONE)
+  id          String           @id @default(cuid())
+  taskId      String
+  task        Task             @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  chatId      String
+  chat        TaskChat         @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  role        MessageRole
+  status      MessageStatus    @default(DONE)
   /// Prompt, or the agent's final message.
-  content    String        @default("")
+  content     String           @default("")
   /// What the run is doing right now (starting sandbox, cloning, ...). RUNNING only.
-  phase      String?
+  phase       String?
   /// The CLI's raw event stream, truncated. Agent messages only.
-  output     String?
+  output      String?
   /// What the agent did (text, tool calls), from before runs had the agent stream. Agent messages only.
-  steps      Json?
+  steps       Json?
   /// The agent's run (a RunState from @lunal/shared): its steps, requests and
   /// usage, saved a few times a second while RUNNING. Agent messages only.
-  run        Json?
-  error      String?
-  durationMs Int?
+  run         Json?
+  error       String?
+  durationMs  Int?
   /// The access mode a queued prompt runs with (full, edit, ask…). QUEUED only.
-  access     String?
-  createdAt  DateTime      @default(now())
+  access      String?
+  /// Files sent with a prompt (pictures, documents). USER messages only.
+  attachments TaskAttachment[]
+  createdAt   DateTime         @default(now())
 
   @@index([taskId, createdAt])
   @@index([chatId, createdAt])
+}
+
+/// A file sent with a prompt: pictures go to the agent as pictures, other
+/// files into the sandbox, named in the prompt.
+model TaskAttachment {
+  id        String      @id @default(cuid())
+  messageId String
+  message   TaskMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  name      String
+  mime      String
+  size      Int
+  data      Bytes
+  createdAt DateTime    @default(now())
+
+  @@index([messageId])
 }
 
 /// Where tasks run: one or more repos plus what it takes to work on them.

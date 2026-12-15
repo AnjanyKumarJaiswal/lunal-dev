@@ -244,6 +244,8 @@ export interface StartAgentInput {
   agentCredentialId: string
   sessionId: string | null
   prompt: string
+  /** Pictures sent with the prompt. */
+  images?: { mime: string; base64: string }[]
   model: string | null
   effort: string | null
   access: AccessMode
@@ -349,7 +351,7 @@ export const startAgentRun = async (input: StartAgentInput) => {
       sessionId: input.sessionId ?? undefined,
       history,
       prompt: {
-        parts: [{ kind: 'text', text: input.prompt }],
+        parts: [{ kind: 'text', text: input.prompt }, ...(input.images ?? []).map((image) => ({ kind: 'image' as const, ...image }))],
         model: input.model ?? undefined,
         effort: input.effort ?? undefined,
         access: input.access,

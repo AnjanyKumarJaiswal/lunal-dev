@@ -1,5 +1,5 @@
 import type { AccessMode, RequestReply } from '@lunal/shared'
-import { Prisma, type Sandbox, type Task, type TaskChat, type TaskMessage, type TaskStatus } from '../generated/prisma/client.js'
+import { Prisma, type Sandbox, type Task, type TaskAttachment, type TaskChat, type TaskMessage, type TaskStatus } from '../generated/prisma/client.js'
 import { isProduction } from '../config/env.js'
 import { errorReason } from '../lib/error-reason.js'
 import { badRequest, conflict, HttpError, notFoundError } from '../lib/http-error.js'
@@ -9,7 +9,7 @@ import type { MachineSize } from '../sandbox/types.js'
 import { replyToAgent, resumeAgentRun, startAgentRun, stopAgentRun, titleFromAgent } from './agent-run-service.js'
 import { getCredential } from './credential-service.js'
 import { callDaemon, daemonStatus } from './daemon-gateway.js'
-import { ensureDaemon } from './daemon-service.js'
+import { callSandbox, ensureDaemon } from './daemon-service.js'
 import { environmentRepos, environmentVars, getEnvironment, repoEnvironmentVars } from './environment-service.js'
 import type { RepoRef } from './github-service.js'
 import { prepareRepos, sandboxRepos, writeRepoEnvFiles } from './repo-service.js'
@@ -59,7 +59,9 @@ export const toTaskSummary = (task: Task) => ({
   updatedAt: task.updatedAt,
 })
 
-const toMessageDto = (message: TaskMessage) => ({
+type AttachmentInfo = Pick<TaskAttachment, 'id' | 'name' | 'mime' | 'size'>
+
+const toMessageDto = (message: TaskMessage & { attachments?: AttachmentInfo[] }) => ({
   id: message.id,
   chatId: message.chatId,
   role: message.role,
@@ -71,6 +73,7 @@ const toMessageDto = (message: TaskMessage) => ({
   run: message.run ?? null,
   error: message.error,
   durationMs: message.durationMs,
+  attachments: (message.attachments ?? []).map((file) => ({ id: file.id, name: file.name, mime: file.mime, size: file.size })),
   createdAt: message.createdAt,
 })
 
@@ -91,7 +94,7 @@ export const taskRepos = (task: Pick<Task, 'repos' | 'repoFullName' | 'baseBranc
     ? (task.repos as unknown as RepoRef[])
     : [{ fullName: task.repoFullName, baseBranch: task.baseBranch }]
 
-export const toTaskDto = (task: TaskWithSandbox & { chats: TaskChat[]; messages: TaskMessage[] }) => ({
+export const toTaskDto = (task: TaskWithSandbox & { chats: TaskChat[]; messages: (TaskMessage & { attachments?: AttachmentInfo[] })[] }) => ({
   ...toTaskSummary(task),
   baseBranch: task.baseBranch,
   repos: taskRepos(task),
@@ -134,7 +137,7 @@ export const getTask = async (userId: string, id: string) => {
     include: {
       sandbox: true,
       chats: { orderBy: { number: 'asc' } },
-      messages: { orderBy: { createdAt: 'asc' } },
+      messages: { orderBy: { createdAt: 'asc' }, include: { attachments: { select: ATTACHMENT_INFO, orderBy: { createdAt: 'asc' } } } },
     },
   })
   if (!task) throw notFoundError('Task not found.')
@@ -156,6 +159,36 @@ const defaultCredential = async (userId: string, kind: 'SANDBOX' | 'AGENT') => {
   return credential.id
 }
 
+/** A file sent with a prompt. */
+export interface PromptAttachment {
+  name: string
+  mime: string
+  base64: string
+}
+
+const ATTACHMENT_INFO = { id: true, name: true, mime: true, size: true } as const
+
+/** Pictures the agents take as pictures; anything else goes into the sandbox as a file. */
+const AGENT_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+
+/** Where a prompt's other files are put in the sandbox: outside the repos, so git never sees them. */
+const uploadDir = (messageId: string) => `/tmp/lunal-uploads/${messageId}`
+
+/** A file name that's safe as one path segment. */
+const safeName = (name: string) => name.replace(/[/\\\0]/g, '_').replace(/^\.+/, '_').slice(0, 200) || 'file'
+
+const attachmentRows = (attachments: PromptAttachment[] | undefined) =>
+  attachments?.length
+    ? {
+        attachments: {
+          create: attachments.map((file) => {
+            const data = Buffer.from(file.base64, 'base64')
+            return { name: file.name, mime: file.mime || 'application/octet-stream', size: data.length, data }
+          }),
+        },
+      }
+    : {}
+
 export interface CreateTaskRequest {
   /** Where to run: the repo and its setup come from it. Or a bare repo, set up by nothing. */
   environmentId?: string
@@ -168,6 +201,7 @@ export interface CreateTaskRequest {
   agentCredentialId?: string
   model?: string
   access?: AccessMode
+  attachments?: PromptAttachment[]
 }
 
 export const createTask = async (userId: string, input: CreateTaskRequest) => {
@@ -204,7 +238,7 @@ export const createTask = async (userId: string, input: CreateTaskRequest) => {
     },
     include: { chats: true },
   })
-  await startRun(userId, task.id, task.chats[0]!.id, input.prompt, input.access ?? 'full')
+  await startRun(userId, task.id, task.chats[0]!.id, input.prompt, input.access ?? 'full', input.attachments)
   return getTask(userId, task.id)
 }
 
@@ -220,7 +254,7 @@ const findChat = async (taskId: string, chatId?: string) => {
 export const sendMessage = async (
   userId: string,
   taskId: string,
-  input: { prompt: string; model?: string; effort?: string; chatId?: string; access?: AccessMode; agentCredentialId?: string },
+  input: { prompt: string; model?: string; effort?: string; chatId?: string; access?: AccessMode; agentCredentialId?: string; attachments?: PromptAttachment[] },
 ) => {
   await requireLicense(userId)
   const task = await findTask(userId, taskId)
@@ -254,7 +288,7 @@ export const sendMessage = async (
       },
     })
   }
-  await startRun(userId, taskId, chat.id, input.prompt, input.access ?? 'full')
+  await startRun(userId, taskId, chat.id, input.prompt, input.access ?? 'full', input.attachments)
   return getTask(userId, taskId)
 }
 
@@ -275,23 +309,23 @@ const settleTask = (taskId: string, ended: TaskStatus) =>
  * sandbox ready in the background. While the chat is still running, the
  * prompt waits in line instead, and starts when the run before it ends.
  */
-const startRun = async (userId: string, taskId: string, chatId: string, prompt: string, access: AccessMode) => {
+const startRun = async (userId: string, taskId: string, chatId: string, prompt: string, access: AccessMode, attachments?: PromptAttachment[]) => {
   const { count } = await prisma.taskChat.updateMany({
     where: { id: chatId, taskId, task: { userId }, status: { not: 'RUNNING' } },
     data: { status: 'RUNNING' },
   })
   if (count === 0) {
-    await prisma.taskMessage.create({ data: { taskId, chatId, role: 'USER', status: 'QUEUED', content: prompt, access } })
+    await prisma.taskMessage.create({ data: { taskId, chatId, role: 'USER', status: 'QUEUED', content: prompt, access, ...attachmentRows(attachments) } })
     // The run may have ended while this was written.
     void drainQueue(taskId, chatId)
     return
   }
-  await prisma.taskMessage.create({ data: { taskId, chatId, role: 'USER', content: prompt } })
-  await beginRun(userId, taskId, chatId, prompt, access)
+  const sent = await prisma.taskMessage.create({ data: { taskId, chatId, role: 'USER', content: prompt, ...attachmentRows(attachments) } })
+  await beginRun(userId, taskId, chatId, { id: sent.id, content: prompt }, access)
 }
 
 /** For a chat already claimed (RUNNING): the placeholder reply, and the run set up in the background. */
-const beginRun = async (userId: string, taskId: string, chatId: string, prompt: string, access: AccessMode) => {
+const beginRun = async (userId: string, taskId: string, chatId: string, prompt: { id: string; content: string }, access: AccessMode) => {
   await prisma.task.update({ where: { id: taskId }, data: { status: 'RUNNING' } })
   // A follow-up in a chat the agent already has: it just thinks. Only a first message really starts things.
   const chat = await prisma.taskChat.findUnique({ where: { id: chatId }, select: { agentSessionId: true } })
@@ -317,7 +351,7 @@ const drainQueue = async (taskId: string, chatId: string): Promise<void> => {
     await prisma.taskChat.update({ where: { id: chatId }, data: { status: 'IDLE' } })
     return drainQueue(taskId, chatId)
   }
-  await beginRun(next.task.userId, taskId, chatId, next.content, (next.access as AccessMode | null) ?? 'full')
+  await beginRun(next.task.userId, taskId, chatId, { id: next.id, content: next.content }, (next.access as AccessMode | null) ?? 'full')
 }
 
 /** Takes a prompt out of the chat's queue before it starts. */
@@ -420,7 +454,32 @@ const getWorkReady = async (userId: string, task: Task, sandbox: Sandbox, messag
   return prepareRepos(userId, sandbox.id, repos)
 }
 
-const runSetup = async (userId: string, taskId: string, chatId: string, messageId: string, prompt: string, access: AccessMode) => {
+/**
+ * The prompt's files, ready for the agent: pictures as pictures, the rest
+ * written into the sandbox and named after the prompt's text.
+ */
+const promptFiles = async (userId: string, sandboxId: string, promptId: string) => {
+  const files = await prisma.taskAttachment.findMany({ where: { messageId: promptId }, orderBy: { createdAt: 'asc' } })
+  const images: { mime: string; base64: string }[] = []
+  const paths: string[] = []
+  const taken = new Set<string>()
+  for (const file of files) {
+    if (AGENT_IMAGE_TYPES.has(file.mime)) {
+      images.push({ mime: file.mime, base64: Buffer.from(file.data).toString('base64') })
+      continue
+    }
+    let name = safeName(file.name)
+    for (let n = 1; taken.has(name); n++) name = `${n}-${safeName(file.name)}`
+    taken.add(name)
+    const path = `${uploadDir(promptId)}/${name}`
+    await callSandbox(userId, sandboxId, 'fs.write', { path, base64: Buffer.from(file.data).toString('base64') }, { timeoutMs: 60_000 })
+    paths.push(path)
+  }
+  return { images, paths }
+}
+
+const runSetup = async (userId: string, taskId: string, chatId: string, messageId: string, promptMessage: { id: string; content: string }, access: AccessMode) => {
+  const prompt = promptMessage.content
   const startedAt = Date.now()
   try {
     const sandbox = await oneAtATime(taskId, async () => {
@@ -450,6 +509,7 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
     const nameChat = !chat.title || (!chat.agentSessionId && chat.title === autoTitle)
     if (!chat.title) await prisma.taskChat.update({ where: { id: chatId }, data: { title: autoTitle } })
     const nameIt = nameTask || nameChat
+    const files = await promptFiles(userId, sandbox.id, promptMessage.id)
     await startAgentRun({
       userId,
       taskId,
@@ -459,7 +519,8 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
       cwd: sandbox.repoPath ?? '/home/user',
       agentCredentialId,
       sessionId: chat.agentSessionId,
-      prompt,
+      prompt: files.paths.length ? `${prompt}\n\nAttached files:\n${files.paths.map((path) => `- ${path}`).join('\n')}` : prompt,
+      images: files.images,
       model,
       effort: chat.agentCredentialId ? chat.effort : (chat.effort ?? task.effort),
       access,
