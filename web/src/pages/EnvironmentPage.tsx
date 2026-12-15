@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FaGithub } from 'react-icons/fa'
 import { LuBraces } from 'react-icons/lu'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useEnvironmentsBase } from '@/hooks/useEnvironmentsBase'
-import { IconAdd, IconBranch, IconChevronRight, IconClose, IconCube, IconDelete, IconFile, IconReload } from '@/icons'
+import { IconAdd, IconBranch, IconChevronRight, IconClose, IconCube, IconDelete, IconEye, IconEyeOff, IconFile, IconReload } from '@/icons'
 import ChipSelect from '@/components/tasks/ChipSelect'
 import Button, { IconButton } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/Card'
@@ -24,6 +24,7 @@ import {
   type EnvironmentSnapshot,
 } from '@/hooks/useEnvironments'
 import { useCredentials, useProviderCatalog } from '@/hooks/useProviders'
+import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
 import { parseDotenv } from '@/lib/dotenv'
 import { toast } from '@/lib/toast'
@@ -74,6 +75,24 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   const [updateScript, setUpdateScript] = useState(environment?.updateScript ?? '')
   const [importing, setImporting] = useState(false)
   const [vars, setVars] = useState<VarRow[]>(environment?.envVarNames.map((key) => ({ key, value: '', saved: true })) ?? [])
+  // The saved values, fetched on their own (never cached), filled into rows not touched yet.
+  useEffect(() => {
+    if (!environment?.envVarNames.length) return
+    let cancelled = false
+    api
+      .get(`/environments/${environment.id}/env-vars`)
+      .then(({ data }) => {
+        if (cancelled) return
+        const values = data.data as Record<string, string>
+        setVars((rows) => rows.map((row) => (row.saved && !row.value && values[row.key] !== undefined ? { ...row, value: values[row.key]! } : row)))
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [environment?.id, environment?.envVarNames])
+  // Values are hidden until you show them, one row at a time.
+  const [shown, setShown] = useState<Set<string>>(new Set())
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const picked = repoRows.filter((row) => row.fullName)
@@ -250,7 +269,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
 
       <SettingsSection
         title="Environment variables"
-        description="Set in every sandbox for this environment. Stored encrypted; values aren't shown again."
+        description="Set in every sandbox for this environment. Stored encrypted."
         action={
           <Button size="sm" variant="ghost" icon={<LuBraces />} onClick={() => setImporting(true)}>
             Raw Editor
@@ -276,13 +295,26 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
               <input
                 value={row.value}
                 onChange={(event) => setVars((rows) => rows.map((r, i) => (i === index ? { ...r, value: event.target.value } : r)))}
-                placeholder={row.saved ? 'Saved · type to replace' : 'value'}
+                placeholder={row.saved ? 'Loading…' : 'value'}
                 spellCheck={false}
-                type={row.saved && !row.value ? 'text' : 'password'}
+                type={shown.has(row.key) ? 'text' : 'password'}
                 autoComplete="off"
                 aria-label={`Value of ${row.key || 'variable'}`}
                 className={fieldClass('md', 'min-w-0 flex-1 font-mono text-[12.5px]')}
               />
+              <IconButton
+                label={shown.has(row.key) ? 'Hide value' : 'Show value'}
+                onClick={() =>
+                  setShown((current) => {
+                    const next = new Set(current)
+                    if (next.has(row.key)) next.delete(row.key)
+                    else next.add(row.key)
+                    return next
+                  })
+                }
+              >
+                {shown.has(row.key) ? <IconEyeOff /> : <IconEye />}
+              </IconButton>
               <IconButton label="Remove variable" onClick={() => setVars((rows) => rows.filter((_, i) => i !== index))}>
                 <IconClose />
               </IconButton>
@@ -341,9 +373,8 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
 /** A row that adds one more of something to the card above it. */
 /**
  * Every variable as text, NAME=value a line, like Railway's raw editor: paste
- * a whole .env file, or edit the list in place. Saved values stay hidden: a
- * saved variable shows as `NAME=`; left blank it keeps its value. A line taken
- * out takes the variable out. Applied to the list, then saved with the rest.
+ * a whole .env file, or edit the list in place. A line taken out takes the
+ * variable out. Applied to the list, then saved with the rest.
  */
 function RawEnvEditor({
   open,
@@ -379,7 +410,7 @@ function RawEnvEditor({
       onClose={onClose}
       width="lg"
       title="Raw Editor"
-      description="One NAME=value a line; paste a whole .env file. Saved values stay hidden: leave one blank to keep it. Remove a line to remove the variable."
+      description="One NAME=value a line; paste a whole .env file. Remove a line to remove the variable."
       footer={
         <>
           <label className="mr-auto">

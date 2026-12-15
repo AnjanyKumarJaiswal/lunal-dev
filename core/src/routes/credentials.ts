@@ -5,6 +5,8 @@ import {
   createCredential,
   credentialSizes,
   deleteCredential,
+  getCredential,
+  revealCredentials,
   listCredentials,
   reverifyCredential,
   toCredentialDto,
@@ -52,6 +54,13 @@ credentialsRouter.post('/:id/verify', async (req, res) => {
 })
 
 /** Machine sizes a sandbox credential can start, with prices; sizes beyond the account's limits are locked. */
+/** The key's saved fields (API key, token…), for its owner to see. Never cached. */
+credentialsRouter.get('/:id/reveal', async (req, res) => {
+  const { id } = idParam.parse(req.params)
+  res.set('Cache-Control', 'no-store')
+  res.json({ data: revealCredentials(await getCredential(req.user!.id, id)) })
+})
+
 credentialsRouter.get('/:id/sizes', async (req, res) => {
   const { id } = idParam.parse(req.params)
   res.json({ data: await credentialSizes(req.user!.id, id) })

@@ -67,9 +67,10 @@ What the app actually does. Where these differ from the general notes below, **t
 
 **Form pages (an environment)**
 - Built like the GitHub page: a "‹ Environments" back link, a header with an icon tile on `bg-wash`, then `SettingsSection`s, each with one `rowsClass` card. No trays or panels.
+- Saved keys can be seen: a key's ⋯ menu has **Show key**, a dialog with each saved field under its label, in a monospace box on `bg-wash` with a copy button.
 - Lists you add to (repos, variables) end in an "Add …" row inside the card: a small `bg-wash` plus tile and muted text. Remove buttons only show when there's something left to remove.
 - Saved machines show the provider's logo (`ProviderMark`). Delete sits bottom left (red text on a soft red fill, a little stronger on hover, like every `danger-ghost` button) and Save bottom right, below the last card.
-- Environment variables have a **Raw Editor** button (ghost, `{}` braces icon in the button's own color) on the right of the section title (`SettingsSection` `action`). It opens a large dialog with every variable as `NAME=value` lines in a monospace text area, a count under it, **Add from file** bottom left, then **Update variables**, which replaces the list. Saved values stay hidden (`NAME=`, kept when left blank); a removed line removes the variable. Comments, `export`, quotes and multi-line quoted values are read like dotenv.
+- Environment variables have a **Raw Editor** button (ghost, `{}` braces icon in the button's own color) on the right of the section title (`SettingsSection` `action`). It opens a large dialog with every variable as `NAME=value` lines in a monospace text area, a count under it, **Add from file** bottom left, then **Update variables**, which replaces the list. A removed line removes the variable. Saved values load into the rows (fetched on their own, never cached) and show behind an eye button per row; the Raw Editor shows them too. Comments, `export`, quotes and multi-line quoted values are read like dotenv.
 
 **Tabs inside a settings page**
 - A page with two kinds of thing gets a segmented toggle under its header (track style, `role="tablist"`), with the chosen tab kept in the URL (`?tab=…`). Content starts 24px below the toggle. For example, Sandboxes has Providers (the connectors) and Settings (running sandboxes, then when idle).

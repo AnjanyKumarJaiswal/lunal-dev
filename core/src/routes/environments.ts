@@ -6,6 +6,7 @@ import {
   createEnvironment,
   deleteEnvironment,
   ENV_VAR_NAME,
+  environmentVars,
   getEnvironment,
   listEnvironments,
   toEnvironmentDto,
@@ -57,6 +58,13 @@ environmentsRouter.post('/', async (req, res) => {
 environmentsRouter.get('/:id', async (req, res) => {
   const { id } = idParam.parse(req.params)
   res.json({ data: toEnvironmentDto(await getEnvironment(req.user!.id, id)) })
+})
+
+/** Its variables with their values, for the owner to see and edit. Never cached. */
+environmentsRouter.get('/:id/env-vars', async (req, res) => {
+  const { id } = idParam.parse(req.params)
+  res.set('Cache-Control', 'no-store')
+  res.json({ data: environmentVars(await getEnvironment(req.user!.id, id)) })
 })
 
 environmentsRouter.patch('/:id', async (req, res) => {

@@ -1,4 +1,8 @@
-import { IconAdd, IconArrowUpRight, IconDelete, IconKey, IconMore, IconSync } from '@/icons'
+import { useState } from 'react'
+import { IconAdd, IconArrowUpRight, IconDelete, IconEye, IconKey, IconMore, IconSync } from '@/icons'
+import CopyButton from '@/components/ui/CopyButton'
+import Dialog from '@/components/ui/Dialog'
+import api from '@/lib/api'
 import Badge, { Dot } from '@/components/ui/Badge'
 import Menu, { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import Button, { IconButton } from '@/components/ui/Button'
@@ -111,6 +115,7 @@ function ConnectorRow({
               key={credential.id}
               credential={credential}
               name={connector.name}
+              connector={connector}
               isSandbox={kind === 'SANDBOX'}
               activeSandboxes={sandboxes.filter((sandbox) => sandbox.credentialId === credential.id).length}
               onReplace={() => onOpen({ kind, connector, credential })}
@@ -126,12 +131,15 @@ function ConnectorRow({
 function KeyRow({
   credential,
   name,
+  connector,
   isSandbox,
   activeSandboxes,
   onReplace,
 }: {
   credential: Credential
   name: string
+  /** For the fields' labels when the key is shown. */
+  connector: ConnectorInfo
   /** A sandbox-provider key (it can have running sandboxes), not an agent key. */
   isSandbox: boolean
   activeSandboxes: number
@@ -156,6 +164,19 @@ function KeyRow({
       })
     }
   }
+
+  const [revealed, setRevealed] = useState<Record<string, string> | null>(null)
+  const onShow = async () => {
+    try {
+      setRevealed((await api.get(`/credentials/${credential.id}/reveal`)).data.data as Record<string, string>)
+    } catch (error) {
+      toast.error("Couldn't load the key", { description: apiErrorMessage(error) })
+    }
+  }
+  // Each saved field under its label: the API key's, or the subscription login's, or its own name.
+  const labelOf = (key: string) =>
+    connector.fields.find((field) => field.key === key)?.label ??
+    (connector.subscription?.field.key === key ? connector.subscription.field.label : key)
 
   const onRemove = async () => {
     const ok = await confirm({
@@ -228,6 +249,9 @@ function KeyRow({
           <MenuItem icon={<IconSync />} onSelect={onVerify}>
             {credential.kind === 'AGENT' ? 'Check key and usage' : 'Check key'}
           </MenuItem>
+          <MenuItem icon={<IconEye />} onSelect={() => void onShow()}>
+            Show key
+          </MenuItem>
           <MenuItem icon={<IconKey />} onSelect={onReplace}>
             Replace key
           </MenuItem>
@@ -238,6 +262,27 @@ function KeyRow({
         </Menu>
       </div>
       {limits && <AgentLimits limits={limits} className="mt-2" />}
+      <Dialog
+        open={!!revealed}
+        onClose={() => setRevealed(null)}
+        width="md"
+        title={`${credential.label} · ${name}`}
+        description="What's saved for this key. Only you can see it."
+      >
+        <div className="flex flex-col gap-3">
+          {Object.entries(revealed ?? {}).map(([key, value]) => (
+            <div key={key}>
+              <p className="mb-1.5 text-[12.5px] font-medium text-fg-muted">{labelOf(key)}</p>
+              <div className="flex items-start gap-2">
+                <code className="min-w-0 flex-1 rounded-lg bg-wash px-3 py-2 font-mono text-[12.5px] leading-5 break-all whitespace-pre-wrap">
+                  {value}
+                </code>
+                <CopyButton text={value} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </Dialog>
     </li>
   )
 }
