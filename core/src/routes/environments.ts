@@ -6,6 +6,7 @@ import {
   createEnvironment,
   deleteEnvironment,
   ENV_VAR_NAME,
+  splitRepoEnvKey,
   environmentVars,
   repoEnvironmentVars,
   getEnvironment,
@@ -37,10 +38,10 @@ const fields = {
   envVars: z
     .record(z.string().regex(ENV_VAR_NAME, 'Invalid variable name.'), z.string().max(32_000).nullable())
     .refine((vars) => Object.keys(vars).length <= 100, 'Up to 100 variables.'),
-  /** Each repo's own variables, by "owner/name"; null keeps a saved value. */
+  /** Each repo's own variables, by "owner/name" (its root .env) or "owner/name#path/.env"; null keeps a saved value. */
   repoEnvVars: z
     .record(
-      z.string().regex(REPO_PATTERN, 'Use the owner/name form.'),
+      z.string().refine((key) => splitRepoEnvKey(key) !== null, 'Use owner/name, or owner/name#path/to/.env inside it.'),
       z.record(z.string().regex(ENV_VAR_NAME, 'Invalid variable name.'), z.string().max(32_000).nullable()),
     )
     .refine((byRepo) => Object.values(byRepo).reduce((n, vars) => n + Object.keys(vars).length, 0) <= 200, 'Up to 200 repo variables.'),

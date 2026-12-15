@@ -3,6 +3,7 @@ import type { Prisma, Sandbox } from '../generated/prisma/client.js'
 import { badRequest, HttpError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
 import { callSandbox } from './daemon-service.js'
+import { splitRepoEnvKey } from './environment-service.js'
 import { BRANCH_PATTERN, getRepoAccess, type RepoAccess, type RepoRef } from './github-service.js'
 import { getSandbox } from './sandbox-service.js'
 
@@ -135,29 +136,33 @@ export const toDotenv = (vars: Record<string, string>) =>
     .join('')
 
 /**
- * Writes each repo's own variables to a .env file in its folder, readable by
- * its owner only. Git never sees it: it's excluded, or, where the repo tracks
- * a .env of its own, local changes to that are ignored, so it can't be committed.
- * The content goes in the command's environment, not its text.
+ * Writes each repo's own variables to their files in its folder: the .env at
+ * its root, or another path ("owner/name#core/.env"). Readable by their owner
+ * only. Git never sees them: each is excluded, or, where the repo tracks that
+ * file, local changes to it are ignored, so it can't be committed. The
+ * content goes in the command's environment, not its text.
  */
 export const writeRepoEnvFiles = async (
   userId: string,
   sandboxId: string,
   repos: SandboxRepo[],
-  varsByRepo: Record<string, Record<string, string>>,
+  varsByKey: Record<string, Record<string, string>>,
 ) => {
-  for (const repo of repos) {
-    const vars = varsByRepo[repo.fullName]
-    if (!vars || !Object.keys(vars).length) continue
+  for (const [key, vars] of Object.entries(varsByKey)) {
+    const split = splitRepoEnvKey(key)
+    const repo = split && repos.find((r) => r.fullName.toLowerCase() === split.repo.toLowerCase())
+    if (!split || !repo || !Object.keys(vars).length) continue
+    const file = quote(split.path)
     const script = [
       'set -e',
       `cd ${quote(repo.path)}`,
       'umask 077',
-      'printf %s "$LUNAL_REPO_ENV" | base64 -d > .env',
-      // A .env that was there already keeps its old mode otherwise.
-      'chmod 600 .env',
-      'if git ls-files --error-unmatch .env >/dev/null 2>&1; then git update-index --skip-worktree .env;',
-      "else mkdir -p .git/info && { grep -qxF .env .git/info/exclude 2>/dev/null || echo .env >> .git/info/exclude; }; fi",
+      `mkdir -p "$(dirname ${file})"`,
+      `printf %s "$LUNAL_REPO_ENV" | base64 -d > ${file}`,
+      // A file that was there already keeps its old mode otherwise.
+      `chmod 600 ${file}`,
+      `if git ls-files --error-unmatch ${file} >/dev/null 2>&1; then git update-index --skip-worktree ${file};`,
+      `else mkdir -p .git/info && { grep -qxF ${quote(`/${split.path}`)} .git/info/exclude 2>/dev/null || echo ${quote(`/${split.path}`)} >> .git/info/exclude; }; fi`,
     ].join('\n')
     const result = await callSandbox(
       userId,
@@ -167,7 +172,7 @@ export const writeRepoEnvFiles = async (
       { timeoutMs: 40_000 },
     )
     if (result.exitCode !== 0) {
-      throw new HttpError(422, 'env_file_failed', `Couldn't write ${repo.fullName}'s .env: ${tail(result.stderr || result.stdout)}`)
+      throw new HttpError(422, 'env_file_failed', `Couldn't write ${repo.fullName}'s ${split.path}: ${tail(result.stderr || result.stdout)}`)
     }
   }
 }

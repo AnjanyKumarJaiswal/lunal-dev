@@ -20,6 +20,24 @@ export const ENV_VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
 /** Repos one environment can hold. */
 export const MAX_REPOS = 10
 
+/**
+ * Where a repo's own variables go: "owner/name" for the .env at its root, or
+ * "owner/name#core/.env" for a file at that path in it (a monorepo's apps).
+ * The path stays inside the repo: no leading slash, no "..", not under .git.
+ */
+const REPO_ENV_KEY = /^([A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100})(?:#([A-Za-z0-9._/-]{1,200}))?$/
+
+/** A repo's own variables key, split: the repo, and the file's path in it (".env" at the root). Null if it isn't one. */
+export const splitRepoEnvKey = (key: string) => {
+  const match = REPO_ENV_KEY.exec(key)
+  if (!match) return null
+  const path = match[2] ?? '.env'
+  const segments = path.split('/')
+  // Inside the repo: no empty segment (a leading, trailing or double slash), no "." or "..", nothing in .git.
+  if (segments.some((segment) => !segment || segment === '.' || segment === '..') || segments[0] === '.git') return null
+  return { repo: match[1]!, path }
+}
+
 /** The environment's repos, in order. */
 export const environmentRepos = (environment: Pick<Environment, 'repos'>): RepoRef[] =>
   Array.isArray(environment.repos) ? (environment.repos as unknown as RepoRef[]) : []
@@ -143,7 +161,7 @@ const encodeVars = (userId: string, next: Record<string, string | null>, saved: 
 }
 
 
-/** Each repo's vars, only for repos in the environment (a repo taken out takes its vars with it). */
+/** Each repo's vars, by file, only for repos in the environment (a repo taken out takes its vars with it). */
 const encodeRepoVars = (
   userId: string,
   repos: RepoRef[],
@@ -151,11 +169,14 @@ const encodeRepoVars = (
   saved: Record<string, Record<string, string>>,
 ) => {
   const byRepo: Record<string, Record<string, string>> = {}
-  for (const [repo, vars] of Object.entries(next)) {
-    const fullName = repos.find((r) => r.fullName.toLowerCase() === repo.toLowerCase())?.fullName
+  for (const [key, vars] of Object.entries(next)) {
+    const split = splitRepoEnvKey(key)
+    if (!split) throw badRequest('invalid_env_file', `${key} isn't a repo, or a file path in one.`)
+    const fullName = repos.find((r) => r.fullName.toLowerCase() === split.repo.toLowerCase())?.fullName
     if (!fullName) continue
-    const merged = mergeVars(vars, saved[fullName] ?? {})
-    if (Object.keys(merged).length) byRepo[fullName] = merged
+    const canonical = split.path === '.env' ? fullName : `${fullName}#${split.path}`
+    const merged = mergeVars(vars, saved[canonical] ?? {})
+    if (Object.keys(merged).length) byRepo[canonical] = merged
   }
   return Object.keys(byRepo).length ? encrypt(JSON.stringify(byRepo), varsContext(userId)) : null
 }
