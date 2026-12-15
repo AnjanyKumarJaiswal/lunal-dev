@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { IconAdd, IconArrowRight, IconCube, IconLock, IconPlug } from '@/icons'
+import { IconAdd, IconCheck, IconCube, IconLock, IconPlug } from '@/icons'
 import AgentMenu from '@/components/tasks/AgentMenu'
 import ConnectProviderDialog from '@/components/providers/ConnectProviderDialog'
 import SandboxLogo from '@/components/providers/SandboxLogo'
@@ -107,11 +107,13 @@ export default function NewTaskPage() {
   const sizeLabel = shownMachine && machineLabel(shownMachine)
 
   const loading = github.isLoading || credentials.isLoading || environments.isLoading
-  const missing = [
-    !githubReady && 'connect GitHub',
-    sandboxKeys.length === 0 && 'add a sandbox provider',
-    agentKeys.length === 0 && 'add a coding agent',
-  ].filter(Boolean) as string[]
+  // What a first task needs, in onboarding's order. A server without the GitHub App has nothing to connect there.
+  const setup = [
+    { label: 'Connect GitHub', done: githubReady || github.data?.configured === false },
+    { label: 'Add a coding agent', done: agentKeys.length > 0 },
+    { label: 'Add a sandbox provider', done: sandboxKeys.length > 0 },
+  ]
+  const missing = setup.filter((item) => !item.done)
 
   const submit = async () => {
     if (!environment) return
@@ -161,16 +163,30 @@ export default function NewTaskPage() {
             cards below replace it only once the data says something is missing. */}
         {!loading && missing.length > 0 ? (
           <Card>
-            <EmptyState
-              className="rounded-2xl bg-surface py-10 shadow-card"
-              icon={<IconPlug />}
-              title="Almost ready"
-              description={`Before your first task, ${missing.join(', ')}.`}
-            >
-              <Link to="/onboarding" className={buttonClass({ variant: 'primary', size: 'sm' })}>
-                Finish setup <IconArrowRight />
+            <div className="flex flex-col items-center rounded-2xl bg-surface px-6 py-9 text-center shadow-card">
+              <span className="grid size-11 place-items-center rounded-xl bg-wash text-fg-muted [&>svg]:size-5">
+                <IconPlug />
+              </span>
+              <h2 className="mt-4 text-[15px] font-semibold tracking-[-0.01em]">Almost ready</h2>
+              <p className="mt-1 text-[13px] text-fg-muted">A few things to connect before your first task.</p>
+              <ul className="mt-5 flex w-full max-w-64 flex-col gap-2.5 text-left">
+                {setup.map((item) => (
+                  <li key={item.label} className="flex items-center gap-2.5 text-[13.5px]">
+                    {item.done ? (
+                      <span className="grid size-5 shrink-0 place-items-center rounded-full bg-success-soft text-success">
+                        <IconCheck className="size-3" />
+                      </span>
+                    ) : (
+                      <span className="size-5 shrink-0 rounded-full shadow-[inset_0_0_0_1.5px_var(--border-strong)]" />
+                    )}
+                    <span className={item.done ? 'text-fg-subtle' : 'font-medium'}>{item.label}</span>
+                  </li>
+                ))}
+              </ul>
+              <Link to="/onboarding" className={buttonClass({ variant: 'primary', size: 'sm', className: 'mt-6' })}>
+                Finish setup
               </Link>
-            </EmptyState>
+            </div>
           </Card>
         ) : !loading && !environment ? (
           <Card>

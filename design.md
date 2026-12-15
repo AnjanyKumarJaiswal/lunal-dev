@@ -48,6 +48,7 @@ What the app actually does. Where these differ from the general notes below, **t
 
 **Loading and waiting**
 - Full-screen loading (`AppLoader`) is the **coin** (front `web/public/coin.webp`, back `coin-back.webp` with LUNAL, 128px) turning on its vertical axis (`animate-coin-spin`, 2.4s, still with reduced motion). It's built in 3D: a rim of darkened slices gives it thickness. No tilt, sheen or shadow. No spinner, no text under it.
+- The new task page's **Almost ready** card (something's missing): a 44px plug tile on `bg-wash`, "Almost ready" and a muted line, a checklist (Connect GitHub, Add a coding agent, Add a sandbox provider: a soft-green check and faint text when done, an empty ringed circle and medium text when not), then **Finish setup** (primary, no arrow), which opens onboarding.
 - **No loader on the new task page.** The task box shows at once (you can type straight away) and its menus fill in as the data arrives. The setup cards (Almost ready, Set up an environment) replace it only once the data says something is missing.
 - An agent at work shows **three bouncing dots** (`components/ui/BouncingDots.tsx`), not a spinner.
 - Loading placeholders are `Skeleton` (`components/ui/Skeleton.tsx`): lines in a clear gray, 14% of the text color (`color-mix`), pulsing. Never a dark block: the washes read as near black on dark surfaces.
