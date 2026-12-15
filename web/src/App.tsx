@@ -1,7 +1,6 @@
 import { AuthenticateWithRedirectCallback } from '@clerk/react'
 import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
 import AppShell from '@/components/layout/AppShell'
-import AppLoader from '@/components/shared/AppLoader'
 import ProtectedRoute from '@/components/shared/ProtectedRoute'
 import RootRedirect from '@/components/shared/RootRedirect'
 import AuthPage from '@/pages/AuthPage'
@@ -27,8 +26,6 @@ function OldConnections() {
 }
 
 export default function App() {
-  // Local testing only: any page with ?loader shows the full-screen loader and stays on it.
-  if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('loader')) return <AppLoader />
   return (
     <Routes>
       <Route path="/" element={<RootRedirect />} />
