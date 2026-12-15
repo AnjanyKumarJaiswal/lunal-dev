@@ -3,7 +3,7 @@ import { FaGithub } from 'react-icons/fa'
 import { LuBraces } from 'react-icons/lu'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useEnvironmentsBase } from '@/hooks/useEnvironmentsBase'
-import { IconAdd, IconBranch, IconChevronRight, IconClose, IconCube, IconDelete, IconEye, IconEyeOff, IconFile, IconGlobe, IconReload, IconSearch } from '@/icons'
+import { IconAdd, IconBranch, IconChevronRight, IconClose, IconCube, IconDelete, IconEye, IconEyeOff, IconFile, IconReload, IconSearch } from '@/icons'
 import ChipSelect from '@/components/tasks/ChipSelect'
 import Button, { IconButton } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/Card'
@@ -26,7 +26,6 @@ import {
 import { useCredentials, useProviderCatalog } from '@/hooks/useProviders'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
-import { confirm } from '@/components/ui/ConfirmDialog'
 import { parseDotenv } from '@/lib/dotenv'
 import { toast } from '@/lib/toast'
 
@@ -121,58 +120,41 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   const repoNames = picked.map((row) => row.fullName)
 
   // The variables list: one scope at a time (shared, or a repo's own), filtered by name.
-  /** What's open: '' the shared variables, "owner/name" a repo's root .env, "owner/name#core/.env" a file in it. */
-  const [scope, setScope] = useState('')
+  /**
+   * Where a variable goes: '' shared (set on the sandbox), "owner/name" a repo's
+   * root .env, "owner/name#core/.env" a file at that path in it.
+   * The list shows them all, or one place ("all" or one of those).
+   */
+  const [filter, setFilter] = useState('all')
   const [query, setQuery] = useState('')
-  // Files added that have no variables yet, so they show in the tree.
+  // Files made with "New env file…" that have no variables yet, so they can be picked.
   const [newFiles, setNewFiles] = useState<string[]>([])
-  /** The repo an "Add file" field is open under, and what's typed in it. */
-  const [adding, setAdding] = useState<{ repo: string; path: string } | null>(null)
-  const repoOf = (key: string) => key.split('#')[0]!
-  // A repo taken out of the environment: back to the shared variables.
-  if (scope && !repoNames.includes(repoOf(scope))) setScope('')
-  const open = (key: string) => {
-    setScope(key)
-    setQuery('')
-  }
-  const countInScope = (key: string) => vars.filter((row) => row.repo === key && row.key.trim()).length
-  /** A repo's env files as keys: its root .env, then each other path with variables or just added. */
-  const filesOf = (repo: string) => [
-    repo,
-    ...[
-      ...new Set([
-        ...vars.filter((row) => row.repo.startsWith(`${repo}#`)).map((row) => row.repo),
-        ...newFiles.filter((key) => key.startsWith(`${repo}#`)),
-      ]),
-    ].sort(),
+  const [newFileOpen, setNewFileOpen] = useState(false)
+  /** Every place a variable can go: shared, then each repo's root .env and its other files. */
+  const places = [
+    '',
+    ...repoNames.flatMap((repo) => [
+      repo,
+      ...[
+        ...new Set([
+          ...vars.filter((row) => row.repo.startsWith(`${repo}#`)).map((row) => row.repo),
+          ...newFiles.filter((key) => key.startsWith(`${repo}#`)),
+        ]),
+      ].sort(),
+    ]),
   ]
-  const addFile = () => {
-    if (!adding) return
-    const path = adding.path.trim().replace(/^\.\//, '')
-    const segments = path.split('/')
-    if (!path || segments.some((segment) => !segment || segment === '.' || segment === '..') || segments[0] === '.git' || !/^[\w./-]+$/.test(path)) {
-      return toast.error('Use a path inside the repo, like core/.env')
-    }
-    const key = path === '.env' ? adding.repo : `${adding.repo}#${path}`
-    if (key !== adding.repo) setNewFiles((files) => [...new Set([...files, key])])
-    open(key)
-    setAdding(null)
-  }
-  const removeFile = async (key: string) => {
-    const count = countInScope(key)
-    const label = scopeLabel(key)
-    if (count && !(await confirm({ title: `Remove ${label}?`, description: `Its ${count} variable${count === 1 ? '' : 's'} go with it.`, confirmLabel: 'Remove' }))) return
-    setVars((rows) => rows.filter((row) => row.repo !== key))
-    setNewFiles((files) => files.filter((f) => f !== key))
-    if (scope === key) open(repoOf(key))
-  }
+  // A repo (or file) gone from the environment: back to all.
+  if (filter !== 'all' && !places.includes(filter)) setFilter('all')
+  const countIn = (key: string) => vars.filter((row) => row.repo === key && row.key.trim()).length
   const visible = vars
     .map((row, index) => ({ row, index }))
-    .filter(({ row }) => row.repo === scope && (!query || row.key.toLowerCase().includes(query.trim().toLowerCase())))
+    .filter(({ row }) => (filter === 'all' || row.repo === filter) && (!query || row.key.toLowerCase().includes(query.trim().toLowerCase())))
+  const placeOptions = places.map((key) => ({ value: key, label: placeLabel(key), hint: key ? undefined : 'every repo' }))
+  const newFileAction = { label: 'New env file…', icon: <IconAdd />, onSelect: () => setNewFileOpen(true) }
   const setVar = (index: number, change: Partial<VarRow>) => setVars((rows) => rows.map((r, i) => (i === index ? { ...r, ...change } : r)))
   const addVar = () => {
     setQuery('')
-    setVars((rows) => [...rows, { id: newRowId(), key: '', value: '', saved: false, repo: scope }])
+    setVars((rows) => [...rows, { id: newRowId(), key: '', value: '', saved: false, repo: filter === 'all' ? '' : filter }])
   }
   const toggleShown = (row: VarRow) =>
     setShown((current) => {
@@ -373,154 +355,118 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
         title="Environment variables"
         description="Shared ones are set in every sandbox. A repo's own go in env files inside it, at the root or any path (core/.env, site/.env.local), kept out of git. Stored encrypted."
       >
-        {/* A tree of where variables go on the left, that place's variables on the right. Built for hundreds. */}
-        <div className={cx(cardClass, 'grid overflow-hidden md:grid-cols-[13rem_1fr]')}>
-          <nav aria-label="Where variables go" className="flex flex-col gap-0.5 border-b border-border p-2 md:border-r md:border-b-0">
-            <TreeItem
-              icon={<IconGlobe />}
-              label="Shared"
-              line="Every repo"
-              count={countInScope('')}
-              active={scope === ''}
-              onClick={() => open('')}
+        {/* One list of every variable, filtered by where it goes; each row says where. Built for hundreds. */}
+        <div className="flex flex-wrap items-center gap-2">
+          <ChipSelect
+            label="Show"
+            value={filter}
+            onChange={setFilter}
+            menuWidth="w-72"
+            searchable={places.length > 8}
+            options={[
+              { value: 'all', label: 'All variables', hint: String(vars.filter((row) => row.key.trim()).length) },
+              ...placeOptions.map((option) => ({ ...option, hint: String(countIn(option.value)) })),
+            ]}
+            action={repoNames.length ? newFileAction : undefined}
+          />
+          <label className={fieldClass('sm', 'flex min-w-40 flex-1 items-center gap-2')}>
+            <IconSearch className="size-4 shrink-0 text-fg-subtle" />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search by name"
+              spellCheck={false}
+              aria-label="Search variables"
+              className="min-w-0 flex-1 bg-transparent outline-none"
             />
-            {repoNames.map((repo) => (
-              <div key={repo} className="mt-2">
-                <p className="flex items-center gap-1.5 px-2 pb-1 text-[12px] font-medium text-fg-subtle">
-                  <FaGithub className="size-3.5 shrink-0" />
-                  <span className="truncate">{repo.split('/')[1]}</span>
-                </p>
-                {filesOf(repo).map((key) => (
-                  <TreeItem
-                    key={key}
-                    icon={<IconFile />}
-                    label={key.includes('#') ? key.split('#')[1]! : '.env'}
-                    mono
-                    count={countInScope(key)}
-                    active={scope === key}
-                    onClick={() => open(key)}
-                  />
-                ))}
-                {adding?.repo === repo ? (
-                  <form
-                    className="px-1 py-0.5"
-                    onSubmit={(event) => {
-                      event.preventDefault()
-                      addFile()
-                    }}
-                  >
-                    <input
-                      autoFocus
-                      value={adding.path}
-                      onChange={(event) => setAdding({ repo, path: event.target.value })}
-                      onKeyDown={(event) => event.key === 'Escape' && setAdding(null)}
-                      onBlur={() => !adding.path.trim() && setAdding(null)}
-                      placeholder="core/.env, then Enter"
-                      spellCheck={false}
-                      aria-label={`Path of a new env file in ${repo}`}
-                      className={fieldClass('sm', 'h-7 w-full font-mono text-[12px]')}
-                    />
-                  </form>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setAdding({ repo, path: '' })}
-                    className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-[12.5px] text-fg-subtle transition-colors hover:bg-wash hover:text-foreground"
-                  >
-                    <IconAdd className="size-3.5" /> Add file
-                  </button>
-                )}
-              </div>
-            ))}
-          </nav>
+          </label>
+          <IconButton label={allShown ? 'Hide values' : 'Show values'} onClick={() => toggleAll(!allShown)}>
+            {allShown ? <IconEyeOff /> : <IconEye />}
+          </IconButton>
+          <Button size="sm" icon={<LuBraces />} onClick={() => setImporting(true)}>
+            Raw Editor
+          </Button>
+          <Button size="sm" icon={<IconAdd />} onClick={addVar}>
+            Add
+          </Button>
+        </div>
 
-          <div className="min-w-0 p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h3 className="truncate text-[13.5px] font-medium">{scope ? <span className="font-mono">{scopeLabel(scope)}</span> : 'Shared'}</h3>
-                <p className="mt-0.5 text-[12.5px] text-fg-muted">
-                  {scope ? 'Written to this file in the sandbox, kept out of git.' : 'Set in every sandbox, for every repo.'}
-                </p>
-              </div>
-              {scope.includes('#') && (
-                <Button variant="danger-ghost" size="sm" icon={<IconDelete />} onClick={() => void removeFile(scope)}>
-                  Remove file
-                </Button>
-              )}
-            </div>
-
-            <div className="mt-3 flex items-center gap-2">
-              <label className={fieldClass('sm', 'flex min-w-0 flex-1 items-center gap-2')}>
-                <IconSearch className="size-4 shrink-0 text-fg-subtle" />
-                <input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder={`Search ${countInScope(scope)} variable${countInScope(scope) === 1 ? '' : 's'}`}
-                  spellCheck={false}
-                  aria-label="Search variables"
-                  className="min-w-0 flex-1 bg-transparent outline-none"
+        <div className={cx(cardClass, 'mt-3 py-1.5 [&>*]:px-4')}>
+          {visible.length === 0 ? (
+            <p className="py-8 text-center text-[13px] text-fg-subtle">
+              {query
+                ? `No variables match “${query}”.`
+                : filter === 'all'
+                  ? 'No variables yet. Add one, or paste a whole .env file in the Raw Editor.'
+                  : `Nothing in ${placeLabel(filter)} yet. Add one, or paste the file in the Raw Editor.`}
+            </p>
+          ) : (
+            visible.map(({ row, index }) => (
+              <div key={row.id} className="flex items-center gap-2 py-1">
+                {/* Where it goes; change it to move the variable. */}
+                <div className="w-40 shrink-0">
+                <ChipSelect
+                  label="Goes to"
+                  value={row.repo}
+                  onChange={(repo) => setVar(index, { repo, saved: false })}
+                  menuWidth="w-72"
+                  searchable={places.length > 8}
+                  options={placeOptions}
+                  action={repoNames.length ? newFileAction : undefined}
+                  mono
                 />
-              </label>
-              <IconButton label={allShown ? 'Hide values' : 'Show values'} onClick={() => toggleAll(!allShown)}>
-                {allShown ? <IconEyeOff /> : <IconEye />}
-              </IconButton>
-              <Button size="sm" icon={<LuBraces />} onClick={() => setImporting(true)}>
-                Raw Editor
-              </Button>
-              <Button size="sm" icon={<IconAdd />} onClick={addVar}>
-                Add
-              </Button>
-            </div>
-
-            <div className="mt-2">
-              {visible.length === 0 ? (
-                <p className="py-8 text-center text-[13px] text-fg-subtle">
-                  {query ? `No variables match “${query}”.` : 'No variables here yet. Add one, or paste a whole file in the Raw Editor.'}
-                </p>
-              ) : (
-                visible.map(({ row, index }) => (
-                  <div key={row.id} className="flex items-center gap-2 py-1">
-                    <input
-                      value={row.key}
-                      onChange={(event) => setVar(index, { key: event.target.value, saved: false })}
-                      placeholder="NAME"
-                      spellCheck={false}
-                      aria-label="Variable name"
-                      className={fieldClass(
-                        'sm',
-                        cx('w-2/5 font-mono text-[12.5px]', row.key.trim() && !VAR_NAME.test(row.key.trim()) && 'text-danger'),
-                      )}
-                    />
-                    <input
-                      value={row.value}
-                      onChange={(event) => setVar(index, { value: event.target.value })}
-                      placeholder={row.saved ? 'Loading…' : 'value'}
-                      spellCheck={false}
-                      type={shown.has(rowId(row)) ? 'text' : 'password'}
-                      autoComplete="off"
-                      aria-label={`Value of ${row.key || 'variable'}`}
-                      className={fieldClass('sm', 'min-w-0 flex-1 font-mono text-[12.5px]')}
-                    />
-                    <IconButton label={shown.has(rowId(row)) ? 'Hide value' : 'Show value'} onClick={() => toggleShown(row)}>
-                      {shown.has(rowId(row)) ? <IconEyeOff /> : <IconEye />}
-                    </IconButton>
-                    <IconButton label="Remove variable" onClick={() => setVars((rows) => rows.filter((_, i) => i !== index))}>
-                      <IconClose />
-                    </IconButton>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
+                </div>
+                <input
+                  value={row.key}
+                  onChange={(event) => setVar(index, { key: event.target.value, saved: false })}
+                  placeholder="NAME"
+                  spellCheck={false}
+                  aria-label="Variable name"
+                  className={fieldClass(
+                    'sm',
+                    cx('w-1/3 min-w-0 font-mono text-[12.5px]', row.key.trim() && !VAR_NAME.test(row.key.trim()) && 'text-danger'),
+                  )}
+                />
+                <input
+                  value={row.value}
+                  onChange={(event) => setVar(index, { value: event.target.value })}
+                  placeholder={row.saved ? 'Loading…' : 'value'}
+                  spellCheck={false}
+                  type={shown.has(rowId(row)) ? 'text' : 'password'}
+                  autoComplete="off"
+                  aria-label={`Value of ${row.key || 'variable'}`}
+                  className={fieldClass('sm', 'min-w-0 flex-1 font-mono text-[12.5px]')}
+                />
+                <IconButton label={shown.has(rowId(row)) ? 'Hide value' : 'Show value'} onClick={() => toggleShown(row)}>
+                  {shown.has(rowId(row)) ? <IconEyeOff /> : <IconEye />}
+                </IconButton>
+                <IconButton label="Remove variable" onClick={() => setVars((rows) => rows.filter((_, i) => i !== index))}>
+                  <IconClose />
+                </IconButton>
+              </div>
+            ))
+          )}
         </div>
       </SettingsSection>
 
+      <NewEnvFileDialog
+        open={newFileOpen}
+        repos={repoNames}
+        onClose={() => setNewFileOpen(false)}
+        onCreate={(key) => {
+          if (key.includes('#')) setNewFiles((files) => [...new Set([...files, key])])
+          setFilter(key)
+          setNewFileOpen(false)
+        }}
+      />
+
       <RawEnvEditor
         open={importing}
-        scope={scope}
-        rows={vars.filter((row) => row.repo === scope)}
+        scope={filter}
+        rows={filter === 'all' ? vars : vars.filter((row) => row.repo === filter)}
+        repos={repoNames}
         onClose={() => setImporting(false)}
-        onSave={(rows) => setVars((all) => [...all.filter((row) => row.repo !== scope), ...rows])}
+        onSave={(rows) => setVars((all) => (filter === 'all' ? rows : [...all.filter((row) => row.repo !== filter), ...rows]))}
       />
 
       {environment && <SavedMachines environment={environment} />}
@@ -560,33 +506,38 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
 
 /** A row that adds one more of something to the card above it. */
 /**
- * One scope's variables as text, NAME=value a line, like Railway's raw editor:
- * paste a whole .env file, or edit the list in place. A line taken out takes
- * the variable out. Applied to the list, then saved with the rest.
+ * Variables as text, NAME=value a line, like Railway's raw editor: paste a
+ * whole .env file, or edit the list in place. For one place, just its lines;
+ * for all of them, shared ones at the top and each file under a `# furlo/core/.env`
+ * line. A line taken out takes the variable out.
  */
 function RawEnvEditor({
   open,
   scope,
   rows,
+  repos,
   onClose,
   onSave,
 }: {
   open: boolean
-  /** '' for the shared variables, else the repo ("owner/name"). */
+  /** "all", or one place ('' shared, "owner/name", "owner/name#path"). */
   scope: string
   rows: VarRow[]
+  repos: string[]
   onClose: () => void
   onSave: (rows: VarRow[]) => void
 }) {
+  const all = scope === 'all'
   const [text, setText] = useState('')
   // Filled from the list each time it opens.
   const [wasOpen, setWasOpen] = useState(false)
   if (open !== wasOpen) {
     setWasOpen(open)
-    if (open) setText(rows.filter((row) => row.key.trim()).map(dotenvLine).join('\n'))
+    if (open) setText(all ? toSections(rows) : rows.filter((row) => row.key.trim()).map(dotenvLine).join('\n'))
   }
-  const pairs = parseDotenv(text)
-  const saved = new Set(rows.filter((row) => row.saved).map((row) => row.key.trim()))
+  const parsed = all ? fromSections(text, repos) : parseDotenv(text).map(([key, value]) => ({ key, value, repo: scope }))
+  // Keeps each kept row's identity (and so its eye) and whether it's saved.
+  const byPlace = new Map(rows.map((row) => [`${row.repo}\u0000${row.key.trim()}`, row]))
 
   const pickFile = async (file: File | undefined) => {
     if (!file) return
@@ -600,11 +551,11 @@ function RawEnvEditor({
       open={open}
       onClose={onClose}
       width="lg"
-      title={scope ? `Raw Editor · ${scopeLabel(scope)}` : 'Raw Editor · Shared'}
+      title={all ? 'Raw Editor · All variables' : `Raw Editor · ${placeLabel(scope)}`}
       description={
-        scope
-          ? `Written to ${scopeLabel(scope)} in the sandbox. One NAME=value a line; paste the whole file. Remove a line to remove the variable.`
-          : 'Variables shared by every repo. One NAME=value a line; paste a whole .env file. Remove a line to remove the variable.'
+        all
+          ? 'One NAME=value a line. Shared ones at the top; a file’s under its “# furlo/core/.env” line. Remove a line to remove the variable.'
+          : 'One NAME=value a line; paste the whole file. Remove a line to remove the variable.'
       }
       footer={
         <>
@@ -629,13 +580,10 @@ function RawEnvEditor({
             size="sm"
             onClick={() => {
               onSave(
-                pairs.map(([key, value]) => ({
-                  id: rows.find((row) => row.key.trim() === key)?.id ?? newRowId(),
-                  key,
-                  value,
-                  repo: scope,
-                  saved: saved.has(key) && !value,
-                })),
+                parsed.map(({ key, value, repo }) => {
+                  const before = byPlace.get(`${repo}\u0000${key}`)
+                  return { id: before?.id ?? newRowId(), key, value, repo, saved: !!before?.saved && !value }
+                }),
               )
               onClose()
             }}
@@ -654,10 +602,54 @@ function RawEnvEditor({
         className={fieldClass('md', 'h-80 resize-none py-2.5 font-mono text-[12.5px] leading-5')}
       />
       <p className="mt-2 text-[12px] text-fg-subtle tabular-nums">
-        {pairs.length} variable{pairs.length === 1 ? '' : 's'}
+        {parsed.length} variable{parsed.length === 1 ? '' : 's'}
       </p>
     </Dialog>
   )
+}
+
+/** Everything as .env text: shared first, then a `# owner/name/path` section per file. */
+const toSections = (rows: VarRow[]) => {
+  const named = rows.filter((row) => row.key.trim())
+  const keys = [...new Set(named.map((row) => row.repo))].sort()
+  return keys
+    .map((key) => {
+      const lines = named.filter((row) => row.repo === key).map(dotenvLine).join('\n')
+      return key ? `# ${sectionName(key)}\n${lines}` : lines
+    })
+    .join('\n\n')
+}
+
+/** A file's section heading: its repo and path, "owner/name/core/.env". */
+const sectionName = (key: string) => {
+  const [repo = '', path = '.env'] = key.split('#')
+  return `${repo}/${path}`
+}
+
+/** Back from text: a `# owner/name/path` line naming one of the repos starts that file's section. */
+const fromSections = (text: string, repos: string[]) => {
+  const rows: { key: string; value: string; repo: string }[] = []
+  let place = ''
+  let chunk: string[] = []
+  const flush = () => {
+    for (const [key, value] of parseDotenv(chunk.join('\n'))) {
+      const at = rows.findIndex((row) => row.key === key && row.repo === place)
+      if (at >= 0) rows[at] = { key, value, repo: place }
+      else rows.push({ key, value, repo: place })
+    }
+    chunk = []
+  }
+  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+    const heading = /^#\s*(\S+)\s*$/.exec(line)?.[1]
+    const repo = heading && repos.find((name) => heading.toLowerCase().startsWith(`${name.toLowerCase()}/`))
+    if (heading && repo) {
+      flush()
+      const path = heading.slice(repo.length + 1)
+      place = path === '.env' ? repo : `${repo}#${path}`
+    } else chunk.push(line)
+  }
+  flush()
+  return rows
 }
 
 /** A value as a .env line keeps it: quoted when it has spaces, a # or a line break, or starts with a quote. */
@@ -666,48 +658,93 @@ const dotenvLine = (row: VarRow) => {
   return `${row.key.trim()}=${value}`
 }
 
-/** A place variables go, in the tree: its icon, name and count; the open one is raised. */
-function TreeItem({
-  icon,
-  label,
-  line,
-  count,
-  mono = false,
-  active,
-  onClick,
-}: {
-  icon: React.ReactNode
-  label: string
-  line?: string
-  count: number
-  mono?: boolean
-  active: boolean
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-current={active || undefined}
-      className={cx(
-        'flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left transition-colors [&>svg]:size-3.5 [&>svg]:shrink-0',
-        active ? 'bg-wash-strong text-foreground [&>svg]:text-foreground' : 'text-fg-muted hover:bg-wash hover:text-foreground [&>svg]:text-fg-subtle',
-      )}
-    >
-      {icon}
-      <span className="min-w-0 flex-1">
-        <span className={cx('block truncate', mono ? 'font-mono text-[12px]' : 'text-[13px] font-medium')}>{label}</span>
-        {line && <span className="block truncate text-[11.5px] text-fg-subtle">{line}</span>}
-      </span>
-      {count > 0 && <span className="shrink-0 text-[11.5px] text-fg-subtle tabular-nums">{count}</span>}
-    </button>
-  )
-}
-
-/** A repo scope as a path: "furlo/.env", or "furlo/core/.env" for a file in it. */
-const scopeLabel = (key: string) => {
+/** Where a variable goes, as a path: "Shared", "furlo/.env", or "furlo/core/.env" for a file in it. */
+const placeLabel = (key: string) => {
+  if (!key) return 'Shared'
   const [repo = '', path = '.env'] = key.split('#')
   return `${repo.split('/')[1] ?? repo}/${path}`
+}
+
+/** Makes an env file at a path in one of the repos ("core/.env"), for a monorepo's apps. */
+function NewEnvFileDialog({
+  open,
+  repos,
+  onClose,
+  onCreate,
+}: {
+  open: boolean
+  repos: string[]
+  onClose: () => void
+  onCreate: (key: string) => void
+}) {
+  const [repo, setRepo] = useState('')
+  const [path, setPath] = useState('')
+  const [wasOpen, setWasOpen] = useState(false)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setRepo(repos[0] ?? '')
+      setPath('')
+    }
+  }
+  const clean = path.trim().replace(/^\.\//, '')
+  const segments = clean.split('/')
+  const valid =
+    !!repo && !!clean && /^[\w./-]+$/.test(clean) && segments[0] !== '.git' && !segments.some((part) => !part || part === '.' || part === '..')
+  const create = () => valid && onCreate(clean === '.env' ? repo : `${repo}#${clean}`)
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      width="sm"
+      title="New env file"
+      description="A file inside a repo, for an app with its own variables. Written there in the sandbox, kept out of git."
+      footer={
+        <>
+          <Button variant="ghost" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" size="sm" disabled={!valid} onClick={create}>
+            Create
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault()
+          create()
+        }}
+      >
+        <div>
+          <p className="mb-1.5 text-[12.5px] font-medium text-fg-muted">Repository</p>
+          <ChipSelect
+            label="Repository"
+            value={repo}
+            onChange={setRepo}
+            variant="field"
+            menuWidth="w-72"
+            options={repos.map((name) => ({ value: name, label: name }))}
+          />
+        </div>
+        <div>
+          <p className="mb-1.5 text-[12.5px] font-medium text-fg-muted">Path in it</p>
+          <input
+            autoFocus
+            value={path}
+            onChange={(event) => setPath(event.target.value)}
+            placeholder="core/.env"
+            spellCheck={false}
+            aria-label="Path of the env file in the repo"
+            className={fieldClass('md', 'font-mono text-[13px]')}
+          />
+          {clean && !valid && <p className="mt-1.5 text-[12px] text-danger">A path inside the repo, like core/.env or site/.env.local.</p>}
+        </div>
+      </form>
+    </Dialog>
+  )
 }
 
 function AddRow({ label, line, onClick, disabled }: { label: string; line?: string; onClick: () => void; disabled?: boolean }) {
