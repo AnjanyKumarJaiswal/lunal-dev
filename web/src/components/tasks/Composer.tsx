@@ -1,8 +1,8 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AgentCommand } from '@lunal/shared'
-import { IconAdd, IconChevronUp, IconCode, IconFile, IconImage, IconStop } from '@/icons'
+import { IconAdd, IconChevronUp, IconStop, IconUpload } from '@/icons'
 import { IconButton } from '@/components/ui/Button'
-import Menu, { MenuItem, MenuSeparator } from '@/components/ui/Menu'
+import Menu, { MenuItem } from '@/components/ui/Menu'
 import { cx } from '@/components/ui/cx'
 import { AttachmentTray, type AttachmentsState } from '@/components/tasks/Attachments'
 import ComposerSuggest, { offeredCommands, PAGE, suggestionsFor, triggerAt, type Suggestion } from '@/components/tasks/ComposerSuggest'
@@ -52,7 +52,6 @@ export default function Composer({
   attachments?: AttachmentsState
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
-  const photoInput = useRef<HTMLInputElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
 
@@ -104,23 +103,6 @@ export default function Composer({
   const shownPlaceholder = !disabled && offers.length ? `${placeholder} Type ${offers.join(', ')}` : placeholder
 
   const syncCaret = () => setCaret(ref.current?.selectionStart ?? 0)
-
-  /** Types "@" or "/" at the caret, opening its list ("/" only at the start). */
-  const insertTrigger = (kind: '@' | '/') => {
-    const textarea = ref.current
-    const at = kind === '/' ? 0 : (textarea?.selectionStart ?? value.length)
-    const before = value.slice(0, at)
-    const space = kind === '@' && before && !/\s$/.test(before) ? ' ' : ''
-    const next = kind === '/' ? `/${value ? ` ${value}` : ''}` : `${before}${space}@${value.slice(at)}`
-    const caretAt = at + space.length + 1
-    onChange(next)
-    setDismissed(null)
-    requestAnimationFrame(() => {
-      textarea?.focus()
-      textarea?.setSelectionRange(caretAt, caretAt)
-      setCaret(caretAt)
-    })
-  }
 
   const pickFiles = (input: HTMLInputElement) => {
     if (input.files?.length) attachments?.add([...input.files])
@@ -245,25 +227,10 @@ export default function Composer({
                 </IconButton>
               )}
             >
-              <MenuItem icon={<IconImage />} onSelect={() => photoInput.current?.click()}>
-                Add photos
+              <MenuItem icon={<IconUpload />} onSelect={() => fileInput.current?.click()}>
+                Upload from device
               </MenuItem>
-              <MenuItem icon={<IconFile />} onSelect={() => fileInput.current?.click()}>
-                Add files
-              </MenuItem>
-              {(!!loadFiles || !!commands?.length) && <MenuSeparator />}
-              {loadFiles && (
-                <MenuItem icon={<IconFile />} hint="@" onSelect={() => insertTrigger('@')}>
-                  Mention a file
-                </MenuItem>
-              )}
-              {!!commands?.length && (
-                <MenuItem icon={<IconCode />} hint="/" onSelect={() => insertTrigger('/')}>
-                  Run a command
-                </MenuItem>
-              )}
             </Menu>
-            <input ref={photoInput} type="file" accept="image/*" multiple hidden onChange={(event) => pickFiles(event.currentTarget)} />
             <input ref={fileInput} type="file" multiple hidden onChange={(event) => pickFiles(event.currentTarget)} />
           </>
         )}
