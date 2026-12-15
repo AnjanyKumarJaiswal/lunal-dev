@@ -24,7 +24,7 @@ export default function Field({
     <div className={cx('flex flex-col gap-[7px]', className)}>
       <label htmlFor={htmlFor} className="flex items-baseline gap-1.5 px-0.5 text-[13px] leading-5 font-medium">
         {label}
-        {optional && <span className="text-[12px] font-normal text-fg-subtle">Optional</span>}
+        {optional && <span className="text-[12px] font-normal text-fg-subtle">(optional)</span>}
       </label>
       {children}
       <AnimatePresence initial={false} mode="popLayout">
