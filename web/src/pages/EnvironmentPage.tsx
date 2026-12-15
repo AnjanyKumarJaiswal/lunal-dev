@@ -3,7 +3,7 @@ import { FaGithub } from 'react-icons/fa'
 import { LuBraces } from 'react-icons/lu'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useEnvironmentsBase } from '@/hooks/useEnvironmentsBase'
-import { IconAdd, IconBranch, IconChevronRight, IconCube, IconDelete, IconEye, IconEyeOff, IconFile, IconFolder, IconGlobe, IconMore, IconSearch } from '@/icons'
+import { IconAdd, IconBranch, IconChevronRight, IconClose, IconCube, IconDelete, IconEye, IconEyeOff, IconFile, IconFolder, IconGlobe, IconMore, IconSearch } from '@/icons'
 import ChipSelect from '@/components/tasks/ChipSelect'
 import Button, { IconButton } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/Card'
@@ -75,8 +75,6 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   const [setupScript, setSetupScript] = useState(environment?.setupScript ?? '')
   const [updateScript, setUpdateScript] = useState(environment?.updateScript ?? '')
   const [importing, setImporting] = useState(false)
-  /** The repo row whose starting branch is being changed. */
-  const [branchFor, setBranchFor] = useState<number | null>(null)
   const [vars, setVars] = useState<VarRow[]>(() => [
     ...(environment?.envVarNames.map((key) => ({ id: newRowId(), key, value: '', saved: true, repo: '' })) ?? []),
     ...Object.entries(environment?.repoEnvVarNames ?? {}).flatMap(([repo, keys]) =>
@@ -269,7 +267,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
 
       <SettingsSection
         title="Repositories"
-        description="Each is cloned into its own folder, from its default branch. With more than one, each gets its own pull request."
+        description="Each is cloned into its own folder, from the branch beside it. With more than one, each gets its own pull request."
         action={
           <Button
             size="sm"
@@ -289,7 +287,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
                 <ChipSelect
                   variant="field"
                   small
-                  label={`Repository ${i + 1}`}
+                  label="Repository"
                   icon={<FaGithub />}
                   value={row.fullName}
                   onChange={(next) => setRow(i, { fullName: next })}
@@ -302,56 +300,19 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
                     .map((r) => ({ value: r.fullName, label: r.fullName, hint: r.canPush ? undefined : 'read-only' }))}
                 />
               </div>
-              {row.branch.trim() && (
-                <button
-                  type="button"
-                  onClick={() => setBranchFor(i)}
-                  title="Change the branch tasks start from"
-                  className="flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-wash px-2 font-mono text-[12px] text-fg-muted transition-colors hover:bg-wash-strong hover:text-foreground"
-                >
-                  <IconBranch className="size-3.5" />
-                  from {row.branch.trim()}
-                </button>
+              {/* The branch tasks start from: the repo's real branches, its default unless another is picked. */}
+              <div className="w-44 shrink-0">
+                <BranchSelect repo={row.fullName || null} value={row.branch} onChange={(branch) => setRow(i, { branch })} />
+              </div>
+              {repoRows.length > 1 && (
+                <IconButton label={`Remove ${row.fullName || 'repository'}`} onClick={() => setRepoRows((rows) => rows.filter((_, j) => j !== i))}>
+                  <IconClose />
+                </IconButton>
               )}
-              <Menu
-                width="w-60"
-                trigger={(props) => (
-                  <IconButton {...props} label={`${row.fullName || `Repository ${i + 1}`} options`}>
-                    <IconMore />
-                  </IconButton>
-                )}
-              >
-                <MenuItem icon={<IconBranch />} disabled={!row.fullName} onSelect={() => setBranchFor(i)}>
-                  Start from another branch…
-                </MenuItem>
-                {row.branch.trim() && (
-                  <MenuItem icon={<IconBranch />} onSelect={() => setRow(i, { branch: '' })}>
-                    Use the default branch
-                  </MenuItem>
-                )}
-                {repoRows.length > 1 && (
-                  <>
-                    <MenuSeparator />
-                    <MenuItem icon={<IconDelete />} danger onSelect={() => setRepoRows((rows) => rows.filter((_, j) => j !== i))}>
-                      Remove
-                    </MenuItem>
-                  </>
-                )}
-              </Menu>
             </div>
           ))}
         </div>
       </SettingsSection>
-
-      <BranchDialog
-        repo={branchFor === null ? null : (repoRows[branchFor]?.fullName ?? null)}
-        value={branchFor === null ? '' : (repoRows[branchFor]?.branch ?? '')}
-        onClose={() => setBranchFor(null)}
-        onSave={(branch) => {
-          if (branchFor !== null) setRow(branchFor, { branch })
-          setBranchFor(null)
-        }}
-      />
 
       <SettingsSection
         title="Scripts"
@@ -727,68 +688,28 @@ const dotenvLine = (row: VarRow) => {
 }
 
 /** Which branch a repo's tasks start from: empty for its default branch. */
-function BranchDialog({
-  repo,
-  value,
-  onClose,
-  onSave,
-}: {
-  repo: string | null
-  /** The branch picked so far; '' for the repo's default. */
-  value: string
-  onClose: () => void
-  onSave: (branch: string) => void
-}) {
+function BranchSelect({ repo, value, onChange }: { repo: string | null; value: string; onChange: (branch: string) => void }) {
   const branches = useRepoBranches(repo)
   const defaultBranch = branches.data?.defaultBranch ?? ''
-  const [branch, setBranch] = useState('')
-  const [shownFor, setShownFor] = useState<string | null>(null)
-  if (repo !== shownFor) {
-    setShownFor(repo)
-    if (repo) setBranch(value)
-  }
-  // '' or the default both mean "its default branch", which follows the repo if it ever changes.
-  const picked = branch || defaultBranch
-  const save = () => onSave(picked === defaultBranch ? '' : picked)
   return (
-    <Dialog
-      open={!!repo}
-      onClose={onClose}
-      width="sm"
-      title="Start from another branch"
-      description={`Tasks in ${repo ?? 'this repo'} branch off this one.`}
-      footer={
-        <>
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" size="sm" disabled={!branches.data} onClick={save}>
-            Save
-          </Button>
-        </>
-      }
-    >
-      {branches.isError ? (
-        <p className="text-[13px] text-danger">Couldn't load the branches: {apiErrorMessage(branches.error)}</p>
-      ) : (
-        <ChipSelect
-          label="Branch"
-          variant="field"
-          icon={<IconBranch />}
-          value={picked}
-          onChange={setBranch}
-          placeholder={branches.isLoading ? 'Loading branches…' : 'Pick a branch'}
-          searchable={(branches.data?.branches.length ?? 0) > 6}
-          menuWidth="w-80"
-          mono
-          options={(branches.data?.branches ?? []).map((name) => ({
-            value: name,
-            label: name,
-            hint: name === defaultBranch ? 'default' : undefined,
-          }))}
-        />
-      )}
-    </Dialog>
+    <ChipSelect
+      label="Branch"
+      variant="field"
+      small
+      mono
+      icon={<IconBranch />}
+      // '' is the default branch, which follows the repo if its default ever changes.
+      value={value || defaultBranch}
+      onChange={(branch) => onChange(branch === defaultBranch ? '' : branch)}
+      placeholder={!repo ? 'Branch' : branches.isLoading ? 'Loading…' : branches.isError ? (value || 'Default') : 'Branch'}
+      searchable={(branches.data?.branches.length ?? 0) > 6}
+      menuWidth="w-72"
+      options={(branches.data?.branches ?? (value ? [value] : [])).map((name) => ({
+        value: name,
+        label: name,
+        hint: name === defaultBranch ? 'default' : undefined,
+      }))}
+    />
   )
 }
 
