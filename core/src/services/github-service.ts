@@ -255,3 +255,26 @@ export const getRepoAccess = async (userId: string, fullName: string, need: 'pul
     },
   }
 }
+
+/** Branches GitHub lists past this many are left out (the default one is always in). */
+const MAX_BRANCHES = 300
+
+/** A repo's branch names, its default first, for picking which branch tasks start from. */
+export const listBranches = async (userId: string, fullName: string) => {
+  if (!REPO_PATTERN.test(fullName)) throw badRequest('invalid_repo', 'Use the owner/name form.')
+  // Only repos the user and the app can both reach.
+  const access = await getRepoAccess(userId, fullName, 'pull')
+  const token = await userToken(userId)
+  const names: string[] = []
+  for (let page = 1; names.length < MAX_BRANCHES; page++) {
+    const batch = await github(() =>
+      githubRequest<{ name: string }[]>(`/repos/${access.fullName}/branches?per_page=100&page=${page}`, token),
+    )
+    names.push(...batch.map((branch) => branch.name))
+    if (batch.length < 100) break
+  }
+  return {
+    defaultBranch: access.defaultBranch,
+    branches: [access.defaultBranch, ...names.filter((name) => name !== access.defaultBranch).sort((a, b) => a.localeCompare(b))],
+  }
+}

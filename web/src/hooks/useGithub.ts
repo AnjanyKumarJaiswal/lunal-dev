@@ -49,6 +49,16 @@ export const useGithubRepos = (enabled: boolean) =>
     enabled,
   })
 
+/** A repo's branches, its default first. */
+export const useRepoBranches = (repo: string | null) =>
+  useQuery({
+    queryKey: ['github-branches', repo],
+    queryFn: async () =>
+      (await api.get('/github/branches', { params: { repo } })).data.data as { defaultBranch: string; branches: string[] },
+    enabled: !!repo,
+    staleTime: 60_000,
+  })
+
 export const useCompleteGithubConnection = () => {
   const queryClient = useQueryClient()
   return useMutation({

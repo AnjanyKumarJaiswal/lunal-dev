@@ -13,7 +13,7 @@ import Menu, { MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/Menu'
 import { Loading } from '@/components/ui/Spinner'
 import { buttonClass, fieldClass } from '@/components/ui/classes'
 import { cx } from '@/components/ui/cx'
-import { useGithubRepos, useGithubStatus } from '@/hooks/useGithub'
+import { useGithubRepos, useGithubStatus, useRepoBranches } from '@/hooks/useGithub'
 import {
   useCreateEnvironment,
   useDeleteEnvironment,
@@ -109,7 +109,6 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const picked = repoRows.filter((row) => row.fullName)
-  const defaultBranch = (fullName: string) => repos.data?.find((r) => r.fullName === fullName)?.defaultBranch ?? 'main'
   const setRow = (index: number, next: Partial<RepoRow>) =>
     setRepoRows((rows) => rows.map((row, i) => (i === index ? { ...row, ...next } : row)))
   const badVar = vars.find((row) => row.key.trim() && !VAR_NAME.test(row.key.trim()))
@@ -347,7 +346,6 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
       <BranchDialog
         repo={branchFor === null ? null : (repoRows[branchFor]?.fullName ?? null)}
         value={branchFor === null ? '' : (repoRows[branchFor]?.branch ?? '')}
-        defaultBranch={branchFor === null ? 'main' : defaultBranch(repoRows[branchFor]?.fullName ?? '')}
         onClose={() => setBranchFor(null)}
         onSave={(branch) => {
           if (branchFor !== null) setRow(branchFor, { branch })
@@ -732,60 +730,64 @@ const dotenvLine = (row: VarRow) => {
 function BranchDialog({
   repo,
   value,
-  defaultBranch,
   onClose,
   onSave,
 }: {
   repo: string | null
+  /** The branch picked so far; '' for the repo's default. */
   value: string
-  defaultBranch: string
   onClose: () => void
   onSave: (branch: string) => void
 }) {
+  const branches = useRepoBranches(repo)
+  const defaultBranch = branches.data?.defaultBranch ?? ''
   const [branch, setBranch] = useState('')
   const [shownFor, setShownFor] = useState<string | null>(null)
   if (repo !== shownFor) {
     setShownFor(repo)
     if (repo) setBranch(value)
   }
-  const save = () => onSave(branch.trim() === defaultBranch ? '' : branch.trim())
+  // '' or the default both mean "its default branch", which follows the repo if it ever changes.
+  const picked = branch || defaultBranch
+  const save = () => onSave(picked === defaultBranch ? '' : picked)
   return (
     <Dialog
       open={!!repo}
       onClose={onClose}
       width="sm"
       title="Start from another branch"
-      description={`Tasks in ${repo ?? 'this repo'} branch off this one. Empty: ${defaultBranch}, its default.`}
+      description={`Tasks in ${repo ?? 'this repo'} branch off this one.`}
       footer={
         <>
           <Button variant="ghost" size="sm" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" size="sm" onClick={save}>
+          <Button variant="primary" size="sm" disabled={!branches.data} onClick={save}>
             Save
           </Button>
         </>
       }
     >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault()
-          save()
-        }}
-      >
-        <label className={fieldClass('md', 'flex items-center gap-2')}>
-          <IconBranch className="size-4 shrink-0 text-fg-subtle" />
-          <input
-            autoFocus
-            value={branch}
-            onChange={(event) => setBranch(event.target.value)}
-            placeholder={defaultBranch}
-            spellCheck={false}
-            aria-label="Branch"
-            className="min-w-0 flex-1 bg-transparent font-mono text-[13px] outline-none"
-          />
-        </label>
-      </form>
+      {branches.isError ? (
+        <p className="text-[13px] text-danger">Couldn't load the branches: {apiErrorMessage(branches.error)}</p>
+      ) : (
+        <ChipSelect
+          label="Branch"
+          variant="field"
+          icon={<IconBranch />}
+          value={picked}
+          onChange={setBranch}
+          placeholder={branches.isLoading ? 'Loading branches…' : 'Pick a branch'}
+          searchable={(branches.data?.branches.length ?? 0) > 6}
+          menuWidth="w-80"
+          mono
+          options={(branches.data?.branches ?? []).map((name) => ({
+            value: name,
+            label: name,
+            hint: name === defaultBranch ? 'default' : undefined,
+          }))}
+        />
+      )}
     </Dialog>
   )
 }

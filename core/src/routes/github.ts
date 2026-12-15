@@ -5,6 +5,7 @@ import {
   completeGitHubConnection,
   disconnectGitHub,
   getGitHubStatus,
+  listBranches,
   listRepos,
 } from '../services/github-service.js'
 
@@ -35,4 +36,10 @@ githubRouter.delete('/', async (req, res) => {
 
 githubRouter.get('/repos', async (req, res) => {
   res.json({ data: await listRepos(req.user!.id) })
+})
+
+/** A repo's branches, its default first: ?repo=owner/name. */
+githubRouter.get('/branches', async (req, res) => {
+  const { repo } = z.object({ repo: z.string().min(3).max(141) }).parse(req.query)
+  res.json({ data: await listBranches(req.user!.id, repo) })
 })
