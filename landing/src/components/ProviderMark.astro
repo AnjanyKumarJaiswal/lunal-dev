@@ -1,0 +1,42 @@
+---
+// One provider mark. `uid` keeps gradient ids unique.
+import { gradients, logos } from '../lib/providers'
+
+interface Props { name: string; size?: number; uid?: string; class?: string }
+const { name, size = 28, uid = '', class: className = '' } = Astro.props
+const id = name.toLowerCase()
+const mark = logos[id]
+const gradient = gradients[id]
+const gid = `pv-${uid}-${id}`
+---
+
+<svg class={`pv-logo ${id} ${className}`} width={size} height={size} viewBox={id === 'daytona' ? '0 0 192 192' : mark.viewBox}
+  aria-hidden="true" fill={gradient ? `url(#${gid})` : 'currentColor'}>
+  {gradient && (
+    <defs>
+      <linearGradient id={gid} x1="0" y1="1" x2="1" y2="0">
+        {gradient.map((color, i) => <stop offset={i / (gradient.length - 1)} stop-color={color} />)}
+      </linearGradient>
+    </defs>
+  )}
+  {id === 'daytona' ? Array.from({ length: 8 }, (_, i) => (
+    <rect x="102" y="52" width="58" height="17" transform={`rotate(${i * 45} 96 96)`} />
+  )) : mark.paths.map((path) => (
+    <path d={path.d} transform={path.transform} opacity={path.opacity}
+      fill-rule={path.evenOdd ? 'evenodd' : undefined} fill={mark.stroke ? 'none' : path.fill}
+      stroke={mark.stroke ? 'currentColor' : undefined} stroke-width={mark.stroke}
+      stroke-linecap={mark.stroke ? 'round' : undefined} />
+  ))}
+</svg>
+
+<style is:global>
+  .pv-logo { flex: none; color: var(--ink); }
+  .pv-logo.boat { color: light-dark(#263fa9, #8197f5); }
+  .pv-logo.islo { color: light-dark(#d9961f, #ffd283); }
+  .pv-logo.langsmith { color: light-dark(#2b8fd6, #80d0ff); }
+  .pv-logo.modal { color: light-dark(#3daa2a, #7fee64); }
+  .pv-logo.morph { color: light-dark(#e5383b, #f25a5a); }
+  .pv-logo.sprites { color: light-dark(#6b4fe8, #a585f2); }
+  .pv-logo.superserve { color: light-dark(#2fa346, #b2fab4); }
+  .pv-logo.upstash { color: light-dark(#00b386, #00e9a3); }
+</style>

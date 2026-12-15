@@ -1,220 +1,128 @@
 ---
 import AgentMark from '../AgentMark.astro'
-import Section from '../Section.astro'
 import { agents } from '../../lib/marks'
+import ProviderMark from '../ProviderMark.astro'
+import { providers } from '../../lib/providers'
+
+// Each belt holds enough copies to cover a wide screen twice.
+const agentCopies = 6
+const vmCopies = 3
 ---
 
-<Section
-  id="agents"
-  eyebrow="Agents"
-  title="Bring the agents you already use"
-  sub="Use your Claude subscription, or an API key for any of the others. Every chat picks its own agent, so you can try the same task two ways."
->
-  <!--
-    A logo strip that scrolls on its own: two copies of the row, and the track
-    slides one copy's width and loops. Each row's right padding matches the gap,
-    so the seam between the copies doesn't show. The script below drives it so it
-    can be dragged; without the script the CSS animation runs instead. Phones get
-    a tighter gap so three logos fit between the fades.
-  -->
-  <div class="agents mt-12" data-reveal-group data-reveal style="--delay: 140ms" data-agents>
-    <div class="agents-window overflow-hidden">
-      <div class="agents-track flex w-max">
-        {
-          [0, 1].map((copy) => (
-            <ul class="agents-row flex gap-14 pr-14 max-mobile:gap-8 max-mobile:pr-8" aria-hidden={copy ? 'true' : undefined}>
-              {agents.map((agent) => (
-                <li class="flex min-w-20 flex-none flex-col items-center gap-3 text-[13.5px] font-medium whitespace-nowrap text-body">
-                  <AgentMark mark={agent} size={32} />
-                  {agent.name}
-                </li>
-              ))}
-            </ul>
-          ))
-        }
+<section id="agents" class="relative pt-28 max-mobile:pt-20" data-reveal-group>
+  <div class="relative mx-auto max-w-[46rem] px-6 text-center max-mobile:px-4">
+    <p data-reveal class="text-[12.5px] leading-none font-medium tracking-[0.06em] text-muted uppercase">Agents &amp; Sandboxes</p>
+    <h2 data-reveal class="mt-3.5 text-[clamp(2rem,4.2vw,2.75rem)] leading-[1.1] font-semibold tracking-[-0.03em] text-balance" style="--delay: 40ms">
+      Any agent meets any VM
+    </h2>
+    <p data-reveal class="mt-4 text-[16px] leading-[1.6] text-balance text-body max-mobile:text-[15px]" style="--delay: 80ms">{agents.length} coding agents, {providers.length} VM providers, one chat at a time.</p>
+  </div>
+
+  <p class="sr-only">Agents: {agents.map((agent) => agent.name).join(', ')}. VM providers: {providers.join(', ')}.</p>
+  <div data-reveal class="conveyor relative mt-12" style="--delay: 140ms" data-conveyor>
+    <div class="conveyor-belt" data-belt="agent" data-direction="-1" aria-hidden="true">
+      <div class="conveyor-track">
+        {Array.from({ length: agentCopies }, () => agents.map((agent, i) => (
+          <span class="conveyor-tile" data-index={i}>
+            <AgentMark mark={agent} size={40} class="conveyor-glyph" />
+            <span class="conveyor-name">{agent.name}</span>
+          </span>
+        )))}
       </div>
     </div>
+
+    <div class="relative flex h-14 items-center justify-center">
+      <span class="conveyor-pair grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-[20px] max-mobile:text-[18px] font-semibold tracking-[-0.015em] text-ink">
+        <span class="text-right" data-pair-agent>{agents[0].name}</span>
+        <span class="font-normal text-muted">on</span>
+        <span data-pair-vm>{providers[0]}</span>
+      </span>
+    </div>
+
+    <div class="conveyor-belt" data-belt="vm" data-direction="1" aria-hidden="true">
+      <div class="conveyor-track">
+        {Array.from({ length: vmCopies }, (_, copy) => providers.map((name, i) => (
+          <span class="conveyor-tile" data-index={i}>
+            <ProviderMark name={name} size={38} uid={`conveyor-${copy}`} class="conveyor-glyph" />
+            <span class="conveyor-name">{name}</span>
+          </span>
+        )))}
+      </div>
+    </div>
+
+    <div class="mt-5 flex justify-center gap-6 px-4 text-[12.5px] text-muted">
+      <span>↑ Agents</span>
+      <span>↓ VM providers</span>
+    </div>
   </div>
-</Section>
+</section>
 
 <script>
-  // The strip drifts left on its own. Drag it (mouse or touch) or swipe sideways
-  // on a trackpad to move it; let go and it glides on with its own momentum. A
-  // cursor resting on it eases it to a stop so a name can be read; when the
-  // cursor leaves, it eases back up to its drifting speed.
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
-
-  for (const strip of document.querySelectorAll<HTMLElement>('[data-agents]')) {
-    if (reduce.matches) continue
-    const track = strip.querySelector<HTMLElement>('.agents-track')!
-    const drift = -30 // px per second, leftward
-    const windowEl = strip.querySelector<HTMLElement>('.agents-window')!
-    let loop = track.scrollWidth / 2 // one copy's width
-    // Start with the first logo just inside the left fade, fully visible, rather
-    // than half hidden under it. The fade width comes from the CSS, set in rem.
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
-    const fade = parseFloat(getComputedStyle(windowEl).getPropertyValue('--agents-fade')) * rem || 0
-    let offset = fade - loop
-    let velocity = drift
-    let hovering = false
-    let dragging: { pointer: number; x: number; samples: { t: number; x: number }[] } | null = null
-    let last = performance.now()
-    let frame = 0
-    let visible = false
-
-    strip.dataset.live = ''
-    new ResizeObserver(() => {
-      // When the row's width changes (a web font arriving, a breakpoint), keep the
-      // second copy where it is on screen, so the logos don't jump sideways.
-      const next = track.scrollWidth / 2
-      offset += loop - next
-      loop = next
-      place()
-    }).observe(track)
-
-    const place = () => {
-      // Keep the offset within one copy, so the loop never shows a seam.
-      offset = ((offset % loop) + loop) % loop - loop
-      track.style.transform = `translate3d(${offset.toFixed(2)}px, 0, 0)`
-    }
-
-    const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000)
-      last = now
-      if (!dragging) {
-        // Ease toward the target speed: a stop while the cursor rests on it,
-        // otherwise the drift. A fling decays into it the same way.
-        const target = hovering ? 0 : drift
-        velocity += (target - velocity) * (1 - Math.exp(-dt / 0.45))
-        offset += velocity * dt
-        place()
-      }
-      frame = visible ? requestAnimationFrame(tick) : 0
-    }
-    const start = () => {
-      if (frame || !visible) return
-      last = performance.now()
-      frame = requestAnimationFrame(tick)
-    }
-    // Only run while the strip is on screen.
-    new IntersectionObserver(([entry]) => {
-      visible = !!entry?.isIntersecting
-      start()
-    }).observe(strip)
-
-    strip.addEventListener('pointerenter', (event) => {
-      if (event.pointerType === 'mouse') hovering = true
-    })
-    strip.addEventListener('pointerleave', (event) => {
-      if (event.pointerType === 'mouse' && !dragging) hovering = false
-    })
-
-    strip.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0) return
-      strip.setPointerCapture(event.pointerId)
-      dragging = { pointer: event.pointerId, x: event.clientX, samples: [{ t: event.timeStamp, x: event.clientX }] }
-      velocity = 0
-      strip.dataset.dragging = ''
-    })
-    strip.addEventListener('pointermove', (event) => {
-      if (!dragging || event.pointerId !== dragging.pointer) return
-      offset += event.clientX - dragging.x
-      dragging.x = event.clientX
-      dragging.samples.push({ t: event.timeStamp, x: event.clientX })
-      if (dragging.samples.length > 6) dragging.samples.shift()
-      place()
-    })
-    const release = (event: PointerEvent) => {
-      if (!dragging || event.pointerId !== dragging.pointer) return
-      // The fling: how fast the pointer was moving over its last ~100ms. Held
-      // still before letting go, there's no fling and it stays put.
-      const recent = dragging.samples.filter((sample) => event.timeStamp - sample.t < 100)
-      const first = recent[0]
-      const elapsed = first ? (event.timeStamp - first.t) / 1000 : 0
-      velocity = first && elapsed > 0.008 ? Math.max(-2500, Math.min(2500, (event.clientX - first.x) / elapsed)) : 0
-      dragging = null
-      delete strip.dataset.dragging
-      // Released outside the strip (or by touch): nothing is resting on it now.
-      const box = strip.getBoundingClientRect()
-      const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom
-      hovering = event.pointerType === 'mouse' && inside
-    }
-    strip.addEventListener('pointerup', release)
-    strip.addEventListener('pointercancel', release)
-
-    // Trackpad: a sideways swipe moves the strip; vertical scrolling is left alone.
-    strip.addEventListener(
-      'wheel',
-      (event) => {
-        if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return
-        event.preventDefault()
-        offset -= event.deltaX
-        velocity = 0
-        place()
-      },
-      { passive: false },
-    )
-
-    place()
-  }
+  import '../../scripts/conveyor'
 </script>
 
 <style>
-  /* The logos fade out at both ends instead of being cut off. The script reads
-     --agents-fade to line up the first logo, so keep it in rem. */
-  .agents-window {
-    --agents-fade: 4rem;
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--agents-fade), #000 calc(100% - var(--agents-fade)), transparent);
-    mask-image: linear-gradient(to right, transparent, #000 var(--agents-fade), #000 calc(100% - var(--agents-fade)), transparent);
+  .conveyor { --tile: 7.5rem; --gap: 0.75rem; }
+  @media (max-width: 760px) { .conveyor { --tile: 5.75rem; --gap: 0.5rem; } }
+
+  .conveyor-belt {
+    position: relative;
+    z-index: 1;
+    overflow: hidden;
+    padding-block: 1rem;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
+    mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
   }
-  /* On a phone a 4rem fade at each end leaves room for barely one logo. */
+  .conveyor-track { display: flex; gap: var(--gap); width: max-content; will-change: transform; }
+  .conveyor-tile {
+    position: relative;
+    --p: 0; /* 0 far from the lens, 1 dead centre; set by the script each frame */
+    flex: none;
+    width: var(--tile);
+    height: var(--tile);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.625rem;
+    scale: calc(0.92 + var(--p) * 0.22);
+    opacity: calc(0.54 + var(--p) * 0.46);
+  }
+  .conveyor-tile :global(.conveyor-glyph) {
+    scale: calc(1 + var(--p) * 0.17);
+    transform-origin: bottom;
+  }
+  .conveyor-name { font-size: 12.5px; font-weight: 500; color: var(--ink); white-space: nowrap; max-width: 92%; overflow: hidden; text-overflow: ellipsis; }
   @media (max-width: 760px) {
-    .agents-window {
-      --agents-fade: 1.5rem;
-    }
+    .conveyor-tile :global(.conveyor-glyph) { width: 32px; height: 32px; }
+    .conveyor-name { font-size: 11px; }
   }
-  .agents-track {
-    animation: marquee 40s linear infinite;
+
+  /* Concentric layers share a grid so the red dots taper toward the edges. */
+  .conveyor-belt::before,
+  .conveyor-belt::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(circle, #e14343 var(--radius), transparent calc(var(--radius) + 0.5px)) center / 9px 9px;
+    mask-image: radial-gradient(ellipse var(--spread) 52% at center, #000 12%, transparent 100%);
   }
-  /* Hovering holds the row still so a name can be read. */
-  .agents:hover .agents-track {
-    animation-play-state: paused;
+  .conveyor-belt::before {
+    --radius: 0.65px;
+    --spread: min(19rem, 55vw);
+    opacity: 0.32;
   }
-  /* Once the script drives the strip: no CSS animation, and it can be grabbed.
-     Vertical touch scrolling still passes through to the page. */
-  .agents[data-live] .agents-track {
-    animation: none;
-    will-change: transform;
+  .conveyor-belt::after {
+    --radius: 1.3px;
+    --spread: min(10rem, 32vw);
+    opacity: 0.24;
   }
-  .agents[data-live] {
-    cursor: grab;
-    touch-action: pan-y;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-  .agents[data-live][data-dragging] {
-    cursor: grabbing;
-  }
-  @keyframes marquee {
-    to {
-      transform: translateX(-50%);
-    }
-  }
-  /* Reduced motion: a still row you can scroll by hand. */
-  @media (prefers-reduced-motion: reduce) {
-    .agents-window {
-      overflow-x: auto;
-      -webkit-mask-image: none;
-      mask-image: none;
-    }
-    .agents-track {
-      animation: none;
-    }
-    .agents-row {
-      padding-right: 0;
-    }
-    .agents-row[aria-hidden] {
-      display: none;
-    }
+  .conveyor-pair {
+    flex: none;
+    width: min(100%, 21rem);
+    white-space: nowrap;
+    overflow: hidden;
   }
 </style>
