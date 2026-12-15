@@ -10,15 +10,15 @@ const vmCopies = 3
 ---
 
 <section id="agents" class="relative pt-28 max-mobile:pt-20" data-reveal-group>
-  <div class="relative mx-auto max-w-[46rem] px-6 text-center max-mobile:px-4">
+  <div class="mx-auto max-w-[75rem] px-6 max-mobile:px-4">
     <p data-reveal class="text-[12.5px] leading-none font-medium tracking-[0.06em] text-muted uppercase">Agents &amp; Sandboxes</p>
-    <h2 data-reveal class="mt-3.5 text-[clamp(2rem,4.2vw,2.75rem)] leading-[1.1] font-semibold tracking-[-0.03em] text-balance" style="--delay: 40ms">
-      Any agent meets any VM
+    <h2 data-reveal class="mt-3.5 text-[clamp(1.75rem,3.6vw,2.375rem)] leading-[1.12] font-semibold tracking-[-0.025em] text-balance" style="--delay: 40ms">
+      Choose your agent and sandbox
     </h2>
-    <p data-reveal class="mt-4 text-[16px] leading-[1.6] text-balance text-body max-mobile:text-[15px]" style="--delay: 80ms">{agents.length} coding agents, {providers.length} VM providers, one chat at a time.</p>
+    <p data-reveal class="mt-3.5 max-w-[36rem] text-[16px] text-pretty text-body" style="--delay: 80ms">Pick from {agents.length} coding agents and {providers.length} sandbox providers. Connect more agents through the ACP Registry.</p>
   </div>
 
-  <p class="sr-only">Agents: {agents.map((agent) => agent.name).join(', ')}. VM providers: {providers.join(', ')}.</p>
+  <p class="sr-only">Agents: {agents.map((agent) => agent.name).join(', ')}. Sandbox providers: {providers.join(', ')}.</p>
   <div data-reveal class="conveyor relative mt-12" style="--delay: 140ms" data-conveyor>
     <div class="conveyor-belt" data-belt="agent" data-direction="-1" aria-hidden="true">
       <div class="conveyor-track">
@@ -52,7 +52,7 @@ const vmCopies = 3
 
     <div class="mt-5 flex justify-center gap-6 px-4 text-[12.5px] text-muted">
       <span>↑ Agents</span>
-      <span>↓ VM providers</span>
+      <span>↓ Sandbox providers</span>
     </div>
   </div>
 </section>

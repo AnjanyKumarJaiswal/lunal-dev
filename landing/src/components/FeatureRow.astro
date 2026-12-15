@@ -1,0 +1,129 @@
+---
+// One feature: a short explanation on the left, and a scene of the app on a
+// tinted stage on the right. The scene goes in the slot.
+interface Props {
+  label: string
+  title: string
+  text: string
+  /** Where the stage's halftone gathers, so neighbouring rows differ. */
+  art: 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left'
+}
+const { label, title, text, art } = Astro.props
+---
+
+<article data-reveal-group>
+  <div data-reveal>
+    <p class="text-[14px] font-medium text-muted">{label}</p>
+    <h3 class="mt-2 text-[clamp(1.375rem,2.3vw,1.875rem)] leading-[1.2] font-semibold tracking-[-0.025em] text-balance">{title}</h3>
+    <div class="comment">
+      <p class="bubble">{text}</p>
+      {import.meta.env.DEV && (
+        <div class="who">
+          <img class="avatar" src="/avatars/gruz.jpg" alt="" width="36" height="36" loading="lazy" decoding="async" />
+          <span>@damnGruz</span>
+        </div>
+      )}
+    </div>
+  </div>
+  <div class:list={['stage', art]} data-reveal style="--delay: 70ms">
+    <slot />
+  </div>
+</article>
+
+<style>
+  article { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.85fr); align-items: start; gap: clamp(2rem, 6vw, 5rem); }
+
+  /*
+   * The stage borrows the hero's dot field, held still: the same --dots pink,
+   * drawn as 3px squares like the field's dither. A dense patch gathers in one
+   * corner and thins to a sparse scatter before fading out, over a faint pink
+   * tint. A size container, so each scene can drop detail when it gets narrow.
+   */
+  .top-right { --x: 92%; --y: 0%; --sx: -1; --sy: 1; }
+  .top-left { --x: 4%; --y: 0%; --sx: 1; --sy: 1; }
+  .bottom-right { --x: 96%; --y: 100%; --sx: -1; --sy: -1; }
+  .bottom-left { --x: 0%; --y: 100%; --sx: 1; --sy: -1; }
+  .stage {
+    --tint: color-mix(in srgb, var(--dots) 9%, var(--paper));
+    --at: var(--x) var(--y);
+    /* Two lobes beside the corner, so the patch's edge wanders like the hero's noise. */
+    --lobe-a: calc(var(--x) + var(--sx) * 26%) calc(var(--y) + var(--sy) * 12%);
+    --lobe-b: calc(var(--x) + var(--sx) * 6%) calc(var(--y) + var(--sy) * 48%);
+    position: relative;
+    isolation: isolate;
+    container: stage / inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    place-items: center;
+    min-height: clamp(24rem, 34vw, 28rem);
+    padding: 2.5rem;
+    border-radius: 1.25rem;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse 70% 80% at var(--at), color-mix(in srgb, var(--dots) 16%, transparent), transparent 70%),
+      var(--tint);
+    box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--dots) 30%, var(--border));
+  }
+  .stage::before,
+  .stage::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: conic-gradient(var(--dots) 25%, transparent 0);
+  }
+  /* Dense: a 3px square in every 6px cell. */
+  .stage::before {
+    background-size: 6px 6px;
+    opacity: 0.6;
+    mask-image:
+      radial-gradient(ellipse 30% 40% at var(--at), #000, rgb(0 0 0 / 0.5) 45%, transparent 100%),
+      radial-gradient(ellipse 18% 22% at var(--lobe-a), rgb(0 0 0 / 0.8), transparent 100%),
+      radial-gradient(ellipse 14% 20% at var(--lobe-b), rgb(0 0 0 / 0.7), transparent 100%);
+  }
+  /* Sparse: one in every other cell each way, reaching further. */
+  .stage::after {
+    background-size: 12px 12px;
+    opacity: 0.55;
+    mask-image:
+      radial-gradient(ellipse 62% 75% at var(--at), #000 20%, rgb(0 0 0 / 0.35) 60%, transparent 100%),
+      radial-gradient(ellipse 30% 30% at var(--lobe-a), rgb(0 0 0 / 0.6), transparent 100%);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .stage {
+      --tint: color-mix(in srgb, var(--dots) 10%, var(--paper));
+      box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--dots) 25%, var(--border));
+    }
+    .stage::before { opacity: 0.5; }
+    .stage::after { opacity: 0.4; }
+  }
+  .comment { margin-top: clamp(3rem, 5vw, 4.5rem); max-width: 30rem; }
+  .bubble {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border-radius: 1.375rem 1.375rem 1.375rem 0.25rem;
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--border), 0 10px 28px -18px rgb(0 0 0 / 0.18);
+    color: var(--ink);
+    font-size: 17px;
+    line-height: 1.55;
+    text-wrap: pretty;
+  }
+  .who { display: flex; align-items: center; gap: 0.625rem; margin-top: 0.75rem; color: var(--muted); font-size: 18px; font-weight: 500; }
+  .avatar { width: 36px; height: 36px; flex: none; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 0.5px var(--border-strong); }
+  @media (min-width: 761px) {
+    article:nth-child(even) { grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); }
+    article:nth-child(even) .stage { order: -1; }
+    article:nth-child(even) .comment { margin-left: auto; }
+    article:nth-child(even) .bubble { border-radius: 1.375rem 1.375rem 0.25rem 1.375rem; }
+    article:nth-child(even) .who { flex-direction: row-reverse; }
+  }
+  @media (max-width: 760px) {
+    article { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+    .comment { margin-top: 2rem; }
+    .bubble { padding: 0.625rem 0.875rem; font-size: 16px; }
+    .stage { min-height: 0; padding: 1.5rem 1rem; }
+  }
+</style>

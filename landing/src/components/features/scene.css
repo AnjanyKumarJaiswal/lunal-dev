@@ -1,0 +1,126 @@
+/*
+ * Shared pieces for the feature scenes: small app windows and the cards that
+ * float over them. Sizes follow the stage they sit on (a size container), so
+ * each scene can drop detail when the stage gets narrow.
+ */
+.fx-scene {
+  --fx-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --fx-add: light-dark(#18794a, #72d39c);
+  --fx-del: light-dark(#b9393b, #ff8f8f);
+  --fx-info: light-dark(#2f6fe0, #86b4ff);
+  --fx-live: light-dark(#1f9256, #5fd08f);
+  --fx-wash: color-mix(in srgb, var(--ink) 5.5%, transparent);
+  --fx-wash-strong: color-mix(in srgb, var(--ink) 9%, transparent);
+  --fx-float: 0 0 0 0.5px var(--border-strong), 0 2px 4px rgb(0 0 0 / 0.04), 0 22px 44px -16px rgb(0 0 0 / 0.2);
+  position: relative;
+  width: min(100%, 36rem);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text);
+  text-align: left;
+}
+.fx-win,
+.fx-card {
+  background: var(--surface);
+  overflow: hidden;
+}
+.fx-win {
+  border-radius: 14px;
+  box-shadow: 0 0 0 0.5px var(--border-strong), 0 1px 2px rgb(0 0 0 / 0.04), 0 24px 56px -28px rgb(0 0 0 / 0.22);
+}
+.fx-card {
+  position: absolute;
+  z-index: 2;
+  border-radius: 12px;
+  box-shadow: var(--fx-float);
+}
+.fx-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  box-shadow: inset 0 -0.5px 0 var(--border);
+}
+.fx-ink { color: var(--ink); font-weight: 550; }
+.fx-muted { color: var(--muted); }
+.fx-faint { color: var(--faint); }
+.fx-mono { font-family: var(--fx-mono); font-size: 0.92em; }
+.fx-add { color: var(--fx-add); }
+.fx-del { color: var(--fx-del); }
+.fx-trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-grow { flex: 1; min-width: 0; }
+
+/* A header tab, like the app's chat and file tabs. */
+.fx-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.fx-tab.on { background: var(--fx-wash-strong); color: var(--ink); }
+
+/* Icons in a segmented control. */
+.fx-seg { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--fx-wash); }
+.fx-seg > span { display: grid; place-items: center; width: 26px; height: 24px; border-radius: 7px; color: var(--muted); }
+.fx-seg > span.on { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 0.5px var(--border-strong), 0 1px 2px rgb(0 0 0 / 0.06); }
+
+.fx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 7px;
+  box-shadow: 0 0 0 0.5px var(--border-strong);
+  color: var(--text);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.fx-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--fx-wash-strong);
+  color: var(--muted);
+}
+
+.fx-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--fx-live); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-live) 18%, transparent); }
+.fx-spin {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  border-radius: 50%;
+  border: 1.6px solid color-mix(in srgb, var(--fx-info) 25%, transparent);
+  border-top-color: var(--fx-info);
+  animation: fx-spin 0.9s linear infinite;
+}
+@keyframes fx-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .fx-spin { animation: none; }
+}
+
+@container stage (max-width: 30rem) {
+  .fx-scene { font-size: 11.5px; }
+  .fx-bar { min-height: 36px; padding: 0 8px; }
+  .fx-tab { height: 26px; padding: 0 7px; }
+}
+
+/* Narrow: the floating cards join the flow, tucked under (or over) the window. */
+@container stage (max-width: 30rem) {
+  .fx-scene { display: flex; flex-direction: column; padding: 0 !important; }
+  /* !important: each scene places its cards with its own (scoped, equally specific) rules. */
+  .fx-scene .fx-card { position: relative !important; inset: auto !important; transform: none !important; width: auto !important; margin: -1.25rem 0.75rem 0 !important; }
+  .fx-scene .fx-card.above { order: -1; margin: 0 0.75rem -1.25rem !important; }
+}

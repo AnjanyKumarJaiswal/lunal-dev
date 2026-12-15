@@ -1,0 +1,134 @@
+---
+// Three agents, each in its own chat, working in one sandbox: the task's chat
+// tabs, Claude Code's chat, and a card for the sandbox they all share.
+import './scene.css'
+import Glyph from './Glyph.astro'
+import AgentMark from '../AgentMark.astro'
+import ProviderMark from '../ProviderMark.astro'
+import { agents } from '../../lib/marks'
+
+const mark = (name: string) => agents.find((agent) => agent.name === name)!
+
+const chats = [
+  { agent: 'Claude Code', label: 'Fix the checkout total', running: true, doing: 'Editing', file: 'src/cart.ts' },
+  { agent: 'Codex', label: 'Cover expired coupons', running: true, doing: 'Writing', file: 'tests/coupon.spec.ts' },
+  { agent: 'Gemini', label: 'Review checkout', running: false, doing: 'Read', file: 'src/checkout.ts' },
+]
+
+// The open chat: Claude Code's.
+const thread = {
+  agent: 'Claude Code',
+  ask: 'Checkout still applies coupons after they expire. Fix the total, Codex is writing the tests.',
+  steps: [
+    { verb: 'Read', subject: 'cart.ts, coupon.ts' },
+    { verb: 'Edited', subject: 'src/cart.ts', add: 4, del: 1 },
+    { verb: 'Running', subject: 'pnpm test cart', running: true },
+  ] as { verb: string; subject: string; add?: number; del?: number; running?: boolean }[],
+  answer: 'The total now skips coupons past their expiry date. Running the cart tests next.',
+}
+---
+
+<div class="fx-scene agents" role="img"
+  aria-label="A task with three chats running in one Daytona sandbox: Claude Code fixes the checkout total, Codex writes tests for expired coupons, and Gemini reviews the checkout code.">
+  <div class="fx-win">
+    <div class="fx-bar tabs">
+      {chats.map((chat, i) => (
+        <span class:list={['fx-tab', { on: i === 0 }]}>
+          {chat.running ? <span class="fx-spin" /> : <AgentMark mark={mark(chat.agent)} size={12} />}
+          <span class="fx-trunc">{chat.label}</span>
+        </span>
+      ))}
+      <span class="fx-faint add"><Glyph name="plus" size={14} /></span>
+    </div>
+
+    <div class="thread">
+      <p class="ask">{thread.ask}</p>
+      <div class="who"><AgentMark mark={mark(thread.agent)} size={14} /><span class="fx-ink">{thread.agent}</span></div>
+      <ul class="steps">
+        {thread.steps.map((step) => (
+          <li>
+            {step.running ? <span class="fx-spin" /> : <Glyph name="check" size={12} class="fx-faint" />}
+            <span class="fx-muted">{step.verb}</span>
+            <span class="fx-mono fx-trunc">{step.subject}</span>
+            {step.add && <span class="fx-mono fx-add">+{step.add}</span>}
+            {step.del && <span class="fx-mono fx-del">−{step.del}</span>}
+          </li>
+        ))}
+      </ul>
+      <p class="answer">{thread.answer}</p>
+    </div>
+
+    <div class="composer">
+      <span class="fx-faint">Ask anything…</span>
+      <div class="row">
+        <span class="fx-faint"><Glyph name="plus" size={14} /></span>
+        <span class="fx-chip"><AgentMark mark={mark(thread.agent)} size={12} />{thread.agent}<Glyph name="down" size={11} class="fx-faint" /></span>
+        <span class="fx-grow" />
+        <span class="send"><Glyph name="send" size={13} /></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="fx-card sandbox">
+    <div class="head">
+      <ProviderMark name="Daytona" size={16} uid="feat-agents" />
+      <span class="fx-ink fx-grow">Daytona sandbox</span>
+      <span class="fx-dot" /><span class="fx-muted">Running</span>
+    </div>
+    <ul>
+      {chats.map((chat, i) => (
+        <li class:list={['who-row', { on: i === 0 }]}>
+          <span class="mark"><AgentMark mark={mark(chat.agent)} size={13} /></span>
+          <span class="fx-grow fx-trunc"><span class="fx-muted">{chat.doing}</span> <span class="fx-mono">{chat.file}</span></span>
+        </li>
+      ))}
+    </ul>
+    <p class="foot fx-muted"><Glyph name="folder" size={12} />Same files, three chats</p>
+  </div>
+</div>
+
+
+<style>
+  .agents { padding: 0 3rem 5.5rem 0; }
+  .tabs { gap: 4px; }
+  .tabs .fx-tab { flex: 0 1 auto; }
+  .tabs .fx-tab.on { flex: none; max-width: 52%; }
+  .add { display: grid; place-items: center; width: 24px; flex: none; }
+  .thread { padding: 16px 18px 8px; }
+  .ask {
+    margin-left: auto;
+    max-width: 84%;
+    width: fit-content;
+    padding: 8px 12px;
+    border-radius: 12px 12px 4px 12px;
+    background: var(--fx-wash);
+    color: var(--ink);
+  }
+  .who { display: flex; align-items: center; gap: 7px; margin-top: 14px; }
+  .steps { margin-top: 8px; display: grid; gap: 5px; padding-left: 2px; }
+  .steps li { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .answer { margin-top: 10px; }
+  .composer {
+    margin: 8px 12px 12px;
+    padding: 10px 10px 8px 12px;
+    border-radius: 12px;
+    box-shadow: 0 0 0 0.5px var(--border-strong), 0 1px 3px rgb(0 0 0 / 0.04);
+  }
+  .composer .row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .send { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--ink); color: var(--surface); }
+
+  .sandbox { right: 0; bottom: 0; width: min(17.5rem, 62%); }
+  .head { display: flex; align-items: center; gap: 7px; padding: 11px 12px; box-shadow: inset 0 -0.5px 0 var(--border); }
+  .sandbox ul { display: grid; gap: 2px; padding: 6px; }
+  .who-row { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 7px; }
+  .who-row.on { background: var(--fx-wash-strong); }
+  .mark { display: grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 6px; box-shadow: 0 0 0 0.5px var(--border-strong); background: var(--surface); }
+  .foot { display: flex; align-items: center; gap: 6px; padding: 8px 12px 10px; box-shadow: inset 0 0.5px 0 var(--border); font-size: 0.92em; }
+
+  @container stage (max-width: 30rem) {
+    .tabs .fx-tab.on { max-width: 60%; }
+    .ask { max-width: 92%; }
+    .thread { padding: 12px 12px 6px; }
+    .composer { margin-bottom: 2rem; }
+  }
+</style>

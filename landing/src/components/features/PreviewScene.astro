@@ -1,0 +1,117 @@
+---
+// The task's browser showing the app at localhost:3000 with DevTools docked
+// under it, the edited file in the editor, and a terminal running the tests.
+import './scene.css'
+import Glyph from './Glyph.astro'
+
+const code: { n: number; text: string; kind?: 'add' | 'del' }[] = [
+  { n: 12, text: 'export function total(cart: Cart) {' },
+  { n: 13, text: '  const coupon = cart.coupon' },
+  { n: 14, text: '  const off = coupon?.amount ?? 0', kind: 'del' },
+  { n: 14, text: '  const off = validDiscount(coupon)', kind: 'add' },
+  { n: 15, text: '  return cart.subtotal - off' },
+  { n: 16, text: '}' },
+]
+---
+
+<div class="fx-scene preview" role="img"
+  aria-label="Example: the built-in browser showing a checkout page at localhost:3000 with DevTools open, the edited cart.ts in the editor, and a terminal where the coupon tests pass.">
+  <div class="fx-win browser">
+    <div class="fx-bar">
+      <span class="fx-seg">
+        <span><Glyph name="chat" size={13} /></span>
+        <span><Glyph name="code" size={13} /></span>
+        <span class="on"><Glyph name="globe" size={13} /></span>
+        <span class="desk"><Glyph name="desktop" size={13} /></span>
+      </span>
+      <span class="fx-faint nav"><Glyph name="left" size={14} /><Glyph name="right" size={14} /><Glyph name="reload" size={13} /></span>
+      <span class="url fx-grow fx-trunc"><span class="fx-muted">localhost:3000</span><span class="fx-ink">/checkout</span></span>
+    </div>
+
+    <div class="page">
+      <p class="shop">Acme <span>Store</span></p>
+      <div class="order">
+        <div class="line"><span class="thumb a" /><span class="fx-grow">Canvas tote</span><span>$32.00</span></div>
+        <div class="line"><span class="thumb b" /><span class="fx-grow">Stoneware mug</span><span>$16.00</span></div>
+        <div class="coupon"><span class="tag">SAVE10</span><span class="fx-grow fx-add">Coupon applied</span><span class="fx-add">−$4.80</span></div>
+        <div class="line total"><span class="fx-grow">Total</span><span>$43.20</span></div>
+        <span class="pay">Pay $43.20</span>
+      </div>
+    </div>
+
+    <div class="devtools">
+      <div class="dt-tabs"><span>Elements</span><span class="on">Console</span><span>Network</span></div>
+      <code><span class="fx-faint">›</span> cart.total <span class="fx-faint">→</span> <span class="num">43.2</span></code>
+      <code><span class="fx-faint">›</span> GET /api/cart <span class="fx-add">200</span></code>
+    </div>
+  </div>
+
+  <div class="fx-card editor">
+    <div class="fx-bar">
+      <span class="fx-tab on"><Glyph name="file" size={12} class="ts" />cart.ts</span>
+    </div>
+    <pre>{code.map((line) => (
+      <code class:list={[line.kind]}><span class="n">{line.n}</span>{line.text}</code>
+    ))}</pre>
+  </div>
+
+  <div class="fx-card term">
+    <div class="fx-bar">
+      <Glyph name="terminal" size={13} class="fx-muted" />
+      <span class="fx-ink">Terminal</span>
+    </div>
+    <pre><code><span class="fx-faint">$</span> pnpm test coupon</code><code><span class="fx-add">✓</span> tests/coupon.spec.ts <span class="fx-faint">(8)</span></code><code><span class="fx-add">Tests  8 passed</span> <span class="fx-faint">(8)</span></code></pre>
+  </div>
+</div>
+
+
+<style>
+  .preview { padding: 0 0 3rem; }
+  pre { margin: 0; font-family: var(--fx-mono); font-size: 0.9em; line-height: 1.75; }
+  pre code { display: block; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+
+  .browser { width: 84%; }
+  .nav { display: flex; gap: 6px; margin-left: 4px; }
+  .url { height: 26px; line-height: 26px; padding: 0 10px; border-radius: 7px; background: var(--fx-wash); font-family: var(--fx-mono); font-size: 0.9em; }
+
+  .page { padding: 14px 18px 16px; background: light-dark(#fbfaf7, #16161a); }
+  .shop { font-weight: 700; color: var(--ink); letter-spacing: -0.01em; }
+  .shop span { font-weight: 400; color: var(--muted); }
+  .order { width: 58%; margin-top: 10px; padding: 10px 12px 12px; border-radius: 10px; background: var(--surface); box-shadow: 0 0 0 0.5px var(--border); }
+  .line, .coupon { display: flex; align-items: center; gap: 9px; padding: 4px 0; font-variant-numeric: tabular-nums; }
+  .thumb { width: 22px; height: 22px; border-radius: 6px; flex: none; }
+  .thumb.a { background: linear-gradient(135deg, #e9d8b8, #c9a978); }
+  .thumb.b { background: linear-gradient(135deg, #b9cfd9, #6e92a6); }
+  .coupon { margin-top: 2px; }
+  .tag { padding: 1px 6px; border-radius: 5px; border: 1px dashed color-mix(in srgb, var(--fx-add) 55%, transparent); color: var(--fx-add); font-family: var(--fx-mono); font-size: 0.88em; }
+  .total { margin-top: 4px; padding-top: 8px; box-shadow: inset 0 0.5px 0 var(--border); color: var(--ink); font-weight: 600; }
+  .pay { display: block; margin-top: 8px; padding: 6px; border-radius: 8px; background: #1f1f24; color: #fff; text-align: center; font-weight: 550; }
+
+  .devtools { padding: 0 0 8px; box-shadow: inset 0 0.5px 0 var(--border-strong); background: var(--surface); font-family: var(--fx-mono); font-size: 0.88em; }
+  .dt-tabs { display: flex; gap: 14px; padding: 0 12px; margin-bottom: 5px; box-shadow: inset 0 -0.5px 0 var(--border); font-family: var(--font-sans); font-size: 1.04em; color: var(--muted); }
+  .dt-tabs span { padding: 6px 0; }
+  .dt-tabs .on { color: var(--ink); box-shadow: inset 0 -1.5px 0 var(--fx-info); }
+  .devtools code { display: block; padding: 1px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .num { color: var(--fx-info); }
+
+  .editor { top: 4.25rem; right: 0; width: 50%; }
+  .editor .fx-bar { min-height: 34px; }
+  .ts { color: #3178c6; }
+  .editor pre { padding: 8px 0 10px; color: var(--ink); }
+  .editor code { display: block; padding-right: 12px; text-overflow: ellipsis; }
+  .editor .n { display: inline-block; width: 2.6em; padding-right: 0.9em; text-align: right; color: var(--faint); }
+  .editor .add { background: color-mix(in srgb, var(--fx-add) 12%, transparent); }
+  .editor .del { background: color-mix(in srgb, var(--fx-del) 11%, transparent); color: color-mix(in srgb, var(--fx-del) 80%, var(--ink)); }
+
+  .term { right: 1.5rem; bottom: 0; width: min(17rem, 48%); background: light-dark(#ffffff, #121214); }
+  .term .fx-bar { min-height: 34px; gap: 7px; }
+  .term pre { padding: 8px 12px 10px; color: var(--ink); }
+
+  @container stage (max-width: 30rem) {
+    .editor, .desk, .nav { display: none; }
+    .browser { width: 100%; }
+    .order { width: auto; }
+    .page { padding: 10px 12px 12px; }
+    .devtools { padding-bottom: 2rem; }
+  }
+</style>
