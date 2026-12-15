@@ -26,7 +26,7 @@ export default function EnvironmentsPage() {
     <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:py-14">
       <PageHeader
         title="Environments"
-        description="A repo and what it takes to work on it. Set one up once; new tasks start from it with everything installed."
+        description="Repos, scripts and variables your tasks start with."
         action={
           <Link to={`${base}/new`} className={buttonClass({ variant: 'primary', size: 'sm' })}>
             <IconAdd /> New environment
