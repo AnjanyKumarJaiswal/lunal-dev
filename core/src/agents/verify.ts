@@ -29,6 +29,20 @@ export const verifyClaudeOAuthToken = async (connector: string, token: string) =
   if (!/^sk-ant-oat\d*-[\w-]{20,}$/.test(token)) {
     throw new ProviderError('auth', 'Not a Claude OAuth token (expected sk-ant-oat…).', connector)
   }
+  // Then ask Anthropic, without spending any usage: the plan's usage page answers 401 for a
+  // token that's cut short, mistyped or revoked. Anything else (a token without that scope,
+  // Anthropic down, no network) lets it through: running a task is the real check.
+  const response = await fetch('https://api.anthropic.com/api/oauth/usage', {
+    headers: { authorization: `Bearer ${token}`, 'anthropic-beta': 'oauth-2025-04-20' },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  }).catch(() => null)
+  if (response?.status === 401) {
+    throw new ProviderError(
+      'auth',
+      'the token is cut short, mistyped or revoked. Run `lunal-cli login claude` again and paste the whole token it prints.',
+      connector,
+    )
+  }
 }
 
 /** A key checked by one authenticated GET (a model list, usually). */

@@ -85,7 +85,9 @@ const verifyWithProvider = async (provider: Connector, credentials: Credentials)
   } catch (error) {
     if (error instanceof ProviderError) {
       if (error.kind === 'auth') {
-        throw new HttpError(422, 'invalid_credentials', `${provider.info.name} rejected these credentials.`)
+        // With the reason, so it says what to fix.
+        const reason = errorReason(error.cause ?? error)
+        throw new HttpError(422, 'invalid_credentials', `${provider.info.name} rejected these credentials: ${reason}`)
       }
       throw toHttpError(error, provider.info.name)
     }
