@@ -8,14 +8,15 @@ import { cx } from '@/components/ui/cx'
 import { useEnvironments, type Environment } from '@/hooks/useEnvironments'
 import { useEnvironmentsBase } from '@/hooks/useEnvironmentsBase'
 
-/** One word for where the environment's saved machines stand. */
-const machineState = (environment: Environment) => {
-  const snapshots = environment.snapshots
-  if (snapshots.some((s) => s.status === 'BUILDING')) return { label: 'Building', className: 'text-info' }
-  if (snapshots.some((s) => s.status === 'READY' && s.upToDate)) return { label: 'Ready', className: 'text-success' }
-  if (snapshots.some((s) => s.status === 'FAILED' && s.upToDate)) return { label: 'Setup failed', className: 'text-danger' }
-  if (snapshots.length) return { label: 'Out of date', className: 'text-warning' }
-  return { label: 'Builds on first task', className: 'text-fg-subtle' }
+/** What it has beyond its repos, in a few words: "Scripts · 12 variables". */
+const extras = (environment: Environment) => {
+  const scripts =
+    !!environment.setupScript.trim() ||
+    !!environment.updateScript.trim() ||
+    Object.values(environment.repoScripts ?? {}).some((s) => s.setup.trim() || s.update.trim())
+  const variables =
+    environment.envVarNames.length + Object.values(environment.repoEnvVarNames ?? {}).reduce((n, names) => n + names.length, 0)
+  return [scripts && 'Scripts', variables > 0 && `${variables} variable${variables === 1 ? '' : 's'}`].filter(Boolean).join(' · ')
 }
 
 export default function EnvironmentsPage() {
@@ -24,15 +25,7 @@ export default function EnvironmentsPage() {
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:py-14">
-      <PageHeader
-        title="Environments"
-        description="Repos, scripts and variables your tasks start with."
-        action={
-          <Link to={`${base}/new`} className={buttonClass({ variant: 'primary', size: 'sm' })}>
-            <IconAdd /> New environment
-          </Link>
-        }
-      />
+      <PageHeader title="Environments" description="Repos, scripts and variables your tasks start with." />
 
       <div className="mt-8">
         {environments.isLoading ? (
@@ -54,7 +47,7 @@ export default function EnvironmentsPage() {
             <EmptyState
               icon={<IconCube />}
               title="No environments yet"
-              description="Pick a repo, and optionally a setup script and env vars. The first task builds the machine; later ones start from it in seconds."
+              description="Pick the repos, and add scripts and variables if they need them. Tasks start from it."
             >
               <Link to={`${base}/new`} className={buttonClass({ variant: 'primary', size: 'sm' })}>
                 <IconAdd /> New environment
@@ -64,7 +57,7 @@ export default function EnvironmentsPage() {
         ) : (
           <div className={cx(cardClass, 'divide-y divide-border')}>
             {environments.data.map((environment) => {
-              const state = machineState(environment)
+              const more = extras(environment)
               return (
                 <Link
                   key={environment.id}
@@ -88,11 +81,21 @@ export default function EnvironmentsPage() {
                       )}
                     </p>
                   </div>
-                  <span className={cx('shrink-0 text-[12.5px] font-medium', state.className)}>{state.label}</span>
+                  {more && <span className="shrink-0 text-[12.5px] text-fg-subtle">{more}</span>}
                   <IconChevronRight className="size-4 shrink-0 text-fg-faint transition-transform group-hover:translate-x-0.5" />
                 </Link>
               )
             })}
+            {/* Adding one is the list's last row. */}
+            <Link
+              to={`${base}/new`}
+              className="flex items-center gap-3 px-4 py-3 text-[13.5px] font-medium text-fg-muted transition-colors last:rounded-b-[inherit] hover:bg-wash hover:text-foreground"
+            >
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-wash [&>svg]:size-4">
+                <IconAdd />
+              </span>
+              New environment
+            </Link>
           </div>
         )}
       </div>
