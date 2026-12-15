@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { FaGithub } from 'react-icons/fa'
+import { LuBraces } from 'react-icons/lu'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useEnvironmentsBase } from '@/hooks/useEnvironmentsBase'
 import { IconAdd, IconBranch, IconChevronRight, IconClose, IconCube, IconDelete, IconFile, IconReload } from '@/icons'
@@ -251,8 +252,8 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
         title="Environment variables"
         description="Set in every sandbox for this environment. Stored encrypted; values aren't shown again."
         action={
-          <Button size="sm" variant="ghost" icon={<IconFile />} onClick={() => setImporting(true)}>
-            Import .env
+          <Button size="sm" variant="ghost" icon={<LuBraces />} onClick={() => setImporting(true)}>
+            Raw Editor
           </Button>
         }
       >
@@ -295,21 +296,11 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
         </div>
       </SettingsSection>
 
-      <ImportEnvDialog
+      <RawEnvEditor
         open={importing}
+        rows={vars}
         onClose={() => setImporting(false)}
-        onImport={(pairs) =>
-          setVars((rows) => {
-            // Same name: the file's value replaces it. Empty rows go; the rest are added in the file's order.
-            const next = rows.filter((row) => row.key.trim() || row.value)
-            for (const [key, value] of pairs) {
-              const existing = next.findIndex((row) => row.key.trim() === key)
-              if (existing >= 0) next[existing] = { ...next[existing]!, value, saved: next[existing]!.saved && !value }
-              else next.push({ key, value, saved: false })
-            }
-            return next
-          })
-        }
+        onSave={setVars}
       />
 
       {environment && <SavedMachines environment={environment} />}
@@ -349,42 +340,51 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
 
 /** A row that adds one more of something to the card above it. */
 /**
- * Variables from a whole .env file at once, pasted or picked from the computer
- * (like Railway's raw editor). They're added to the list, replacing any with
- * the same name, and saved with the rest.
+ * Every variable as text, NAME=value a line, like Railway's raw editor: paste
+ * a whole .env file, or edit the list in place. Saved values stay hidden: a
+ * saved variable shows as `NAME=`; left blank it keeps its value. A line taken
+ * out takes the variable out. Applied to the list, then saved with the rest.
  */
-function ImportEnvDialog({
+function RawEnvEditor({
   open,
+  rows,
   onClose,
-  onImport,
+  onSave,
 }: {
   open: boolean
+  rows: VarRow[]
   onClose: () => void
-  onImport: (pairs: [string, string][]) => void
+  onSave: (rows: VarRow[]) => void
 }) {
   const [text, setText] = useState('')
-  const pairs = parseDotenv(text)
-  const close = () => {
-    setText('')
-    onClose()
+  // Filled from the list each time it opens.
+  const [wasOpen, setWasOpen] = useState(false)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setText(toDotenv(rows))
   }
+  const pairs = parseDotenv(text)
+  const savedNames = new Set(rows.filter((row) => row.saved).map((row) => row.key.trim()))
+
   const pickFile = async (file: File | undefined) => {
     if (!file) return
     if (file.size > 256 * 1024) return toast.error('That file is too big for a .env file')
-    setText(await file.text())
+    const added = await file.text()
+    setText((current) => (current.trim() ? `${current.trimEnd()}\n${added}` : added))
   }
+
   return (
     <Dialog
       open={open}
-      onClose={close}
+      onClose={onClose}
       width="lg"
-      title="Import a .env file"
-      description="Paste it, or choose the file. Variables with the same name are replaced."
+      title="Raw Editor"
+      description="One NAME=value a line; paste a whole .env file. Saved values stay hidden: leave one blank to keep it. Remove a line to remove the variable."
       footer={
         <>
           <label className="mr-auto">
             <span className={buttonClass({ size: 'sm', variant: 'ghost', className: 'cursor-pointer' })}>
-              <IconFile /> Choose file
+              <IconFile /> Add from file
             </span>
             <input
               type="file"
@@ -395,20 +395,18 @@ function ImportEnvDialog({
               }}
             />
           </label>
-          <Button variant="ghost" size="sm" onClick={close}>
+          <Button variant="ghost" size="sm" onClick={onClose}>
             Cancel
           </Button>
           <Button
             variant="primary"
             size="sm"
-            disabled={!pairs.length}
             onClick={() => {
-              onImport(pairs)
-              toast.success(`${pairs.length} variable${pairs.length === 1 ? '' : 's'} added`, { description: 'Save changes to keep them.' })
-              close()
+              onSave(pairs.map(([key, value]) => ({ key, value, saved: savedNames.has(key) && !value })))
+              onClose()
             }}
           >
-            {pairs.length ? `Add ${pairs.length} variable${pairs.length === 1 ? '' : 's'}` : 'Add variables'}
+            Update variables
           </Button>
         </>
       }
@@ -418,12 +416,26 @@ function ImportEnvDialog({
         value={text}
         onChange={(event) => setText(event.target.value)}
         spellCheck={false}
-        placeholder={'DATABASE_URL=postgres://…\nAPI_KEY=sk-…\n# comments and export lines are fine'}
-        className={fieldClass('md', 'h-64 resize-none py-2.5 font-mono text-[12.5px] leading-5')}
+        placeholder={'DATABASE_URL=postgres://…\nAPI_KEY=sk-…'}
+        className={fieldClass('md', 'h-72 resize-none py-2.5 font-mono text-[12.5px] leading-5')}
       />
+      <p className="mt-2 text-[12px] text-fg-subtle tabular-nums">
+        {pairs.length} variable{pairs.length === 1 ? '' : 's'}
+      </p>
     </Dialog>
   )
 }
+
+/** The list as .env text: values with spaces, quotes or line breaks in double quotes. */
+const toDotenv = (rows: VarRow[]) =>
+  rows
+    .filter((row) => row.key.trim())
+    .map((row) => {
+      // Quoted when it has spaces, a # or a line break, or starts with a quote; dotenv reads \n and \" back.
+      const value = /[\s#]|^['"`]/.test(row.value) ? `"${row.value.replace(/"/g, '\\"').replace(/\n/g, '\\n')}"` : row.value
+      return `${row.key.trim()}=${value}`
+    })
+    .join('\n')
 
 function AddRow({ label, line, onClick, disabled }: { label: string; line?: string; onClick: () => void; disabled?: boolean }) {
   return (
