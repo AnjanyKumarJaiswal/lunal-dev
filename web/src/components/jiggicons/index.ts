@@ -76,3 +76,4 @@ export { WeatherSunny } from './weather-sunny';
 export { WifiOff } from './wifi-off';
 export { WindowConsole } from './window-console';
 export { Wrench } from './wrench';
+export { Upload } from './upload';
