@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { finalReply, type RunState, type Step, type TodoItem, type Usage } from '@lunal/shared'
 import { IconCheck, IconChevronRight, IconError } from '@/icons'
 import BouncingDots from '@/components/ui/BouncingDots'
@@ -34,8 +34,47 @@ const blocksOf = (text: string) => {
   return blocks
 }
 
+/**
+ * Streamed text revealed at a steady pace, the way it's typed, instead of in
+ * the lumps the model sends: at least 60 characters a second, faster the
+ * further it's behind (a lump is caught up in about a fifth of a second). Text
+ * already there when it mounts (a finished reply) shows at once.
+ */
+const useSmoothText = (text: string) => {
+  const [shown, setShown] = useState(text.length)
+  const shownRef = useRef(text.length)
+  const targetRef = useRef(text)
+  targetRef.current = text
+  useEffect(() => {
+    // Replaced or cut short: no animating backwards.
+    if (text.length < shownRef.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      shownRef.current = text.length
+      setShown(text.length)
+      return
+    }
+    if (shownRef.current === text.length) return
+    let frame = 0
+    let last = performance.now()
+    const tick = (now: number) => {
+      const target = targetRef.current.length
+      const behind = target - shownRef.current
+      if (behind <= 0) return
+      const elapsed = Math.min(100, now - last)
+      last = now
+      const perSecond = Math.max(60, behind * 5)
+      shownRef.current = Math.min(target, shownRef.current + Math.max(1, Math.round((perSecond * elapsed) / 1000)))
+      setShown(shownRef.current)
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [text])
+  return shown >= text.length ? text : text.slice(0, shown)
+}
+
 /** Markdown that grows as the agent writes: finished blocks stay rendered, only the last one changes. */
-export const StreamText = memo(function StreamText({ text, className }: { text: string; className?: string }) {
+export const StreamText = memo(function StreamText({ text: full, className }: { text: string; className?: string }) {
+  const text = useSmoothText(full)
   const blocks = useMemo(() => blocksOf(text), [text])
   return (
     <div className={cx('markdown text-[15px] leading-relaxed', className)}>
