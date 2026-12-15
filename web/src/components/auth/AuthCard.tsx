@@ -33,6 +33,8 @@ const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
     startEmailSignup,
     resendEmailVerification,
     verifyEmailCode,
+    verifySignInCode,
+    resendSignInCode,
     sendPasswordResetCode,
     resetPassword,
   } = useAuth();
@@ -50,6 +52,9 @@ const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
 
   // Signup code-verification phase.
   const [codeSent, setCodeSent] = useState(false);
+  // Which flow the code belongs to: a new account's email, or an existing
+  // account's extra sign-in step (new device / second factor).
+  const [codeKind, setCodeKind] = useState<"signup" | "signin">("signup");
   const [code, setCode] = useState("");
   const [isVerifying, setIsVerifying] = useState(false);
   const [isResending, setIsResending] = useState(false);
@@ -143,7 +148,9 @@ const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
     if (result.ok && result.status === "signed_in") return;
 
     if (result.ok && result.status === "verify_code") {
+      setCodeKind(mode === "signin" ? "signin" : "signup");
       setCodeSent(true);
+      if (mode === "signin") toast.success(result.message);
     } else if (!result.ok) {
       toast.error(result.message);
     }
@@ -156,7 +163,10 @@ const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
     if (isVerifying || code.trim().length < 6) return;
 
     setIsVerifying(true);
-    const result = await verifyEmailCode(code.trim());
+    const result =
+      codeKind === "signin"
+        ? await verifySignInCode(code.trim())
+        : await verifyEmailCode(code.trim());
     if (result.ok && result.status === "signed_in") return;
     if (!result.ok) toast.error(result.message);
     setIsVerifying(false);
@@ -166,8 +176,12 @@ const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
     if (isResending) return;
 
     setIsResending(true);
-    const result = await resendEmailVerification(email.trim(), password);
+    const result =
+      codeKind === "signin"
+        ? await resendSignInCode()
+        : await resendEmailVerification(email.trim(), password);
     if (result.ok && result.status === "verify_code") setCodeSent(true);
+    else if (!result.ok) toast.error(result.message);
     setIsResending(false);
   };
 
@@ -210,7 +224,9 @@ const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
       ? "Set a new password"
       : "Reset your password"
     : codeSent
-      ? "Verify your email"
+      ? codeKind === "signin"
+        ? "Verify it's you"
+        : "Verify your email"
       : isSignup
         ? "Create your account"
         : "Welcome back";
