@@ -50,7 +50,10 @@ export default function EnvironmentPage() {
   return <EnvironmentForm key={environment.data.updatedAt} environment={environment.data} />
 }
 
-type VarRow = { key: string; value: string; saved: boolean }
+/** A variable: shared by every repo (repo ''), or one repo's own ("owner/name"), written to a .env in its folder. */
+type VarRow = { key: string; value: string; saved: boolean; repo: string }
+/** One row's identity, for showing its value. */
+const rowId = (row: Pick<VarRow, 'key' | 'repo'>) => `${row.repo}\u0000${row.key}`
 type RepoRow = { fullName: string; branch: string }
 
 const VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
@@ -74,23 +77,31 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   const [setupScript, setSetupScript] = useState(environment?.setupScript ?? '')
   const [updateScript, setUpdateScript] = useState(environment?.updateScript ?? '')
   const [importing, setImporting] = useState(false)
-  const [vars, setVars] = useState<VarRow[]>(environment?.envVarNames.map((key) => ({ key, value: '', saved: true })) ?? [])
+  const [vars, setVars] = useState<VarRow[]>(() => [
+    ...(environment?.envVarNames.map((key) => ({ key, value: '', saved: true, repo: '' })) ?? []),
+    ...Object.entries(environment?.repoEnvVarNames ?? {}).flatMap(([repo, keys]) => keys.map((key) => ({ key, value: '', saved: true, repo }))),
+  ])
   // The saved values, fetched on their own (never cached), filled into rows not touched yet.
   useEffect(() => {
-    if (!environment?.envVarNames.length) return
+    if (!environment || (!environment.envVarNames.length && !Object.keys(environment.repoEnvVarNames).length)) return
     let cancelled = false
     api
       .get(`/environments/${environment.id}/env-vars`)
       .then(({ data }) => {
         if (cancelled) return
-        const values = data.data as Record<string, string>
-        setVars((rows) => rows.map((row) => (row.saved && !row.value && values[row.key] !== undefined ? { ...row, value: values[row.key]! } : row)))
+        const { shared, repos } = data.data as { shared: Record<string, string>; repos: Record<string, Record<string, string>> }
+        setVars((rows) =>
+          rows.map((row) => {
+            const value = row.repo ? repos[row.repo]?.[row.key] : shared[row.key]
+            return row.saved && !row.value && value !== undefined ? { ...row, value } : row
+          }),
+        )
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [environment?.id, environment?.envVarNames])
+  }, [environment?.id, environment?.envVarNames, environment?.repoEnvVarNames])
   // Values are hidden until you show them, one row at a time.
   const [shown, setShown] = useState<Set<string>>(new Set())
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -100,16 +111,23 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   const setRow = (index: number, next: Partial<RepoRow>) =>
     setRepoRows((rows) => rows.map((row, i) => (i === index ? { ...row, ...next } : row)))
   const badVar = vars.find((row) => row.key.trim() && !VAR_NAME.test(row.key.trim()))
+  // The same name twice for the same repos (or twice shared).
+  const twice = vars.find((row, i) => row.key.trim() && vars.findIndex((r) => r.key.trim() === row.key.trim() && r.repo === row.repo) !== i)
+  /** Repos a variable can be for: those picked above. */
+  const repoNames = picked.map((row) => row.fullName)
   const saving = create.isPending || update.isPending
 
   const save = async () => {
     if (!picked.length) return toast.error('Pick a repository')
     if (badVar) return toast.error(`${badVar.key} isn't a valid variable name`)
-    const envVars = Object.fromEntries(
-      vars
-        .filter((row) => row.key.trim())
-        // A saved variable left blank keeps its value.
-        .map((row) => [row.key.trim(), row.saved && !row.value ? null : row.value]),
+    if (twice) return toast.error(`${twice.key} is there twice${twice.repo ? ` for ${twice.repo}` : ''}`)
+    // A saved variable left blank keeps its value.
+    const entry = (row: VarRow) => [row.key.trim(), row.saved && !row.value ? null : row.value] as const
+    const named = vars.filter((row) => row.key.trim())
+    const envVars = Object.fromEntries(named.filter((row) => !row.repo).map(entry))
+    // Only for repos still in the environment.
+    const repoEnvVars = Object.fromEntries(
+      repoNames.map((repo) => [repo, Object.fromEntries(named.filter((row) => row.repo === repo).map(entry))]),
     )
     const input = {
       name: name.trim(),
@@ -117,6 +135,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
       setupScript,
       updateScript,
       envVars,
+      repoEnvVars,
     }
     try {
       if (environment) {
@@ -269,7 +288,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
 
       <SettingsSection
         title="Environment variables"
-        description="Set in every sandbox for this environment. Stored encrypted."
+        description="Shared ones are set in every sandbox; a repo's own go in a .env file in its folder (kept out of git). Stored encrypted."
         action={
           <Button size="sm" variant="ghost" icon={<LuBraces />} onClick={() => setImporting(true)}>
             Raw Editor
@@ -279,6 +298,21 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
         <div className={rowsClass}>
           {vars.map((row, index) => (
             <div key={index} className="flex items-center gap-2 py-3">
+              {/* Which repos it's for: all of them, or one (a .env in its folder). */}
+              <ChipSelect
+                label="For"
+                value={row.repo}
+                onChange={(repo) => setVars((rows) => rows.map((r, i) => (i === index ? { ...r, repo, saved: false } : r)))}
+                menuWidth="w-64"
+                options={[
+                  { value: '', label: 'All repos' },
+                  ...[...new Set([...repoNames, ...(row.repo ? [row.repo] : [])])].map((repo) => ({
+                    value: repo,
+                    label: repo.split('/')[1] ?? repo,
+                    hint: repoNames.includes(repo) ? repo.split('/')[0] : 'not in this environment',
+                  })),
+                ]}
+              />
               <input
                 value={row.key}
                 onChange={(event) =>
@@ -297,23 +331,23 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
                 onChange={(event) => setVars((rows) => rows.map((r, i) => (i === index ? { ...r, value: event.target.value } : r)))}
                 placeholder={row.saved ? 'Loading…' : 'value'}
                 spellCheck={false}
-                type={shown.has(row.key) ? 'text' : 'password'}
+                type={shown.has(rowId(row)) ? 'text' : 'password'}
                 autoComplete="off"
                 aria-label={`Value of ${row.key || 'variable'}`}
                 className={fieldClass('md', 'min-w-0 flex-1 font-mono text-[12.5px]')}
               />
               <IconButton
-                label={shown.has(row.key) ? 'Hide value' : 'Show value'}
+                label={shown.has(rowId(row)) ? 'Hide value' : 'Show value'}
                 onClick={() =>
                   setShown((current) => {
                     const next = new Set(current)
-                    if (next.has(row.key)) next.delete(row.key)
-                    else next.add(row.key)
+                    if (next.has(rowId(row))) next.delete(rowId(row))
+                    else next.add(rowId(row))
                     return next
                   })
                 }
               >
-                {shown.has(row.key) ? <IconEyeOff /> : <IconEye />}
+                {shown.has(rowId(row)) ? <IconEyeOff /> : <IconEye />}
               </IconButton>
               <IconButton label="Remove variable" onClick={() => setVars((rows) => rows.filter((_, i) => i !== index))}>
                 <IconClose />
@@ -323,7 +357,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
           <AddRow
             label={vars.length ? 'Add variable' : 'Add a variable'}
             line={vars.length ? undefined : 'API keys and URLs your code needs.'}
-            onClick={() => setVars((rows) => [...rows, { key: '', value: '', saved: false }])}
+            onClick={() => setVars((rows) => [...rows, { key: '', value: '', saved: false, repo: '' }])}
           />
         </div>
       </SettingsSection>
@@ -331,6 +365,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
       <RawEnvEditor
         open={importing}
         rows={vars}
+        repos={repoNames}
         onClose={() => setImporting(false)}
         onSave={setVars}
       />
@@ -373,17 +408,21 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
 /** A row that adds one more of something to the card above it. */
 /**
  * Every variable as text, NAME=value a line, like Railway's raw editor: paste
- * a whole .env file, or edit the list in place. A line taken out takes the
- * variable out. Applied to the list, then saved with the rest.
+ * a whole .env file, or edit the list in place. Lines at the top are shared;
+ * under a `# owner/name` line they're that repo's own. A line taken out takes
+ * the variable out. Applied to the list, then saved with the rest.
  */
 function RawEnvEditor({
   open,
   rows,
+  repos,
   onClose,
   onSave,
 }: {
   open: boolean
   rows: VarRow[]
+  /** The environment's repos: a `# owner/name` line for one of them starts its section. */
+  repos: string[]
   onClose: () => void
   onSave: (rows: VarRow[]) => void
 }) {
@@ -392,10 +431,10 @@ function RawEnvEditor({
   const [wasOpen, setWasOpen] = useState(false)
   if (open !== wasOpen) {
     setWasOpen(open)
-    if (open) setText(toDotenv(rows))
+    if (open) setText(toSections(rows, repos))
   }
-  const pairs = parseDotenv(text)
-  const savedNames = new Set(rows.filter((row) => row.saved).map((row) => row.key.trim()))
+  const parsed = fromSections(text, repos)
+  const saved = new Set(rows.filter((row) => row.saved).map(rowId))
 
   const pickFile = async (file: File | undefined) => {
     if (!file) return
@@ -410,7 +449,11 @@ function RawEnvEditor({
       onClose={onClose}
       width="lg"
       title="Raw Editor"
-      description="One NAME=value a line; paste a whole .env file. Remove a line to remove the variable."
+      description={
+        repos.length
+          ? 'One NAME=value a line. Lines at the top are shared by every repo; under a “# owner/name” line, they’re that repo’s own (its .env file). Remove a line to remove the variable.'
+          : 'One NAME=value a line; paste a whole .env file. Remove a line to remove the variable.'
+      }
       footer={
         <>
           <label className="mr-auto">
@@ -433,7 +476,7 @@ function RawEnvEditor({
             variant="primary"
             size="sm"
             onClick={() => {
-              onSave(pairs.map(([key, value]) => ({ key, value, saved: savedNames.has(key) && !value })))
+              onSave(parsed.map((row) => ({ ...row, saved: saved.has(rowId(row)) && !row.value })))
               onClose()
             }}
           >
@@ -447,26 +490,57 @@ function RawEnvEditor({
         value={text}
         onChange={(event) => setText(event.target.value)}
         spellCheck={false}
-        placeholder={'DATABASE_URL=postgres://…\nAPI_KEY=sk-…'}
+        placeholder={`DATABASE_URL=postgres://…\nAPI_KEY=sk-…${repos[0] ? `\n\n# ${repos[0]}\nPORT=3000` : ''}`}
         className={fieldClass('md', 'h-72 resize-none py-2.5 font-mono text-[12.5px] leading-5')}
       />
       <p className="mt-2 text-[12px] text-fg-subtle tabular-nums">
-        {pairs.length} variable{pairs.length === 1 ? '' : 's'}
+        {parsed.length} variable{parsed.length === 1 ? '' : 's'}
       </p>
     </Dialog>
   )
 }
 
-/** The list as .env text: values with spaces, quotes or line breaks in double quotes. */
-const toDotenv = (rows: VarRow[]) =>
-  rows
-    .filter((row) => row.key.trim())
-    .map((row) => {
-      // Quoted when it has spaces, a # or a line break, or starts with a quote; dotenv reads \n and \" back.
-      const value = /[\s#]|^['"`]/.test(row.value) ? `"${row.value.replace(/"/g, '\\"').replace(/\n/g, '\\n')}"` : row.value
-      return `${row.key.trim()}=${value}`
-    })
-    .join('\n')
+/** A value as a .env line keeps it: quoted when it has spaces, a # or a line break, or starts with a quote. */
+const dotenvLine = (row: VarRow) => {
+  const value = /[\s#]|^['"`]/.test(row.value) ? `"${row.value.replace(/"/g, '\\"').replace(/\n/g, '\\n')}"` : row.value
+  return `${row.key.trim()}=${value}`
+}
+
+/** The list as .env text: shared variables first, then a `# owner/name` section for each repo with its own. */
+const toSections = (rows: VarRow[], repos: string[]) => {
+  const named = rows.filter((row) => row.key.trim())
+  const sections = [named.filter((row) => !row.repo).map(dotenvLine).join('\n')]
+  for (const repo of [...new Set([...repos, ...named.map((row) => row.repo).filter(Boolean)])]) {
+    const own = named.filter((row) => row.repo === repo)
+    if (own.length) sections.push(`# ${repo}\n${own.map(dotenvLine).join('\n')}`)
+  }
+  return sections.filter(Boolean).join('\n\n')
+}
+
+/** Back from text: a `# owner/name` line naming one of the repos starts that repo's section. */
+const fromSections = (text: string, repos: string[]): Omit<VarRow, 'saved'>[] => {
+  const rows: Omit<VarRow, 'saved'>[] = []
+  let repo = ''
+  let chunk: string[] = []
+  const flush = () => {
+    for (const [key, value] of parseDotenv(chunk.join('\n'))) {
+      const at = rows.findIndex((row) => row.key === key && row.repo === repo)
+      if (at >= 0) rows[at] = { key, value, repo }
+      else rows.push({ key, value, repo })
+    }
+    chunk = []
+  }
+  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+    const header = /^#\s*([\w.-]+\/[\w.-]+)\s*$/.exec(line)?.[1]
+    const match = header && repos.find((r) => r.toLowerCase() === header.toLowerCase())
+    if (match) {
+      flush()
+      repo = match
+    } else chunk.push(line)
+  }
+  flush()
+  return rows
+}
 
 function AddRow({ label, line, onClick, disabled }: { label: string; line?: string; onClick: () => void; disabled?: boolean }) {
   return (

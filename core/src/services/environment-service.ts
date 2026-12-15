@@ -32,6 +32,12 @@ const varsContext = (userId: string) => `environment-vars:${userId}`
 export const environmentVars = (environment: Environment): Record<string, string> =>
   environment.envVars ? (JSON.parse(decrypt(environment.envVars, varsContext(environment.userId))) as Record<string, string>) : {}
 
+/** Each repo's own env vars (written to a .env file in its folder), decrypted. */
+export const repoEnvironmentVars = (environment: Environment): Record<string, Record<string, string>> =>
+  environment.repoEnvVars
+    ? (JSON.parse(decrypt(environment.repoEnvVars, varsContext(environment.userId))) as Record<string, Record<string, string>>)
+    : {}
+
 /** Fingerprint of what a snapshot is built from. A change means it's out of date. */
 const setupHash = (environment: Environment) => {
   const vars = environmentVars(environment)
@@ -42,6 +48,7 @@ const setupHash = (environment: Environment) => {
         repos: environmentRepos(environment),
         setup: environment.setupScript,
         vars: sorted,
+        repoVars: repoEnvironmentVars(environment),
       }),
     )
     .digest('hex')
@@ -57,6 +64,10 @@ export const toEnvironmentDto = (environment: WithSnapshots) => {
     updateScript: environment.updateScript,
     /** Values stay on the server: they may be secrets. */
     envVarNames: Object.keys(environmentVars(environment)).sort(),
+    /** Each repo's own variables, by name: { "owner/name": ["NAME", …] }. */
+    repoEnvVarNames: Object.fromEntries(
+      Object.entries(repoEnvironmentVars(environment)).map(([repo, vars]) => [repo, Object.keys(vars).sort()]),
+    ),
     snapshots: environment.snapshots.map((snapshot) => ({
       credentialId: snapshot.credentialId,
       provider: snapshot.provider,
@@ -87,6 +98,8 @@ export interface EnvironmentInput {
   updateScript?: string
   /** Replaces the env vars. A null value keeps that variable's saved value. */
   envVars?: Record<string, string | null>
+  /** Replaces each repo's own vars, by repo ("owner/name"). A null value keeps a saved one. */
+  repoEnvVars?: Record<string, Record<string, string | null>>
 }
 
 /** Checks each repo's access and branch, and gives the repos' canonical names. */
@@ -114,14 +127,37 @@ const nameTaken = (error: unknown) =>
     ? conflict('environment_name_taken', 'You already have an environment with that name.')
     : error
 
-const encodeVars = (userId: string, next: Record<string, string | null>, saved: Record<string, string>) => {
+const mergeVars = (next: Record<string, string | null>, saved: Record<string, string>) => {
   const merged: Record<string, string> = {}
   for (const [key, value] of Object.entries(next)) {
     if (!ENV_VAR_NAME.test(key)) throw badRequest('invalid_env_var', `${key} isn't a valid variable name.`)
     const resolved = value ?? saved[key]
     if (resolved !== undefined) merged[key] = resolved
   }
+  return merged
+}
+
+const encodeVars = (userId: string, next: Record<string, string | null>, saved: Record<string, string>) => {
+  const merged = mergeVars(next, saved)
   return Object.keys(merged).length ? encrypt(JSON.stringify(merged), varsContext(userId)) : null
+}
+
+
+/** Each repo's vars, only for repos in the environment (a repo taken out takes its vars with it). */
+const encodeRepoVars = (
+  userId: string,
+  repos: RepoRef[],
+  next: Record<string, Record<string, string | null>>,
+  saved: Record<string, Record<string, string>>,
+) => {
+  const byRepo: Record<string, Record<string, string>> = {}
+  for (const [repo, vars] of Object.entries(next)) {
+    const fullName = repos.find((r) => r.fullName.toLowerCase() === repo.toLowerCase())?.fullName
+    if (!fullName) continue
+    const merged = mergeVars(vars, saved[fullName] ?? {})
+    if (Object.keys(merged).length) byRepo[fullName] = merged
+  }
+  return Object.keys(byRepo).length ? encrypt(JSON.stringify(byRepo), varsContext(userId)) : null
 }
 
 export const createEnvironment = async (userId: string, input: EnvironmentInput & { repos: RepoRef[] }) => {
@@ -135,6 +171,7 @@ export const createEnvironment = async (userId: string, input: EnvironmentInput 
         setupScript: input.setupScript ?? '',
         updateScript: input.updateScript ?? '',
         envVars: encodeVars(userId, input.envVars ?? {}, {}),
+        repoEnvVars: encodeRepoVars(userId, repos, input.repoEnvVars ?? {}, {}),
       },
       include: { snapshots: true },
     })
@@ -156,6 +193,14 @@ export const updateEnvironment = async (userId: string, id: string, input: Envir
         ...(input.setupScript !== undefined && { setupScript: input.setupScript }),
         ...(input.updateScript !== undefined && { updateScript: input.updateScript }),
         ...(input.envVars !== undefined && { envVars: encodeVars(userId, input.envVars, environmentVars(environment)) }),
+        ...((input.repoEnvVars !== undefined || repos) && {
+          repoEnvVars: encodeRepoVars(
+            userId,
+            repos ?? environmentRepos(environment),
+            input.repoEnvVars ?? repoEnvironmentVars(environment),
+            repoEnvironmentVars(environment),
+          ),
+        }),
       },
       include: { snapshots: true },
     })

@@ -7,6 +7,7 @@ import {
   deleteEnvironment,
   ENV_VAR_NAME,
   environmentVars,
+  repoEnvironmentVars,
   getEnvironment,
   listEnvironments,
   toEnvironmentDto,
@@ -36,6 +37,13 @@ const fields = {
   envVars: z
     .record(z.string().regex(ENV_VAR_NAME, 'Invalid variable name.'), z.string().max(32_000).nullable())
     .refine((vars) => Object.keys(vars).length <= 100, 'Up to 100 variables.'),
+  /** Each repo's own variables, by "owner/name"; null keeps a saved value. */
+  repoEnvVars: z
+    .record(
+      z.string().regex(REPO_PATTERN, 'Use the owner/name form.'),
+      z.record(z.string().regex(ENV_VAR_NAME, 'Invalid variable name.'), z.string().max(32_000).nullable()),
+    )
+    .refine((byRepo) => Object.values(byRepo).reduce((n, vars) => n + Object.keys(vars).length, 0) <= 200, 'Up to 200 repo variables.'),
 }
 
 environmentsRouter.get('/', async (req, res) => {
@@ -50,6 +58,7 @@ environmentsRouter.post('/', async (req, res) => {
       setupScript: fields.setupScript.optional(),
       updateScript: fields.updateScript.optional(),
       envVars: fields.envVars.optional(),
+      repoEnvVars: fields.repoEnvVars.optional(),
     })
     .parse(req.body)
   res.status(201).json({ data: toEnvironmentDto(await createEnvironment(req.user!.id, body)) })
@@ -64,7 +73,8 @@ environmentsRouter.get('/:id', async (req, res) => {
 environmentsRouter.get('/:id/env-vars', async (req, res) => {
   const { id } = idParam.parse(req.params)
   res.set('Cache-Control', 'no-store')
-  res.json({ data: environmentVars(await getEnvironment(req.user!.id, id)) })
+  const environment = await getEnvironment(req.user!.id, id)
+  res.json({ data: { shared: environmentVars(environment), repos: repoEnvironmentVars(environment) } })
 })
 
 environmentsRouter.patch('/:id', async (req, res) => {
@@ -76,6 +86,7 @@ environmentsRouter.patch('/:id', async (req, res) => {
       setupScript: fields.setupScript.optional(),
       updateScript: fields.updateScript.optional(),
       envVars: fields.envVars.optional(),
+      repoEnvVars: fields.repoEnvVars.optional(),
     })
     .parse(req.body)
   res.json({ data: toEnvironmentDto(await updateEnvironment(req.user!.id, id, body)) })

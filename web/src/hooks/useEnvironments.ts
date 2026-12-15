@@ -29,8 +29,10 @@ export interface Environment {
   repos: EnvironmentRepo[]
   setupScript: string
   updateScript: string
-  /** Values never come back: they may be secrets. */
+  /** Variable names; values come from /environments/:id/env-vars, when shown. */
   envVarNames: string[]
+  /** Each repo's own variables (in a .env file in its folder), by "owner/name". */
+  repoEnvVarNames: Record<string, string[]>
   snapshots: EnvironmentSnapshot[]
   createdAt: string
   updatedAt: string
@@ -43,6 +45,8 @@ export interface EnvironmentInput {
   updateScript?: string
   /** Replaces the variables; null keeps a saved value. */
   envVars?: Record<string, string | null>
+  /** Replaces each repo's own variables, by "owner/name"; null keeps a saved value. */
+  repoEnvVars?: Record<string, Record<string, string | null>>
 }
 
 const LIST_KEY = ['environments'] as const

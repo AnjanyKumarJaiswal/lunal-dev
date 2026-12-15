@@ -334,6 +334,9 @@ model Environment {
   updateScript String   @default("")
   /// Env vars set in every sandbox for this environment: encrypted JSON object.
   envVars      String?
+  /// Env vars for one repo each, written to a .env file in its folder: encrypted JSON
+  /// object of { "owner/name": { NAME: value } }.
+  repoEnvVars  String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

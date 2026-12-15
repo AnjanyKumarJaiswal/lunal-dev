@@ -118,3 +118,56 @@ export const prepareRepos = async (userId: string, sandboxId: string, repos: Rep
     data: { repos: prepared as unknown as Prisma.InputJsonValue, repoPath: workPath(prepared.map((repo) => repo.path)) },
   })
 }
+
+/**
+ * Variables as a .env file, read back exactly by dotenv: plain when safe; else
+ * in a quote the value doesn't contain (dotenv keeps those as they are); a
+ * line break as \\n in double quotes, which dotenv turns back into one.
+ */
+export const toDotenv = (vars: Record<string, string>) =>
+  Object.entries(vars)
+    .map(([name, value]) => {
+      if (!/[\s#"'`]/.test(value) && value) return `${name}=${value}\n`
+      if (value.includes('\n')) return `${name}="${value.replaceAll('\n', '\\n')}"\n`
+      const mark = ["'", '"', '`'].find((q) => !value.includes(q)) ?? '"'
+      return `${name}=${mark}${value}${mark}\n`
+    })
+    .join('')
+
+/**
+ * Writes each repo's own variables to a .env file in its folder, readable by
+ * its owner only. Git never sees it: it's excluded, or, where the repo tracks
+ * a .env of its own, local changes to that are ignored, so it can't be committed.
+ * The content goes in the command's environment, not its text.
+ */
+export const writeRepoEnvFiles = async (
+  userId: string,
+  sandboxId: string,
+  repos: SandboxRepo[],
+  varsByRepo: Record<string, Record<string, string>>,
+) => {
+  for (const repo of repos) {
+    const vars = varsByRepo[repo.fullName]
+    if (!vars || !Object.keys(vars).length) continue
+    const script = [
+      'set -e',
+      `cd ${quote(repo.path)}`,
+      'umask 077',
+      'printf %s "$LUNAL_REPO_ENV" | base64 -d > .env',
+      // A .env that was there already keeps its old mode otherwise.
+      'chmod 600 .env',
+      'if git ls-files --error-unmatch .env >/dev/null 2>&1; then git update-index --skip-worktree .env;',
+      "else mkdir -p .git/info && { grep -qxF .env .git/info/exclude 2>/dev/null || echo .env >> .git/info/exclude; }; fi",
+    ].join('\n')
+    const result = await callSandbox(
+      userId,
+      sandboxId,
+      'exec',
+      { command: script, env: { LUNAL_REPO_ENV: Buffer.from(toDotenv(vars)).toString('base64') }, timeoutMs: 30_000 },
+      { timeoutMs: 40_000 },
+    )
+    if (result.exitCode !== 0) {
+      throw new HttpError(422, 'env_file_failed', `Couldn't write ${repo.fullName}'s .env: ${tail(result.stderr || result.stdout)}`)
+    }
+  }
+}

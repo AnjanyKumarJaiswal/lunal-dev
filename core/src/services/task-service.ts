@@ -10,9 +10,9 @@ import { replyToAgent, resumeAgentRun, startAgentRun, stopAgentRun, titleFromAge
 import { getCredential } from './credential-service.js'
 import { callDaemon } from './daemon-gateway.js'
 import { ensureDaemon } from './daemon-service.js'
-import { environmentRepos, environmentVars, getEnvironment } from './environment-service.js'
+import { environmentRepos, environmentVars, getEnvironment, repoEnvironmentVars } from './environment-service.js'
 import type { RepoRef } from './github-service.js'
-import { prepareRepos, sandboxRepos } from './repo-service.js'
+import { prepareRepos, sandboxRepos, writeRepoEnvFiles } from './repo-service.js'
 import { createSandbox, destroySandbox, refreshSandbox, toSandboxDto } from './sandbox-service.js'
 import { deleteTaskSnapshots, restoreSnapshot, snapshotsEnabled } from './snapshot-service.js'
 
@@ -379,6 +379,15 @@ const ensureSandbox = async (userId: string, task: Task, messageId: string): Pro
  * new clones, and the agent starts its sessions over.
  */
 const prepareWork = async (userId: string, task: Task, sandbox: Sandbox, messageId: string) => {
+  const ready = await getWorkReady(userId, task, sandbox, messageId)
+  // Each repo's own variables, as a .env in its folder (the shared ones are set on the sandbox).
+  const environment = task.environmentId ? await prisma.environment.findUnique({ where: { id: task.environmentId } }) : null
+  const varsByRepo = environment ? repoEnvironmentVars(environment) : {}
+  if (Object.keys(varsByRepo).length) await writeRepoEnvFiles(userId, ready.id, sandboxRepos(ready), varsByRepo)
+  return ready
+}
+
+const getWorkReady = async (userId: string, task: Task, sandbox: Sandbox, messageId: string) => {
   if (task.snapshotId && snapshotsEnabled) {
     await setPhase(messageId, 'Restoring your work')
     try {
