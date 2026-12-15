@@ -162,6 +162,42 @@ export const revealCredentials = (credential: ProviderCredential): Credentials =
 
 const labelTaken = () => conflict('label_taken', 'You already have a credential with that name.')
 
+/** An agent key's usage counts as fresh this long; older, listing the keys reads it again. */
+const LIMITS_FRESH_MS = 5 * 60_000
+/** Reads in flight, by credential, so one key is read once at a time. */
+const limitsReads = new Map<string, Promise<void>>()
+
+/**
+ * Reads an agent key's usage limits from its provider (where it has them)
+ * and stores them. Never throws: no numbers just means none to show yet.
+ */
+const refreshLimits = (credential: ProviderCredential) => {
+  const agent = credential.kind === 'AGENT' && credential.status === 'VALID' ? getAgent(credential.provider) : undefined
+  if (!agent?.limits) return Promise.resolve()
+  const running = limitsReads.get(credential.id)
+  if (running) return running
+  const read = (async () => {
+    const limits = await agent.limits!(revealCredentials(credential)).catch(() => null)
+    if (!limits) return
+    await prisma.providerCredential
+      .update({
+        where: { id: credential.id },
+        data: { limits: mergeLimits(credential.limits as AgentLimits | null, limits) as unknown as Prisma.InputJsonValue },
+      })
+      .catch(() => {})
+  })().finally(() => limitsReads.delete(credential.id))
+  limitsReads.set(credential.id, read)
+  return read
+}
+
+/** Agent keys whose usage is missing or older than a few minutes: read again in the background. */
+export const refreshStaleLimits = (credentials: ProviderCredential[]) => {
+  for (const credential of credentials) {
+    const at = (credential.limits as AgentLimits | null)?.at ?? 0
+    if (Date.now() - at > LIMITS_FRESH_MS) void refreshLimits(credential)
+  }
+}
+
 export const createCredential = async (
   userId: string,
   input: { kind: CredentialKind; provider: string; label?: string; fields: unknown },
@@ -177,8 +213,9 @@ export const createCredential = async (
   // Never store a key we haven't seen work.
   await verifyWithProvider(provider, credentials)
 
+  let created: ProviderCredential
   try {
-    return await prisma.providerCredential.create({
+    created = await prisma.providerCredential.create({
       data: {
         userId,
         kind: input.kind,
@@ -194,7 +231,14 @@ export const createCredential = async (
     if (isUniqueViolation(error)) throw labelTaken()
     throw error
   }
+  // A new agent key shows its usage at once (a few seconds at most; later otherwise).
+  await withinMs(refreshLimits(created), 8_000)
+  return prisma.providerCredential.findUniqueOrThrow({ where: { id: created.id } })
 }
+
+/** Waits for `work`, but no longer than `ms`: it carries on in the background past that. */
+const withinMs = (work: Promise<unknown>, ms: number) =>
+  Promise.race([work, new Promise((resolve) => setTimeout(resolve, ms))])
 
 /** Renames and/or replaces the keys. New keys are verified before they're saved. */
 export const updateCredential = async (
@@ -220,15 +264,24 @@ export const updateCredential = async (
     }
   }
 
+  let updated: ProviderCredential
   try {
-    return await prisma.providerCredential.update({
+    updated = await prisma.providerCredential.update({
       where: { id: existing.id },
-      data: { ...(input.label?.trim() && { label: input.label.trim() }), ...secretUpdate },
+      data: {
+        ...(input.label?.trim() && { label: input.label.trim() }),
+        ...secretUpdate,
+        // A new key's usage is its own: the old one's numbers go, and are read for it below.
+        ...(input.fields !== undefined && { limits: Prisma.DbNull }),
+      },
     })
   } catch (error) {
     if (isUniqueViolation(error)) throw labelTaken()
     throw error
   }
+  if (input.fields === undefined) return updated
+  await withinMs(refreshLimits(updated), 8_000)
+  return prisma.providerCredential.findUniqueOrThrow({ where: { id: updated.id } })
 }
 
 /** Re-checks stored keys (e.g. after the user rotated them at the provider). */

@@ -162,6 +162,12 @@ export const useCredentials = () =>
   useQuery({
     queryKey: CREDENTIALS_KEY,
     queryFn: async () => (await api.get('/credentials')).data.data as Credential[],
+    // Agent keys' usage keeps itself current: the server reads it again when it's a few minutes
+    // old, and this picks the new numbers up, while the page is open and when you come back to it.
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   })
 
 /** The sizes a sandbox key can start: those beyond its account's limits are locked. */

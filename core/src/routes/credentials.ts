@@ -8,6 +8,7 @@ import {
   getCredential,
   revealCredentials,
   listCredentials,
+  refreshStaleLimits,
   reverifyCredential,
   toCredentialDto,
   updateCredential,
@@ -26,6 +27,8 @@ const fields = z.record(z.string(), z.unknown())
 credentialsRouter.get('/', async (req, res) => {
   const query = z.object({ kind: kind.optional() }).parse(req.query)
   const credentials = await listCredentials(req.user!.id, query.kind)
+  // Usage older than a few minutes is read again in the background; the next listing has it.
+  refreshStaleLimits(credentials)
   res.json({ data: credentials.map(toCredentialDto) })
 })
 
