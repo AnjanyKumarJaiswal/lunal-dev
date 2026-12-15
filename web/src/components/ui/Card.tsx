@@ -121,7 +121,8 @@ export function Notice({
   return (
     <div className={cx('flex items-start gap-2 rounded-[8px] px-3 py-2.5 text-[13px] leading-5', tones[tone], className)}>
       {icon && <span className="mt-0.5 flex shrink-0 [&>svg]:size-4">{icon}</span>}
-      <div className="min-w-0 flex-1">{children}</div>
+      {/* Long paths and URLs in an error wrap instead of running out of the box. */}
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">{children}</div>
     </div>
   )
 }

@@ -738,12 +738,36 @@ function TaskHeader({
   )
 }
 
+/** A pasted log or stack trace this long folds, so it doesn't take over the chat. */
+const LONG_MESSAGE_LINES = 12
+const LONG_MESSAGE_CHARS = 1200
+
 function UserMessage({ message }: { message: TaskMessage }) {
+  const long = message.content.split('\n').length > LONG_MESSAGE_LINES || message.content.length > LONG_MESSAGE_CHARS
+  const [open, setOpen] = useState(false)
+  const folded = long && !open
   return (
     <li className="flex justify-end">
-      <p className="max-w-[85%] rounded-[14px] rounded-br-md bg-brand/10 px-4 py-2.5 text-[14.5px] leading-6 whitespace-pre-wrap shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--brand)_30%,transparent)]">
-        {message.content}
-      </p>
+      <div className="flex max-w-[85%] min-w-0 flex-col items-end gap-1">
+        <p
+          className={cx(
+            // Long words and paths wrap inside the bubble instead of running out of it.
+            'relative max-w-full overflow-hidden rounded-[14px] rounded-br-md bg-brand/10 px-4 py-2.5 text-[14.5px] leading-6 whitespace-pre-wrap [overflow-wrap:anywhere] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--brand)_30%,transparent)]',
+            folded && 'max-h-[18rem] [mask-image:linear-gradient(to_bottom,#000_70%,transparent)]',
+          )}
+        >
+          {message.content}
+        </p>
+        {long && (
+          <button
+            type="button"
+            onClick={() => setOpen((value) => !value)}
+            className="rounded-md px-1.5 py-0.5 text-[12.5px] text-fg-muted transition-colors hover:bg-wash hover:text-foreground"
+          >
+            {open ? 'Show less' : 'Show more'}
+          </button>
+        )}
+      </div>
     </li>
   )
 }

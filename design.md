@@ -117,6 +117,7 @@ What the app actually does. Where these differ from the general notes below, **t
 - `overscroll-behavior: none` is on `html` and `body` only. **Never on `*`:** anything with `overflow: hidden` counts as a scroll box, so the wheel would stop over every clipped tile or button.
 - Nested scrollers (menus, suggestion lists) may use `overscroll-contain`. Content that scrolls sideways (code, tables) must let a vertical wheel pass to the page.
 - A scrolling chat fades out under the top header once it has scrolled.
+- Your messages wrap long words and paths inside the bubble. A long paste (over 12 lines or 1,200 characters) folds to 18rem with a fade at the bottom and a small muted **Show more** / **Show less** under it. Notices (errors) wrap long paths too.
 - Settings pages fade at the top and bottom edges (48px, into `--background`), each only while there's more to scroll that way. The fades are set in `AppShell`.
 
 **Chat content**
