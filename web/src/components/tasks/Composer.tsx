@@ -250,7 +250,7 @@ export default function Composer({
             size="sm"
             loading={stopping}
             onClick={onStop}
-            className="btn-round shrink-0"
+            className="btn-round shrink-0 [--h:28px]"
           >
             <IconStop className="size-3.5" />
           </IconButton>
@@ -262,7 +262,7 @@ export default function Composer({
             size="sm"
             loading={pending}
             disabled={!canSend && !pending}
-            className="btn-round shrink-0 disabled:opacity-30"
+            className="btn-round shrink-0 [--h:28px] disabled:opacity-30"
           >
             <IconChevronUp className="size-4 [&_*]:stroke-2" />
           </IconButton>
