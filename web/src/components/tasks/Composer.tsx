@@ -222,9 +222,16 @@ export default function Composer({
               align="start"
               width="w-56"
               trigger={(props) => (
-                <IconButton {...props} label="Upload from device" size="sm" disabled={disabled} className="shrink-0">
+                <button
+                  type="button"
+                  {...props}
+                  aria-label="Upload from device"
+                  title="Upload from device"
+                  disabled={disabled}
+                  className="flex size-7 shrink-0 items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-wash hover:text-foreground aria-expanded:bg-wash aria-expanded:text-foreground disabled:opacity-50"
+                >
                   <IconAdd className="size-4" />
-                </IconButton>
+                </button>
               )}
             >
               <MenuItem icon={<IconUpload />} onSelect={() => fileInput.current?.click()}>
