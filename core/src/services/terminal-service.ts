@@ -7,7 +7,7 @@ import { clerkEnabled, env } from '../config/env.js'
 import { clerk } from '../lib/clerk.js'
 import { HttpError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
-import { callDaemon, followDaemon, notifyDaemon } from './daemon-gateway.js'
+import { callDaemon, followDaemon, notifyDaemon, waitForDaemon } from './daemon-gateway.js'
 import { ensureDaemon } from './daemon-service.js'
 import { sandboxToucher, withSandboxAwake } from './sandbox-service.js'
 import { getOrProvisionUser } from './user-service.js'
@@ -16,35 +16,90 @@ import { getOrProvisionUser } from './user-service.js'
  * Interactive terminals: browser (xterm.js) ⇄ WebSocket ⇄ here ⇄ the
  * sandbox's daemon, which runs the shell in a PTY.
  *
+ * A shell outlives the WebSocket: leaving the page, a refresh or a dropped
+ * connection only detaches it, so a dev server running in it keeps running.
+ * The browser names its terminal (`terminal`, a UUID it remembers), and
+ * connecting with a name that's still alive reattaches: the recent output is
+ * replayed first, then it goes live. Only an explicit `close`, the shell
+ * exiting, its sandbox ending, or sitting detached for DETACHED_TTL_MS ends
+ * one. Shells live in the sandbox's daemon, which keeps them (and their recent
+ * output) through a lost link: when the daemon dials back, or core restarts,
+ * a shell is picked up again and its output replayed. Only the registry here
+ * is in memory.
+ *
  * Browsers can't set headers on a WebSocket, so the Clerk token arrives as
  * the first message and is verified exactly like an HTTP request's.
  *
  * Client → server (text, JSON):
- *   { type: 'auth', token, cols, rows }   first message, within AUTH_TIMEOUT_MS
- *   { type: 'input', data }               keystrokes / paste
+ *   { type: 'auth', token, terminal, cols, rows }   first message, within AUTH_TIMEOUT_MS
+ *   { type: 'input', data }                         keystrokes / paste
  *   { type: 'resize', cols, rows }
+ *   { type: 'close' }                               kill the shell (closing the socket only detaches)
  * Server → client:
  *   binary frames                         terminal output
  *   { type: 'ready' } | { type: 'exit', code } | { type: 'error', message }
+ *   { type: 'reconnecting' }              the sandbox's link dropped; 'reset' + output + 'ready' follow when it's back
+ *   { type: 'reset' }                     clear the screen: the output that follows is the shell's whole recent history
  */
 
 const PATH = /^\/api\/tasks\/([^/?]{1,64})\/terminal$/
 const AUTH_TIMEOUT_MS = 10_000
 const MAX_MESSAGE_BYTES = 64 * 1024
-const MAX_TERMINALS_PER_USER = 5
+const MAX_TERMINALS_PER_USER = 10
+/** A ping this often keeps proxies and tunnels from dropping an idle terminal. */
+const KEEPALIVE_MS = 25_000
+/** Recent output kept per shell, replayed to whoever reattaches. */
+const MAX_BUFFER_BYTES = 512 * 1024
+/** How long a shell nobody is attached to keeps running. */
+const DETACHED_TTL_MS = 8 * 60 * 60_000
 
 const size = { cols: z.number().int().min(10).max(500), rows: z.number().int().min(5).max(200) }
 const clientMessage = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('auth'), token: z.string().min(1).max(8192), ...size }),
+  z.object({ type: z.literal('auth'), token: z.string().min(1).max(8192), terminal: z.uuid(), ...size }),
   z.object({ type: z.literal('input'), data: z.string().max(MAX_MESSAGE_BYTES) }),
   z.object({ type: z.literal('resize'), ...size }),
+  z.object({ type: z.literal('close') }),
 ])
 
 // From the daemon: checked before use.
 const dataEvent = z.object({ id: z.string(), data: z.string() })
 const exitEvent = z.object({ id: z.string(), code: z.number().int().nullable() })
 
+/** A running shell, whether or not a browser is attached to it. */
+interface Shell {
+  /** The browser's name for it, and its id on the daemon. */
+  id: string
+  userId: string
+  taskId: string
+  sandboxId: string | null
+  /** Linked to the daemon's shell, and listening to it. False while the daemon's link is down. */
+  linked: boolean
+  /** Ended: nothing more to do with it. */
+  dead: boolean
+  /** Settles once the shell is first open (or failed to be). */
+  ready: Promise<void>
+  /** A link being made, shared by whoever asks meanwhile. */
+  linking: Promise<void> | null
+  /** The size it was last given, to pick it up again at. */
+  cols: number
+  rows: number
+  /** Recent output. */
+  chunks: Buffer[]
+  bytes: number
+  /** The browser attached to it, if any. */
+  socket: WebSocket | null
+  unfollow: (() => void) | null
+  /** Typing keeps a sandbox that pauses when idle awake. */
+  touch: (() => void) | null
+  /** Ends it if nobody comes back. */
+  expiry: ReturnType<typeof setTimeout> | null
+}
+
+const shells = new Map<string, Shell>()
+/** Live shells per user (attached or not). */
 const openByUser = new Map<string, number>()
+/** How long a lost daemon link gets to come back by itself before the browser is told. */
+const RELINK_WAIT_MS = 2 * 60_000
 
 const send = (socket: WebSocket, message: object) => {
   if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message))
@@ -73,80 +128,235 @@ const authenticate = async (token: string) => {
 const errorMessage = (error: unknown) =>
   error instanceof HttpError ? error.message : 'Couldn’t open a terminal in this sandbox.'
 
+/** Starts the countdown to ending a shell nobody is attached to. */
+const scheduleExpiry = (shell: Shell) => {
+  if (shell.expiry) clearTimeout(shell.expiry)
+  shell.expiry = setTimeout(() => destroyShell(shell), DETACHED_TTL_MS)
+  shell.expiry.unref()
+}
+
+/** Ends a shell: closes it on the daemon (unless that's what ended it) and lets go of whoever is attached. */
+const destroyShell = (shell: Shell, notice?: string) => {
+  if (shell.dead) return
+  shell.dead = true
+  if (shell.expiry) clearTimeout(shell.expiry)
+  shell.expiry = null
+  shell.unfollow?.()
+  shell.unfollow = null
+  if (shell.linked && shell.sandboxId) void callDaemon(shell.sandboxId, 'terminal.close', { id: shell.id }).catch(() => {})
+  shell.linked = false
+  if (shells.get(shell.id) === shell) shells.delete(shell.id)
+  const open = (openByUser.get(shell.userId) ?? 1) - 1
+  if (open > 0) openByUser.set(shell.userId, open)
+  else openByUser.delete(shell.userId)
+  const socket = shell.socket
+  shell.socket = null
+  if (socket && notice) fail(socket, notice)
+  else socket?.close(1000, 'closed')
+}
+
+/** Replaces what's kept (and what the attached browser shows) with the daemon's own record of the shell's output. */
+const replay = (shell: Shell, data: Buffer, notice = '') => {
+  const note = notice ? Buffer.from(`\r\n\x1b[2m${notice}\x1b[0m\r\n`) : null
+  shell.chunks = note ? [data, note] : [data]
+  shell.bytes = data.length + (note?.length ?? 0)
+  if (shell.socket) {
+    send(shell.socket, { type: 'reset' })
+    for (const chunk of shell.chunks) shell.socket.send(chunk, { binary: true })
+  }
+}
+
+/** Listens to the sandbox's daemon for this shell's output and its end. */
+const follow = (shell: Shell) => {
+  shell.unfollow?.()
+  shell.unfollow = followDaemon(shell.sandboxId!, {
+    onEvent: (event, data) => {
+      if (event === 'terminal.data') {
+        const parsed = dataEvent.safeParse(data)
+        if (!parsed.success || parsed.data.id !== shell.id) return
+        const chunk = Buffer.from(parsed.data.data, 'base64')
+        shell.chunks.push(chunk)
+        shell.bytes += chunk.length
+        while (shell.bytes > MAX_BUFFER_BYTES && shell.chunks.length > 1) shell.bytes -= shell.chunks.shift()!.length
+        if (shell.socket?.readyState === shell.socket?.OPEN) shell.socket?.send(chunk, { binary: true })
+      } else if (event === 'terminal.exit') {
+        const parsed = exitEvent.safeParse(data)
+        if (!parsed.success || parsed.data.id !== shell.id) return
+        shell.linked = false // the daemon already closed it
+        if (shell.socket) send(shell.socket, { type: 'exit', code: parsed.data.code })
+        destroyShell(shell)
+      }
+    },
+    // The daemon's link dropped (a blip, core restarting, the sandbox pausing). The shell lives on in the sandbox:
+    // give the daemon a while to dial back, then pick the shell up again.
+    onDisconnect: () => {
+      shell.unfollow = null
+      shell.linked = false
+      if (shell.dead) return
+      if (shell.socket) send(shell.socket, { type: 'reconnecting' })
+      void (async () => {
+        const back = await waitForDaemon(shell.sandboxId!, RELINK_WAIT_MS)
+        if (shell.dead || shell.linked) return
+        if (back) return void link(shell).catch(() => {})
+        // It didn't: the browser can retry, which also wakes a paused sandbox.
+        if (shell.socket) fail(shell.socket, 'Disconnected from the sandbox.')
+      })()
+    },
+  })
+}
+
+/**
+ * Links the shell to its sandbox's daemon: opens it, or picks up the one the
+ * daemon kept through a lost link or a core restart (replaying its output).
+ * One at a time; whoever asks meanwhile shares it.
+ */
+const link = (shell: Shell): Promise<void> => {
+  if (shell.linked) return Promise.resolve()
+  shell.linking ??= (async () => {
+    await null // so `linking` is set before anything below can finish
+    const sandboxId = shell.sandboxId!
+    const hadShell = shell.chunks.length > 0
+    follow(shell) // before asking, so nothing is missed in between
+    try {
+      const picked = await callDaemon(sandboxId, 'terminal.attach', { id: shell.id, cols: shell.cols, rows: shell.rows }).catch(
+        (error: unknown) => {
+          // No such shell (it never existed, or the sandbox restarted), or an older daemon that can't keep them.
+          if (error instanceof HttpError && (error.code === 'daemon_not_found' || error.code === 'daemon_unknown_method')) return null
+          throw error
+        },
+      )
+      if (picked) {
+        shell.linked = true
+        replay(shell, Buffer.from(picked.data, 'base64'))
+      } else {
+        const sandbox = await prisma.sandbox.findUnique({ where: { id: sandboxId }, select: { repoPath: true } })
+        await callDaemon(sandboxId, 'terminal.open', { id: shell.id, cols: shell.cols, rows: shell.rows, cwd: sandbox?.repoPath ?? undefined })
+        shell.linked = true
+        if (hadShell) replay(shell, Buffer.alloc(0), 'The sandbox restarted. This is a new shell.')
+      }
+    } catch (error) {
+      shell.unfollow?.()
+      shell.unfollow = null
+      throw error
+    } finally {
+      shell.linking = null
+    }
+    if (shell.dead) {
+      // Killed while it was linking.
+      void callDaemon(sandboxId, 'terminal.close', { id: shell.id }).catch(() => {})
+      shell.linked = false
+    } else if (shell.socket) send(shell.socket, { type: 'ready' })
+  })()
+  return shell.linking
+}
+
+/** Registers a shell and opens it on the sandbox's daemon in the background. */
+const createShell = (userId: string, taskId: string, id: string, cols: number, rows: number): Shell => {
+  const shell: Shell = {
+    id,
+    userId,
+    taskId,
+    sandboxId: null,
+    linked: false,
+    dead: false,
+    ready: Promise.resolve(),
+    linking: null,
+    cols,
+    rows,
+    chunks: [],
+    bytes: 0,
+    socket: null,
+    unfollow: null,
+    touch: null,
+    expiry: null,
+  }
+  shells.set(id, shell)
+  openByUser.set(userId, (openByUser.get(userId) ?? 0) + 1)
+  scheduleExpiry(shell)
+
+  shell.ready = (async () => {
+    const task = await prisma.task.findFirst({ where: { id: taskId, userId }, include: { sandbox: true } })
+    if (!task) throw new HttpError(404, 'not_found', 'Task not found.')
+    if (!task.sandbox) throw new HttpError(409, 'no_sandbox', 'This task has no sandbox yet. Send a message to start one.')
+    const sandbox = task.sandbox
+
+    // Wakes it if paused and gets its daemon connected, before the shell opens.
+    await withSandboxAwake(userId, sandbox.id, 60_000, () => ensureDaemon(userId, sandbox.id))
+    shell.touch = await sandboxToucher(userId, sandbox.id)
+    if (shell.dead) return
+    shell.sandboxId = sandbox.id
+    await link(shell)
+  })()
+  // Nobody may be attached to hear it: a shell that couldn't open is just gone.
+  shell.ready.catch((error: unknown) => {
+    if (!(error instanceof HttpError)) console.error('[terminal]', taskId, error)
+    destroyShell(shell)
+  })
+  return shell
+}
+
 const handleConnection = (socket: WebSocket, taskId: string) => {
-  /** This terminal's id on the daemon. */
-  const id = randomUUID()
-  let sandboxId: string | null = null
-  let opened = false
-  let unfollow: (() => void) | null = null
-  /** Typing keeps a sandbox that pauses when idle awake. */
-  let touch: (() => void) | null = null
-  let userId: string | null = null
+  /** The shell this browser is attached to. */
+  let attached: Shell | null = null
   let starting = false
 
   const authTimer = setTimeout(() => fail(socket, 'Authentication timed out.'), AUTH_TIMEOUT_MS)
+  // Idle connections get dropped by proxies and tunnels; a ping now and then keeps this one open.
+  const keepalive = setInterval(() => {
+    if (socket.readyState === socket.OPEN) socket.ping()
+  }, KEEPALIVE_MS)
+  keepalive.unref()
 
-  const start = async (token: string, cols: number, rows: number) => {
+  /** Hands the shell to this browser: replays what it has missed, then goes live. */
+  const attach = async (shell: Shell, cols: number, rows: number) => {
+    try {
+      await shell.ready
+      // Its sandbox may have paused or its link dropped since: wake it and pick the shell up again.
+      if (!shell.linked && !shell.dead) {
+        await withSandboxAwake(shell.userId, shell.sandboxId!, 60_000, () => ensureDaemon(shell.userId, shell.sandboxId!))
+        await link(shell)
+      }
+    } catch (error) {
+      return fail(socket, errorMessage(error))
+    }
+    if (shell.dead) return fail(socket, 'The terminal ended. Open a new one.')
+    if (socket.readyState !== socket.OPEN) {
+      // This browser left while it started: the shell stays for the next visit.
+      if (!shell.socket) scheduleExpiry(shell)
+      return
+    }
+    // One browser at a time: the newest wins.
+    const previous = shell.socket
+    shell.socket = socket
+    attached = shell
+    if (shell.expiry) clearTimeout(shell.expiry)
+    shell.expiry = null
+    if (previous && previous !== socket) fail(previous, 'This terminal was opened in another window.')
+
+    for (const chunk of shell.chunks) socket.send(chunk, { binary: true })
+    shell.cols = cols
+    shell.rows = rows
+    notifyDaemon(shell.sandboxId!, 'terminal.resize', { id: shell.id, cols, rows })
+    shell.touch?.()
+    send(socket, { type: 'ready' })
+  }
+
+  const start = async (token: string, terminal: string, cols: number, rows: number) => {
     starting = true
     const user = await authenticate(token).catch(() => null)
     clearTimeout(authTimer)
     if (!user) return fail(socket, 'Sign in again to use the terminal.')
 
-    const open = openByUser.get(user.id) ?? 0
-    if (open >= MAX_TERMINALS_PER_USER) return fail(socket, `You can have up to ${MAX_TERMINALS_PER_USER} terminals open.`)
-    userId = user.id
-    openByUser.set(user.id, open + 1)
-
-    try {
-      const task = await prisma.task.findFirst({ where: { id: taskId, userId: user.id }, include: { sandbox: true } })
-      if (!task) return fail(socket, 'Task not found.')
-      if (!task.sandbox) return fail(socket, 'This task has no sandbox yet. Send a message to start one.')
-      const sandbox = task.sandbox
-
-      // Wakes it if paused and gets its daemon connected, before the shell opens.
-      await withSandboxAwake(user.id, sandbox.id, 60_000, () => ensureDaemon(user.id, sandbox.id))
-      touch = await sandboxToucher(user.id, sandbox.id)
-      if (socket.readyState !== socket.OPEN) return
-
-      sandboxId = sandbox.id
-      // Listening before opening, so the shell's first output isn't missed.
-      unfollow = followDaemon(sandbox.id, {
-        onEvent: (event, data) => {
-          if (event === 'terminal.data') {
-            const parsed = dataEvent.safeParse(data)
-            if (parsed.success && parsed.data.id === id && socket.readyState === socket.OPEN) {
-              socket.send(Buffer.from(parsed.data.data, 'base64'), { binary: true })
-            }
-          } else if (event === 'terminal.exit') {
-            const parsed = exitEvent.safeParse(data)
-            if (parsed.success && parsed.data.id === id) {
-              opened = false
-              send(socket, { type: 'exit', code: parsed.data.code })
-              socket.close(1000, 'exited')
-            }
-          }
-        },
-        onDisconnect: () => {
-          opened = false
-          fail(socket, 'The sandbox disconnected. Open a new terminal.')
-        },
-      })
-      await callDaemon(sandbox.id, 'terminal.open', { id, cols, rows, cwd: sandbox.repoPath ?? undefined })
-      opened = true
-      // The socket may have closed while the shell was starting.
-      if (socket.readyState !== socket.OPEN) return close()
-      send(socket, { type: 'ready' })
-    } catch (error) {
-      if (!(error instanceof HttpError)) console.error('[terminal]', taskId, error)
-      fail(socket, errorMessage(error))
+    // No await between looking and registering, so two connections naming the same terminal share one shell.
+    let shell = shells.get(terminal)
+    if (shell) {
+      if (shell.userId !== user.id || shell.taskId !== taskId) return fail(socket, 'Terminal not found.')
+    } else {
+      if ((openByUser.get(user.id) ?? 0) >= MAX_TERMINALS_PER_USER)
+        return fail(socket, `You can have up to ${MAX_TERMINALS_PER_USER} terminals running. Kill one to open another.`)
+      shell = createShell(user.id, taskId, terminal, cols, rows)
     }
-  }
-
-  const close = () => {
-    unfollow?.()
-    unfollow = null
-    if (opened && sandboxId) void callDaemon(sandboxId, 'terminal.close', { id }).catch(() => {})
-    opened = false
+    await attach(shell, cols, rows)
   }
 
   socket.on('message', (raw: RawData, isBinary) => {
@@ -161,23 +371,31 @@ const handleConnection = (socket: WebSocket, taskId: string) => {
     const message = parsed.data
 
     if (message.type === 'auth') {
-      if (!starting) void start(message.token, message.cols, message.rows)
+      if (!starting) void start(message.token, message.terminal, message.cols, message.rows)
       return
     }
-    if (!opened || !sandboxId) return
+    const shell = attached
+    if (!shell || shell.socket !== socket) return
+    if (message.type === 'close') return destroyShell(shell)
+    if (message.type === 'resize') {
+      shell.cols = message.cols
+      shell.rows = message.rows
+    }
+    if (!shell.linked || !shell.sandboxId) return
     if (message.type === 'input') {
-      notifyDaemon(sandboxId, 'terminal.input', { id, data: message.data })
-      touch?.()
-    } else notifyDaemon(sandboxId, 'terminal.resize', { id, cols: message.cols, rows: message.rows })
+      notifyDaemon(shell.sandboxId, 'terminal.input', { id: shell.id, data: message.data })
+      shell.touch?.()
+    } else if (message.type === 'resize') notifyDaemon(shell.sandboxId, 'terminal.resize', { id: shell.id, cols: message.cols, rows: message.rows })
   })
 
   socket.on('close', () => {
     clearTimeout(authTimer)
-    close()
-    if (userId) {
-      const open = (openByUser.get(userId) ?? 1) - 1
-      if (open > 0) openByUser.set(userId, open)
-      else openByUser.delete(userId)
+    clearInterval(keepalive)
+    // Only detaches: the shell keeps running for the next visit.
+    const shell = attached
+    if (shell && shell.socket === socket) {
+      shell.socket = null
+      if (!shell.dead) scheduleExpiry(shell)
     }
   })
   socket.on('error', () => socket.terminate())

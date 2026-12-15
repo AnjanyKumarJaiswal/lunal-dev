@@ -45,6 +45,11 @@ export class Rpc {
     this.disconnectListeners.add(listener)
   }
 
+  /** Whether there's a link to core right now. */
+  get linked() {
+    return this.sender !== null
+  }
+
   /** Sends an event to core. False when there's no link to send it on. */
   emit<E extends DaemonEvent>(event: E, data: DaemonEvents[E]) {
     return this.sender?.(event, data) ?? false

@@ -8,15 +8,24 @@ import { MethodError, type Rpc } from './rpc.ts'
 /*
  * Interactive shells, each in its own PTY (Bun's built-in, no native add-on).
  * Output goes to core as `terminal.data` events, keystrokes come back as
- * `terminal.input` notifications. Shells belong to the link they were opened
- * on: when it drops, core has lost the browser end, so they're closed.
+ * `terminal.input` notifications. A shell outlives the link to core: a blip,
+ * a core restart or the sandbox pausing doesn't end it (a dev server in it
+ * keeps running). Each keeps its recent output, and core picks it back up with
+ * `terminal.attach`, which replays that. Shells core never comes back for are
+ * closed after ORPHAN_TTL_MS without a link.
  */
 
 const MAX_TERMINALS = 10
+/** Recent output kept per shell, for core to replay after a lost link. */
+const MAX_BUFFER_BYTES = 512 * 1024
+/** How long shells outlive a link that doesn't come back. */
+const ORPHAN_TTL_MS = 8 * 60 * 60_000
 
 interface Session {
   proc: Subprocess
   terminal: Bun.Terminal
+  chunks: Uint8Array[]
+  bytes: number
 }
 
 const sessions = new Map<string, Session>()
@@ -92,10 +101,19 @@ export const registerTerminal = (rpc: Rpc) => {
         cols,
         rows,
         name: 'xterm-256color',
-        data: (_terminal, data) => rpc.emit('terminal.data', { id, data: Buffer.from(data).toString('base64') }),
+        data: (_terminal, data) => {
+          const session = sessions.get(id)
+          if (session) {
+            const chunk = new Uint8Array(data)
+            session.chunks.push(chunk)
+            session.bytes += chunk.length
+            while (session.bytes > MAX_BUFFER_BYTES && session.chunks.length > 1) session.bytes -= session.chunks.shift()!.length
+          }
+          rpc.emit('terminal.data', { id, data: Buffer.from(data).toString('base64') })
+        },
       },
     })
-    sessions.set(id, { proc, terminal: proc.terminal! })
+    sessions.set(id, { proc, terminal: proc.terminal!, chunks: [], bytes: 0 })
     void proc.exited.then((exitCode) => {
       // Closed by us (close or a dropped link) is no news to core.
       if (sessions.get(id)?.proc !== proc) return
@@ -111,6 +129,14 @@ export const registerTerminal = (rpc: Rpc) => {
     return null
   })
 
+  rpc.on('terminal.attach', async (raw) => {
+    const params = p.object(raw)
+    const session = sessions.get(p.string(params, 'id', 64))
+    if (!session) throw new MethodError('not_found', 'No such terminal.')
+    session.terminal.resize(p.int(params, 'cols', 10, 500), p.int(params, 'rows', 5, 200))
+    return { pid: session.proc.pid, data: Buffer.concat(session.chunks).toString('base64') }
+  })
+
   rpc.onNotify('terminal.input', (raw) => {
     const params = p.object(raw)
     sessions.get(p.string(params, 'id', 64))?.terminal.write(p.string(params, 'data', 1024 * 1024))
@@ -121,7 +147,14 @@ export const registerTerminal = (rpc: Rpc) => {
     sessions.get(p.string(params, 'id', 64))?.terminal.resize(p.int(params, 'cols', 10, 500), p.int(params, 'rows', 5, 200))
   })
 
+  // The link dropping doesn't end the shells (core picks them back up), unless it never returns.
+  let orphaned: ReturnType<typeof setTimeout> | null = null
   rpc.onDisconnect(() => {
-    for (const id of [...sessions.keys()]) close(id)
+    if (orphaned) clearTimeout(orphaned)
+    orphaned = setTimeout(() => {
+      if (rpc.linked) return
+      for (const id of [...sessions.keys()]) close(id)
+    }, ORPHAN_TTL_MS)
+    orphaned.unref?.()
   })
 }

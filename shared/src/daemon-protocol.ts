@@ -106,6 +106,12 @@ export interface DaemonMethods {
   'terminal.open': { params: { id: string; cols: number; rows: number; cwd?: string }; result: { pid: number } }
   'terminal.close': { params: { id: string }; result: null }
   /**
+   * Picks up a shell the daemon kept through a lost link (or a core restart):
+   * resizes it and answers with its recent output (base64) to replay. Fails
+   * with `not_found` when there's no such shell.
+   */
+  'terminal.attach': { params: { id: string; cols: number; rows: number }; result: { pid: number; data: string } }
+  /**
    * An HTTP request to a server on localhost in the sandbox (the preview
    * browser). Answers with the response's head; the body follows as
    * `http.data` events and an `http.end`.

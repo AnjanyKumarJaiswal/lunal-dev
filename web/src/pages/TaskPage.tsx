@@ -174,7 +174,7 @@ function TaskView({ task }: { task: Task }) {
 
   const [sidebar, setSidebarState] = useState(readSidebar)
   const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth)
-  /** The shells stay alive while hidden, until they're killed or the page is left. */
+  /** Mounts the terminal panel once opened. The shells keep running on the server, even after the page is left. */
   const [terminalStarted, setTerminalStarted] = useState(false)
   const [resizing, setResizing] = useState(false)
   /** The sidebar's contents stay while it slides shut, then go (unless a terminal keeps them). */

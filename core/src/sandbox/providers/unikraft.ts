@@ -128,6 +128,12 @@ export const unikraftProvider: SandboxProvider = {
       if (state === 'stopped' || state === 'standby') await cloud(credentials).instances.get({ uuid: externalId }).start()
     }),
 
+  // Suspends it to standby, memory and all; keepAwake starts it again.
+  pause: (credentials, externalId) =>
+    call(async () => {
+      await cloud(credentials).instances.get({ uuid: externalId }).suspend()
+    }),
+
   destroy: (credentials, externalId) =>
     call(async () => {
       try {

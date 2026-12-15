@@ -15,11 +15,19 @@ import { shortcutFor } from '@/lib/terminalKeys'
 
 type Status = { state: 'connecting' } | { state: 'ready' } | { state: 'closed'; message: string }
 
-/** The server allows five terminals per user. */
+/** Most tabs in one task. (The server allows ten running terminals per user, across tasks.) */
 const MAX_TABS = 5
+
+/** A dropped connection is retried this many times (the shell keeps running on the server) before asking you to. */
+const MAX_AUTO_RETRIES = 6
+
+/** Terminals whose tab was closed on purpose: their shells are killed, not just detached. */
+const killed = new Set<string>()
 
 type Tab = {
   id: number
+  /** The shell's name on the server. It keeps running when this page is left, and the tab reattaches to it. */
+  sid: string
   /** Shown as "Terminal N": the lowest number not in use. */
   number: number
   /** Bumped to restart the shell. */
@@ -51,6 +59,29 @@ const THEMES: Record<'light' | 'dark', ITheme> = {
   },
 }
 
+const storageKey = (taskId: string) => `terminal-tabs:${taskId}`
+
+/** The tabs this task had last time (their shells may still be running), or a fresh one. */
+const loadTabs = (taskId: string): { tabs: Tab[]; activeId: number } => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey(taskId)) ?? 'null') as {
+      tabs?: { id?: unknown; number?: unknown; sid?: unknown }[]
+      activeId?: unknown
+    } | null
+    const tabs = (saved?.tabs ?? []).flatMap((tab): Tab[] =>
+      Number.isInteger(tab.id) && Number.isInteger(tab.number) && typeof tab.sid === 'string' && /^[0-9a-f-]{36}$/i.test(tab.sid)
+        ? [{ id: tab.id as number, number: tab.number as number, sid: tab.sid, attempt: 0, status: { state: 'connecting' } }]
+        : [],
+    )
+    if (tabs.length && tabs.length <= MAX_TABS) {
+      return { tabs, activeId: tabs.some((tab) => tab.id === saved?.activeId) ? (saved!.activeId as number) : tabs[0]!.id }
+    }
+  } catch {
+    // Unreadable or blocked: start fresh.
+  }
+  return { tabs: [{ id: 1, sid: crypto.randomUUID(), number: 1, attempt: 0, status: { state: 'connecting' } }], activeId: 1 }
+}
+
 /** ws(s)://…/api/tasks/:id/terminal, from the same base the REST client uses. */
 const terminalUrl = (taskId: string) => {
   const base = import.meta.env.VITE_API_URL || '/api'
@@ -59,9 +90,10 @@ const terminalUrl = (taskId: string) => {
 }
 
 /**
- * Terminal tabs for the task's sandbox. Each tab is its own shell; tabs you
- * aren't looking at (and the whole panel, when hidden) stay mounted so their
- * shells keep running.
+ * Terminal tabs for the task's sandbox. Each tab is its own shell, and a shell
+ * keeps running on the server when you hide the panel, switch task or refresh:
+ * the tabs are remembered, and coming back reattaches to them with their
+ * recent output. Only killing a tab (or the shell exiting) ends one.
  */
 export default function TerminalPanel({
   taskId,
@@ -78,10 +110,23 @@ export default function TerminalPanel({
 }) {
   const { resolvedTheme } = useTheme()
   const theme = resolvedTheme === 'light' ? 'light' : 'dark'
-  const nextId = useRef(2)
-  const [tabs, setTabs] = useState<Tab[]>([{ id: 1, number: 1, attempt: 0, status: { state: 'connecting' } }])
-  const [activeId, setActiveId] = useState(1)
+  const [initial] = useState(() => loadTabs(taskId))
+  const nextId = useRef(Math.max(...initial.tabs.map((tab) => tab.id)) + 1)
+  const [tabs, setTabs] = useState<Tab[]>(initial.tabs)
+  const [activeId, setActiveId] = useState(initial.activeId)
   const active = tabs.find((tab) => tab.id === activeId) ?? tabs[0]!
+
+  // Remember the tabs, so coming back to the task reattaches to their shells.
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        storageKey(taskId),
+        JSON.stringify({ tabs: tabs.map(({ id, number, sid }) => ({ id, number, sid })), activeId }),
+      )
+    } catch {
+      // Storage blocked: the shells just aren't found again.
+    }
+  }, [taskId, tabs, activeId])
 
   const update = (id: number, change: Partial<Tab>) =>
     setTabs((current) => current.map((tab) => (tab.id === id ? { ...tab, ...change } : tab)))
@@ -92,20 +137,30 @@ export default function TerminalPanel({
     let number = 1
     while (used.has(number)) number++
     const id = nextId.current++
-    setTabs([...tabs, { id, number, attempt: 0, status: { state: 'connecting' } }])
+    setTabs([...tabs, { id, sid: crypto.randomUUID(), number, attempt: 0, status: { state: 'connecting' } }])
     setActiveId(id)
   }
 
   const closeTab = (id: number) => {
     const index = tabs.findIndex((tab) => tab.id === id)
     const rest = tabs.filter((tab) => tab.id !== id)
-    if (!rest.length) return onKill()
+    // Its session sees this when it unmounts, and kills the shell rather than leaving it running.
+    killed.add(tabs[index]!.sid)
+    if (!rest.length) {
+      try {
+        localStorage.removeItem(storageKey(taskId))
+      } catch {
+        // Nothing to clear.
+      }
+      return onKill()
+    }
     setTabs(rest)
     // Closing the tab you're on moves to its neighbour, like a browser.
     if (id === activeId) setActiveId(rest[Math.min(index, rest.length - 1)]!.id)
   }
 
-  const restart = (tab: Tab) => update(tab.id, { attempt: tab.attempt + 1, status: { state: 'connecting' }, title: undefined })
+  // The same shell if it's still running, else a new one.
+  const restart = (tab: Tab) => update(tab.id, { attempt: tab.attempt + 1, status: { state: 'connecting' } })
 
   return (
     <div className="flex h-full flex-col" style={{ background: THEMES[theme].background }}>
@@ -174,6 +229,7 @@ export default function TerminalPanel({
         <div key={tab.id} className={`relative min-h-0 flex-1 ${tab.id === active.id ? '' : 'hidden'}`}>
           <TerminalSession
             taskId={taskId}
+            sid={tab.sid}
             attempt={tab.attempt}
             active={visible && tab.id === active.id}
             status={tab.status}
@@ -190,6 +246,7 @@ export default function TerminalPanel({
 /** One shell in the task's sandbox: xterm.js ⇄ WebSocket ⇄ provider PTY. */
 function TerminalSession({
   taskId,
+  sid,
   attempt,
   active,
   status,
@@ -198,7 +255,9 @@ function TerminalSession({
   onRestart,
 }: {
   taskId: string
-  /** Changing it starts a fresh shell. */
+  /** The shell's name on the server: it's reattached to if still running, else a new one starts. */
+  sid: string
+  /** Bumped to reconnect. */
   attempt: number
   /** On screen: fit and take focus. */
   active: boolean
@@ -225,6 +284,10 @@ function TerminalSession({
   const openInBrowser = useOpenInBrowser()
   const openInBrowserRef = useRef(openInBrowser)
   openInBrowserRef.current = openInBrowser
+  const onRestartRef = useRef(onRestart)
+  onRestartRef.current = onRestart
+  /** Reconnects since the last time the shell was ready. */
+  const retries = useRef(0)
 
   useEffect(() => {
     const container = containerRef.current
@@ -267,6 +330,7 @@ function TerminalSession({
     const socket = new WebSocket(terminalUrl(taskId))
     socket.binaryType = 'arraybuffer'
     let closedByUs = false
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
 
     const sendJson = (message: object) => {
       if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
@@ -274,7 +338,7 @@ function TerminalSession({
 
     socket.onopen = async () => {
       const token = await getAuthToken()
-      sendJson({ type: 'auth', token: token ?? '', cols: term.cols, rows: term.rows })
+      sendJson({ type: 'auth', token: token ?? '', terminal: sid, cols: term.cols, rows: term.rows })
     }
     socket.onmessage = (event) => {
       if (event.data instanceof ArrayBuffer) {
@@ -283,7 +347,15 @@ function TerminalSession({
       }
       try {
         const message = JSON.parse(event.data as string) as { type: string; message?: string; code?: number | null }
-        if (message.type === 'ready') {
+        if (message.type === 'reset') {
+          // The sandbox's link dropped and came back: what follows is the shell's whole recent output.
+          echo.reset()
+          term.reset()
+        } else if (message.type === 'reconnecting') {
+          echo.enabled = false
+          onStatusRef.current({ state: 'connecting' })
+        } else if (message.type === 'ready') {
+          retries.current = 0
           echo.enabled = true
           onStatusRef.current({ state: 'ready' })
           // A tab opened in the background mustn't take the keyboard.
@@ -303,7 +375,13 @@ function TerminalSession({
       echo.enabled = false
       echo.reset()
       if (closedByUs || statusRef.current.state === 'closed') return
-      onStatusRef.current({ state: 'closed', message: 'Disconnected from the sandbox.' })
+      // The shell outlives the connection: dial back in quietly, and only ask once that keeps failing.
+      if (retries.current >= MAX_AUTO_RETRIES) {
+        onStatusRef.current({ state: 'closed', message: 'Disconnected from the sandbox.' })
+        return
+      }
+      onStatusRef.current({ state: 'connecting' })
+      retryTimer = setTimeout(() => onRestartRef.current(), Math.min(1000 * 2 ** retries.current++, 15_000))
     }
 
     const input = term.onData((data) => {
@@ -328,6 +406,9 @@ function TerminalSession({
 
     return () => {
       closedByUs = true
+      clearTimeout(retryTimer)
+      // Closing the socket only detaches the shell; a killed tab says so first.
+      if (killed.delete(sid)) sendJson({ type: 'close' })
       clearTimeout(resizeTimer)
       observer.disconnect()
       input.dispose()
@@ -340,7 +421,7 @@ function TerminalSession({
     }
     // Theme changes are applied below without reconnecting.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [taskId, attempt])
+  }, [taskId, sid, attempt])
 
   useEffect(() => {
     if (termRef.current) termRef.current.options.theme = THEMES[theme]

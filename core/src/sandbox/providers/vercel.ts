@@ -169,7 +169,13 @@ export const vercelProvider: SandboxProvider = {
       return { url: sandbox.domain(port) }
     }),
 
-  // Vercel sandboxes don't pause: Lunal saves and removes them when they go idle. This keeps one alive while it's used.
+  // Stops the session; the sandbox is persistent, so its filesystem is saved and the next call (`get` resumes) restores it.
+  pause: (credentials, externalId) =>
+    call(async () => {
+      await (await get(credentials, externalId, false)).stop()
+    }),
+
+  // Keeps one alive while it's used (`get` resumes a stopped one).
   keepAwake: (credentials, externalId, timeoutMs) =>
     call(async () => {
       const sandbox = await get(credentials, externalId)

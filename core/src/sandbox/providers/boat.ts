@@ -111,6 +111,12 @@ export const boatProvider: SandboxProvider = {
       await client.update({ sandboxId: externalId, updateSandboxRequest: { ttlSeconds: Math.ceil(timeoutMs / 1000), extendOnly: true } })
     }),
 
+  // Stops it and keeps its disk snapshots (archived); keepAwake resumes it. A refused stop throws, so Lunal keeps it and retries.
+  pause: (credentials, externalId) =>
+    call(async () => {
+      await api(credentials).stop({ sandboxId: externalId })
+    }),
+
   destroy: (credentials, externalId) =>
     call(async () => {
       try {
