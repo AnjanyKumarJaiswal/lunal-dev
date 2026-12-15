@@ -29,7 +29,7 @@ export default function EnvironmentsPage() {
         title="Environments"
         description="Repos, scripts and variables your tasks start with."
         action={
-          <Link to={`${base}/new`} className={buttonClass({ size: 'sm' })}>
+          <Link to={`${base}/new`} className={buttonClass({ variant: 'primary', size: 'sm' })}>
             <IconAdd /> New environment
           </Link>
         }
