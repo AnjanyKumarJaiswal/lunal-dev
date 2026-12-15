@@ -222,7 +222,7 @@ export default function Composer({
               align="start"
               width="w-56"
               trigger={(props) => (
-                <IconButton {...props} label="Add photos, files and more" size="sm" disabled={disabled} className="btn-round shrink-0">
+                <IconButton {...props} label="Upload from device" size="sm" disabled={disabled} className="shrink-0">
                   <IconAdd className="size-4" />
                 </IconButton>
               )}
