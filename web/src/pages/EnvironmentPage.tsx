@@ -355,7 +355,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
           <IconButton label={allShown ? 'Hide values' : 'Show values'} onClick={() => toggleAll(!allShown)}>
             {allShown ? <IconEyeOff /> : <IconEye />}
           </IconButton>
-          <Button size="sm" variant="ghost" icon={<LuBraces />} onClick={() => setImporting(true)}>
+          <Button size="sm" icon={<LuBraces />} onClick={() => setImporting(true)}>
             Raw Editor
           </Button>
           <Button size="sm" icon={<IconAdd />} onClick={addVar}>
