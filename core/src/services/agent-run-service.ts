@@ -321,7 +321,8 @@ export const startAgentRun = async (input: StartAgentInput) => {
   }
   installedIn.add(installedKey)
 
-  await input.setPhase(`Starting ${agent.info.name}`)
+  // A follow-up goes to the agent already running in the chat: no "Starting" for that.
+  await input.setPhase(input.sessionId ? 'Thinking' : `Starting ${agent.info.name}`)
   const runId = input.messageId
   const startedAt = Date.now()
   // Tracked first, so no event can come before we listen.

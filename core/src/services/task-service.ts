@@ -292,8 +292,10 @@ const startRun = async (userId: string, taskId: string, chatId: string, prompt: 
 /** For a chat already claimed (RUNNING): the placeholder reply, and the run set up in the background. */
 const beginRun = async (userId: string, taskId: string, chatId: string, prompt: string, access: AccessMode) => {
   await prisma.task.update({ where: { id: taskId }, data: { status: 'RUNNING' } })
+  // A follow-up in a chat the agent already has: it just thinks. Only a first message really starts things.
+  const chat = await prisma.taskChat.findUnique({ where: { id: chatId }, select: { agentSessionId: true } })
   const reply = await prisma.taskMessage.create({
-    data: { taskId, chatId, role: 'AGENT', status: 'RUNNING', phase: 'Starting' },
+    data: { taskId, chatId, role: 'AGENT', status: 'RUNNING', phase: chat?.agentSessionId ? 'Thinking' : 'Starting' },
   })
   void runSetup(userId, taskId, chatId, reply.id, prompt, access)
 }
@@ -424,7 +426,8 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
       // Read inside the queue: a chat set up just before may have made the sandbox.
       const task = await findTask(userId, taskId)
       const sandbox = await ensureSandbox(userId, task, messageId)
-      await setPhase(messageId, 'Connecting to the sandbox')
+      // Only said when it isn't connected already (a follow-up's sandbox usually is).
+      if (!daemonStatus(sandbox.id).connected) await setPhase(messageId, 'Connecting to the sandbox')
       await ensureDaemon(userId, sandbox.id)
       const ready = sandboxRepos(sandbox).length ? sandbox : await prepareWork(userId, task, sandbox, messageId)
       // The environment's setup and update scripts, unless they've already run here as they are now.
