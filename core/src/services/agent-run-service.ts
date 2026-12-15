@@ -295,6 +295,9 @@ const chatHistory = async (chatId: string, messageId: string) => {
   return text.trim() || undefined
 }
 
+/** Agents found installed in a sandbox ("sandboxId:kind"): asked once per sandbox, not on every message. */
+const installedIn = new Set<string>()
+
 /** Starts the agent on the prompt in the chat's sandbox. Its run then carries on by itself. */
 export const startAgentRun = async (input: StartAgentInput) => {
   const credential = await getCredential(input.userId, input.agentCredentialId, 'AGENT')
@@ -304,15 +307,19 @@ export const startAgentRun = async (input: StartAgentInput) => {
   const credentials = revealCredentials(credential)
   const forCredentials = (value: string | ((c: typeof credentials) => string)) => (typeof value === 'function' ? value(credentials) : value)
 
-  const check = await callSandbox(input.userId, input.sandboxId, 'exec', {
-    command: runtime.installed ? forCredentials(runtime.installed) : `command -v ${runtime.command} >/dev/null 2>&1`,
-    timeoutMs: 15_000,
-  })
+  const installedKey = `${input.sandboxId}:${runtime.kind}:${runtime.installed ? forCredentials(runtime.installed) : ''}`
+  const check = installedIn.has(installedKey)
+    ? { exitCode: 0 }
+    : await callSandbox(input.userId, input.sandboxId, 'exec', {
+        command: runtime.installed ? forCredentials(runtime.installed) : `command -v ${runtime.command} >/dev/null 2>&1`,
+        timeoutMs: 15_000,
+      })
   if (check.exitCode !== 0) {
     await input.setPhase(`Installing ${agent.info.name}`)
     const install = await callSandbox(input.userId, input.sandboxId, 'exec', { command: forCredentials(runtime.install), timeoutMs: INSTALL_TIMEOUT_MS }, { timeoutMs: INSTALL_TIMEOUT_MS + 10_000 })
     if (install.exitCode !== 0) throw new HttpError(502, 'agent_install_failed', `Couldn’t install ${agent.info.name}: ${(install.stderr || install.stdout).trim().slice(-500)}`)
   }
+  installedIn.add(installedKey)
 
   await input.setPhase(`Starting ${agent.info.name}`)
   const runId = input.messageId

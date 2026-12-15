@@ -8,7 +8,7 @@ import { requireLicense } from './billing-service.js'
 import type { MachineSize } from '../sandbox/types.js'
 import { replyToAgent, resumeAgentRun, startAgentRun, stopAgentRun, titleFromAgent } from './agent-run-service.js'
 import { getCredential } from './credential-service.js'
-import { callDaemon } from './daemon-gateway.js'
+import { callDaemon, daemonStatus } from './daemon-gateway.js'
 import { ensureDaemon } from './daemon-service.js'
 import { environmentRepos, environmentVars, getEnvironment, repoEnvironmentVars } from './environment-service.js'
 import type { RepoRef } from './github-service.js'
@@ -352,6 +352,11 @@ const setPhase = async (messageId: string, phase: string) => {
 /** The task's live sandbox, made if it has none or the provider discarded the old one. */
 const ensureSandbox = async (userId: string, task: Task, messageId: string): Promise<Sandbox> => {
   if (task.sandboxId) {
+    // Its daemon is connected: it's up, without asking the provider (a slow call on every message).
+    if (daemonStatus(task.sandboxId).connected) {
+      const live = await prisma.sandbox.findUnique({ where: { id: task.sandboxId } })
+      if (live?.status === 'RUNNING') return live
+    }
     const current = await refreshSandbox(userId, task.sandboxId).catch((error: unknown) => {
       // The provider no longer knows it: replace it.
       if (error instanceof HttpError && (error.code === 'sandbox_gone' || error.status === 404)) return null

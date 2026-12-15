@@ -130,6 +130,9 @@ const stepsFor = (sandbox: Sandbox, environment: Environment): Step[] => {
   return steps
 }
 
+/** Sandboxes whose scripts ran as they are now (sandboxId → hash): checked once, not on every message. */
+const doneIn = new Map<string, string>()
+
 /** Runs the environment's scripts in the sandbox, unless they've already run there with what they have now. */
 export const runEnvironmentScripts = async (
   userId: string,
@@ -141,13 +144,19 @@ export const runEnvironmentScripts = async (
   const steps = stepsFor(sandbox, environment)
   if (!steps.length) return
 
-  const marker = `${MARKERS}/done-${scriptsHash(environment)}`
+  const hash = scriptsHash(environment)
+  if (doneIn.get(sandbox.id) === hash) return
+  const marker = `${MARKERS}/done-${hash}`
   const check = await callSandbox(userId, sandbox.id, 'exec', { command: `test -f "${marker}"`, timeoutMs: 15_000 })
-  if (check.exitCode === 0) return
+  if (check.exitCode === 0) {
+    doneIn.set(sandbox.id, hash)
+    return
+  }
 
   for (const step of steps) {
     await setPhase(`Running the ${step.name}`)
     await runStep(userId, sandbox, environment, step)
   }
   await callSandbox(userId, sandbox.id, 'exec', { command: `mkdir -p "${MARKERS}" && touch "${marker}"`, timeoutMs: 15_000 })
+  doneIn.set(sandbox.id, hash)
 }
