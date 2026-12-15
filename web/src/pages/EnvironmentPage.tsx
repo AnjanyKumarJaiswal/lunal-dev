@@ -247,7 +247,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
         <div className="min-w-0">
           <h1 className="truncate text-[20px] font-semibold tracking-[-0.02em]">{environment ? environment.name : 'New environment'}</h1>
           <p className="text-[13px] text-fg-muted">
-            New tasks in it start from a machine with these repos cloned and the setup script already run.
+            Where tasks run: the repos they clone, and the variables they need.
           </p>
         </div>
       </header>
@@ -262,7 +262,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
               onChange={(event) => setName(event.target.value)}
               placeholder={picked.map((row) => row.fullName).join(', ') || 'my-app'}
               maxLength={80}
-              className={fieldClass('md', 'w-full max-w-64')}
+              className={fieldClass('sm', 'w-full max-w-64')}
             />
           </SettingRow>
         </div>
@@ -387,6 +387,16 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
       <SettingsSection
         title="Environment variables"
         description="Shared ones are set in every sandbox. A repo's own go in env files inside it, at the root or any path (core/.env, site/.env.local), kept out of git. Stored encrypted."
+        action={
+          <div className="flex items-center gap-2">
+            <Button size="sm" icon={<LuBraces />} onClick={() => setImporting(true)}>
+              Raw Editor
+            </Button>
+            <Button size="sm" icon={<IconAdd />} onClick={() => addVar()}>
+              Add variable
+            </Button>
+          </div>
+        }
       >
         {/* One list of every variable, filtered by where it goes; each row says where. Built for hundreds. */}
         <div className="flex flex-wrap items-center gap-2">
@@ -422,12 +432,6 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
           <IconButton label={allShown ? 'Hide values' : 'Show values'} onClick={() => toggleAll(!allShown)}>
             {allShown ? <IconEyeOff /> : <IconEye />}
           </IconButton>
-          <Button size="sm" icon={<LuBraces />} onClick={() => setImporting(true)}>
-            Raw Editor
-          </Button>
-          <Button size="sm" icon={<IconAdd />} onClick={() => addVar()}>
-            Add
-          </Button>
         </div>
 
         <div className={cx(cardClass, 'mt-3 py-1.5')}>
