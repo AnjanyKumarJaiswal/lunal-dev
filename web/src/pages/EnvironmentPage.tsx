@@ -3,7 +3,7 @@ import { FaGithub } from 'react-icons/fa'
 import { LuBraces } from 'react-icons/lu'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useEnvironmentsBase } from '@/hooks/useEnvironmentsBase'
-import { IconAdd, IconBranch, IconChevronRight, IconClose, IconCube, IconDelete, IconEye, IconEyeOff, IconFile, IconFolder, IconGlobe, IconMore, IconReload, IconSearch } from '@/icons'
+import { IconAdd, IconBranch, IconChevronRight, IconClose, IconCube, IconDelete, IconEye, IconEyeOff, IconFile, IconFolder, IconGlobe, IconMore, IconSearch } from '@/icons'
 import ChipSelect from '@/components/tasks/ChipSelect'
 import Button, { IconButton } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/Card'
@@ -16,7 +16,6 @@ import { buttonClass, fieldClass } from '@/components/ui/classes'
 import { cx } from '@/components/ui/cx'
 import { useGithubRepos, useGithubStatus } from '@/hooks/useGithub'
 import {
-  useBuildEnvironment,
   useCreateEnvironment,
   useDeleteEnvironment,
   useEnvironment,
@@ -844,18 +843,8 @@ function ScriptRow({
 function SavedMachines({ environment }: { environment: Environment }) {
   const credentials = useCredentials()
   const providers = useProviderCatalog()
-  const build = useBuildEnvironment(environment.id)
   const keys = (credentials.data ?? []).filter((c) => c.kind === 'SANDBOX' && c.status === 'VALID')
   const providerOf = (id: string) => providers.data?.find((p) => p.id === id)
-
-  const onBuild = async (credentialId: string) => {
-    try {
-      await build.mutateAsync(credentialId)
-      toast.info('Building the machine', { description: 'This runs the setup script; it can take a few minutes.' })
-    } catch (error) {
-      toast.error("Couldn't start the build", { description: apiErrorMessage(error) })
-    }
-  }
 
   return (
     <SettingsSection
@@ -882,17 +871,6 @@ function SavedMachines({ environment }: { environment: Environment }) {
                       {canSave ? <SnapshotStatus snapshot={snapshot} /> : "Can't save machines: each task runs the setup script."}
                     </p>
                   </div>
-                  {canSave && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      icon={<IconReload />}
-                      loading={snapshot?.status === 'BUILDING' || (build.isPending && build.variables === key.id)}
-                      onClick={() => onBuild(key.id)}
-                    >
-                      {snapshot ? 'Rebuild' : 'Build now'}
-                    </Button>
-                  )}
                 </div>
                 {snapshot?.error && <p className="pl-12 text-[12.5px] text-danger">{snapshot.error}</p>}
                 {snapshot?.log && (
