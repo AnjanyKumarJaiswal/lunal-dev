@@ -305,7 +305,12 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
                 <BranchSelect repo={row.fullName || null} value={row.branch} onChange={(branch) => setRow(i, { branch })} />
               </div>
               {repoRows.length > 1 && (
-                <IconButton label={`Remove ${row.fullName || 'repository'}`} onClick={() => setRepoRows((rows) => rows.filter((_, j) => j !== i))}>
+                <IconButton
+                  label={`Remove ${row.fullName || 'repository'}`}
+                  // Red on hover: it removes.
+                  className="hover:bg-danger-soft! hover:text-danger!"
+                  onClick={() => setRepoRows((rows) => rows.filter((_, j) => j !== i))}
+                >
                   <IconClose />
                 </IconButton>
               )}
