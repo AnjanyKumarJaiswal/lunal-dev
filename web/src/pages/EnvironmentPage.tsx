@@ -323,15 +323,15 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
         title="Scripts"
         description={
           picked.length > 1
-            ? 'Bash, in the folder holding the repos.'
-            : 'Bash, in the repo.'
+            ? 'Bash, in the folder holding the repos, with your variables. Run when a task’s sandbox starts.'
+            : 'Bash, in the repo, with your variables. Run when a task’s sandbox starts.'
         }
       >
         <div className={rowsClass}>
           <ScriptRow
             id="env-setup"
             title="Setup script"
-            line="Install dependencies and tools."
+            line="Install dependencies and tools. It must finish: no servers (pnpm dev) here."
             value={setupScript}
             onChange={setSetupScript}
             placeholder={'pnpm install\npnpm build'}
@@ -339,7 +339,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
           <ScriptRow
             id="env-update"
             title="Update script"
-            line="Runs as each task starts. Keep it quick."
+            line="Runs after setup. Keep it quick."
             value={updateScript}
             onChange={setUpdateScript}
             placeholder="pnpm install"

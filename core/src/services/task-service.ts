@@ -13,6 +13,7 @@ import { ensureDaemon } from './daemon-service.js'
 import { environmentRepos, environmentVars, getEnvironment, repoEnvironmentVars } from './environment-service.js'
 import type { RepoRef } from './github-service.js'
 import { prepareRepos, sandboxRepos, writeRepoEnvFiles } from './repo-service.js'
+import { runEnvironmentScripts } from './script-service.js'
 import { createSandbox, destroySandbox, refreshSandbox, toSandboxDto } from './sandbox-service.js'
 import { deleteTaskSnapshots, restoreSnapshot, snapshotsEnabled } from './snapshot-service.js'
 
@@ -420,8 +421,11 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
       const sandbox = await ensureSandbox(userId, task, messageId)
       await setPhase(messageId, 'Connecting to the sandbox')
       await ensureDaemon(userId, sandbox.id)
-      if (!sandboxRepos(sandbox).length) return prepareWork(userId, task, sandbox, messageId)
-      return sandbox
+      const ready = sandboxRepos(sandbox).length ? sandbox : await prepareWork(userId, task, sandbox, messageId)
+      // The environment's setup and update scripts, unless they've already run here as they are now.
+      const environment = task.environmentId ? await prisma.environment.findUnique({ where: { id: task.environmentId } }) : null
+      await runEnvironmentScripts(userId, ready, environment, (phase) => setPhase(messageId, phase))
+      return ready
     })
     // Read again: the model and effort may have changed with this message.
     const task = await findTask(userId, taskId)
