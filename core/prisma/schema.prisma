@@ -332,6 +332,8 @@ model Environment {
   setupScript  String   @default("")
   /// Runs in the repo when a task starts from the saved machine, after the latest code is pulled.
   updateScript String   @default("")
+  /// Each repo's own setup and update scripts, run in its folder: { "owner/name": { setup, update } }.
+  repoScripts  Json?
   /// Env vars set in every sandbox for this environment: encrypted JSON object.
   envVars      String?
   /// Env vars for one repo each, written to a .env file in its folder: encrypted JSON

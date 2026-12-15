@@ -34,6 +34,11 @@ const fields = {
     .max(MAX_REPOS, `Up to ${MAX_REPOS} repositories.`),
   setupScript: script,
   updateScript: script,
+  /** Each repo's own scripts, run in its folder. */
+  repoScripts: z.record(
+    z.string().regex(REPO_PATTERN, 'Use the owner/name form.'),
+    z.object({ setup: script.optional(), update: script.optional() }),
+  ),
   /** null keeps a variable's saved value. */
   envVars: z
     .record(z.string().regex(ENV_VAR_NAME, 'Invalid variable name.'), z.string().max(32_000).nullable())
@@ -58,6 +63,7 @@ environmentsRouter.post('/', async (req, res) => {
       name: fields.name.optional(),
       setupScript: fields.setupScript.optional(),
       updateScript: fields.updateScript.optional(),
+      repoScripts: fields.repoScripts.optional(),
       envVars: fields.envVars.optional(),
       repoEnvVars: fields.repoEnvVars.optional(),
     })
@@ -86,6 +92,7 @@ environmentsRouter.patch('/:id', async (req, res) => {
       name: fields.name.optional(),
       setupScript: fields.setupScript.optional(),
       updateScript: fields.updateScript.optional(),
+      repoScripts: fields.repoScripts.optional(),
       envVars: fields.envVars.optional(),
       repoEnvVars: fields.repoEnvVars.optional(),
     })

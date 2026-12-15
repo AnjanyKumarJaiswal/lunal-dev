@@ -29,6 +29,8 @@ export interface Environment {
   repos: EnvironmentRepo[]
   setupScript: string
   updateScript: string
+  /** Each repo's own scripts, run in its folder: { "owner/name": { setup, update } }. */
+  repoScripts: Record<string, { setup: string; update: string }>
   /** Variable names; values come from /environments/:id/env-vars, when shown. */
   envVarNames: string[]
   /** Each repo's own variables (in a .env file in its folder), by "owner/name". */
@@ -43,6 +45,8 @@ export interface EnvironmentInput {
   repos?: EnvironmentRepo[]
   setupScript?: string
   updateScript?: string
+  /** Replaces each repo's own scripts. */
+  repoScripts?: Record<string, { setup: string; update: string }>
   /** Replaces the variables; null keeps a saved value. */
   envVars?: Record<string, string | null>
   /** Replaces each repo's own variables, by "owner/name"; null keeps a saved value. */

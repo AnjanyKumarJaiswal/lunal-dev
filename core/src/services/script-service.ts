@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import type { Environment, Sandbox } from '../generated/prisma/client.js'
 import { HttpError } from '../lib/http-error.js'
 import { callSandbox } from './daemon-service.js'
-import { environmentVars, repoEnvironmentVars } from './environment-service.js'
-import { quote, tail } from './repo-service.js'
+import { environmentRepoScripts, environmentVars, repoEnvironmentVars } from './environment-service.js'
+import { quote, sandboxRepos, tail } from './repo-service.js'
 
 /*
  * An environment's setup and update scripts, run in a task's sandbox once its
@@ -29,6 +29,7 @@ const scriptsHash = (environment: Environment) =>
       JSON.stringify({
         setup: environment.setupScript,
         update: environment.updateScript,
+        repoScripts: environmentRepoScripts(environment),
         vars: environmentVars(environment),
         repoVars: repoEnvironmentVars(environment),
       }),
@@ -36,21 +37,24 @@ const scriptsHash = (environment: Environment) =>
     .digest('hex')
     .slice(0, 16)
 
-const runScript = async (
-  userId: string,
-  sandbox: Sandbox,
-  environment: Environment,
-  which: 'setup' | 'update',
-) => {
-  const script = which === 'setup' ? environment.setupScript : environment.updateScript
-  const timeoutMs = which === 'setup' ? SETUP_TIMEOUT_MS : UPDATE_TIMEOUT_MS
+/** One script to run: what it's called in messages, where, and how long it may take. */
+interface Step {
+  /** "setup script", "furlo's setup script"… */
+  name: string
+  file: string
+  script: string
+  cwd: string
+  timeoutMs: number
+}
+
+const runStep = async (userId: string, sandbox: Sandbox, environment: Environment, step: Step) => {
   const command = [
     'set -e',
     `mkdir -p "${MARKERS}"`,
-    `file="${MARKERS}/${which}.sh"`,
+    `file="${MARKERS}/${step.file}.sh"`,
     // The script comes in the command's environment, not its text.
     'printf %s "$LUNAL_SCRIPT" | base64 -d > "$file"',
-    `cd ${quote(sandbox.repoPath ?? '/home/user')}`,
+    `cd ${quote(step.cwd)}`,
     'exec bash -e "$file" 2>&1 </dev/null',
   ].join('\n')
   const result = await callSandbox(
@@ -64,27 +68,51 @@ const runScript = async (
         // Package managers and installers don't stop to ask.
         CI: '1',
         DEBIAN_FRONTEND: 'noninteractive',
-        LUNAL_SCRIPT: Buffer.from(script).toString('base64'),
+        LUNAL_SCRIPT: Buffer.from(step.script).toString('base64'),
       },
-      timeoutMs,
+      timeoutMs: step.timeoutMs,
     },
-    { timeoutMs: timeoutMs + 15_000 },
+    { timeoutMs: step.timeoutMs + 15_000 },
   )
   const output = tail(`${result.stdout}${result.stderr}`.trim(), 1500)
   if (result.timedOut) {
     throw new HttpError(
       422,
       'script_timeout',
-      `The ${which} script didn't finish in ${timeoutMs / 60_000} minutes. Scripts must end: start servers (pnpm dev) from the task, not here.${output ? `\n\n${output}` : ''}`,
+      `The ${step.name} didn't finish in ${step.timeoutMs / 60_000} minutes. Scripts must end: start servers (pnpm dev) from the task, not here.${output ? `\n\n${output}` : ''}`,
     )
   }
   if (result.exitCode !== 0) {
     throw new HttpError(
       422,
       'script_failed',
-      `The ${which} script failed (exit ${result.exitCode}). Fix it in the environment, then send a message to try again.${output ? `\n\n${output}` : ''}`,
+      `The ${step.name} failed (exit ${result.exitCode}). Fix it in the environment, then send a message to try again.${output ? `\n\n${output}` : ''}`,
     )
   }
+}
+
+/**
+ * The scripts in the order they run: the environment's setup (in the repo, or
+ * the folder holding several), then each repo's own setup in its folder; then
+ * the same for update. Empty ones are left out.
+ */
+const stepsFor = (sandbox: Sandbox, environment: Environment): Step[] => {
+  const repos = sandboxRepos(sandbox)
+  const own = environmentRepoScripts(environment)
+  const workspace = sandbox.repoPath ?? '/home/user'
+  const steps: Step[] = []
+  for (const which of ['setup', 'update'] as const) {
+    const timeoutMs = which === 'setup' ? SETUP_TIMEOUT_MS : UPDATE_TIMEOUT_MS
+    const shared = which === 'setup' ? environment.setupScript : environment.updateScript
+    if (shared.trim()) steps.push({ name: `${which} script`, file: which, script: shared, cwd: workspace, timeoutMs })
+    for (const [i, repo] of repos.entries()) {
+      const script = own[repo.fullName]?.[which] ?? ''
+      if (!script.trim()) continue
+      const short = repo.fullName.split('/')[1]
+      steps.push({ name: `${short}'s ${which} script`, file: `${which}-${i}`, script, cwd: repo.path, timeoutMs })
+    }
+  }
+  return steps
 }
 
 /** Runs the environment's scripts in the sandbox, unless they've already run there with what they have now. */
@@ -95,18 +123,16 @@ export const runEnvironmentScripts = async (
   setPhase: (phase: string) => Promise<unknown>,
 ) => {
   if (!environment) return
-  const scripts = (['setup', 'update'] as const).filter((which) =>
-    (which === 'setup' ? environment.setupScript : environment.updateScript).trim(),
-  )
-  if (!scripts.length) return
+  const steps = stepsFor(sandbox, environment)
+  if (!steps.length) return
 
   const marker = `${MARKERS}/done-${scriptsHash(environment)}`
   const check = await callSandbox(userId, sandbox.id, 'exec', { command: `test -f "${marker}"`, timeoutMs: 15_000 })
   if (check.exitCode === 0) return
 
-  for (const which of scripts) {
-    await setPhase(which === 'setup' ? 'Running the setup script' : 'Running the update script')
-    await runScript(userId, sandbox, environment, which)
+  for (const step of steps) {
+    await setPhase(`Running the ${step.name}`)
+    await runStep(userId, sandbox, environment, step)
   }
   await callSandbox(userId, sandbox.id, 'exec', { command: `mkdir -p "${MARKERS}" && touch "${marker}"`, timeoutMs: 15_000 })
 }

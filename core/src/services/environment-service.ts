@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Environment, EnvironmentSnapshot, Prisma } from '../generated/prisma/client.js'
+import { Prisma, type Environment, type EnvironmentSnapshot } from '../generated/prisma/client.js'
 import { decrypt, encrypt } from '../lib/crypto.js'
 import { badRequest, conflict, notFoundError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
@@ -50,6 +50,30 @@ const varsContext = (userId: string) => `environment-vars:${userId}`
 export const environmentVars = (environment: Environment): Record<string, string> =>
   environment.envVars ? (JSON.parse(decrypt(environment.envVars, varsContext(environment.userId))) as Record<string, string>) : {}
 
+/** A repo's own scripts, run in its folder. */
+export interface RepoScripts {
+  setup: string
+  update: string
+}
+
+/** Each repo's own scripts, by "owner/name" (only repos with one). */
+export const environmentRepoScripts = (environment: Pick<Environment, 'repoScripts'>): Record<string, RepoScripts> =>
+  environment.repoScripts && typeof environment.repoScripts === 'object' && !Array.isArray(environment.repoScripts)
+    ? (environment.repoScripts as unknown as Record<string, RepoScripts>)
+    : {}
+
+/** Only repos in the environment, and only those with a script. */
+const cleanRepoScripts = (repos: RepoRef[], next: Record<string, Partial<RepoScripts>>) => {
+  const kept: Record<string, RepoScripts> = {}
+  for (const [repo, scripts] of Object.entries(next)) {
+    const fullName = repos.find((r) => r.fullName.toLowerCase() === repo.toLowerCase())?.fullName
+    const setup = scripts.setup ?? ''
+    const update = scripts.update ?? ''
+    if (fullName && (setup.trim() || update.trim())) kept[fullName] = { setup, update }
+  }
+  return Object.keys(kept).length ? (kept as unknown as Prisma.InputJsonValue) : Prisma.DbNull
+}
+
 /** Each repo's own env vars (written to a .env file in its folder), decrypted. */
 export const repoEnvironmentVars = (environment: Environment): Record<string, Record<string, string>> =>
   environment.repoEnvVars
@@ -65,6 +89,7 @@ const setupHash = (environment: Environment) => {
       JSON.stringify({
         repos: environmentRepos(environment),
         setup: environment.setupScript,
+        repoScripts: environmentRepoScripts(environment),
         vars: sorted,
         repoVars: repoEnvironmentVars(environment),
       }),
@@ -80,6 +105,8 @@ export const toEnvironmentDto = (environment: WithSnapshots) => {
     repos: environmentRepos(environment),
     setupScript: environment.setupScript,
     updateScript: environment.updateScript,
+    /** Each repo's own scripts, run in its folder: { "owner/name": { setup, update } }. */
+    repoScripts: environmentRepoScripts(environment),
     /** Values stay on the server: they may be secrets. */
     envVarNames: Object.keys(environmentVars(environment)).sort(),
     /** Each repo's own variables, by name: { "owner/name": ["NAME", …] }. */
@@ -116,6 +143,8 @@ export interface EnvironmentInput {
   updateScript?: string
   /** Replaces the env vars. A null value keeps that variable's saved value. */
   envVars?: Record<string, string | null>
+  /** Replaces each repo's own scripts, by repo ("owner/name"). */
+  repoScripts?: Record<string, Partial<RepoScripts>>
   /** Replaces each repo's own vars, by repo ("owner/name"). A null value keeps a saved one. */
   repoEnvVars?: Record<string, Record<string, string | null>>
 }
@@ -191,6 +220,7 @@ export const createEnvironment = async (userId: string, input: EnvironmentInput 
         repos: jsonRepos(repos),
         setupScript: input.setupScript ?? '',
         updateScript: input.updateScript ?? '',
+        repoScripts: cleanRepoScripts(repos, input.repoScripts ?? {}),
         envVars: encodeVars(userId, input.envVars ?? {}, {}),
         repoEnvVars: encodeRepoVars(userId, repos, input.repoEnvVars ?? {}, {}),
       },
@@ -213,6 +243,9 @@ export const updateEnvironment = async (userId: string, id: string, input: Envir
         ...(repos && { repos: jsonRepos(repos) }),
         ...(input.setupScript !== undefined && { setupScript: input.setupScript }),
         ...(input.updateScript !== undefined && { updateScript: input.updateScript }),
+        ...((input.repoScripts !== undefined || repos) && {
+          repoScripts: cleanRepoScripts(repos ?? environmentRepos(environment), input.repoScripts ?? environmentRepoScripts(environment)),
+        }),
         ...(input.envVars !== undefined && { envVars: encodeVars(userId, input.envVars, environmentVars(environment)) }),
         ...((input.repoEnvVars !== undefined || repos) && {
           repoEnvVars: encodeRepoVars(

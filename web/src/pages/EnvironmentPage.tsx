@@ -74,6 +74,9 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   )
   const [setupScript, setSetupScript] = useState(environment?.setupScript ?? '')
   const [updateScript, setUpdateScript] = useState(environment?.updateScript ?? '')
+  // Each repo's own scripts, run in its folder; and which scripts the boxes show ('' the environment's).
+  const [repoScripts, setRepoScripts] = useState<Record<string, { setup: string; update: string }>>(environment?.repoScripts ?? {})
+  const [scriptFor, setScriptFor] = useState('')
   const [importing, setImporting] = useState(false)
   const [vars, setVars] = useState<VarRow[]>(() => [
     ...(environment?.envVarNames.map((key) => ({ id: newRowId(), key, value: '', saved: true, repo: '' })) ?? []),
@@ -114,6 +117,23 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   const twice = vars.find((row, i) => row.key.trim() && vars.findIndex((r) => r.key.trim() === row.key.trim() && r.repo === row.repo) !== i)
   /** Repos a variable can be for: those picked above. */
   const repoNames = picked.map((row) => row.fullName)
+
+  // Scripts: the environment's, or one repo's (only with several repos; one repo's run in it already).
+  const scriptTarget = repoNames.length > 1 && repoNames.includes(scriptFor) ? scriptFor : ''
+  const setScript = (which: 'setup' | 'update', value: string) => {
+    if (!scriptTarget) return which === 'setup' ? setSetupScript(value) : setUpdateScript(value)
+    setRepoScripts((all) => {
+      const current = all[scriptTarget] ?? { setup: '', update: '' }
+      return { ...all, [scriptTarget]: { ...current, [which]: value } }
+    })
+  }
+  /** An example in the empty box: a repo's own commands, or with several repos, a cd into each. */
+  const scriptExample = (which: 'setup' | 'update') => {
+    const install = which === 'setup' ? 'pnpm install\npnpm build' : 'pnpm install'
+    if (scriptTarget || repoNames.length < 2) return install
+    const folders = repoNames.map((repo) => repo.split('/')[1]!)
+    return folders.map((folder, i) => `cd ${i ? '../' : ''}${folder} && pnpm install`).join('\n')
+  }
 
   // The variables list: one scope at a time (shared, or a repo's own), filtered by name.
   /**
@@ -199,6 +219,8 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
       repos: picked.map((row) => ({ fullName: row.fullName, baseBranch: row.branch.trim() || null })),
       setupScript,
       updateScript,
+      // Only repos still in the environment.
+      repoScripts: Object.fromEntries(repoNames.filter((repo) => repoScripts[repo]).map((repo) => [repo, repoScripts[repo]!])),
       envVars,
       repoEnvVars,
     }
@@ -321,28 +343,52 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
 
       <SettingsSection
         title="Scripts"
-        description={
-          picked.length > 1
-            ? 'Bash, in the folder holding the repos, with your variables. Run when a task’s sandbox starts.'
-            : 'Bash, in the repo, with your variables. Run when a task’s sandbox starts.'
-        }
+        description="Bash, with your variables, when a task’s sandbox starts: the environment’s first, then each repo’s in its folder."
       >
+        {/* Several repos: the environment's scripts (in the folder holding them) or one repo's (in its folder). */}
+        {repoNames.length > 1 && (
+          <div className="mb-3 w-64">
+            <ChipSelect
+              label="Scripts for"
+              variant="field"
+              small
+              icon={scriptTarget ? <FaGithub /> : <IconFolder />}
+              value={scriptTarget}
+              onChange={setScriptFor}
+              menuWidth="w-72"
+              options={[
+                { value: '', label: 'All repos', hint: 'folder holding them' },
+                ...repoNames.map((repo) => ({
+                  value: repo,
+                  label: repo.split('/')[1] ?? repo,
+                  hint: repoScripts[repo]?.setup.trim() || repoScripts[repo]?.update.trim() ? 'has scripts' : undefined,
+                })),
+              ]}
+            />
+          </div>
+        )}
         <div className={rowsClass}>
           <ScriptRow
+            key={`setup-${scriptTarget}`}
             id="env-setup"
             title="Setup script"
-            line="Install dependencies and tools. It must finish: no servers (pnpm dev) here."
-            value={setupScript}
-            onChange={setSetupScript}
-            placeholder={'pnpm install\npnpm build'}
+            line={
+              scriptTarget
+                ? `Runs in ${scriptTarget.split('/')[1]}. Install its dependencies and tools; it must finish, so no servers (pnpm dev).`
+                : 'Install dependencies and tools. It must finish: no servers (pnpm dev) here.'
+            }
+            value={scriptTarget ? (repoScripts[scriptTarget]?.setup ?? '') : setupScript}
+            onChange={(value) => setScript('setup', value)}
+            placeholder={scriptExample('setup')}
           />
           <ScriptRow
+            key={`update-${scriptTarget}`}
             id="env-update"
             title="Update script"
             line="Runs after setup. Keep it quick."
-            value={updateScript}
-            onChange={setUpdateScript}
-            placeholder="pnpm install"
+            value={scriptTarget ? (repoScripts[scriptTarget]?.update ?? '') : updateScript}
+            onChange={(value) => setScript('update', value)}
+            placeholder={scriptExample('update')}
             rows={2}
           />
         </div>
