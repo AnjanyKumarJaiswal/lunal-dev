@@ -5,6 +5,7 @@ import { rateLimit } from 'express-rate-limit'
 import helmet from 'helmet'
 import { clerkEnabled, env } from './config/env.js'
 import { clerk } from './lib/clerk.js'
+import { authorizedPartiesFor, isAllowedOrigin } from './lib/origins.js'
 import { adminRoutes } from './admin/index.js'
 import { errorHandler, notFound } from './middleware/error.js'
 import { authRouter } from './routes/auth.js'
@@ -39,7 +40,7 @@ app.use('/api/devtools', devtoolsRouter)
 app.use(helmet())
 app.use(
   cors({
-    origin: env.WEB_ORIGINS,
+    origin: (origin, done) => done(null, !origin || isAllowedOrigin(origin)),
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['Authorization', 'Content-Type'],
     maxAge: 600,
@@ -84,11 +85,11 @@ app.use(
   rateLimit({ windowMs: 15 * 60_000, limit: 300, standardHeaders: 'draft-8', legacyHeaders: false }),
   (req, res, next) => (isFileSave(req) ? fileJson : isPrompt(req) ? promptJson : json)(req, res, next),
   clerkEnabled
-    ? clerkMiddleware({
+    ? clerkMiddleware((req) => ({
         clerkClient: clerk,
         // Rejects tokens minted for any other origin (the `azp` claim).
-        authorizedParties: env.WEB_ORIGINS,
-      })
+        authorizedParties: authorizedPartiesFor(req.headers.origin),
+      }))
     : // No Clerk keys: everything past this point needs a session, so say so plainly.
       (_req: express.Request, res: express.Response) => {
         res.status(503).json({ error: { code: 'auth_unavailable', message: 'Sign-in is not configured on this server.' } })
