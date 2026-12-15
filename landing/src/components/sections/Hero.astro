@@ -5,12 +5,33 @@ import DotField from '../DotField.astro'
 import Globe from '../Globe.astro'
 import Icon from '../Icon.astro'
 import AgentConfetti from '../AgentConfetti.astro'
-import { discord, tryUrl } from '../../data/site'
+import { changelog, discord, tryUrl } from '../../data/site'
+import { latest } from '../../lib/changelog'
+
+const release = latest('web')
 ---
 
 <section class="relative px-6 pt-32 max-mobile:px-4 max-mobile:pt-14" data-reveal-group="load">
   <DotField class="hero-dots absolute inset-x-0 -top-16 h-[calc(85%+4rem)] w-full" fade={0.45} data-reveal style="--rise: 0px; --dur: 1200ms" />
   <div class="relative mx-auto max-w-[72rem]">
+    {
+      release && (
+        <a
+          class="group mb-6 inline-flex h-7 items-center gap-2 rounded-full bg-surface pr-3 pl-1 text-[13px] font-medium text-body shadow-control transition-shadow duration-150 hover:shadow-control-hover max-mobile:mb-5"
+          href={`${changelog}#web-${release.version}`}
+          data-reveal
+          style="--rise: 8px; --dur: 600ms"
+        >
+          <span class="rounded-full bg-[color-mix(in_srgb,var(--dots)_22%,transparent)] px-2 py-0.5 text-[12px] text-ink">Beta</span>
+          v{release.version}
+          <span class="text-faint" aria-hidden="true">·</span>
+          <span class="text-ink">What's new</span>
+          <svg class="size-3 text-muted transition-transform duration-150 ease-smooth group-hover:translate-x-0.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 3.5 10.5 8 6 12.5" />
+          </svg>
+        </a>
+      )
+    }
     <h1
       class="max-w-[46rem] text-[clamp(2rem,4.2vw,2.75rem)] leading-[1.1] font-semibold tracking-[-0.03em] text-balance"
       data-reveal

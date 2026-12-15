@@ -8,9 +8,15 @@ export const discord = 'https://discord.gg/3jJSy3HWX9'
 // Where "Try on Web" goes. The GitHub repo until the app has a public URL.
 export const tryUrl = github
 
+// The landing page's own path, until it moves to /. Section links include it,
+// so they also work from other pages (the changelog).
+export const home = '/landing'
+export const changelog = `${home}/changelog`
+
 export const nav = [
-  { label: 'Agents', href: '#agents' },
-  { label: 'Features', href: '#features' },
-  { label: 'How it works', href: '#how' },
-  { label: 'Community', href: '#community' },
+  { label: 'Agents', href: `${home}#agents` },
+  { label: 'Features', href: `${home}#features` },
+  { label: 'How it works', href: `${home}#how` },
+  { label: 'Changelog', href: changelog },
+  { label: 'Community', href: `${home}#community` },
 ]

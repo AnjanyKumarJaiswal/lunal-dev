@@ -4,19 +4,20 @@
 import Button from './Button.astro'
 import Globe from './Globe.astro'
 import StarButton from './StarButton.astro'
-import { nav, tryUrl } from '../data/site'
+import { changelog, home, nav, tryUrl } from '../data/site'
 
 const mobileIcons: Record<string, string> = {
-  '#agents': 'M12 8V4H9 M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z M9 13v2m6-2v2M1 13v2m22-2v2',
-  '#features': 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
-  '#how': 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0Z M10 8l6 4-6 4Z',
-  '#community': 'M15 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z M17 3.5a4 4 0 0 1 0 7.5 M21 21v-2a4 4 0 0 0-3-3.9',
+  [`${home}#agents`]: 'M12 8V4H9 M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z M9 13v2m6-2v2M1 13v2m22-2v2',
+  [`${home}#features`]: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  [`${home}#how`]: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0Z M10 8l6 4-6 4Z',
+  [changelog]: 'M12 7v5l3 2 M3.05 11a9 9 0 1 1 .5 4 M3 4v5h5',
+  [`${home}#community`]: 'M15 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z M17 3.5a4 4 0 0 1 0 7.5 M21 21v-2a4 4 0 0 0-3-3.9',
 }
 ---
 
 <header class="relative z-10 px-6 max-mobile:px-4">
   <div class="mx-auto grid h-16 max-w-[72rem] grid-cols-[1fr_auto_1fr] items-center gap-4 max-mobile:grid-cols-[1fr_auto] max-narrow:gap-2">
-    <a class="inline-flex items-center gap-2 justify-self-start text-[16px] font-semibold tracking-[-0.01em] text-ink" href="/landing" aria-label="Lunal home">
+    <a class="inline-flex items-center gap-2 justify-self-start text-[16px] font-semibold tracking-[-0.01em] text-ink" href={home} aria-label="Lunal home">
       <img class="rounded-[0.45rem]" src="/logo-128.png" alt="" width="28" height="28" />
       <span>Lunal</span>
     </a>

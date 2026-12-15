@@ -1,0 +1,93 @@
+---
+import Base from '../../layouts/Base.astro'
+import { formatDate, isPrerelease, releases } from '../../lib/changelog'
+import { github } from '../../data/site'
+
+const names = { web: 'Web', cli: 'CLI' }
+---
+
+<Base title="Changelog · Lunal" description="What's new in Lunal: every release of the web app and the CLI.">
+  <section class="px-6 pt-24 pb-8 max-mobile:px-4 max-mobile:pt-14" data-reveal-group="load">
+    <div class="mx-auto max-w-[72rem]">
+    <h1 class="text-[clamp(2rem,4.2vw,2.75rem)] leading-[1.1] font-semibold tracking-[-0.03em]" data-reveal style="--rise: 16px; --dur: 700ms">
+      Changelog
+    </h1>
+    <p class="mt-4 max-w-[36rem] text-[16px] text-pretty text-body" data-reveal style="--rise: 10px; --delay: 110ms">
+      What's new in Lunal. Every release of the web app and the CLI, newest first. Follow along on <a
+        class="text-ink underline decoration-border-strong underline-offset-[3px] hover:decoration-ink"
+        href={github}
+        target="_blank"
+        rel="noopener">GitHub</a
+      >.
+    </p>
+
+    <ol class="mt-16 max-mobile:mt-12">
+      {
+        releases.map((release) => (
+          <li
+            id={`${release.product}-${release.version}`}
+            class="grid grid-cols-[12rem_1fr] gap-8 border-t border-border py-10 max-tablet:grid-cols-1 max-tablet:gap-3"
+            data-reveal
+            style="--rise: 12px"
+          >
+            <div class="flex flex-col gap-2 text-[13.5px] text-muted max-tablet:flex-row max-tablet:items-center max-tablet:gap-3">
+              <time datetime={release.date}>{formatDate(release.date)}</time>
+              <span class="w-fit rounded-full bg-tray px-2 py-0.5 text-[12px] font-medium text-body shadow-hairline">{names[release.product]}</span>
+            </div>
+            <div class="max-w-[40rem]">
+              <h2 class="flex items-center gap-2.5 text-[22px] leading-tight font-semibold tracking-[-0.02em]">
+                <a class="hover:underline hover:decoration-border-strong hover:underline-offset-4" href={`#${release.product}-${release.version}`}>
+                  {release.version}
+                </a>
+                {isPrerelease(release.version) && (
+                  <span class="rounded-full bg-[color-mix(in_srgb,var(--dots)_22%,transparent)] px-2 py-0.5 text-[12px] font-medium tracking-normal text-ink">
+                    Beta
+                  </span>
+                )}
+              </h2>
+              <div class="release mt-3 text-[15.5px] leading-[1.65] text-body">
+                {release.summary.map((paragraph) => <p set:html={paragraph} />)}
+                {release.items.length > 0 && (
+                  <ul>
+                    {release.items.map((item) => <li set:html={item} />)}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </li>
+        ))
+      }
+    </ol>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .release :global(p + p),
+  .release :global(p + ul) {
+    margin-top: 0.75rem;
+  }
+  .release :global(ul) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding-left: 1.1rem;
+    list-style: disc;
+  }
+  .release :global(li::marker) {
+    color: var(--faint);
+  }
+  .release :global(code) {
+    padding: 0.1rem 0.35rem;
+    border-radius: 0.375rem;
+    background: var(--tray);
+    box-shadow: inset 0 0 0 0.5px var(--border);
+    font-size: 0.88em;
+  }
+  .release :global(a) {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--border-strong);
+    text-underline-offset: 3px;
+  }
+</style>
