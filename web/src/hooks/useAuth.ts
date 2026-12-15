@@ -3,6 +3,7 @@ import { useAuth as useClerkAuth, useClerk } from "@clerk/react";
 // classic custom-flow hooks, still supported in v6.
 import { useSignIn, useSignUp } from "@clerk/react/legacy";
 import { useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { GET_ME_QUERY_KEY, type MeUser } from "@/hooks/useMe";
@@ -49,6 +50,22 @@ const isExistingIdentifier = (code?: string) =>
 
 const isSessionExists = (code?: string) => code === "session_exists";
 
+// Second factors we can finish with a plain 6-digit code. Clerk's "client trust"
+// (a sign-in from an unrecognised device) uses email_code.
+type SecondFactorStrategy = "email_code" | "phone_code" | "totp";
+const SECOND_FACTOR_ORDER: SecondFactorStrategy[] = [
+  "email_code",
+  "phone_code",
+  "totp",
+];
+const SECOND_FACTOR_MESSAGE: Record<SecondFactorStrategy, string> = {
+  email_code:
+    "We sent a 6-digit code to your email. Enter it below to finish signing in.",
+  phone_code:
+    "We sent a 6-digit code by text message. Enter it below to finish signing in.",
+  totp: "Enter the 6-digit code from your authenticator app to finish signing in.",
+};
+
 export function useAuth() {
   const { signIn, isLoaded, setActive } = useSignIn();
   const { signUp, isLoaded: isSignUpLoaded } = useSignUp();
@@ -57,6 +74,8 @@ export function useAuth() {
   const { isSignedIn } = useClerkAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  // The second factor (if any) the in-flight sign-in is waiting on.
+  const secondFactorRef = useRef<SecondFactorStrategy | null>(null);
 
   const goToDashboard = () => {
     navigate("/dashboard", { replace: true });
@@ -126,6 +145,39 @@ export function useAuth() {
     navigate("/dashboard", { replace: true });
     return true;
   };
+
+  // Password accepted but Clerk wants one more step (new-device "client trust"
+  // or a second factor): pick a code-based factor, send it, and hand back to the
+  // caller to collect the code (see verifySignInCode).
+  const beginSecondFactor = async (
+    attempt: NonNullable<typeof signIn>,
+  ): Promise<EmailAuthResult> => {
+    const supported = attempt.supportedSecondFactors ?? [];
+    const strategy = SECOND_FACTOR_ORDER.find((candidate) =>
+      supported.some((factor) => factor.strategy === candidate),
+    );
+
+    if (!strategy) {
+      return {
+        ok: false,
+        message:
+          "This sign-in needs a verification method Lunal doesn't support yet. Try Google or GitHub.",
+      };
+    }
+
+    secondFactorRef.current = strategy;
+    // An authenticator app has nothing to send.
+    if (strategy !== "totp") await attempt.prepareSecondFactor({ strategy });
+
+    return {
+      ok: true,
+      status: "verify_code",
+      message: SECOND_FACTOR_MESSAGE[strategy],
+    };
+  };
+
+  const needsSecondFactor = (status: string | null | undefined) =>
+    status === "needs_client_trust" || status === "needs_second_factor";
 
   // Email the user a 6-digit verification code to finish signup. The code is
   // confirmed later via verifyEmailCode().
@@ -229,6 +281,10 @@ export function useAuth() {
         return { ok: true, status: "signed_in" };
       }
 
+      if (needsSecondFactor(signInAttempt.status)) {
+        return await beginSecondFactor(signIn);
+      }
+
       return {
         ok: false,
         message: "Additional verification is required for this sign-in.",
@@ -316,6 +372,10 @@ export function useAuth() {
         };
       }
 
+      if (needsSecondFactor(signInAttempt.status)) {
+        return await beginSecondFactor(signIn);
+      }
+
       return {
         ok: false,
         message: "Additional verification is required for this sign-in.",
@@ -382,6 +442,52 @@ export function useAuth() {
       return {
         ok: false,
         message: clerkError.message || "Invalid or expired verification code.",
+      };
+    }
+  };
+
+  // Finish a sign-in that was waiting on a second factor / client-trust code.
+  const verifySignInCode = async (code: string): Promise<EmailAuthResult> => {
+    const strategy = secondFactorRef.current;
+    if (!isLoaded || !signIn || !strategy) {
+      return { ok: false, message: "Sign-in expired. Please start again." };
+    }
+
+    try {
+      const attempt = await signIn.attemptSecondFactor({ strategy, code });
+
+      if (attempt.status === "complete") {
+        await activateSession(attempt.createdSessionId);
+        return { ok: true, status: "signed_in" };
+      }
+
+      return { ok: false, message: "That code didn't work. Please try again." };
+    } catch (error: unknown) {
+      const clerkError = getClerkError(error);
+      return {
+        ok: false,
+        message: clerkError.message || "Invalid or expired verification code.",
+      };
+    }
+  };
+
+  const resendSignInCode = async (): Promise<EmailAuthResult> => {
+    const strategy = secondFactorRef.current;
+    if (!isLoaded || !signIn || !strategy) {
+      return { ok: false, message: "Sign-in expired. Please start again." };
+    }
+
+    try {
+      if (strategy !== "totp") await signIn.prepareSecondFactor({ strategy });
+      return {
+        ok: true,
+        status: "verify_code",
+        message: SECOND_FACTOR_MESSAGE[strategy],
+      };
+    } catch (error: unknown) {
+      return {
+        ok: false,
+        message: getClerkError(error).message || "Unable to resend the code.",
       };
     }
   };
@@ -471,6 +577,8 @@ export function useAuth() {
     loginWithEmailPassword,
     resendEmailVerification,
     verifyEmailCode,
+    verifySignInCode,
+    resendSignInCode,
     sendPasswordResetCode,
     resetPassword,
     logout,

@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { clerkEnabled, env } from '../config/env.js'
 import { clerk } from '../lib/clerk.js'
 import { HttpError } from '../lib/http-error.js'
+import { authorizedPartiesFor, isAllowedOrigin } from '../lib/origins.js'
 import { prisma } from '../lib/prisma.js'
 import { callDaemon, followDaemon, notifyDaemon, waitForDaemon } from './daemon-gateway.js'
 import { ensureDaemon } from './daemon-service.js'
@@ -112,11 +113,11 @@ const fail = (socket: WebSocket, message: string) => {
 }
 
 /** Same checks as requireAuth, for a token that didn't come in a header. */
-const authenticate = async (token: string) => {
+const authenticate = async (token: string, origin?: string) => {
   if (!clerkEnabled) return null
   const state = await clerk.authenticateRequest(
     new Request('http://localhost/api/terminal', { headers: { authorization: `Bearer ${token}` } }),
-    { authorizedParties: env.WEB_ORIGINS, acceptsToken: 'session_token' },
+    { authorizedParties: authorizedPartiesFor(origin), acceptsToken: 'session_token' },
   )
   const auth = state.toAuth()
   if (!auth?.isAuthenticated || !auth.userId) return null
@@ -295,7 +296,7 @@ const createShell = (userId: string, taskId: string, id: string, cols: number, r
   return shell
 }
 
-const handleConnection = (socket: WebSocket, taskId: string) => {
+const handleConnection = (socket: WebSocket, taskId: string, origin?: string) => {
   /** The shell this browser is attached to. */
   let attached: Shell | null = null
   let starting = false
@@ -343,7 +344,7 @@ const handleConnection = (socket: WebSocket, taskId: string) => {
 
   const start = async (token: string, terminal: string, cols: number, rows: number) => {
     starting = true
-    const user = await authenticate(token).catch(() => null)
+    const user = await authenticate(token, origin).catch(() => null)
     clearTimeout(authTimer)
     if (!user) return fail(socket, 'Sign in again to use the terminal.')
 
@@ -413,12 +414,12 @@ export const createTerminalServer = () => {
     const match = PATH.exec(req.url?.split('?')[0] ?? '')
     if (!match) return false
     // Cross-site WebSocket hijacking: only our own web origins may connect.
-    if (!req.headers.origin || !env.WEB_ORIGINS.includes(req.headers.origin)) {
+    if (!isAllowedOrigin(req.headers.origin)) {
       socket.write('HTTP/1.1 403 Forbidden\r\n\r\n')
       socket.destroy()
       return true
     }
-    wss.handleUpgrade(req, socket, head, (ws) => handleConnection(ws, match[1]!))
+    wss.handleUpgrade(req, socket, head, (ws) => handleConnection(ws, match[1]!, req.headers.origin))
     return true
   }
 

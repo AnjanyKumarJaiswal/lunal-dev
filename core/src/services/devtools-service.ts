@@ -8,6 +8,7 @@ import cors from 'cors'
 import express, { Router } from 'express'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import { env } from '../config/env.js'
+import { isAllowedOrigin } from '../lib/origins.js'
 
 /*
  * DevTools for previews, built on Chii's two front-end pieces:
@@ -113,7 +114,7 @@ export const createDevtoolsServer = () => {
     const [, token] = match as unknown as [string, string, string]
     const origin = req.headers.origin
     const host = req.headers.host
-    const ours = !!origin && (env.WEB_ORIGINS.includes(origin) || (!!host && new URL(origin).host === host))
+    const ours = !!origin && (isAllowedOrigin(origin) || (!!host && new URL(origin).host === host))
     if (!ours) {
       reject(socket, '403 Forbidden')
       return true
@@ -219,7 +220,7 @@ for (const [file, source] of patchedFiles) {
 devtoolsRouter.use('/ui/:version', express.static(join(chiiPublic, 'front_end'), { maxAge: '1d', index: false }))
 
 /** The pages connected under a token, newest first. The token is the credential. */
-devtoolsRouter.get('/:token/targets', cors({ origin: env.WEB_ORIGINS }), (req, res) => {
+devtoolsRouter.get('/:token/targets', cors({ origin: (o, done) => done(null, !o || isAllowedOrigin(o)) }), (req, res) => {
   const { token } = req.params
   if (!TOKEN.test(token)) return void res.status(404).end()
   res.setHeader('Cache-Control', 'no-store')
