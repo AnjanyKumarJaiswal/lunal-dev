@@ -64,8 +64,19 @@ const formOf = (provider: Connector, fields: unknown) => {
  * an `export NAME=` / `NAME=` in front. Login files (JSON) are left whole.
  */
 export const cleanSecret = (value: string) => {
-  const trimmed = value.trim()
+  let trimmed = value.trim()
   if (trimmed.startsWith('{')) return trimmed
+  // `claude setup-token` prints "Store this token securely…" right after the token: a paste of
+  // both would glue that onto it once the line break goes, so it's cut off first (as lunal-cli does).
+  const token = trimmed.indexOf('sk-ant-oat')
+  if (token >= 0) {
+    const after = trimmed.slice(token).search(/store this token/i)
+    // A token is letters, digits, - and _: a closing quote from `NAME="…"` isn't part of it.
+    trimmed = trimmed
+      .slice(token, after < 0 ? undefined : token + after)
+      .trim()
+      .replace(/['"`;]+$/, '')
+  }
   return trimmed
     // Only names that look like environment variables (ANTHROPIC_API_KEY=), so a key with `=` in it stays whole.
     .replace(/^(?:export\s+)?[A-Z][A-Z0-9]*_[A-Z0-9_]*\s*=\s*(?=\S)/, '')
