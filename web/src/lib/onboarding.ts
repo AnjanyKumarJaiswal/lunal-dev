@@ -1,8 +1,6 @@
 import type { GithubStatus } from '@/hooks/useGithub'
 import type { Credential, CredentialKind } from '@/hooks/useProviders'
 
-export type StepId = 'sandbox' | 'github' | 'agent'
-
 export interface OnboardingProgress {
   sandbox: boolean
   github: boolean
@@ -17,5 +15,3 @@ export function onboardingProgress(credentials: Credential[], github: GithubStat
     agent: valid('AGENT'),
   }
 }
-
-export const ONBOARDING_STEPS: StepId[] = ['sandbox', 'github', 'agent']

@@ -167,7 +167,7 @@ export default function NewTaskPage() {
               title="Almost ready"
               description={`Before your first task, ${missing.join(', ')}.`}
             >
-              <Link to="/setup" className={buttonClass({ variant: 'primary', size: 'sm' })}>
+              <Link to="/onboarding" className={buttonClass({ variant: 'primary', size: 'sm' })}>
                 Finish setup <IconArrowRight />
               </Link>
             </EmptyState>

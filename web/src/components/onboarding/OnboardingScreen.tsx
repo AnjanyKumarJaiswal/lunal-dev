@@ -67,7 +67,14 @@ const COPY: Record<StepId, { title: string; subtitle: string }> = {
  * star on the repo. It reopens where it was left (GitHub sends you away and
  * back) until it's finished.
  */
-export default function OnboardingScreen({ me }: { me: MeUser }) {
+export default function OnboardingScreen({
+  me,
+  onFinished,
+}: {
+  me: MeUser
+  /** After the last step. Unset where finishing simply reveals the app (the gate for new accounts). */
+  onFinished?: () => void
+}) {
   const location = useLocation()
   const clerk = useClerk()
   const background = useBackground()
@@ -109,6 +116,7 @@ export default function OnboardingScreen({ me }: { me: MeUser }) {
         if (heardFrom !== me.heardFrom) await save.mutateAsync({ heardFrom })
       } else if (current === 'star') {
         await save.mutateAsync({ complete: true })
+        onFinished?.()
         return
       }
       go(STEPS[index + 1]!)

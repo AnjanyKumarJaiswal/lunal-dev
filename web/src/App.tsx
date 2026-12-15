@@ -16,7 +16,7 @@ import IntegrationsSettings from '@/pages/settings/IntegrationsSettings'
 import PlanSettings from '@/pages/settings/PlanSettings'
 import GithubSettingsPage from '@/components/settings/GithubSettings'
 import SandboxesSettings from '@/pages/settings/SandboxesSettings'
-import SetupPage from '@/pages/SetupPage'
+import OnboardingPage from '@/pages/OnboardingPage'
 import TaskPage from '@/pages/TaskPage'
 
 /** The old Connections page's links land on the settings page that took its place. */
@@ -49,6 +49,16 @@ export default function App() {
         }
       />
       <Route
+        path="/onboarding"
+        element={
+          <ProtectedRoute>
+            <OnboardingPage />
+          </ProtectedRoute>
+        }
+      />
+      {/* The old setup page's links. */}
+      <Route path="/setup" element={<Navigate to="/onboarding" replace />} />
+      <Route
         path="/github/callback"
         element={
           <ProtectedRoute skipOnboarding>
@@ -63,7 +73,6 @@ export default function App() {
           </ProtectedRoute>
         }
       >
-        <Route path="/setup" element={<SetupPage />} />
         <Route path="/tasks/new" element={<NewTaskPage />} />
         <Route path="/tasks/:taskId" element={<TaskPage />} />
         <Route path="/environments" element={<EnvironmentsPage />} />
