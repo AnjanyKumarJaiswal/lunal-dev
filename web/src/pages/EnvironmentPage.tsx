@@ -855,7 +855,7 @@ function FolderDialog({
       onClose={onClose}
       width="sm"
       title="Add folder"
-      description="Give a folder of a repo its own scripts, run inside that folder."
+      description="Scripts of its own for a path in a repo, run inside it."
       footer={
         <>
           <Button variant="ghost" size="sm" onClick={onClose}>
@@ -888,20 +888,20 @@ function FolderDialog({
           </div>
         )}
         <div>
-          <p className="mb-1.5 text-[12.5px] font-medium text-fg-muted">Folder</p>
+          <p className="mb-1.5 text-[12.5px] font-medium text-fg-muted">Path</p>
           <input
             autoFocus
             value={folder}
             onChange={(event) => setFolder(event.target.value)}
-            placeholder="core"
+            placeholder="apps/web"
             spellCheck={false}
-            aria-label="Folder in the repo"
+            aria-label="Path in the repo"
             className={fieldClass('md', 'font-mono text-[13px]')}
           />
           {folder.trim() && !valid ? (
-            <p className="mt-1.5 text-[12px] text-danger">A folder inside the repo, like core or apps/web.</p>
+            <p className="mt-1.5 text-[12px] text-danger">A path inside the repo, like core or apps/web.</p>
           ) : (
-            <p className="mt-1.5 text-[12px] text-fg-subtle">Like core or apps/web. Leave empty for the whole repo.</p>
+            <p className="mt-1.5 text-[12px] text-fg-subtle">From the repo’s root, like core or apps/web. Leave empty for the whole repo.</p>
           )}
         </div>
       </form>
