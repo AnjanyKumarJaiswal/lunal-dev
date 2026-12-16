@@ -21,6 +21,29 @@ const MAX_TABS = 5
 /** The longest wait between tries to reconnect (the shell keeps running on the server). */
 const MAX_RETRY_WAIT_MS = 10_000
 
+/**
+ * Someone clicked or typed on the page this recently: a reconnect may bring
+ * back a sandbox Lunal saved and removed while idle. Without it, a terminal
+ * left open would wake the sandbox again every time it's put to sleep.
+ */
+const ACTIVE_MS = 2 * 60_000
+let lastActivity = Date.now()
+/** Sessions waiting to reconnect, tried again the moment someone's back. */
+const onActivity = new Set<() => void>()
+if (typeof window !== 'undefined') {
+  for (const type of ['pointerdown', 'keydown'] as const) {
+    window.addEventListener(
+      type,
+      () => {
+        const wasAway = Date.now() - lastActivity > ACTIVE_MS
+        lastActivity = Date.now()
+        if (wasAway) for (const retry of [...onActivity]) retry()
+      },
+      { capture: true, passive: true },
+    )
+  }
+}
+
 /** Terminals whose tab was closed on purpose: their shells are killed, not just detached. */
 const killed = new Set<string>()
 
@@ -362,6 +385,8 @@ function TerminalSession({
     socket.binaryType = 'arraybuffer'
     let closedByUs = false
     let retryTimer: ReturnType<typeof setTimeout> | undefined
+    /** This session's waiting retry, as registered for "someone's back". */
+    let retryNow: (() => void) | null = null
 
     const sendJson = (message: object) => {
       if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
@@ -369,7 +394,7 @@ function TerminalSession({
 
     socket.onopen = async () => {
       const token = await getAuthToken()
-      sendJson({ type: 'auth', token: token ?? '', terminal: sid, cols: term.cols, rows: term.rows })
+      sendJson({ type: 'auth', token: token ?? '', terminal: sid, cols: term.cols, rows: term.rows, wake: Date.now() - lastActivity < ACTIVE_MS })
     }
     socket.onmessage = (event) => {
       if (event.data instanceof ArrayBuffer) {
@@ -413,11 +438,17 @@ function TerminalSession({
       onStatusRef.current({ state: 'connecting' })
       const wait = retries.current === 0 ? 0 : Math.min(500 * 2 ** retries.current, MAX_RETRY_WAIT_MS)
       retries.current++
-      retryTimer = setTimeout(() => {
+      const retry = () => {
+        clearTimeout(retryTimer)
+        onActivity.delete(retry)
+        retryNow = null
         retryRef.current = null
         onRestartRef.current()
-      }, wait)
+      }
+      retryNow = retry
+      retryTimer = setTimeout(retry, wait)
       retryRef.current = { timer: retryTimer }
+      onActivity.add(retry)
     }
 
     const input = term.onData((data) => {
@@ -444,6 +475,7 @@ function TerminalSession({
       closedByUs = true
       clearTimeout(retryTimer)
       retryRef.current = null
+      if (retryNow) onActivity.delete(retryNow)
       // Closing the socket only detaches the shell; a killed tab says so first.
       if (killed.delete(sid)) sendJson({ type: 'close' })
       clearTimeout(resizeTimer)

@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import type { AccessMode, RequestReply, RunState } from '@lunal/shared'
+import { retryWhileWaking, wakingRetryDelay } from '@/lib/waking'
 import api from '@/lib/api'
 import type { Sandbox } from '@/hooks/useProviders'
 import type { AttachmentInfo, AttachmentPayload } from '@/components/tasks/Attachments'
@@ -535,7 +536,8 @@ const taskDirQuery = (taskId: string, path: string) => ({
   queryKey: [...taskFilesKey(taskId), 'dir', path],
   queryFn: async () => (await api.get(`/tasks/${taskId}/files`, { params: { path } })).data.data as DirListing,
   staleTime: 15_000,
-  retry: false,
+  retry: retryWhileWaking,
+  retryDelay: wakingRetryDelay,
 })
 
 export const useTaskDir = (taskId: string, path: string, enabled = true) => useQuery({ ...taskDirQuery(taskId, path), enabled })
@@ -559,7 +561,8 @@ export const useTaskFile = (taskId: string, path: string | null) =>
     queryFn: async () => (await api.get(`/tasks/${taskId}/files/content`, { params: { path } })).data.data as FileContent,
     enabled: path !== null,
     staleTime: 15_000,
-    retry: false,
+    retry: retryWhileWaking,
+    retryDelay: wakingRetryDelay,
   })
 
 export const useSaveTaskFile = (taskId: string) => {
@@ -643,7 +646,8 @@ export const useGitFile = (taskId: string, path: string, ref: 'HEAD' | 'index', 
     queryFn: async () => (await api.get(`/tasks/${taskId}/git/file`, { params: { path, ref } })).data.data as GitFileVersion,
     enabled,
     staleTime: 10_000,
-    retry: false,
+    retry: retryWhileWaking,
+    retryDelay: wakingRetryDelay,
   })
 
 /** Git actions refresh the changes and the history. */
@@ -710,7 +714,8 @@ export const useFileSearch = (taskId: string, params: SearchParams | null) =>
     queryFn: async () => (await api.get(`/tasks/${taskId}/files/search`, { params, ...SLOW })).data.data as SearchResults,
     enabled: !!params?.query,
     staleTime: 5_000,
-    retry: false,
+    retry: retryWhileWaking,
+    retryDelay: wakingRetryDelay,
     placeholderData: (previous) => previous,
   })
 

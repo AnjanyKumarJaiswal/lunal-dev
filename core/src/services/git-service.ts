@@ -2,6 +2,7 @@ import { posix } from 'node:path'
 import { z } from 'zod'
 import { badRequest, conflict, HttpError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
+import { taskSandbox } from './task-service.js'
 import { callSandbox } from './daemon-service.js'
 import { getRepoAccess } from './github-service.js'
 import { authEnv, quote, sandboxRepos, tail, type SandboxRepo } from './repo-service.js'
@@ -21,11 +22,9 @@ const taskRepos = async (userId: string, taskId: string, options: { forWrite?: b
   const task = await prisma.task.findFirst({ where: { id: taskId, userId }, include: { sandbox: true } })
   if (!task) throw new HttpError(404, 'not_found', 'Task not found.')
   if (options.forWrite && task.status === 'RUNNING') throw conflict('task_running', 'Wait for the task to finish first.')
-  const sandbox = task.sandbox
-  if (!sandbox?.repoPath) throw conflict('no_files', 'The repo isn’t cloned yet.')
-  if (sandbox.status === 'TERMINATED' || sandbox.status === 'ERROR') {
-    throw conflict('sandbox_not_running', 'This task’s sandbox has shut down. Send a message to start a new one.')
-  }
+  // Saved and removed while idle: brought back, work and all.
+  const sandbox = task.sandbox && task.sandbox.status !== 'TERMINATED' && task.sandbox.status !== 'ERROR' ? task.sandbox : await taskSandbox(userId, taskId)
+  if (!sandbox.repoPath) throw conflict('no_files', 'The repo isn’t cloned yet.')
   return { sandboxId: sandbox.id, root: sandbox.repoPath, repos: sandboxRepos(sandbox) }
 }
 

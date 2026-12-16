@@ -451,7 +451,10 @@ const setPhase = async (messageId: string, phase: string) => {
 }
 
 /** The task's live sandbox, made if it has none or the provider discarded the old one. */
-const ensureSandbox = async (userId: string, task: Task, messageId: string): Promise<Sandbox> => {
+/** Says what setup is doing: on the message being answered, or nowhere when nobody's waiting on one. */
+type Phase = (phase: string) => Promise<unknown>
+
+const ensureSandbox = async (userId: string, task: Task, phase: Phase): Promise<Sandbox> => {
   if (task.sandboxId) {
     // Its daemon is connected: it's up, without asking the provider (a slow call on every message).
     if (daemonStatus(task.sandboxId).connected) {
@@ -466,7 +469,7 @@ const ensureSandbox = async (userId: string, task: Task, messageId: string): Pro
     if (current && (current.status === 'RUNNING' || current.status === 'STOPPED')) return current
   }
 
-  await setPhase(messageId, 'Starting sandbox')
+  await phase('Starting sandbox')
   const environment = task.environmentId ? await prisma.environment.findUnique({ where: { id: task.environmentId } }) : null
   const sandbox = await createSandbox(userId, {
     credentialId: task.sandboxCredentialId,
@@ -485,8 +488,8 @@ const ensureSandbox = async (userId: string, task: Task, messageId: string): Pro
  * sandbox was deleted unused, so the agent picks up where it left off; else
  * new clones, and the agent starts its sessions over.
  */
-const prepareWork = async (userId: string, task: Task, sandbox: Sandbox, messageId: string) => {
-  const ready = await getWorkReady(userId, task, sandbox, messageId)
+const prepareWork = async (userId: string, task: Task, sandbox: Sandbox, phase: Phase) => {
+  const ready = await getWorkReady(userId, task, sandbox, phase)
   // Each repo's own variables, as a .env in its folder (the shared ones are set on the sandbox).
   const environment = task.environmentId ? await prisma.environment.findUnique({ where: { id: task.environmentId } }) : null
   const varsByRepo = environment ? repoEnvironmentVars(environment) : {}
@@ -494,9 +497,9 @@ const prepareWork = async (userId: string, task: Task, sandbox: Sandbox, message
   return ready
 }
 
-const getWorkReady = async (userId: string, task: Task, sandbox: Sandbox, messageId: string) => {
+const getWorkReady = async (userId: string, task: Task, sandbox: Sandbox, phase: Phase) => {
   if (task.snapshotId && snapshotsEnabled) {
-    await setPhase(messageId, 'Restoring your work')
+    await phase('Restoring your work')
     try {
       const restored = await restoreSnapshot(userId, task, sandbox.id, task.snapshotId)
       await prisma.$transaction([
@@ -514,7 +517,7 @@ const getWorkReady = async (userId: string, task: Task, sandbox: Sandbox, messag
   // A fresh sandbox has none of the agent's sessions.
   await prisma.taskChat.updateMany({ where: { taskId: task.id }, data: { agentSessionId: null } })
   const repos = taskRepos(task)
-  await setPhase(messageId, repos.length === 1 ? `Cloning ${repos[0]!.fullName}` : `Cloning ${repos.length} repositories`)
+  await phase(repos.length === 1 ? `Cloning ${repos[0]!.fullName}` : `Cloning ${repos.length} repositories`)
   return prepareRepos(userId, sandbox.id, repos)
 }
 
@@ -568,30 +571,82 @@ const missedPrompts = async (chatId: string, before: string) => {
   return missed
 }
 
+/**
+ * Gets the task's sandbox ready to work in: made (or woken) if needed, its
+ * work restored or cloned, git signed in, the environment's scripts run, and
+ * what was running brought back. One at a time per task.
+ */
+const readyTaskSandbox = (userId: string, taskId: string, phase: Phase) =>
+  oneAtATime(taskId, async () => {
+    // Read inside the queue: a chat set up just before may have made the sandbox.
+    const task = await findTask(userId, taskId)
+    const sandbox = await ensureSandbox(userId, task, phase)
+    // Only said when it isn't connected already (a follow-up's sandbox usually is).
+    if (!daemonStatus(sandbox.id).connected) await phase('Connecting to the sandbox')
+    await ensureDaemon(userId, sandbox.id)
+    // A sandbox new to the task: its work comes back (or is cloned), and then its terminals.
+    const fresh = !sandboxRepos(sandbox).length
+    const ready = fresh ? await prepareWork(userId, task, sandbox, phase) : sandbox
+    // git logs in to GitHub by itself here (for a push from the terminal or by the agent).
+    await ensureGitLogin(userId, ready)
+    // The environment's setup and update scripts, unless they've already run here as they are now.
+    const environment = task.environmentId ? await prisma.environment.findUnique({ where: { id: task.environmentId } }) : null
+    await runEnvironmentScripts(userId, ready, environment, phase)
+    // What was running before: the saved terminals, then the start scripts (dev servers). Never fails the run.
+    if (fresh) await reopenTerminals(userId, taskId, ready).catch((error: unknown) => console.warn('[task] terminals', taskId, error))
+    await runStartScripts(userId, taskId, ready, environment).catch((error: unknown) => console.warn('[task] start scripts', taskId, error))
+    return ready
+  })
+
+/** Sandboxes being brought back for the panels, by task: one at a time, shared by whoever asks. */
+const waking = new Map<string, Promise<Sandbox>>()
+/** A wake that failed, kept a minute so the panels asking again get its reason instead of starting another. */
+const wakeFailed = new Map<string, { error: unknown; at: number }>()
+const WAKE_FAILED_MS = 60_000
+
+/**
+ * For the file tree, git, the terminal, the desktop and previews: the task's
+ * sandbox, brought back if Lunal saved and removed it while idle (or the
+ * provider ended it), exactly as a message would, minus the agent. A paused
+ * one is left for the caller's own call to wake. Throws for a task that has
+ * never had a sandbox: its first message makes one.
+ *
+ * Bringing one back takes a while: with `wait`, this waits for it; without,
+ * it starts it and answers `sandbox_waking` at once, for the browser to ask
+ * again shortly.
+ */
+export const taskSandbox = async (userId: string, taskId: string, options: { wait?: boolean } = {}): Promise<Sandbox> => {
+  const task = await prisma.task.findFirst({ where: { id: taskId, userId }, include: { sandbox: true } })
+  if (!task) throw notFoundError('Task not found.')
+  const sandbox = task.sandbox
+  if (sandbox && sandbox.status !== 'TERMINATED' && sandbox.status !== 'ERROR') return sandbox
+  if (!task.sandboxId && !task.snapshotId) throw conflict('no_sandbox', 'This task has no sandbox yet. Send a message to start one.')
+  let wake = waking.get(taskId)
+  if (!wake) {
+    const failed = wakeFailed.get(taskId)
+    if (failed && Date.now() - failed.at < WAKE_FAILED_MS) {
+      throw failed.error instanceof HttpError ? failed.error : conflict('sandbox_wake_failed', 'Couldn’t start your sandbox. Send a message to try again.')
+    }
+    // Queued behind a message's setup that may be bringing it back already: then it's just there.
+    wake = readyTaskSandbox(userId, taskId, async () => {}).finally(() => waking.delete(taskId))
+    waking.set(taskId, wake)
+    wake.then(
+      () => wakeFailed.delete(taskId),
+      (error: unknown) => {
+        wakeFailed.set(taskId, { error, at: Date.now() })
+        console.warn('[task] wake failed', taskId, error instanceof HttpError ? error.message : error)
+      },
+    )
+  }
+  if (options.wait) return wake
+  throw conflict('sandbox_waking', 'Waking your sandbox…')
+}
+
 const runSetup = async (userId: string, taskId: string, chatId: string, messageId: string, promptMessage: { id: string; content: string }, access: AccessMode) => {
   const prompt = promptMessage.content
   const startedAt = Date.now()
   try {
-    const sandbox = await oneAtATime(taskId, async () => {
-      // Read inside the queue: a chat set up just before may have made the sandbox.
-      const task = await findTask(userId, taskId)
-      const sandbox = await ensureSandbox(userId, task, messageId)
-      // Only said when it isn't connected already (a follow-up's sandbox usually is).
-      if (!daemonStatus(sandbox.id).connected) await setPhase(messageId, 'Connecting to the sandbox')
-      await ensureDaemon(userId, sandbox.id)
-      // A sandbox new to the task: its work comes back (or is cloned), and then its terminals.
-      const fresh = !sandboxRepos(sandbox).length
-      const ready = fresh ? await prepareWork(userId, task, sandbox, messageId) : sandbox
-      // git logs in to GitHub by itself here (for a push from the terminal or by the agent).
-      await ensureGitLogin(userId, ready)
-      // The environment's setup and update scripts, unless they've already run here as they are now.
-      const environment = task.environmentId ? await prisma.environment.findUnique({ where: { id: task.environmentId } }) : null
-      await runEnvironmentScripts(userId, ready, environment, (phase) => setPhase(messageId, phase))
-      // What was running before: the saved terminals, then the start scripts (dev servers). Never fails the run.
-      if (fresh) await reopenTerminals(userId, taskId, ready).catch((error: unknown) => console.warn('[task] terminals', taskId, error))
-      await runStartScripts(userId, taskId, ready, environment).catch((error: unknown) => console.warn('[task] start scripts', taskId, error))
-      return ready
-    })
+    const sandbox = await readyTaskSandbox(userId, taskId, (phase) => setPhase(messageId, phase))
     // Read again: the model and effort may have changed with this message.
     const task = await findTask(userId, taskId)
     const chat = await findChat(taskId, chatId)

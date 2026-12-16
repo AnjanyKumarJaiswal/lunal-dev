@@ -11,6 +11,7 @@ import { prisma } from '../lib/prisma.js'
 import { callDaemon, daemonStatus, followDaemon, notifyDaemon, waitForDaemon } from './daemon-gateway.js'
 import { ensureDaemon } from './daemon-service.js'
 import { sandboxToucher, withSandboxAwake } from './sandbox-service.js'
+import { taskSandbox } from './task-service.js'
 import { getOrProvisionUser } from './user-service.js'
 
 /*
@@ -32,7 +33,9 @@ import { getOrProvisionUser } from './user-service.js'
  * the first message and is verified exactly like an HTTP request's.
  *
  * Client → server (text, JSON):
- *   { type: 'auth', token, terminal, cols, rows }   first message, within AUTH_TIMEOUT_MS
+ *   { type: 'auth', token, terminal, cols, rows, wake? }   first message, within AUTH_TIMEOUT_MS;
+ *                                                  wake: the person is active, so a sandbox Lunal saved and
+ *                                                  removed may be brought back (else a reconnect leaves it be)
  *   { type: 'input', data }                         keystrokes / paste
  *   { type: 'resize', cols, rows }
  *   { type: 'close' }                               kill the shell (closing the socket only detaches)
@@ -56,7 +59,7 @@ const DETACHED_TTL_MS = 8 * 60 * 60_000
 
 const size = { cols: z.number().int().min(10).max(500), rows: z.number().int().min(5).max(200) }
 const clientMessage = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('auth'), token: z.string().min(1).max(8192), terminal: z.uuid(), ...size }),
+  z.object({ type: z.literal('auth'), token: z.string().min(1).max(8192), terminal: z.uuid(), wake: z.boolean().optional(), ...size }),
   z.object({ type: z.literal('input'), data: z.string().max(MAX_MESSAGE_BYTES) }),
   z.object({ type: z.literal('resize'), ...size }),
   z.object({ type: z.literal('close') }),
@@ -134,14 +137,16 @@ const errorMessage = (error: unknown) =>
  * new one (its last was saved and replaced): the shell is picked up there,
  * where it was opened again with its output, or a new one opens. True if it moved.
  */
-const moveToCurrentSandbox = async (shell: Shell) => {
-  const task = await prisma.task.findUnique({ where: { id: shell.taskId }, select: { sandboxId: true } })
-  if (!task?.sandboxId || task.sandboxId === shell.sandboxId) return false
+const moveToCurrentSandbox = async (shell: Shell, wake = false) => {
+  const current = wake
+    ? (await taskSandbox(shell.userId, shell.taskId, { wait: true })).id
+    : (await prisma.task.findUnique({ where: { id: shell.taskId }, select: { sandboxId: true } }))?.sandboxId
+  if (!current || current === shell.sandboxId) return false
   shell.unfollow?.()
   shell.unfollow = null
   shell.linked = false
-  shell.sandboxId = task.sandboxId
-  shell.touch = await sandboxToucher(shell.userId, task.sandboxId)
+  shell.sandboxId = current
+  shell.touch = await sandboxToucher(shell.userId, current)
   return true
 }
 
@@ -287,7 +292,7 @@ export const listTaskTerminals = async (userId: string, taskId: string) => {
   return list.map(({ id, kind }) => ({ id, kind }))
 }
 
-const createShell = (userId: string, taskId: string, id: string, cols: number, rows: number): Shell => {
+const createShell = (userId: string, taskId: string, id: string, cols: number, rows: number, wake: boolean): Shell => {
   const shell: Shell = {
     id,
     userId,
@@ -313,8 +318,10 @@ const createShell = (userId: string, taskId: string, id: string, cols: number, r
   shell.ready = (async () => {
     const task = await prisma.task.findFirst({ where: { id: taskId, userId }, include: { sandbox: true } })
     if (!task) throw new HttpError(404, 'not_found', 'Task not found.')
-    if (!task.sandbox) throw new HttpError(409, 'no_sandbox', 'This task has no sandbox yet. Send a message to start one.')
-    const sandbox = task.sandbox
+    const live = task.sandbox && task.sandbox.status !== 'TERMINATED' && task.sandbox.status !== 'ERROR' ? task.sandbox : null
+    // Saved and removed while idle: brought back if the person is there, else left asleep.
+    if (!live && !wake) throw new HttpError(409, 'sandbox_asleep', 'The sandbox is asleep.')
+    const sandbox = live ?? (await taskSandbox(userId, taskId, { wait: true }))
 
     // Wakes it if paused and gets its daemon connected, before the shell opens.
     await withSandboxAwake(userId, sandbox.id, 60_000, () => ensureDaemon(userId, sandbox.id))
@@ -344,12 +351,12 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
   keepalive.unref()
 
   /** Hands the shell to this browser: replays what it has missed, then goes live. */
-  const attach = async (shell: Shell, cols: number, rows: number) => {
+  const attach = async (shell: Shell, cols: number, rows: number, wake: boolean) => {
     try {
       await shell.ready
       // Its sandbox may have paused or its link dropped since: wake it and pick the shell up again.
       if (!shell.linked && !shell.dead) {
-        await moveToCurrentSandbox(shell)
+        await moveToCurrentSandbox(shell, wake)
         await withSandboxAwake(shell.userId, shell.sandboxId!, 60_000, () => ensureDaemon(shell.userId, shell.sandboxId!))
         await link(shell)
       }
@@ -378,7 +385,7 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
     send(socket, { type: 'ready' })
   }
 
-  const start = async (token: string, terminal: string, cols: number, rows: number) => {
+  const start = async (token: string, terminal: string, cols: number, rows: number, wake: boolean) => {
     starting = true
     const user = await authenticate(token, origin).catch(() => null)
     clearTimeout(authTimer)
@@ -391,9 +398,9 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
     } else {
       if ((openByUser.get(user.id) ?? 0) >= MAX_TERMINALS_PER_USER)
         return fail(socket, `You can have up to ${MAX_TERMINALS_PER_USER} terminals running. Kill one to open another.`)
-      shell = createShell(user.id, taskId, terminal, cols, rows)
+      shell = createShell(user.id, taskId, terminal, cols, rows, wake)
     }
-    await attach(shell, cols, rows)
+    await attach(shell, cols, rows, wake)
   }
 
   socket.on('message', (raw: RawData, isBinary) => {
@@ -408,7 +415,7 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
     const message = parsed.data
 
     if (message.type === 'auth') {
-      if (!starting) void start(message.token, message.terminal, message.cols, message.rows)
+      if (!starting) void start(message.token, message.terminal, message.cols, message.rows, message.wake ?? false)
       return
     }
     const shell = attached

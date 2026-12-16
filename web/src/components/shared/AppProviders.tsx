@@ -6,8 +6,10 @@ import { useNavigate } from 'react-router-dom'
 import ClerkTokenSync from '@/components/shared/ClerkTokenSync'
 import { ConfirmHost } from '@/components/ui/ConfirmDialog'
 import ToastHost from '@/components/shared/ToastHost'
+import { isWaking, wakingRetryDelay } from '@/lib/waking'
 
 const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
+
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
@@ -24,7 +26,13 @@ function ThemedApp({ children }: { children: React.ReactNode }) {
     () =>
       new QueryClient({
         defaultOptions: {
-          queries: { staleTime: 5 * 60 * 1000, refetchOnWindowFocus: false },
+          queries: {
+            staleTime: 5 * 60 * 1000,
+            refetchOnWindowFocus: false,
+            // A sandbox Lunal saved while idle is being brought back: keep asking (about 4 minutes) while it is.
+            retry: (failures, error) => (isWaking(error) ? failures < 80 : failures < 3),
+            retryDelay: wakingRetryDelay,
+          },
         },
       }),
   )

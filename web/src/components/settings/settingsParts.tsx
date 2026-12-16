@@ -335,8 +335,8 @@ export function ProviderNote() {
 
   return (
     <Notice icon={<IconInfo />}>
-      {cannot.map((p) => p.name).join(' and ')} can't pause, so {cannot.length > 1 ? 'their' : 'its'} sandboxes keep
-      running for an hour and then shut down. The next message starts a fresh one.
+      {cannot.map((p) => p.name).join(' and ')} can't pause, so when {cannot.length > 1 ? 'their' : 'its'} sandboxes sit idle,
+      your work is saved and the sandbox shut down. Using the task again brings it all back in a fresh one.
     </Notice>
   )
 }

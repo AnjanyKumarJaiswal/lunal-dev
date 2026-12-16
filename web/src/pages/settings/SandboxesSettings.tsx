@@ -75,7 +75,7 @@ export default function SandboxesSettings() {
               title="Pause when idle"
               description={
                 data.snapshotsEnabled
-                  ? "A task's sandbox pauses after this long with no agent, terminal or file activity. It resumes on its own when you send the agent a message or open the terminal, with your files where you left them. On providers that can't pause, your work is saved and the sandbox shut down instead, and your next message brings it back."
+                  ? "A task's sandbox pauses after this long with no agent, terminal or file activity. It resumes on its own when you send a message or open the terminal, files or git, with your files where you left them. On providers that can't pause, your work is saved and the sandbox shut down instead, and the same things bring it back."
                   : "A task's sandbox pauses after this long with no agent, terminal or file activity. It resumes on its own when you send the agent a message or open the terminal, with your files where you left them."
               }
               saved={(value) => `Sandboxes now pause after ${value} min idle`}
@@ -89,7 +89,7 @@ export default function SandboxesSettings() {
               title="Delete when unused"
               description={
                 data.snapshotsEnabled
-                  ? "A paused sandbox is deleted after this many days without use. Your files, changes and the agent's conversation are saved first, and your next message brings them back in a fresh sandbox. Dependencies are installed again."
+                  ? "A paused sandbox is deleted after this many days without use. Your files, changes, terminals and the agent's conversation are saved first, and using the task again brings them back in a fresh sandbox. Dependencies are installed again."
                   : "A paused sandbox is deleted after this many days without use. The task stays: your next message starts a fresh sandbox and clones the repo again. Changes the agent made that weren't pushed are lost."
               }
               saved={(value) => `Unused sandboxes now delete after ${value} days`}

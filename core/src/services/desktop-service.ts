@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { desktopPassword } from '../lib/crypto.js'
 import { conflict, HttpError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
+import { taskSandbox } from './task-service.js'
 import { DESKTOP_PORT, DESKTOP_USER, desktopLinkPrefix } from './desktop-access.js'
 import { DESKTOP_DIR as DIR, installCommand } from './desktop-install.js'
 import { previewOrigin } from './preview-gateway.js'
@@ -133,9 +134,8 @@ const liveSandbox = async (userId: string, taskId: string) => {
   const task = await prisma.task.findFirst({ where: { id: taskId, userId }, include: { sandbox: true } })
   if (!task) throw new HttpError(404, 'not_found', 'Task not found.')
   const sandbox = task.sandbox
-  if (!sandbox || sandbox.status === 'TERMINATED' || sandbox.status === 'ERROR') {
-    throw conflict('sandbox_not_running', 'This task has no running sandbox. Send a message to start one.')
-  }
+  // Saved and removed while idle: brought back, work and all.
+  if (!sandbox || sandbox.status === 'TERMINATED' || sandbox.status === 'ERROR') return taskSandbox(userId, taskId)
   return sandbox
 }
 
