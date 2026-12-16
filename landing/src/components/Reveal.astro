@@ -8,6 +8,7 @@
 //   data-reveal                an element that enters, tuned by CSS variables:
 //                              --rise (px it travels up, default 12px),
 //                              --scale (size it grows from, default 1),
+//                              --blur (px it sharpens from, default 0),
 //                              --dur (default 600ms), --delay (default 0ms)
 //
 // Base.astro adds the `motion` class in <head>, so with JS off nothing is hidden.
@@ -40,16 +41,18 @@
   }
   html.motion [data-reveal-group='load'][data-reveal].revealed,
   html.motion [data-reveal-group='load'] [data-reveal].revealed {
-    animation: reveal var(--dur, 600ms) var(--ease) calc(var(--delay, 0ms) * var(--motion)) both;
+    animation: reveal var(--dur, 600ms) cubic-bezier(0.16, 1, 0.3, 1) calc(var(--delay, 0ms) * var(--motion)) both;
   }
   @keyframes reveal {
     from {
       opacity: 0;
       transform: translateY(calc(var(--rise, 12px) * var(--motion))) scale(calc(1 - (1 - var(--scale, 1)) * var(--motion)));
+      filter: blur(calc(var(--blur, 0px) * var(--motion)));
     }
     to {
       opacity: 1;
       transform: none;
+      filter: none;
     }
   }
 </style>
