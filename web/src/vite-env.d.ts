@@ -8,3 +8,7 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+/** The release version (web/package.json), and an id unique to this build. */
+declare const __APP_VERSION__: string
+declare const __APP_BUILD__: string

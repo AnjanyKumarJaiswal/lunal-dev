@@ -1,7 +1,8 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { IconCheckCircle, IconError, IconInfo } from '@/icons'
+import { IconCheckCircle, IconClose, IconError, IconInfo, IconSync } from '@/icons'
+import { useNewVersion } from '@/hooks/useNewVersion'
 import { getToasts, subscribeToasts, toast, type ToastItem } from '@/lib/toast'
 
 const VARIANTS = {
@@ -63,8 +64,50 @@ function ToastCard({ item }: { item: ToastItem }) {
   )
 }
 
+/** A newer version is live: a card that stays until you refresh or close it. */
+function UpdateCard({ version, onClose }: { version: string; onClose: () => void }) {
+  const reduceMotion = useReducedMotion()
+  return (
+    <motion.li
+      layout={!reduceMotion}
+      initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, transition: { duration: 0.15 } }}
+      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+      role="status"
+      aria-live="polite"
+      className="pointer-events-auto flex w-full items-center gap-3 rounded-xl bg-surface py-2.5 pr-2.5 pl-3.5 shadow-popover"
+    >
+      <IconSync className="size-4 shrink-0 text-fg-muted" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] leading-5 font-medium text-foreground">A new version is out</p>
+        <p className="truncate text-[12.5px] leading-[18px] text-fg-muted">Refresh to get v{version}.</p>
+      </div>
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
+        className="h-7 shrink-0 rounded-lg bg-foreground px-2.5 text-[12.5px] font-medium text-background transition-opacity hover:opacity-90"
+      >
+        Refresh
+      </button>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Later"
+        title="Later"
+        className="grid size-7 shrink-0 place-items-center rounded-lg text-fg-subtle transition-colors hover:bg-wash hover:text-foreground"
+      >
+        <IconClose className="size-3.5" />
+      </button>
+    </motion.li>
+  )
+}
+
 export default function ToastHost() {
   const items = useSyncExternalStore(subscribeToasts, getToasts, getToasts)
+  const live = useNewVersion()
+  // Closed for this version; a later one asks again.
+  const [closed, setClosed] = useState<string | null>(null)
 
   return createPortal(
     <ol
@@ -75,6 +118,7 @@ export default function ToastHost() {
         {items.map((item) => (
           <ToastCard key={item.id} item={item} />
         ))}
+        {live && live !== closed && <UpdateCard key="update" version={live} onClose={() => setClosed(live)} />}
       </AnimatePresence>
     </ol>,
     document.body,
