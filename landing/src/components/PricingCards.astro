@@ -6,9 +6,11 @@ import Button from './Button.astro'
 import Globe from './Globe.astro'
 import Icon from './Icon.astro'
 import JiggIcon from './JiggIcon.astro'
-import { api, discord, selfHostPerks, tryUrl } from '../data/site'
+import { api, discord, selfHostPerks, selfHostPrice, tryUrl } from '../data/site'
 
 const { class: className } = Astro.props
+const money = (cents: number) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency: selfHostPrice.currency.toUpperCase(), maximumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100)
 ---
 
 <div class:list={["grid grid-cols-[repeat(2,minmax(0,25rem))] gap-4 max-tablet:grid-cols-[minmax(0,25rem)] ", className]} data-reveal style="--rise: 24px; --blur: 6px; --dur: 1000ms; --delay: 200ms">
@@ -19,7 +21,7 @@ const { class: className } = Astro.props
       <span class="rounded-full bg-brand/15 px-2.5 py-0.5 text-[12px] font-medium text-brand">One-time</span>
     </div>
     <div class="mt-3 flex min-h-10 flex-wrap items-baseline gap-x-2" data-price>
-      <span class="price-skeleton" aria-hidden="true"></span>
+      <span class="price-now">{money(selfHostPrice.amount)}</span><span class="price-unit">once</span>
     </div>
     <p class="mt-2 text-[14px] leading-6 text-muted">
       Get it at the <span class="font-medium text-brand">launch price</span>, before it goes up. Pay once, yours for good.
@@ -55,10 +57,10 @@ const { class: className } = Astro.props
 
 <script define:vars={{ api }}>
   // The live Self-host price, as the app shows it: the current price, the
-  // crossed-out one, and how much is off. With no answer the row says so.
+  // crossed-out one, and how much is off. With no answer it keeps the built-in price.
   const boxes = document.querySelectorAll('[data-price]')
   const money = (cents, currency) =>
-    new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase(), maximumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100)
+    new Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase(), maximumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100)
   const show = (html) => boxes.forEach((box) => (box.innerHTML = html))
   fetch(`${api}/billing/price`)
     .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
@@ -74,7 +76,7 @@ const { class: className } = Astro.props
           (off ? `<span class="price-off">${off}% off</span>` : ''),
       )
     })
-    .catch(() => show('<span class="price-unit">Price shown at checkout</span>'))
+    .catch(() => {}) // Keeps the price the page was built with.
 </script>
 
 <style>
@@ -101,13 +103,4 @@ const { class: className } = Astro.props
   @media (prefers-color-scheme: dark) {
     [data-price] :global(.price-off) { color: #7dcf9f; background: color-mix(in srgb, #5fc88a 14%, transparent); }
   }
-  .price-skeleton {
-    display: block;
-    width: 7rem;
-    height: 2.25rem;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--ink) 7%, transparent);
-    animation: pulse 1.4s ease-in-out infinite;
-  }
-  @keyframes pulse { 50% { opacity: 0.5; } }
 </style>
