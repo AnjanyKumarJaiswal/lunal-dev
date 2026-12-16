@@ -856,7 +856,7 @@ function UserMessage({
           </button>
         )}
         {/* On hover: when it was sent, then copy it, or edit it and send it again. */}
-        <div className="-mr-1.5 flex h-[30px] items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
+        <div className="flex h-[30px] items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
           <time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString()} className="mr-1 text-[12px] text-fg-faint tabular-nums">
             {sentAt(message.createdAt)}
           </time>
