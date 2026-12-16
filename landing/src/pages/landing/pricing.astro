@@ -32,9 +32,9 @@ const faq = [
         Set everything up for free. Pay once to start tasks.
       </p>
 
-      <div class="mt-16 grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4 max-tablet:grid-cols-1 max-mobile:mt-12" data-reveal style="--rise: 24px; --blur: 6px; --dur: 1000ms; --delay: 200ms">
+      <div class="mt-16 grid grid-cols-[repeat(2,minmax(0,25rem))] gap-4 max-tablet:grid-cols-[minmax(0,25rem)] max-mobile:mt-12" data-reveal style="--rise: 24px; --blur: 6px; --dur: 1000ms; --delay: 200ms">
         <!-- The Self-host plan, as the app's plan dialog shows it. Its price is read live from the API. -->
-        <article class="plan plan-featured flex flex-col rounded-2xl p-7 max-mobile:p-5">
+        <article class="plan plan-featured flex flex-col rounded-2xl p-6 max-mobile:p-5">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-[17px] font-semibold tracking-[-0.01em]">Self-host</h2>
             <span class="rounded-full bg-brand/15 px-2.5 py-0.5 text-[12px] font-medium text-brand">One-time</span>
@@ -45,7 +45,7 @@ const faq = [
           <p class="mt-2 text-[14px] leading-6 text-muted">
             Get it at the <span class="font-medium text-brand">launch price</span>, before it goes up. Pay once, yours for good.
           </p>
-          <ul class="mt-6 mb-8 grid grid-cols-2 gap-x-6 gap-y-3 max-mobile:grid-cols-1">
+          <ul class="mt-6 mb-8 grid gap-y-3">
             {
               selfHostPerks.map((perk) => (
                 <li class="flex items-start gap-2.5 text-[14px] leading-5 text-body">
@@ -60,7 +60,7 @@ const faq = [
           </div>
         </article>
 
-        <article class="plan plan-soon flex flex-col rounded-2xl p-7 max-mobile:p-5">
+        <article class="plan plan-soon flex flex-col rounded-2xl p-6 max-mobile:p-5">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-[17px] font-semibold tracking-[-0.01em]">More plans</h2>
             <span class="rounded-full bg-ink/[0.06] px-2.5 py-0.5 text-[12px] font-medium text-muted">Coming soon</span>
