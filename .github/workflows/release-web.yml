@@ -1,15 +1,14 @@
-# Releases the web app when the production branch moves:
-#   1. builds core and web (stops here if either is broken),
-#   2. deploys web to Cloudflare Workers,
-#   3. waits until the live site serves this very build (its /version.json),
-#   4. only then tags web-vX.Y.Z (the version in web/package.json) and makes a
-#      GitHub release from that version's CHANGELOG.md section.
-# So a version is never tagged before it's live. Core deploys from the same
-# branch on Railway by itself.
+# Tags a web release once it's live. Cloudflare builds and deploys the
+# production branch by itself (Workers Builds, `pnpm run build:cloudflare`);
+# Railway does the same for core. When production moves, this:
+#   1. builds core and web, and stops if either is broken,
+#   2. waits until the live site's /version.json reports the version in
+#      web/package.json (up to 20 minutes),
+#   3. only then tags web-vX.Y.Z and makes a GitHub release from that
+#      version's CHANGELOG.md section.
+# So a version is never tagged before it's hosted.
 #
-# Needs the CLOUDFLARE_API_TOKEN (Workers edit) and CLOUDFLARE_ACCOUNT_ID
-# secrets. Optional variables: WEB_URL (default https://app.lunal.cloud) and
-# CLOUDFLARE_WORKER (the Worker's name, default lunal).
+# Optional variable: WEB_URL (default https://app.lunal.cloud).
 name: Release web
 
 on:
@@ -29,7 +28,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       WEB_URL: ${{ vars.WEB_URL || 'https://app.lunal.cloud' }}
-      WORKER: ${{ vars.CLOUDFLARE_WORKER || 'lunal' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -65,26 +63,20 @@ jobs:
       - name: Build web
         run: pnpm --filter web build
 
-      - name: Deploy web to Cloudflare
-        working-directory: web
+      - name: Wait until the site serves this version
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4 deploy --name "$WORKER"
-
-      - name: Wait until the site serves this build
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          build=$(node -p "require('./web/dist/version.json').build")
-          for attempt in $(seq 1 30); do
-            live=$(curl -fsS "$WEB_URL/version.json?t=$(date +%s)" 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).build??"")}catch{console.log("")}})')
-            if [ "$live" = "$build" ]; then
-              echo "Live: $build"
+          for attempt in $(seq 1 120); do
+            live=$(curl -fsS "$WEB_URL/version.json?t=$(date +%s)" 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).version??"")}catch{console.log("")}})')
+            if [ "$live" = "$VERSION" ]; then
+              echo "Live: v$VERSION"
               exit 0
             fi
             echo "Not live yet (serving '${live:-nothing}'), waiting…"
             sleep 10
           done
-          echo "::error::$WEB_URL never served build $build"
+          echo "::error::$WEB_URL never served v$VERSION: check the Cloudflare build"
           exit 1
 
       - name: Tag the version
