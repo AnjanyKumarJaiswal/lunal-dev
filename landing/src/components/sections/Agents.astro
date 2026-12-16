@@ -50,10 +50,6 @@ const vmCopies = 3
       </div>
     </div>
 
-    <div class="mt-5 flex justify-center gap-6 px-4 text-[12.5px] text-muted">
-      <span>↑ Agents</span>
-      <span>↓ Sandbox providers</span>
-    </div>
   </div>
 </section>
 
@@ -98,27 +94,6 @@ const vmCopies = 3
     .conveyor-name { font-size: 11px; }
   }
 
-  /* Concentric layers share a grid so the red dots taper toward the edges. */
-  .conveyor-belt::before,
-  .conveyor-belt::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background: radial-gradient(circle, #e14343 var(--radius), transparent calc(var(--radius) + 0.5px)) center / 9px 9px;
-    mask-image: radial-gradient(ellipse var(--spread) 52% at center, #000 12%, transparent 100%);
-  }
-  .conveyor-belt::before {
-    --radius: 0.65px;
-    --spread: min(19rem, 55vw);
-    opacity: 0.32;
-  }
-  .conveyor-belt::after {
-    --radius: 1.3px;
-    --spread: min(10rem, 32vw);
-    opacity: 0.24;
-  }
   .conveyor-pair {
     flex: none;
     width: min(100%, 21rem);
