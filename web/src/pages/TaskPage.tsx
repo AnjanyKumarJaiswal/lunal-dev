@@ -1,8 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { AnimatePresence, motion } from 'framer-motion'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useOutletContext, useParams } from 'react-router-dom'
 import {
   IconArchive,
+  IconArrowDown,
   IconArrowUpRight,
   IconChat,
   IconChevronRight,
@@ -297,6 +299,8 @@ function TaskView({ task }: { task: Task }) {
   const nearBottom = useRef(true)
   // Scrolled down: the top edge fades, so the chat slides under the header.
   const [scrolled, setScrolled] = useState(false)
+  // Scrolled up away from the latest: a button above the box jumps back down.
+  const [farFromBottom, setFarFromBottom] = useState(false)
   const running = chat?.status === 'RUNNING'
   const [access, setAccess] = useAccessMode()
   const refreshTask = useRefreshTask(task.id)
@@ -446,7 +450,9 @@ function TaskView({ task }: { task: Task }) {
               ref={scrollRef}
               onScroll={(event) => {
                 const el = event.currentTarget
-                nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+                const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
+                nearBottom.current = fromBottom < 120
+                setFarFromBottom(fromBottom > 300)
                 setScrolled(el.scrollTop > 4)
               }}
               className="min-h-0 flex-1 overflow-y-auto"
@@ -467,7 +473,27 @@ function TaskView({ task }: { task: Task }) {
               </ol>
             </div>
 
-            <div className="mx-auto w-full max-w-3xl px-4 pb-4">
+            <div className="relative mx-auto w-full max-w-3xl px-4 pb-4">
+              <AnimatePresence>
+                {farFromBottom && (
+                  <motion.button
+                    type="button"
+                    aria-label="Scroll to the latest"
+                    title="Scroll to the latest"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 6, transition: { duration: 0.12 } }}
+                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                    onClick={() => {
+                      nearBottom.current = true
+                      scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
+                    }}
+                    className="absolute -top-11 left-1/2 z-10 -ml-4 grid size-8 place-items-center rounded-full border border-border bg-surface text-fg-muted shadow-card transition-colors hover:text-foreground"
+                  >
+                    <IconArrowDown className="size-4" />
+                  </motion.button>
+                )}
+              </AnimatePresence>
               {task.archived ? (
                 <Notice icon={<IconArchive />} className="justify-center">
                   This task is archived. Unarchive it from the menu to continue.

@@ -2,6 +2,7 @@ export { Add } from './add';
 export { Archive } from './archive';
 export { ArchiveArrowBack } from './archive-arrow-back';
 export { ArrowClockwise } from './arrow-clockwise';
+export { ArrowDown } from './arrow-down';
 export { ArrowRight } from './arrow-right';
 export { ArrowSync } from './arrow-sync';
 export { ArrowUp } from './arrow-up';

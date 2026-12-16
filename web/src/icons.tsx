@@ -17,6 +17,7 @@ function icon(Icon: JiggiconComponent, variant: JiggiconVariant = 'outline'): Ic
 
 export const IconAdd = icon(J.Add)
 export const IconArchive = icon(J.Archive)
+export const IconArrowDown = icon(J.ArrowDown)
 export const IconArrowRight = icon(J.ArrowRight)
 export const IconArrowUp = icon(J.ArrowUp)
 export const IconArrowUpRight = icon(J.ArrowUpRight)
