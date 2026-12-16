@@ -6,6 +6,10 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/landing/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.4 - 2026-12-17
+
+- Lunal's admin dashboard shows agent runs, sandboxes and onboarding sources, all anonymous: no one's email, prompts, output or error text.
+
 ## web 0.1.0-beta.3 - 2026-12-17
 
 - Your work is no longer lost when a sandbox reaches its time limit: it's saved first and comes back in a new sandbox (Modal sandboxes now last up to 24 hours).
