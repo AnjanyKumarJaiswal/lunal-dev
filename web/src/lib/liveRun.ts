@@ -8,6 +8,11 @@ import { playAskSound, playDoneSound } from '@/lib/sounds'
  * so far, then each agent event. Events can come by the hundred a second
  * while the agent writes, so they queue up and are folded in once per frame:
  * React hears about one change per frame, not one per token.
+ *
+ * A hidden tab does no folding at all (Chrome holds its timers back): events
+ * wait, and the moment the tab is seen again they're folded in one go. If the
+ * connection went quiet meanwhile (a frozen or sleeping tab), it's replaced at
+ * once, and core starts the new one with the whole run so far.
  */
 
 export interface LiveRun {
@@ -18,6 +23,8 @@ export interface LiveRun {
 
 const BASE = import.meta.env.VITE_API_URL || '/api'
 const RETRY_MS = [500, 1000, 2000, 4000, 8000]
+/** Core sends a heartbeat every 15 s: silent longer than this, the connection is gone. */
+const SILENT_MS = 20_000
 
 class ChatStream {
   value: LiveRun | null = null
@@ -31,6 +38,10 @@ class ChatStream {
   private ended = false
   /** Requests already seen, so each one sounds once. */
   private asked = new Set<string>()
+  /** When anything last came down the connection (heartbeats too). */
+  private heardAt = 0
+  /** The wait before the next reconnect, to skip when the tab is seen again. */
+  private retryTimer: ReturnType<typeof setTimeout> | null = null
   onEnd: (() => void) | null = null
 
   private readonly url: string
@@ -52,11 +63,15 @@ class ChatStream {
     if (this.users === 1) {
       this.ended = false
       this.retries = 0
+      document.addEventListener('visibilitychange', this.onVisible)
       void this.connect()
     }
     return () => {
       this.users--
       if (this.users > 0) return
+      document.removeEventListener('visibilitychange', this.onVisible)
+      if (this.retryTimer) clearTimeout(this.retryTimer)
+      this.retryTimer = null
       this.abort?.abort()
       this.abort = null
       this.pending?.()
@@ -92,9 +107,26 @@ class ChatStream {
     return fresh
   }
 
+  /** Back on the tab: show everything that came meanwhile, and get a live connection now. */
+  private onVisible = () => {
+    if (document.hidden || this.users === 0) return
+    this.pending?.()
+    this.flush()
+    if (this.ended) return
+    const waiting = this.retryTimer !== null
+    const silent = Date.now() - this.heardAt > SILENT_MS
+    if (!waiting && !silent) return
+    if (this.retryTimer) clearTimeout(this.retryTimer)
+    this.retryTimer = null
+    this.retries = 0
+    this.abort?.abort()
+    void this.connect()
+  }
+
   private async connect() {
     const abort = new AbortController()
     this.abort = abort
+    this.heardAt = Date.now()
     try {
       const token = await getAuthToken()
       const response = await fetch(`${BASE}${this.url}`, {
@@ -108,6 +140,7 @@ class ChatStream {
       for (;;) {
         const { value, done } = await reader.read()
         if (done) break
+        this.heardAt = Date.now()
         buffer += decoder.decode(value, { stream: true })
         let end: number
         while ((end = buffer.indexOf('\n\n')) !== -1) {
@@ -120,7 +153,8 @@ class ChatStream {
     }
     if (abort.signal.aborted || this.ended || this.users === 0) return
     // Dropped mid-run: reconnect; the server starts over with the run so far.
-    setTimeout(() => {
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null
       if (!abort.signal.aborted && this.users > 0 && !this.ended) void this.connect()
     }, RETRY_MS[Math.min(this.retries++, RETRY_MS.length - 1)])
   }
@@ -148,15 +182,10 @@ class ChatStream {
         this.asked.add(agentEvent.request.id)
         playAskSound()
       }
-      if (this.pending) return
-      // Hidden tabs get no frames: fold there on a timer instead.
-      if (document.hidden) {
-        const timer = setTimeout(this.flush, 250)
-        this.pending = () => clearTimeout(timer)
-      } else {
-        const frame = requestAnimationFrame(this.flush)
-        this.pending = () => cancelAnimationFrame(frame)
-      }
+      // Hidden: nothing to draw, so they wait for the tab to be seen (onVisible folds them).
+      if (this.pending || document.hidden) return
+      const frame = requestAnimationFrame(this.flush)
+      this.pending = () => cancelAnimationFrame(frame)
     } else if (event === 'end') {
       this.ended = true
       this.pending?.()

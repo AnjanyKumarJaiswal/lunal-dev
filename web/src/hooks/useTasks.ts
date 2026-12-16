@@ -125,6 +125,8 @@ export const useTask = (id: string | undefined) => {
     },
     enabled: !!id,
     staleTime: 0,
+    // Back on the tab: the task as it is now, at once (the app turns this off elsewhere).
+    refetchOnWindowFocus: 'always',
     // Quick while a sandbox gets ready; an agent at work streams live, so then just now and then.
     refetchInterval: (query) => {
       const task = query.state.data

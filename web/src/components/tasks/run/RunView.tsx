@@ -38,16 +38,23 @@ const blocksOf = (text: string) => {
  * Streamed text revealed at a steady pace, the way it's typed, instead of in
  * the lumps the model sends: at least 60 characters a second, faster the
  * further it's behind (a lump is caught up in about a fifth of a second). Text
- * already there when it mounts (a finished reply) shows at once.
+ * already there when it mounts (a finished reply), or that came while the tab
+ * was hidden, shows at once: there's nothing to watch being typed.
  */
+const CATCH_UP_LIMIT = 600
 const useSmoothText = (text: string) => {
   const [shown, setShown] = useState(text.length)
   const shownRef = useRef(text.length)
   const targetRef = useRef(text)
   targetRef.current = text
   useEffect(() => {
-    // Replaced or cut short: no animating backwards.
-    if (text.length < shownRef.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // Replaced or cut short (no animating backwards), hidden, or far behind (back on the tab): all at once.
+    if (
+      text.length < shownRef.current ||
+      document.hidden ||
+      text.length - shownRef.current > CATCH_UP_LIMIT ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
       shownRef.current = text.length
       setShown(text.length)
       return
