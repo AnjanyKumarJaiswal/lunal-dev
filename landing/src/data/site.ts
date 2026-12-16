@@ -5,6 +5,7 @@ export const tagline = 'An open-source platform to run your coding agents in the
 export const repo = 'rinkitadhana/lunal'
 export const github = `https://github.com/${repo}`
 export const discord = 'https://discord.gg/3jJSy3HWX9'
+export const x = 'https://x.com/uselunal'
 // Where "Try on Web" goes. The GitHub repo until the app has a public URL.
 export const tryUrl = github
 
