@@ -109,6 +109,7 @@ export default function AgentMenu({
       label: 'Model',
       value: currentModel?.label,
       choices: models,
+      width: 'w-60',
       selected: currentModel?.id,
       onPick: onModelChange,
     },
