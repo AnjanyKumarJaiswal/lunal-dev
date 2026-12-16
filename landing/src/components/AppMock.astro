@@ -1,675 +1,2074 @@
 ---
-// A picture of the app, drawn in HTML: the sidebar with its threads on the
-// left, an agent's answer in the middle with the composer under it, and the
-// file explorer on the right. Decorative; screen readers get a one-line summary.
-import { agents } from '../lib/marks'
+// The hero's preview of the app, drawn in HTML and clickable: the sidebar of
+// threads, a task's chats with the composer, the editor, browser and desktop
+// views, and the files, search, changes and terminal panel. It mirrors the
+// real app (web/): its colors, sizes and layout. All demo data, no server
+// (preview/data.ts); the script at the bottom runs it.
+import { agents, type Mark } from '../lib/marks'
 import AgentMark from './AgentMark.astro'
-import { jigg } from '../lib/jigg'
+import JiggIcon from './JiggIcon.astro'
+import { jigg, type JiggName } from '../lib/jigg'
+import { codeLines, files, openFolders, searchIndex, terminalScript, threads, tree, type AgentName, type TreeNode } from './preview/data'
 
-const mark = (name: string) => agents.find((agent) => agent.name === name)!
+const mark = (name: string) => agents.find((agent) => agent.name === name)! as Mark
+const agentNames: AgentName[] = ['Claude Code', 'Codex', 'Gemini', 'OpenCode']
 
-// The app's own icons (Jiggicons), drawn still: this is a picture.
-const icons = {
-  newTask: jigg('compose'),
-  environments: jigg('cube'),
-  agents: jigg('bot'),
-  sandboxes: jigg('box'),
-  panelLeft: jigg('panelLeftContract'),
-  panelRight: jigg('panelRightContract'),
-  chat: jigg('chatEmpty'),
-  code: jigg('code'),
-  globe: jigg('globe'),
-  desktop: jigg('desktop'),
-  folder: jigg('folder'),
-  search: jigg('search'),
-  branch: jigg('branch'),
-  terminal: jigg('windowConsole'),
-  copy: jigg('copy'),
-  right: jigg('chevronRight'),
-  down: jigg('chevronDown'),
-  upDown: jigg('chevronUpDown'),
-  lock: jigg('lock'),
-  send: jigg('arrowUp'),
-  plus: jigg('add'),
-  file: jigg('document'),
+const nav: { id: string; label: string; icon: JiggName }[] = [
+  { id: 'new', label: 'New task', icon: 'compose' },
+  { id: 'environments', label: 'Environments', icon: 'cube' },
+  { id: 'agents', label: 'Agents', icon: 'bot' },
+  { id: 'sandboxes', label: 'Sandboxes', icon: 'box' },
+]
+
+const views: { id: string; label: string; icon: JiggName }[] = [
+  { id: 'chat', label: 'Chat', icon: 'chatEmpty' },
+  { id: 'editor', label: 'Editor', icon: 'code' },
+  { id: 'browser', label: 'Browser', icon: 'globe' },
+  { id: 'desktop', label: 'Desktop', icon: 'desktop' },
+]
+
+const sideTabs: { id: string; label: string; icon: JiggName }[] = [
+  { id: 'files', label: 'Files', icon: 'folder' },
+  { id: 'search', label: 'Search', icon: 'search' },
+  { id: 'changes', label: 'Changes', icon: 'branch' },
+  { id: 'terminal', label: 'Terminal', icon: 'terminal' },
+]
+
+const changed: TreeNode[] = []
+const walk = (node: TreeNode) => {
+  if (node.changed) changed.push(node)
+  node.children?.forEach(walk)
 }
-type IconName = keyof typeof icons
+walk(tree)
 
-const nav: { label: string; icon: IconName }[] = [
-  { label: 'New task', icon: 'newTask' },
-  { label: 'Environments', icon: 'environments' },
-  { label: 'Agents', icon: 'agents' },
-  { label: 'Sandboxes', icon: 'sandboxes' },
-]
+const pages = {
+  environments: {
+    title: 'Environments',
+    sub: 'What a sandbox starts with: the repos, setup script and secrets.',
+    rows: [
+      { name: 'checkout-app', hint: 'Node 22 · pnpm install · 3 secrets' },
+      { name: 'storefront', hint: 'Node 22 · pnpm install · 1 secret' },
+      { name: 'data-pipeline', hint: 'Python 3.12 · uv sync' },
+    ],
+  },
+  agents: {
+    title: 'Agents',
+    sub: 'Coding agents on your own subscriptions.',
+    rows: [
+      { name: 'Claude Code', hint: 'Max plan · connected', agent: 'Claude Code' },
+      { name: 'Codex', hint: 'ChatGPT Pro · connected', agent: 'Codex' },
+      { name: 'Gemini', hint: 'API key · connected', agent: 'Gemini' },
+      { name: 'OpenCode', hint: 'API key · connected', agent: 'OpenCode' },
+    ],
+  },
+  sandboxes: {
+    title: 'Sandboxes',
+    sub: 'Where tasks run, on your own provider keys.',
+    rows: [
+      { name: 'Modal', hint: '3 running' },
+      { name: 'Vercel', hint: 'Connected' },
+      { name: 'Daytona', hint: 'Connected' },
+    ],
+  },
+}
 
-// Running threads show a live dot instead of how long ago they ran.
-const threads: { title: string; when?: string; active?: boolean }[] = [
-  { title: 'Fix flaky checkout test', active: true },
-  { title: 'Paginate the orders API' },
-  { title: 'Rate limit the login route' },
-  { title: 'Dark mode for settings', when: '2h' },
-  { title: 'Fix N+1 query in orders', when: '5h' },
-  { title: 'Upgrade to Vite 7', when: '1d' },
-  { title: 'Retry failed webhooks', when: '2d' },
-  { title: 'Translate onboarding emails', when: '3d' },
-  { title: 'Cache product images', when: '4d' },
-]
+// The explorer, built as one string so folders can nest to any depth.
+const svg = (name: JiggName, className = 'ico') => `<svg class="${className}" viewBox="0 0 24 24" aria-hidden="true">${jigg(name)}</svg>`
+const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+function renderTree(node: TreeNode, depth: number): string {
+  if (node.children) {
+    const open = openFolders.includes(node.path)
+    return `<li class="${open ? 'open' : ''}"><button type="button" data-folder aria-expanded="${open}" style="--depth: ${depth}">${svg('chevronRight', 'ico chev')}${svg('folder')}<span class="title">${escapeHtml(node.name)}</span></button><ul>${node.children.map((child) => renderTree(child, depth + 1)).join('')}</ul></li>`
+  }
+  return `<li><button type="button" data-file="${node.path}" style="--depth: ${depth}"><span class="spacer"></span>${svg('document')}<span class="title">${escapeHtml(node.name)}</span>${node.changed ? '<span class="badge">M</span>' : ''}</button></li>`
+}
 
-// The explorer: depth, and whether it's a folder (open or closed) or a file.
-const tree: { name: string; depth: number; kind: 'open' | 'closed' | 'file'; changed?: boolean; active?: boolean }[] = [
-  { name: 'checkout-app', depth: 0, kind: 'open' },
-  { name: '.github', depth: 1, kind: 'closed' },
-  { name: 'src', depth: 1, kind: 'open' },
-  { name: 'api', depth: 2, kind: 'closed' },
-  { name: 'cart', depth: 2, kind: 'closed' },
-  { name: 'tests', depth: 1, kind: 'open' },
-  { name: 'checkout.spec.ts', depth: 2, kind: 'file', changed: true, active: true },
-  { name: 'coupon.spec.ts', depth: 2, kind: 'file', changed: true },
-  { name: 'orders.spec.ts', depth: 2, kind: 'file' },
-  { name: 'package.json', depth: 1, kind: 'file' },
-  { name: 'playwright.config.ts', depth: 1, kind: 'file' },
-]
+// JSON for the script, safe inside <script type="application/json">.
+const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
 ---
 
-<div
-  class="window"
-  role="img"
-  aria-label="The Lunal app: a sidebar of threads, several running at once; Claude Code's answer after fixing a flaky test, with the files it changed; and the project's file explorer."
->
-  {/*
-    Chromium still reads the insides of a role="img", so this wrapper hides them
-    and screen readers hear only the label above. display: contents keeps the
-    panels as the window's grid items.
-  */}
-  <div class="parts" aria-hidden="true">
-    <aside class="sidebar">
-      <div class="brand">
-        <img src="/logo-128.png" alt="" width="22" height="22" />
-        <span>Lunal</span>
-        <svg class="icon ghost" viewBox="0 0 24 24" set:html={icons.panelLeft} />
-      </div>
-      <ul class="nav">
-        {
-          nav.map((item) => (
-            <li>
-              <svg class="icon" viewBox="0 0 24 24" set:html={icons[item.icon]} />
-              {item.label}
-            </li>
-          ))
-        }
-      </ul>
-      <p class="label">Threads</p>
-      <ul class="threads">
-        {
-          threads.map((thread) => (
-            <li class:list={{ active: thread.active }}>
-              <span class="title">{thread.title}</span>
-              {thread.when ? <span class="when">{thread.when}</span> : <span class="live" />}
-            </li>
-          ))
-        }
-      </ul>
-      <div class="user">
-        <img class="avatar" src="/avatars/gruz.jpg" alt="" width="28" height="28" />
-        <span class="who">
-          <span class="name">Gruz</span>
-          <span class="handle">@damnGruz</span>
-        </span>
-        <svg class="icon ghost" viewBox="0 0 24 24" set:html={icons.upDown} />
-        <svg class="icon ghost" viewBox="0 0 24 24" set:html={icons.chat} />
-      </div>
-    </aside>
+<div class="app" data-preview data-page="task" data-view="chat" data-side="files" data-side-open data-sidebar-open role="region" aria-label="Try the Lunal app: a clickable preview with demo data">
+  <!-- Icons and agent marks the script clones into rows it adds. -->
+  <template data-icon="file"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('document')} /></template>
+  <template data-icon="close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('dismiss')} /></template>
+  <template data-icon="check"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('checkmark')} /></template>
+  {agentNames.map((name) => <template data-agent={name}><AgentMark mark={mark(name)} size={14} /></template>)}
+  <script type="application/json" data-search set:html={json(searchIndex)} />
+  <script type="application/json" data-terminal set:html={json(terminalScript)} />
 
+  <!-- The app's own sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <button type="button" class="brand-link" data-nav="new"><img src="/logo-128.png" alt="" width="22" height="22" />Lunal</button>
+      <button type="button" class="icon-btn" data-collapse aria-label="Hide sidebar"><JiggIcon name="panelLeftContract" class="ico" /></button>
+    </div>
+    <nav class="nav" aria-label="App">
+      {
+        nav.map((item) => (
+          <button type="button" class="row" data-nav={item.id}>
+            <JiggIcon name={item.icon} class="ico" />
+            {item.label}
+          </button>
+        ))
+      }
+    </nav>
+    <h3 class="group">Threads</h3>
+    <ul class="threads" data-threads>
+      {
+        threads.map((thread, index) => (
+          <li>
+            <button type="button" class:list={['row', 'thread', { on: index === 0 }]} data-thread={thread.id}>
+              <span class="title">{thread.title}</span>
+              {thread.when ? <span class="when">{thread.when}</span> : <span class="live" title="Running" />}
+            </button>
+          </li>
+        ))
+      }
+    </ul>
+    <div class="account">
+      <img class="avatar" src="/avatars/gruz.jpg" alt="" width="28" height="28" />
+      <span class="who">
+        <span class="name">Gruz</span>
+        <span class="handle">@damnGruz</span>
+      </span>
+      <button type="button" class="icon-btn" aria-label="Account"><JiggIcon name="chevronUpDown" class="ico" /></button>
+      <button type="button" class="icon-btn" aria-label="Feedback"><JiggIcon name="chatEmpty" class="ico" /></button>
+    </div>
+  </aside>
+
+  <!-- The page: an inset panel, like the app -->
+  <div class="panel">
+    <button type="button" class="icon-btn expand" data-expand aria-label="Show sidebar"><JiggIcon name="panelLeftExpand" class="ico" /></button>
     <section class="main">
-      <header class="bar">
-        <div class="tabs">
-          <span class="tab on"><AgentMark mark={mark('Claude Code')} size={13} />Fix flaky checkout test</span>
-          <span class="tab"><AgentMark mark={mark('Codex')} size={13} />Paginate the orders API</span>
-          <svg class="icon ghost" viewBox="0 0 24 24" set:html={icons.plus} />
-        </div>
-        {/* Phones hide the sidebar, so this stands in for its running threads. */}
-        <span class="running-count"><span class="live"></span>3 running</span>
-        <div class="tools">
+      <header class="bar task-only">
+        <div class="tabs" role="tablist" aria-label="Chats" data-chat-tabs>
           {
-            (['chat', 'code', 'globe', 'desktop', 'panelRight'] as IconName[]).map((name, index) => (
-              <span class:list={['tool', { on: index === 0 || index === 4 }]}>
-                <svg class="icon" viewBox="0 0 24 24" set:html={icons[name]} />
-              </span>
+            threads.map((thread, t) =>
+              thread.chats.map((chat, c) => (
+                <div class:list={['tab', { on: t === 0 && c === 0 }]} data-tab={chat.id} data-of={thread.id} hidden={t !== 0}>
+                  <button type="button" role="tab" data-select-chat={chat.id}>
+                    {thread.chats.length > 0 && chat.running ? <span class="spin" /> : <AgentMark mark={mark(chat.agent)} size={14} />}
+                    <span class="label">{chat.title}</span>
+                  </button>
+                  <button type="button" class="close" data-close-chat={chat.id} aria-label={`Close ${chat.title}`} hidden={thread.chats.length < 2}>
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('dismiss')} />
+                  </button>
+                </div>
+              )),
+            )
+          }
+          <button type="button" class="icon-btn add" data-new-chat aria-label="New chat"><JiggIcon name="add" class="ico" /></button>
+        </div>
+        <div class="tabs" role="tablist" aria-label="Open files" data-file-tabs hidden></div>
+        <div class="tabs" role="tablist" aria-label="Browser tabs" data-browser-tabs hidden>
+          <div class="tab on">
+            <button type="button" role="tab"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('globe')} /><span class="label">Checkout · localhost</span></button>
+          </div>
+        </div>
+        <span class="running-pill"><span class="live" />3 running</span>
+        <div class="seg" role="tablist" aria-label="View">
+          {
+            views.map((view) => (
+              <button type="button" role="tab" class:list={['seg-btn', { on: view.id === 'chat' }]} data-set-view={view.id} aria-label={view.label} title={view.label}>
+                <JiggIcon name={view.icon} class="ico" />
+              </button>
             ))
           }
         </div>
+        <button type="button" class="icon-btn pressed side-toggle" data-toggle-side aria-label="Files, changes and terminals">
+          <JiggIcon name="panelRightContract" class="ico" />
+        </button>
       </header>
 
-      <div class="scroll">
-        <article class="answer">
-          <p class="faded">…so whenever pricing was slow, the test clicked Pay before the total had loaded.</p>
-          <h4>What was wrong</h4>
-          <p>
-            <span class="link">checkout.spec.ts</span> waited a fixed <strong>500ms</strong> before clicking Pay. The cart total comes from the pricing API, which took up to
-            900ms on CI, so about one run in five clicked too early.
-          </p>
-          <h4>What I changed</h4>
-          <ul>
-            <li><span class="link">tests/checkout.spec.ts</span> now waits for the total to read <code>$42.00</code> instead of sleeping.</li>
-            <li><span class="link">tests/coupon.spec.ts</span> had the same fixed wait. It now waits for <code>$37.80</code>.</li>
-            <li><span class="link">src/cart/CartTotal.tsx</span> is unchanged. The component was fine; only the tests guessed.</li>
-          </ul>
-          <h4>Checks</h4>
-          <p>
-            <code>pnpm test checkout --repeat 20</code> passed <strong>40 of 40</strong> runs. <code>pnpm lint</code> and <code>pnpm typecheck</code> are
-            clean.
-          </p>
-          <h4>Next</h4>
-          <p>Running the full suite now, then I'll open a PR: <strong>Wait for the cart total in checkout tests</strong>.</p>
-          <p class="running"><span class="spinner"></span><span class="shimmer">Running <code>pnpm test</code></span></p>
-          <p class="usage">
-            <svg class="icon" viewBox="0 0 24 24" set:html={icons.copy} />
-            182.4k in · 2.1k out · 9% context
-          </p>
-        </article>
+      <!-- Chat -->
+      <div class="pane chat-pane task-only" data-pane="chat">
+        {
+          threads.map((thread, t) =>
+            thread.chats.map((chat, c) => (
+              <div class="chat" data-chat={chat.id} hidden={!(t === 0 && c === 0)}>
+                <div class="scroll">
+                  <ol class="log">
+                    <li class="you">
+                      <p>{chat.ask}</p>
+                    </li>
+                    <li class="agent">
+                      <div class="answer" set:html={chat.answer} />
+                      {chat.running && (
+                        <p class="working">
+                          <span class="spin" />
+                          <span class="shimmer" set:html={chat.running} />
+                        </p>
+                      )}
+                      {chat.usage && (
+                        <p class="usage">
+                          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('copy')} />
+                          {chat.usage}
+                        </p>
+                      )}
+                    </li>
+                  </ol>
+                </div>
+              </div>
+            )),
+          )
+        }
       </div>
 
-      <div class="composer">
-        <span class="placeholder">Ask for a follow-up… Type / for commands, @ for files</span>
-        <div class="composer-row">
-          <span class="pick"><AgentMark mark={mark('Claude Code')} size={12} />Claude Code <span class="dim">Medium</span><svg class="icon" viewBox="0 0 24 24" set:html={icons.down} /></span>
-          <span class="pick"><svg class="icon" viewBox="0 0 24 24" set:html={icons.lock} />Full access<svg class="icon" viewBox="0 0 24 24" set:html={icons.down} /></span>
-          <span class="send"><svg class="icon" viewBox="0 0 24 24" set:html={icons.send} /></span>
+      <!-- Editor -->
+      <div class="pane editor task-only" data-pane="editor" hidden>
+        <p class="empty" data-editor-empty>Open a file from the explorer.</p>
+        {
+          Object.keys(files).map((path) => (
+            <div class="code" data-code={path} hidden>
+              <p class="crumbs">{path.split('/').join(' › ')}</p>
+              <pre set:html={codeLines(path).map((line, index) => `<span class="line${line.added ? ' added' : ''}"><span class="num">${index + 1}</span><span>${line.html}</span></span>`).join('')} />
+            </div>
+          ))
+        }
+      </div>
+
+      <!-- Browser -->
+      <div class="pane browser task-only" data-pane="browser" hidden>
+        <div class="urlbar">
+          <span class="nav-icons">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('chevronLeft')} />
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('chevronRight')} />
+            <button type="button" class="icon-btn" data-reload aria-label="Reload"><JiggIcon name="arrowClockwise" class="ico" /></button>
+          </span>
+          <span class="url"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('lock')} />localhost:5173/checkout</span>
+        </div>
+        <div class="site" data-site>
+          <div class="site-card">
+            <p class="site-title">Your cart</p>
+            <div class="item"><span class="thumb a"></span><span>Linen tote<br /><small>Natural · 1</small></span><span>$28.00</span></div>
+            <div class="item"><span class="thumb b"></span><span>Enamel mug<br /><small>Sage · 1</small></span><span>$14.00</span></div>
+            <div class="sum"><span>Total</span><strong data-total>$42.00</strong></div>
+            <label class="coupon"><input data-coupon placeholder="Coupon (try SAVE10)" /><button type="button" data-apply>Apply</button></label>
+            <button type="button" class="pay" data-pay>Pay $42.00</button>
+            <p class="paid" data-paid hidden>Payment received ✓</p>
+          </div>
         </div>
       </div>
+
+      <!-- Desktop -->
+      <div class="pane desktop task-only" data-pane="desktop" hidden>
+        <div class="screen">
+          <div class="win">
+            <div class="win-bar"><i></i><i></i><i></i><span>Playwright · checkout.spec.ts</span></div>
+            <div class="win-body">
+              <p class="ok">✓ pays for the cart</p>
+              <p class="ok">✓ applies a coupon</p>
+              <p class="ok">✓ lists recent orders</p>
+              <p class="dim">40 of 40 runs passed</p>
+            </div>
+          </div>
+          <div class="dock"><span></span><span></span><span></span><span></span></div>
+        </div>
+      </div>
+
+      <!-- New task -->
+      <div class="pane page new-page" data-page-pane="new" hidden>
+        <h2>What should the agent do?</h2>
+        <p class="sub">It runs in its own sandbox on <strong>checkout-app</strong>. Close the tab; it keeps going.</p>
+      </div>
+
+      {
+        Object.entries(pages).map(([id, page]) => (
+          <div class="pane page list-page" data-page-pane={id} hidden>
+            <h2>{page.title}</h2>
+            <p class="sub">{page.sub}</p>
+            <ul class="card">
+              {page.rows.map((row) => (
+                <li>
+                  <span class="tile">
+                    {'agent' in row && row.agent ? <AgentMark mark={mark(row.agent as string)} size={18} /> : <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg(id === 'environments' ? 'cube' : 'box')} />}
+                  </span>
+                  <span class="who">
+                    <span class="name">{row.name}</span>
+                    <span class="hint">{row.hint}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
+
+      <!-- The composer, shared by chats and New task -->
+      <form class="composer" data-composer>
+        <div class="composer-box">
+          <textarea rows="1" data-input placeholder="Ask for a follow-up… Type / for commands, @ for files" aria-label="Message"></textarea>
+          <div class="composer-row">
+            <div class="menu-wrap">
+              <button type="button" class="chip" data-menu="agent" aria-haspopup="menu" aria-expanded="false">
+                <span data-agent-mark><AgentMark mark={mark('Claude Code')} size={14} /></span>
+                <span data-agent-name>Claude Code</span>
+                <span class="dim" data-effort>Medium</span>
+                <svg class="ico caret" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('chevronDown')} />
+              </button>
+              <div class="menu" data-menu-list="agent" role="menu" hidden>
+                <p class="menu-label">Agent</p>
+                {
+                  agentNames.map((name) => (
+                    <button type="button" role="menuitemradio" class="menu-item" data-pick-agent={name}>
+                      <AgentMark mark={mark(name)} size={14} />
+                      {name}
+                    </button>
+                  ))
+                }
+                <p class="menu-label">Effort</p>
+                {
+                  ['Low', 'Medium', 'High'].map((effort) => (
+                    <button type="button" role="menuitemradio" class="menu-item" data-pick-effort={effort}>
+                      {effort}
+                    </button>
+                  ))
+                }
+              </div>
+            </div>
+            <div class="menu-wrap access">
+              <button type="button" class="chip" data-menu="access" aria-haspopup="menu" aria-expanded="false">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('lock')} />
+                <span data-access>Full access</span>
+                <svg class="ico caret" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('chevronDown')} />
+              </button>
+              <div class="menu" data-menu-list="access" role="menu" hidden>
+                {
+                  ['Read only', 'Ask before edits', 'Full access'].map((access) => (
+                    <button type="button" role="menuitemradio" class="menu-item" data-pick-access={access}>
+                      {access}
+                    </button>
+                  ))
+                }
+              </div>
+            </div>
+            <button type="submit" class="send" data-send aria-label="Send" disabled>
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('arrowUp')} />
+            </button>
+          </div>
+        </div>
+      </form>
     </section>
 
-    <aside class="explorer">
+    <!-- Files, search, changes and terminal -->
+    <aside class="side task-only" aria-label="Files, search, changes and terminal">
       <header class="bar">
-        <div class="tools">
+        <div class="seg" role="tablist" aria-label="Sidebar">
           {
-            (['folder', 'search', 'branch', 'terminal'] as IconName[]).map((name, index) => (
-              <span class:list={['tool', { on: index === 0 }]}>
-                <svg class="icon" viewBox="0 0 24 24" set:html={icons[name]} />
-              </span>
+            sideTabs.map((tab) => (
+              <button type="button" role="tab" class:list={['seg-btn', { on: tab.id === 'files' }]} data-set-side={tab.id} aria-label={tab.label} title={tab.label}>
+                <JiggIcon name={tab.icon} class="ico" />
+              </button>
             ))
           }
         </div>
       </header>
-      <p class="label">Explorer</p>
-      <ul class="tree">
-        {
-          tree.map((node) => (
-            <li class:list={{ active: node.active }} style={`--depth: ${node.depth}`}>
-              {node.kind === 'file' ? (
-                <svg class="icon file" viewBox="0 0 24 24" set:html={icons.file} />
-              ) : (
-                <>
-                  <svg class="icon chevron" viewBox="0 0 24 24" set:html={node.kind === 'open' ? icons.down : icons.right} />
-                  <svg class="icon folder" viewBox="0 0 24 24" set:html={icons.folder} />
-                </>
-              )}
-              <span class="title">{node.name}</span>
-              {node.changed && <span class="changed">M</span>}
-            </li>
-          ))
-        }
-      </ul>
+
+      <div class="side-pane" data-side-pane="files">
+        <p class="side-label">Explorer</p>
+        <ul class="tree">
+          <Fragment set:html={renderTree(tree, 0)} />
+        </ul>
+      </div>
+
+      <div class="side-pane" data-side-pane="search" hidden>
+        <label class="search"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('search')} /><input data-search-input value="toHaveText" aria-label="Search files" /></label>
+        <p class="side-label" data-search-count></p>
+        <ul class="results" data-results></ul>
+      </div>
+
+      <div class="side-pane" data-side-pane="changes" hidden>
+        <div class="commit">
+          <input data-commit-msg placeholder="Message" value="Wait for the cart total in checkout tests" aria-label="Commit message" />
+          <button type="button" data-commit>Commit</button>
+        </div>
+        <p class="side-label" data-changes-label>Changes · {changed.length}</p>
+        <ul class="changes" data-changes>
+          {
+            changed.map((file) => (
+              <li>
+                <button type="button" data-open={file.path}>
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('document')} />
+                  <span class="title">{file.name}</span>
+                  <span class="plus">+{file.changed!.added}</span>
+                  <span class="minus">−{file.changed!.removed}</span>
+                  <span class="badge">M</span>
+                </button>
+              </li>
+            ))
+          }
+        </ul>
+        <p class="committed" data-committed hidden>Committed to <code>fix/flaky-checkout</code> and pushed.</p>
+      </div>
+
+      <div class="side-pane terminal" data-side-pane="terminal" hidden>
+        <div class="term" data-term></div>
+        <label class="prompt"><span>$</span><input data-term-input aria-label="Terminal" spellcheck="false" autocomplete="off" /></label>
+      </div>
     </aside>
   </div>
 </div>
 
-<style>
-  .window {
-    --w-surface: var(--surface);
-    --w-tray: var(--tray);
-    --w-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    /* Status colours, dark enough to read on the white surface and grey tray. */
-    --w-live: #1a8f4c;
-    --w-changed: #8a5a00;
-    display: grid;
-    grid-template-columns: 13.5rem minmax(0, 1fr) 15rem;
-    grid-template-rows: minmax(0, 1fr);
+<script>
+  type Rec = Record<string, string>
+  const root = document.querySelector<HTMLElement>('[data-preview]')
+  if (root) run(root)
+
+  function run(app: HTMLElement) {
+    const $ = <T extends Element = HTMLElement>(selector: string) => app.querySelector<T>(selector)!
+    const $$ = <T extends Element = HTMLElement>(selector: string) => [...app.querySelectorAll<T>(selector)]
+    const clone = (selector: string) => ($<HTMLTemplateElement>(selector).content.firstElementChild!.cloneNode(true) as Element)
+
+    const state = {
+      thread: 'flaky',
+      chatOf: {} as Rec,
+      openFiles: [] as string[],
+      activeFile: '',
+      agent: 'Claude Code',
+      effort: 'Medium',
+      access: 'Full access',
+    }
+    for (const tab of $$('[data-tab]')) if (!state.chatOf[tab.dataset.of!]) state.chatOf[tab.dataset.of!] = tab.dataset.tab!
+
+    const input = $<HTMLTextAreaElement>('[data-input]')
+    const send = $<HTMLButtonElement>('[data-send]')
+
+    // ── Pages, threads and chats ────────────────────────────────────────
+    function setPage(page: string) {
+      app.dataset.page = page
+      for (const pane of $$('[data-page-pane]')) pane.hidden = pane.dataset.pagePane !== page
+      for (const row of $$('[data-nav]')) row.classList.toggle('on', row.dataset.nav === page && row.classList.contains('row'))
+      for (const row of $$('[data-thread]')) row.classList.toggle('on', page === 'task' && row.dataset.thread === state.thread)
+      $('[data-composer]').hidden = page !== 'task' && page !== 'new'
+      input.placeholder = page === 'new' ? 'Describe a task… it runs in its own cloud sandbox' : 'Ask for a follow-up… Type / for commands, @ for files'
+      if (page === 'task') setView(app.dataset.view!)
+    }
+
+    function showThread(id: string) {
+      state.thread = id
+      setPage('task')
+      setView('chat')
+      for (const tab of $$('[data-tab]')) tab.hidden = tab.dataset.of !== id
+      showChat(state.chatOf[id])
+    }
+
+    function showChat(id: string) {
+      state.chatOf[state.thread] = id
+      for (const tab of $$('[data-tab]')) tab.classList.toggle('on', tab.dataset.tab === id)
+      for (const chat of $$('[data-chat]')) chat.hidden = chat.dataset.chat !== id
+      refreshClosers()
+      const scroll = app.querySelector(`[data-chat="${id}"] .scroll`)
+      scroll?.scrollTo({ top: scroll.scrollHeight })
+    }
+
+    function refreshClosers() {
+      const tabs = $$('[data-tab]').filter((tab) => tab.dataset.of === state.thread)
+      for (const tab of tabs) tab.querySelector<HTMLElement>('[data-close-chat]')!.hidden = tabs.length < 2
+    }
+
+    function agentMark(name: string) {
+      return clone(`[data-agent="${name}"]`)
+    }
+
+    function addChat(threadId: string, title: string, ask?: string) {
+      const id = `${threadId}-${Date.now()}`
+      const tab = document.createElement('div')
+      tab.className = 'tab'
+      tab.dataset.tab = id
+      tab.dataset.of = threadId
+      const select = document.createElement('button')
+      select.type = 'button'
+      select.setAttribute('role', 'tab')
+      select.dataset.selectChat = id
+      const label = document.createElement('span')
+      label.className = 'label'
+      label.textContent = title
+      select.append(agentMark(state.agent), label)
+      const close = document.createElement('button')
+      close.type = 'button'
+      close.className = 'close'
+      close.dataset.closeChat = id
+      close.setAttribute('aria-label', `Close ${title}`)
+      close.append(clone('[data-icon="close"]'))
+      tab.append(select, close)
+      $('[data-new-chat]').before(tab)
+
+      const chat = document.createElement('div')
+      chat.className = 'chat'
+      chat.dataset.chat = id
+      chat.innerHTML = `<div class="scroll"><ol class="log">${ask ? '' : '<li class="hello">A new chat with the agent, in the same sandbox. Ask it anything.</li>'}</ol></div>`
+      $('[data-pane="chat"]').append(chat)
+      return id
+    }
+
+    function closeChat(id: string) {
+      const tabs = $$('[data-tab]').filter((tab) => tab.dataset.of === state.thread)
+      if (tabs.length < 2) return
+      const index = tabs.findIndex((tab) => tab.dataset.tab === id)
+      tabs[index].remove()
+      app.querySelector(`[data-chat="${id}"]`)?.remove()
+      if (state.chatOf[state.thread] === id) showChat(tabs[index === 0 ? 1 : index - 1].dataset.tab!)
+      else refreshClosers()
+    }
+
+    // ── Sending ─────────────────────────────────────────────────────────
+    const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+    function post(chatId: string, text: string) {
+      const log = app.querySelector(`[data-chat="${chatId}"] .log`)!
+      log.querySelector('.hello')?.remove()
+      const you = document.createElement('li')
+      you.className = 'you'
+      you.innerHTML = `<p>${escape(text)}</p>`
+      const agent = document.createElement('li')
+      agent.className = 'agent'
+      agent.innerHTML = `<p class="working"><span class="spin"></span><span class="shimmer">Thinking</span></p>`
+      log.append(you, agent)
+      const scroll = log.parentElement!
+      scroll.scrollTo({ top: scroll.scrollHeight, behavior: 'smooth' })
+      setTimeout(() => {
+        agent.innerHTML = `<div class="answer"><p>This is a preview with demo data, so I can't touch a real repo here. In Lunal, <strong>${escape(state.agent)}</strong> would pick this up in its own cloud sandbox, on your own subscription, and you could close the tab while it works.</p><p><a href="https://github.com/rinkitadhana/lunal" target="_blank" rel="noopener">Try Lunal for real →</a></p></div>`
+        scroll.scrollTo({ top: scroll.scrollHeight, behavior: 'smooth' })
+      }, 1400)
+    }
+
+    function newThread(text: string) {
+      const id = `t${Date.now()}`
+      const title = text.length > 42 ? `${text.slice(0, 40).trimEnd()}…` : text
+      const li = document.createElement('li')
+      li.innerHTML = `<button type="button" class="row thread" data-thread="${id}"><span class="title"></span><span class="live" title="Running"></span></button>`
+      li.querySelector('.title')!.textContent = title
+      $('[data-threads]').prepend(li)
+      const chat = addChat(id, title, text)
+      state.chatOf[id] = chat
+      showThread(id)
+      post(chat, text)
+    }
+
+    $('[data-composer]').addEventListener('submit', (event) => {
+      event.preventDefault()
+      const text = input.value.trim()
+      if (!text) return
+      input.value = ''
+      resize()
+      if (app.dataset.page === 'new') newThread(text)
+      else post(state.chatOf[state.thread], text)
+    })
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        event.preventDefault()
+        $<HTMLFormElement>('[data-composer]').requestSubmit()
+      }
+    })
+    const resize = () => {
+      input.style.height = 'auto'
+      input.style.height = `${Math.min(input.scrollHeight, 120)}px`
+      send.disabled = !input.value.trim()
+    }
+    input.addEventListener('input', resize)
+
+    // ── Menus in the composer ───────────────────────────────────────────
+    function closeMenus() {
+      for (const list of $$('[data-menu-list]')) list.hidden = true
+      for (const button of $$('[data-menu]')) button.setAttribute('aria-expanded', 'false')
+    }
+    function syncMenus() {
+      for (const item of $$('[data-pick-agent]')) item.classList.toggle('on', item.dataset.pickAgent === state.agent)
+      for (const item of $$('[data-pick-effort]')) item.classList.toggle('on', item.dataset.pickEffort === state.effort)
+      for (const item of $$('[data-pick-access]')) item.classList.toggle('on', item.dataset.pickAccess === state.access)
+    }
+    syncMenus()
+
+    // ── Views and the side panel ────────────────────────────────────────
+    function setView(view: string) {
+      app.dataset.view = view
+      for (const pane of $$('[data-pane]')) pane.hidden = pane.dataset.pane !== view
+      for (const button of $$('[data-set-view]')) button.classList.toggle('on', button.dataset.setView === view)
+      $('[data-chat-tabs]').hidden = view !== 'chat'
+      $('[data-file-tabs]').hidden = view !== 'editor'
+      $('[data-browser-tabs]').hidden = view !== 'browser'
+      $('[data-composer]').hidden = view !== 'chat' && app.dataset.page === 'task'
+    }
+
+    function setSide(tab: string) {
+      app.dataset.side = tab
+      for (const pane of $$('[data-side-pane]')) pane.hidden = pane.dataset.sidePane !== tab
+      for (const button of $$('[data-set-side]')) button.classList.toggle('on', button.dataset.setSide === tab)
+      if (tab === 'terminal') startTerminal()
+      if (tab === 'search') $<HTMLInputElement>('[data-search-input]').focus({ preventScroll: true })
+    }
+
+    // ── Files ───────────────────────────────────────────────────────────
+    function openFile(path: string) {
+      if (!app.querySelector(`[data-code="${CSS.escape(path)}"]`)) return
+      if (!state.openFiles.includes(path)) state.openFiles.push(path)
+      state.activeFile = path
+      renderFileTabs()
+      setPage('task')
+      setView('editor')
+      for (const row of $$('[data-file]')) row.classList.toggle('on', row.dataset.file === path)
+    }
+
+    function closeFile(path: string) {
+      const index = state.openFiles.indexOf(path)
+      state.openFiles.splice(index, 1)
+      if (state.activeFile === path) state.activeFile = state.openFiles[Math.max(0, index - 1)] ?? ''
+      renderFileTabs()
+    }
+
+    function renderFileTabs() {
+      const strip = $('[data-file-tabs]')
+      strip.replaceChildren(
+        ...state.openFiles.map((path) => {
+          const name = path.split('/').pop()!
+          const tab = document.createElement('div')
+          tab.className = `tab${path === state.activeFile ? ' on' : ''}`
+          tab.innerHTML = `<button type="button" role="tab" title="${path}"></button><button type="button" class="close" aria-label="Close ${name}"></button>`
+          const [select, close] = tab.querySelectorAll('button')
+          const label = document.createElement('span')
+          label.className = 'label'
+          label.textContent = name
+          select.append(clone('[data-icon="file"]'), label)
+          close.append(clone('[data-icon="close"]'))
+          select.addEventListener('click', () => openFile(path))
+          close.addEventListener('click', () => closeFile(path))
+          return tab
+        }),
+      )
+      for (const code of $$('[data-code]')) code.hidden = code.dataset.code !== state.activeFile
+      $('[data-editor-empty]').hidden = Boolean(state.activeFile)
+      for (const row of $$('[data-file]')) row.classList.toggle('on', row.dataset.file === state.activeFile)
+    }
+
+    // ── Search ──────────────────────────────────────────────────────────
+    const index = JSON.parse($('[data-search]').textContent!) as { path: string; line: number; text: string }[]
+    const searchInput = $<HTMLInputElement>('[data-search-input]')
+    function search() {
+      const query = searchInput.value.trim().toLowerCase()
+      const hits = query ? index.filter((entry) => entry.text.toLowerCase().includes(query)) : []
+      $('[data-search-count]').textContent = query ? `${hits.length} result${hits.length === 1 ? '' : 's'}` : 'Type to search the files'
+      $('[data-results]').replaceChildren(
+        ...hits.slice(0, 30).map((hit) => {
+          const li = document.createElement('li')
+          const button = document.createElement('button')
+          button.type = 'button'
+          const at = hit.text.toLowerCase().indexOf(query)
+          button.innerHTML = `<span class="where">${escape(hit.path.split('/').pop()!)}<span class="ln">:${hit.line}</span></span><span class="text">${escape(hit.text.slice(0, at))}<mark>${escape(hit.text.slice(at, at + query.length))}</mark>${escape(hit.text.slice(at + query.length))}</span>`
+          button.addEventListener('click', () => openFile(hit.path))
+          li.append(button)
+          return li
+        }),
+      )
+    }
+    searchInput.addEventListener('input', search)
+    search()
+
+    // ── Terminal ────────────────────────────────────────────────────────
+    const term = $('[data-term]')
+    const script = JSON.parse($('[data-terminal]').textContent!) as { text: string; delay: number; kind?: string }[]
+    let started = false
+    function print(text: string, kind = '') {
+      const line = document.createElement('div')
+      line.className = `out ${kind}`
+      line.textContent = text || ' '
+      term.append(line)
+      term.scrollTop = term.scrollHeight
+    }
+    function startTerminal() {
+      if (started) return
+      started = true
+      let wait = 0
+      for (const line of script) {
+        wait += line.delay
+        setTimeout(() => print(line.text, line.kind), wait)
+      }
+    }
+    const termInput = $<HTMLInputElement>('[data-term-input]')
+    termInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return
+      const command = termInput.value.trim()
+      termInput.value = ''
+      if (!command) return print('')
+      print(`$ ${command}`, 'cmd')
+      if (command === 'clear') return term.replaceChildren()
+      if (command === 'ls') return print('.github  package.json  playwright.config.ts  src  tests')
+      if (command.startsWith('git status')) return print('On branch fix/flaky-checkout\n  modified: tests/checkout.spec.ts\n  modified: tests/coupon.spec.ts')
+      print(`${command.split(' ')[0]}: this is a preview. In Lunal it runs in your sandbox.`, 'dim')
+    })
+
+    // ── Browser ─────────────────────────────────────────────────────────
+    let total = 42
+    const money = (value: number) => `$${value.toFixed(2)}`
+    $('[data-apply]').addEventListener('click', () => {
+      const code = $<HTMLInputElement>('[data-coupon]')
+      if (code.value.trim().toUpperCase() !== 'SAVE10' || total !== 42) return code.classList.add('bad')
+      code.classList.remove('bad')
+      total = 37.8
+      $('[data-total]').textContent = money(total)
+      $('[data-pay]').textContent = `Pay ${money(total)}`
+    })
+    $('[data-pay]').addEventListener('click', () => {
+      $('[data-pay]').hidden = true
+      $('[data-paid]').hidden = false
+    })
+    $('[data-reload]').addEventListener('click', () => {
+      total = 42
+      $('[data-total]').textContent = money(total)
+      $('[data-pay]').textContent = `Pay ${money(total)}`
+      $('[data-pay]').hidden = false
+      $('[data-paid]').hidden = true
+      $<HTMLInputElement>('[data-coupon]').value = ''
+    })
+
+    // ── One click handler for the rest ──────────────────────────────────
+    app.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement
+      const hit = (selector: string) => target.closest<HTMLElement>(selector)
+
+      if (!hit('.menu-wrap')) closeMenus()
+
+      const thread = hit('[data-thread]')
+      if (thread) return showThread(thread.dataset.thread!)
+      const navRow = hit('[data-nav]')
+      if (navRow) {
+        setPage(navRow.dataset.nav!)
+        if (navRow.dataset.nav === 'new') input.focus({ preventScroll: true })
+        return
+      }
+      const select = hit('[data-select-chat]')
+      if (select) return showChat(select.dataset.selectChat!)
+      const close = hit('[data-close-chat]')
+      if (close) return closeChat(close.dataset.closeChat!)
+      if (hit('[data-new-chat]')) {
+        const id = addChat(state.thread, 'New chat')
+        showChat(id)
+        return input.focus({ preventScroll: true })
+      }
+      const view = hit('[data-set-view]')
+      if (view) return setView(view.dataset.setView!)
+      if (hit('[data-toggle-side]')) {
+        const open = !('sideOpen' in app.dataset)
+        app.toggleAttribute('data-side-open', open)
+        $('[data-toggle-side]').classList.toggle('pressed', open)
+        return
+      }
+      const side = hit('[data-set-side]')
+      if (side) return setSide(side.dataset.setSide!)
+      if (hit('[data-collapse]')) return app.removeAttribute('data-sidebar-open')
+      if (hit('[data-expand]')) return app.setAttribute('data-sidebar-open', '')
+
+      const folder = hit('[data-folder]')
+      if (folder) {
+        const li = folder.parentElement!
+        li.classList.toggle('open')
+        folder.setAttribute('aria-expanded', String(li.classList.contains('open')))
+        return
+      }
+      const file = hit('[data-file]') ?? hit('[data-open]')
+      if (file) {
+        event.preventDefault()
+        return openFile(file.dataset.file ?? file.dataset.open!)
+      }
+
+      const menu = hit('[data-menu]')
+      if (menu) {
+        const list = app.querySelector<HTMLElement>(`[data-menu-list="${menu.dataset.menu}"]`)!
+        const opening = list.hidden
+        closeMenus()
+        list.hidden = !opening
+        menu.setAttribute('aria-expanded', String(opening))
+        return
+      }
+      const pickAgent = hit('[data-pick-agent]')
+      if (pickAgent) {
+        state.agent = pickAgent.dataset.pickAgent!
+        $('[data-agent-name]').textContent = state.agent
+        $('[data-agent-mark]').replaceChildren(agentMark(state.agent))
+        syncMenus()
+        return closeMenus()
+      }
+      const pickEffort = hit('[data-pick-effort]')
+      if (pickEffort) {
+        state.effort = pickEffort.dataset.pickEffort!
+        $('[data-effort]').textContent = state.effort
+        syncMenus()
+        return closeMenus()
+      }
+      const pickAccess = hit('[data-pick-access]')
+      if (pickAccess) {
+        state.access = pickAccess.dataset.pickAccess!
+        $('[data-access]').textContent = state.access
+        syncMenus()
+        return closeMenus()
+      }
+
+      if (hit('[data-commit]')) {
+        $('[data-changes]').hidden = true
+        $('[data-changes-label]').textContent = 'Changes · 0'
+        $('[data-committed]').hidden = false
+        $('[data-commit]').setAttribute('disabled', '')
+        for (const badge of $$('.tree .badge')) badge.remove()
+      }
+    })
+
+    app.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') closeMenus()
+    })
+
+    // Open on the end of the answer, like a chat you come back to.
+    for (const scroll of $$('.chat .scroll')) scroll.scrollTop = scroll.scrollHeight
+  }
+</script>
+
+<style is:global>
+  /* Scoped by hand to [data-preview]: the script adds rows that Astro's scoped
+     styles wouldn't reach. Colors are the app's own (web/src/index.css). */
+  [data-preview] {
+    --a-window: #f7f7f8;
+    --a-bg: #ffffff;
+    --a-surface: #ffffff;
+    --a-tray: #f0f0f0;
+    --a-fg: #171717;
+    --a-muted: #737373;
+    --a-subtle: #8f8f8f;
+    --a-border: #e6e6e8;
+    --a-border-strong: #d4d4d8;
+    --a-wash: rgba(0, 0, 0, 0.04);
+    --a-wash-strong: rgba(0, 0, 0, 0.07);
+    --a-live: #1e8a4f;
+    --a-changed: #b25e00;
+    --a-info: #2456d6;
+    --a-danger: #d92d20;
+    --a-brand: #ff98b1;
+    --a-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --a-card: 0 0 0 0.5px var(--a-border), 0 1px 2px rgb(0 0 0 / 0.04);
+    --a-pop: 0 0 0 0.5px var(--a-border-strong), 0 12px 32px -8px rgb(0 0 0 / 0.22);
+
+    display: flex;
     height: 46rem;
     overflow: hidden;
     border-radius: 1.125rem;
-    background: var(--w-surface);
+    background: var(--a-window);
     box-shadow:
       0 0 0 0.5px var(--border-strong),
       0 1px 2px rgb(0 0 0 / 0.04),
       0 24px 60px -24px rgb(0 0 0 / 0.25);
+    color: var(--a-fg);
     font-size: 13.5px;
     line-height: 1.5;
-    color: var(--text);
     text-align: left;
-    user-select: none;
   }
-  .parts {
-    display: contents;
+  @media (prefers-color-scheme: dark) {
+    [data-preview] {
+      --a-window: #0c0c0d;
+      --a-bg: #111113;
+      --a-surface: #19191b;
+      --a-tray: #0c0c0d;
+      --a-fg: #ededed;
+      --a-muted: #a1a1a6;
+      --a-subtle: #8b8b92;
+      --a-border: #2a2a2e;
+      --a-border-strong: #3a3a40;
+      --a-wash: rgba(255, 255, 255, 0.05);
+      --a-wash-strong: rgba(255, 255, 255, 0.09);
+      --a-live: #7dcf9f;
+      --a-changed: #f2a15c;
+      --a-info: #4fb0fe;
+      --a-danger: #ff7a70;
+      --a-card: 0 0 0 0.5px var(--a-border), 0 1px 2px rgb(0 0 0 / 0.2);
+      --a-pop: 0 0 0 0.5px var(--a-border-strong), 0 16px 40px -8px rgb(0 0 0 / 0.6);
+    }
   }
-  .icon {
-    flex: none;
-    width: 15px;
-    height: 15px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.7;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+  [data-preview] *,
+  [data-preview] *::before {
+    box-sizing: border-box;
   }
-  .ghost {
-    color: var(--muted);
+  [data-preview] [hidden] {
+    display: none !important;
   }
-  .label {
-    margin: 0 0 0.25rem;
-    padding: 0 0.625rem;
-    color: var(--muted);
-    font-size: 12px;
-    font-weight: 500;
+  [data-preview] button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    text-align: inherit;
   }
-  ul {
+  [data-preview] button:focus-visible,
+  [data-preview] input:focus-visible,
+  [data-preview] textarea:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  [data-preview] ul,
+  [data-preview] ol {
     margin: 0;
     padding: 0;
     list-style: none;
   }
+  [data-preview] p,
+  [data-preview] h2,
+  [data-preview] h3 {
+    margin: 0;
+  }
+  [data-preview] .ico {
+    flex: none;
+    width: 16px;
+    height: 16px;
+  }
+  [data-preview] .icon-btn {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    color: var(--a-muted);
+    transition:
+      background-color 150ms,
+      color 150ms;
+  }
+  [data-preview] .icon-btn:hover,
+  [data-preview] .icon-btn.pressed {
+    background: var(--a-wash);
+    color: var(--a-fg);
+  }
 
   /* Sidebar */
-  .sidebar {
+  [data-preview] .sidebar {
     display: flex;
+    flex: none;
     flex-direction: column;
+    width: 15rem;
     min-height: 0;
-    padding: 0.875rem 0.5rem 0.625rem;
-    background: var(--w-tray);
-    box-shadow: inset -0.5px 0 0 var(--border);
+    padding: 0.5rem 0.5rem 0.625rem;
+    transition:
+      margin 300ms var(--ease),
+      opacity 200ms;
   }
-  .brand {
+  [data-preview]:not([data-sidebar-open]) .sidebar {
+    margin-left: -15rem;
+    opacity: 0;
+    pointer-events: none;
+  }
+  [data-preview] .brand {
     display: flex;
     align-items: center;
+    height: 3rem;
+    padding: 0 0.25rem 0 0.375rem;
+  }
+  [data-preview] .brand-link {
+    display: flex;
+    flex: 1;
+    align-items: center;
     gap: 0.5rem;
-    padding: 0 0.5rem 0 0.625rem;
-    color: var(--ink);
     font-size: 15px;
     font-weight: 600;
+    letter-spacing: -0.015em;
   }
-  .brand img {
-    border-radius: 0.35rem;
+  [data-preview] .brand-link img {
+    border-radius: 4px;
   }
-  .brand .icon {
-    margin-left: auto;
+  [data-preview] .nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0.5rem 0 1rem;
   }
-  .nav {
-    margin: 1rem 0 1.375rem;
-  }
-  .nav li,
-  .threads li {
+  [data-preview] .row {
     display: flex;
     align-items: center;
     gap: 0.625rem;
-    height: 2.125rem;
+    width: 100%;
+    height: 2rem;
     padding: 0 0.625rem;
-    border-radius: 0.5rem;
-    color: var(--text);
+    border-radius: 6px;
+    color: var(--a-muted);
+    font-size: 13.5px;
+    font-weight: 500;
+    transition:
+      background-color 150ms,
+      color 150ms;
   }
-  .nav .icon {
-    color: var(--muted);
+  [data-preview] .row .ico {
+    color: var(--a-subtle);
   }
-  .threads li.active {
-    background: color-mix(in srgb, var(--ink) 7%, transparent);
-    color: var(--ink);
+  [data-preview] .row:hover {
+    background: var(--a-wash);
+    color: var(--a-fg);
   }
-  .title {
+  [data-preview] .nav .row.on {
+    background: var(--a-surface);
+    box-shadow: var(--a-card);
+    color: var(--a-fg);
+  }
+  [data-preview] .nav .row.on .ico {
+    color: var(--a-fg);
+  }
+  [data-preview] .thread.on {
+    background: var(--a-wash-strong);
+    color: var(--a-fg);
+  }
+  [data-preview] .group {
+    padding: 0.5rem 0.625rem 0.375rem;
+    color: var(--a-muted);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  [data-preview] .threads {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+    overflow: hidden;
+  }
+  [data-preview] .title {
     flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* Small print uses the muted grey, not the faint one: faint fails contrast on
-     both the tray and the surface. Its smaller size keeps it below the titles. */
-  .when {
-    color: var(--muted);
+  [data-preview] .when {
+    color: var(--a-subtle);
     font-size: 12px;
+    font-weight: 400;
   }
-  .live {
+  [data-preview] .live {
     position: relative;
     flex: none;
     width: 6px;
     height: 6px;
     margin-right: 3px;
     border-radius: 50%;
-    background: var(--w-live);
+    background: var(--a-live);
   }
-  .live::after {
+  [data-preview] .live::after {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: 50%;
-    background: var(--w-live);
-    animation: ping 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    background: var(--a-live);
+    animation: preview-ping 1.6s var(--ease) infinite;
   }
-  .user {
+  [data-preview] .account {
     display: flex;
     align-items: center;
     gap: 0.5rem;
     margin-top: auto;
-    padding: 0.5rem 0.375rem 0;
+    padding: 0.625rem 0.25rem 0 0.375rem;
   }
-  .avatar {
+  [data-preview] .avatar {
     flex: none;
-    width: 1.75rem;
-    height: 1.75rem;
-    border-radius: 0.5rem;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
     object-fit: cover;
-    box-shadow: 0 0 0 0.5px var(--border-strong);
   }
-  .who {
+  [data-preview] .who {
     display: flex;
     flex: 1;
     flex-direction: column;
     min-width: 0;
     line-height: 1.25;
   }
-  .name {
-    color: var(--ink);
+  [data-preview] .name {
     font-weight: 500;
   }
-  .handle {
-    color: var(--muted);
-    font-size: 11.5px;
+  [data-preview] .handle,
+  [data-preview] .hint {
+    color: var(--a-muted);
+    font-size: 12px;
   }
 
-  /* Tabs and toolbars */
-  .main {
+  /* The inset page */
+  [data-preview] .panel {
+    position: relative;
     display: flex;
+    flex: 1;
+    min-width: 0;
+    margin: 0.5rem 0.5rem 0.5rem 0;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--a-bg);
+    box-shadow: var(--a-card);
+    transition: margin 300ms var(--ease);
+  }
+  [data-preview]:not([data-sidebar-open]) .panel {
+    margin-left: 0.5rem;
+  }
+  [data-preview] .main {
+    position: relative;
+    display: flex;
+    flex: 1;
     flex-direction: column;
     min-width: 0;
-    min-height: 0;
   }
-  .bar {
+  [data-preview] .bar {
     display: flex;
+    flex: none;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
+    gap: 0.5rem;
     height: 3rem;
-    padding: 0 0.625rem;
-    box-shadow: inset 0 -0.5px 0 var(--border);
+    padding: 0 0.5rem 0 0.75rem;
   }
-  .tabs {
+  /* Like the app: with the sidebar hidden, its button sits at the page's top left. */
+  [data-preview] .expand {
+    position: absolute;
+    top: 10px;
+    left: 8px;
+    z-index: 3;
+    display: none;
+  }
+  [data-preview]:not([data-sidebar-open]) .expand {
+    display: grid;
+  }
+  [data-preview]:not([data-sidebar-open]) .main > .bar {
+    padding-left: 2.75rem;
+  }
+  [data-preview]:not([data-sidebar-open]) .page {
+    padding-top: 3.5rem;
+  }
+  [data-preview]:not([data-page='task']) .task-only {
+    display: none !important;
+  }
+  [data-preview] .tabs {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  [data-preview] .tab {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    height: 2rem;
+    border-radius: 8px;
+    color: var(--a-muted);
+    transition:
+      background-color 150ms,
+      color 150ms;
+  }
+  [data-preview] .tab:hover {
+    background: var(--a-wash);
+    color: var(--a-fg);
+  }
+  [data-preview] .tab.on {
+    background: var(--a-wash-strong);
+    color: var(--a-fg);
+  }
+  [data-preview] .tab > button[role='tab'] {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
-    min-width: 0;
-  }
-  .tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    min-width: 0;
-    max-width: 13rem;
-    height: 1.875rem;
-    padding: 0 0.625rem;
-    border-radius: 0.5rem;
-    color: var(--muted);
+    gap: 0.5rem;
+    height: 100%;
+    padding: 0 0.75rem 0 0.625rem;
+    font-size: 13.5px;
     font-weight: 500;
     white-space: nowrap;
+  }
+  [data-preview] .tab:has(.close:not([hidden])) > button[role='tab'] {
+    padding-right: 2rem;
+  }
+  [data-preview] .tab .ico {
+    width: 14px;
+    height: 14px;
+  }
+  [data-preview] .tab .label {
+    max-width: 11rem;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .tab.on {
-    background: var(--w-tray);
-    color: var(--ink);
-    box-shadow: inset 0 0 0 0.5px var(--border);
-  }
-  .tools {
-    display: flex;
-    gap: 0.25rem;
-  }
-  .tool {
+  [data-preview] .tab .close {
+    position: absolute;
+    top: 50%;
+    right: 4px;
     display: grid;
     place-items: center;
-    width: 1.875rem;
-    height: 1.875rem;
-    border-radius: 0.5rem;
-    color: var(--muted);
-    box-shadow: inset 0 0 0 0.5px var(--border);
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    opacity: 0;
+    transform: translateY(-50%);
+    transition: opacity 150ms;
   }
-  .tool.on {
-    background: var(--w-tray);
-    color: var(--ink);
+  [data-preview] .tab.on .close,
+  [data-preview] .tab:hover .close {
+    opacity: 1;
   }
-  .running-count {
-    display: none;
-    align-items: center;
-    gap: 0.5rem;
+  [data-preview] .tab .close:hover {
+    background: color-mix(in srgb, var(--a-danger) 14%, transparent);
+    color: var(--a-danger);
+  }
+  [data-preview] .seg {
+    display: flex;
     flex: none;
-    height: 1.625rem;
-    padding: 0 0.625rem 0 0.6875rem;
-    border-radius: 999px;
-    box-shadow: inset 0 0 0 0.5px var(--border);
-    color: var(--muted);
-    font-size: 12px;
-    font-weight: 500;
-    white-space: nowrap;
+    gap: 4px;
+    height: 2rem;
   }
-  .running-count .live {
-    margin-right: 0;
+  [data-preview] .seg-btn {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 100%;
+    border: 1px solid var(--a-border) !important;
+    border-radius: 8px;
+    color: var(--a-muted);
+    transition:
+      background-color 150ms,
+      color 150ms;
+  }
+  [data-preview] .seg-btn:hover {
+    background: var(--a-wash);
+    color: var(--a-fg);
+  }
+  [data-preview] .seg-btn.on {
+    background: var(--a-wash-strong);
+    color: var(--a-fg);
+  }
+  [data-preview] .running-pill {
+    display: none;
   }
 
-  /* The answer */
-  .scroll {
+  /* Panes */
+  [data-preview] .pane {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  [data-preview] .chat {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  [data-preview] .scroll {
     flex: 1;
     min-height: 0;
-    overflow: hidden;
-    /* Scrolled part-way: the top line fades under the tab bar. */
-    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 2.5rem);
-    mask-image: linear-gradient(to bottom, transparent, #000 2.5rem);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 2rem);
+    mask-image: linear-gradient(to bottom, transparent, #000 2rem);
   }
-  .answer {
-    max-width: 34rem;
+  [data-preview] .log {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+    max-width: 36rem;
     margin: 0 auto;
-    padding: 0.5rem 1.5rem 1rem;
-    color: var(--text);
+    padding: 1.5rem 1.5rem 1rem;
   }
-  .answer p {
+  [data-preview] .you {
+    display: flex;
+    justify-content: flex-end;
+  }
+  [data-preview] .you p {
+    max-width: 85%;
+    padding: 0.5rem 0.875rem;
+    border-radius: 14px 14px 6px 14px;
+    background: color-mix(in srgb, var(--a-brand) 10%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a-brand) 30%, transparent);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  [data-preview] .hello {
+    padding-top: 6rem;
+    color: var(--a-subtle);
+    text-align: center;
+  }
+  [data-preview] .answer p {
     margin: 0 0 0.75rem;
   }
-  .answer h4 {
+  [data-preview] .answer .faded {
+    color: var(--a-muted);
+  }
+  [data-preview] .answer h4 {
     margin: 1.125rem 0 0.5rem;
-    color: var(--ink);
     font-size: 14.5px;
     font-weight: 600;
   }
-  .answer ul {
+  [data-preview] .answer h4:first-child {
+    margin-top: 0;
+  }
+  [data-preview] .answer ul {
     display: grid;
     gap: 0.375rem;
     margin: 0 0 0.75rem;
   }
-  .answer li {
+  [data-preview] .answer li {
     position: relative;
     padding-left: 1rem;
   }
-  .answer li::before {
+  [data-preview] .answer li::before {
     content: '';
     position: absolute;
-    top: 0.6em;
+    top: 0.62em;
     left: 0.25rem;
     width: 4px;
     height: 4px;
     border-radius: 50%;
-    background: var(--faint);
+    background: var(--a-subtle);
   }
-  .answer .link {
-    color: var(--ink);
+  [data-preview] .answer a {
+    color: var(--a-fg);
     text-decoration: underline;
-    text-decoration-color: var(--border-strong);
+    text-decoration-color: var(--a-border-strong);
     text-underline-offset: 0.18em;
+    cursor: pointer;
   }
-  .answer strong {
-    color: var(--ink);
+  [data-preview] .answer a:hover {
+    text-decoration-color: var(--a-fg);
+  }
+  [data-preview] .answer strong {
     font-weight: 600;
   }
-  code {
+  [data-preview] code {
     padding: 0.05em 0.35em;
-    border-radius: 0.3rem;
-    background: var(--w-tray);
-    box-shadow: inset 0 0 0 0.5px var(--border);
-    color: var(--ink);
-    font-family: var(--w-mono);
+    border-radius: 5px;
+    background: var(--a-wash);
+    box-shadow: inset 0 0 0 0.5px var(--a-border);
+    font-family: var(--a-mono);
     font-size: 0.86em;
     font-variant-ligatures: none;
   }
-  .faded {
-    color: var(--muted);
-  }
-  .running {
+  [data-preview] .working {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    color: var(--muted);
+    color: var(--a-muted);
   }
-  .running code {
+  [data-preview] .working code {
+    padding: 0;
     background: none;
     box-shadow: none;
-    padding: 0;
   }
-  .spinner {
+  [data-preview] .spin {
     flex: none;
     width: 13px;
     height: 13px;
+    border: 1.5px solid color-mix(in srgb, var(--a-muted) 30%, transparent);
+    border-top-color: var(--a-info);
     border-radius: 50%;
-    border: 1.5px solid color-mix(in srgb, var(--muted) 30%, transparent);
-    border-top-color: var(--ink);
-    animation: spin 0.9s linear infinite;
+    animation: preview-spin 0.9s linear infinite;
   }
-  .shimmer {
-    background: linear-gradient(90deg, var(--muted) 35%, var(--ink) 50%, var(--muted) 65%) 0 0 / 300% 100%;
+  [data-preview] .shimmer {
+    background: linear-gradient(90deg, var(--a-muted) 35%, var(--a-fg) 50%, var(--a-muted) 65%) 0 0 / 300% 100%;
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
-    animation: shimmer 1.6s linear infinite;
+    animation: preview-shimmer 1.6s linear infinite;
   }
-  .shimmer code {
+  [data-preview] .shimmer code {
     color: inherit;
   }
-  .usage {
+  [data-preview] .usage {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    margin-top: 1rem !important;
-    color: var(--muted);
+    margin-top: 1rem;
+    color: var(--a-muted);
     font-size: 12px;
   }
-  .usage .icon {
+  [data-preview] .usage .ico {
     width: 13px;
     height: 13px;
   }
 
-  /* Composer */
-  .composer {
-    width: calc(100% - 2.5rem);
-    max-width: 34rem;
+  /* Composer: a tray around a raised card, like the app */
+  [data-preview] .composer {
+    width: calc(100% - 3rem);
+    max-width: 36rem;
     margin: 0 auto 1rem;
-    padding: 0.75rem 0.625rem 0.5rem 0.875rem;
-    border-radius: 0.875rem;
-    background: var(--w-surface);
+    padding: 4px;
+    border-radius: 16px;
+    background: var(--a-tray);
+  }
+  [data-preview][data-page='new'] .composer {
+    position: absolute;
+    top: 44%;
+    left: 50%;
+    margin: 0;
+    transform: translateX(-50%);
+  }
+  [data-preview] .composer-box {
+    border-radius: 13px;
+    background: var(--a-surface);
+    box-shadow: var(--a-card);
+    transition: box-shadow 150ms;
+  }
+  [data-preview] .composer-box:focus-within {
     box-shadow:
-      0 0 0 0.5px var(--border-strong),
-      0 1px 2px rgb(0 0 0 / 0.04),
-      0 8px 24px -12px rgb(0 0 0 / 0.15);
+      0 0 0 1px var(--a-border-strong),
+      0 1px 2px rgb(0 0 0 / 0.06);
   }
-  .placeholder {
+  [data-preview] textarea {
     display: block;
-    overflow: hidden;
-    color: var(--muted);
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    width: 100%;
+    padding: 0.75rem 0.875rem 0.375rem;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.5;
+    resize: none;
+    outline: none;
   }
-  .composer-row {
+  [data-preview] textarea::placeholder {
+    color: var(--a-subtle);
+  }
+  [data-preview] textarea:focus-visible {
+    outline: none;
+  }
+  [data-preview] .composer-row {
     display: flex;
     align-items: center;
-    gap: 0.875rem;
-    margin-top: 0.625rem;
+    gap: 2px;
+    padding: 0 0.5rem 0.5rem 0.375rem;
   }
-  .pick {
+  [data-preview] .menu-wrap {
+    position: relative;
+  }
+  [data-preview] .chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    color: var(--text);
-    font-size: 12.5px;
+    gap: 0.4rem;
+    height: 28px;
+    padding: 0 0.5rem;
+    border-radius: 8px;
+    font-size: 13px;
     font-weight: 500;
     white-space: nowrap;
+    transition: background-color 150ms;
   }
-  .pick .icon {
-    width: 12px;
-    height: 12px;
-    color: var(--muted);
+  [data-preview] .chip:hover,
+  [data-preview] .chip[aria-expanded='true'] {
+    background: var(--a-wash);
   }
-  .dim {
-    color: var(--muted);
-  }
-  .send {
-    display: grid;
-    place-items: center;
-    width: 1.875rem;
-    height: 1.875rem;
-    margin-left: auto;
-    border-radius: 50%;
-    background: var(--ink);
-    color: var(--paper);
-  }
-  .send .icon {
+  [data-preview] .chip .ico {
     width: 14px;
     height: 14px;
+    color: var(--a-muted);
+  }
+  [data-preview] .chip .caret {
+    width: 12px;
+    height: 12px;
+  }
+  [data-preview] .chip [data-agent-mark] {
+    display: flex;
+  }
+  [data-preview] .dim {
+    color: var(--a-muted);
+  }
+  [data-preview] .menu {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 0;
+    z-index: 5;
+    min-width: 12rem;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--a-surface);
+    box-shadow: var(--a-pop);
+  }
+  [data-preview] .menu-label {
+    padding: 0.375rem 0.625rem 0.25rem;
+    color: var(--a-subtle);
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+  [data-preview] .menu-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    height: 30px;
+    padding: 0 0.625rem;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  [data-preview] .menu-item:hover {
+    background: var(--a-wash);
+  }
+  [data-preview] .menu-item.on::after {
+    content: '✓';
+    margin-left: auto;
+    color: var(--a-fg);
+    font-size: 12px;
+  }
+  [data-preview] .send {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    margin-left: auto;
+    border-radius: 999px;
+    background: var(--a-fg) !important;
+    color: var(--a-bg) !important;
+    transition: opacity 150ms;
+  }
+  [data-preview] .send:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+  [data-preview] .send .ico {
+    width: 15px;
+    height: 15px;
   }
 
-  /* Explorer */
-  .explorer {
-    min-width: 0;
+  /* Editor */
+  [data-preview] .editor .empty,
+  [data-preview] .page .sub {
+    color: var(--a-subtle);
+  }
+  [data-preview] .editor .empty {
+    margin: auto;
+  }
+  [data-preview] .code {
+    flex: 1;
     min-height: 0;
-    background: var(--w-surface);
-    box-shadow: inset 0.5px 0 0 var(--border);
+    overflow: auto;
+    scrollbar-width: thin;
+    box-shadow: inset 0 0.5px 0 var(--a-border);
   }
-  .explorer .bar {
-    justify-content: flex-start;
+  [data-preview] .crumbs {
+    padding: 0.5rem 1rem;
+    color: var(--a-muted);
+    font-size: 12px;
   }
-  .explorer .label {
-    margin: 0.875rem 0 0.375rem;
-    padding: 0 0.875rem;
+  [data-preview] pre {
+    margin: 0;
+    padding-bottom: 1rem;
+    font-family: var(--a-mono);
+    font-size: 12.5px;
+    line-height: 1.7;
+    font-variant-ligatures: none;
+  }
+  [data-preview] .line {
+    display: flex;
+    padding-right: 1rem;
+    white-space: pre;
+  }
+  [data-preview] .line.added {
+    background: color-mix(in srgb, var(--a-live) 12%, transparent);
+    box-shadow: inset 2px 0 0 var(--a-live);
+  }
+  [data-preview] .num {
+    flex: none;
+    width: 3rem;
+    padding-right: 1rem;
+    color: var(--a-subtle);
+    text-align: right;
+    user-select: none;
+  }
+  [data-preview] .c-keyword {
+    color: #a626a4;
+  }
+  [data-preview] .c-string {
+    color: #2b7a3d;
+  }
+  [data-preview] .c-number {
+    color: #b25e00;
+  }
+  [data-preview] .c-comment {
+    color: var(--a-subtle);
+    font-style: italic;
+  }
+  @media (prefers-color-scheme: dark) {
+    [data-preview] .c-keyword {
+      color: #c792ea;
+    }
+    [data-preview] .c-string {
+      color: #a5d6a7;
+    }
+    [data-preview] .c-number {
+      color: #f2a15c;
+    }
+  }
+
+  /* Browser */
+  [data-preview] .urlbar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    box-shadow: inset 0 0.5px 0 var(--a-border);
+  }
+  [data-preview] .nav-icons {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--a-subtle);
+  }
+  [data-preview] .url {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.4rem;
+    height: 28px;
+    padding: 0 0.625rem;
+    border-radius: 8px;
+    background: var(--a-wash);
+    color: var(--a-muted);
+    font-size: 12.5px;
+  }
+  [data-preview] .url .ico {
+    width: 12px;
+    height: 12px;
+  }
+  [data-preview] .site {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    background: #f6f3ee;
+    color: #1d1b18;
+  }
+  [data-preview] .site-card {
+    width: min(20rem, 90%);
+    padding: 1.25rem;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 32px -12px rgb(0 0 0 / 0.18);
+  }
+  [data-preview] .site-title {
+    margin-bottom: 0.75rem !important;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  [data-preview] .item {
+    display: grid;
+    grid-template-columns: 2.25rem 1fr auto;
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0.5rem 0;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  [data-preview] .item small {
+    color: #8a857c;
+  }
+  [data-preview] .thumb {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 8px;
+  }
+  [data-preview] .thumb.a {
+    background: linear-gradient(135deg, #e9dcc5, #d6c3a2);
+  }
+  [data-preview] .thumb.b {
+    background: linear-gradient(135deg, #bfd2c2, #8fae96);
+  }
+  [data-preview] .sum {
+    display: flex;
+    justify-content: space-between;
+    margin: 0.5rem 0 0.875rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid #eee9e1;
+  }
+  [data-preview] .coupon {
+    display: flex;
+    gap: 0.375rem;
+    margin-bottom: 0.625rem;
+  }
+  [data-preview] .coupon input {
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    padding: 0 0.625rem;
+    border: 1px solid #e3ddd3;
+    border-radius: 8px;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    font-size: 12.5px;
+  }
+  [data-preview] .coupon input.bad {
+    border-color: #e5484d;
+  }
+  [data-preview] .coupon button {
+    padding: 0 0.75rem;
+    border-radius: 8px;
+    background: #efe9df;
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  [data-preview] .pay {
+    width: 100%;
+    height: 36px;
+    border-radius: 9px;
+    background: #1d1b18 !important;
+    color: #fff !important;
+    font-weight: 600;
+    text-align: center !important;
+  }
+  [data-preview] .paid {
+    padding: 0.5rem;
+    border-radius: 9px;
+    background: #e3f3e7;
+    color: #1e7a3f;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  /* Desktop */
+  [data-preview] .screen {
+    position: relative;
+    flex: 1;
+    margin: 0.75rem;
+    overflow: hidden;
+    border-radius: 10px;
+    background: radial-gradient(120% 90% at 20% 10%, #3b2b4f, #141019 70%);
+  }
+  [data-preview] .win {
+    position: absolute;
+    top: 12%;
+    left: 50%;
+    width: min(24rem, 80%);
+    overflow: hidden;
+    border-radius: 10px;
+    background: #1c1c1f;
+    box-shadow: 0 20px 50px -10px rgb(0 0 0 / 0.6);
+    color: #e6e6e6;
+    transform: translateX(-50%);
+  }
+  [data-preview] .win-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0.5rem 0.75rem;
+    background: #2a2a2e;
+    font-size: 12px;
+  }
+  [data-preview] .win-bar i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ff5f57;
+  }
+  [data-preview] .win-bar i:nth-child(2) {
+    background: #febc2e;
+  }
+  [data-preview] .win-bar i:nth-child(3) {
+    background: #28c840;
+  }
+  [data-preview] .win-bar span {
+    margin-left: 0.5rem;
+    color: #a1a1a6;
+  }
+  [data-preview] .win-body {
+    padding: 0.875rem 1rem;
+    font-family: var(--a-mono);
+    font-size: 12.5px;
+    line-height: 1.8;
+  }
+  [data-preview] .win-body .ok {
+    color: #7dcf9f;
+  }
+  [data-preview] .win-body .dim {
+    color: #8b8b92;
+  }
+  [data-preview] .dock {
+    position: absolute;
+    bottom: 0.75rem;
+    left: 50%;
+    display: flex;
+    gap: 8px;
+    padding: 6px;
+    border-radius: 14px;
+    background: rgb(255 255 255 / 0.12);
+    transform: translateX(-50%);
+  }
+  [data-preview] .dock span {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: rgb(255 255 255 / 0.25);
+  }
+
+  /* Pages */
+  [data-preview] .page {
+    padding: 2.5rem 2rem;
+  }
+  [data-preview] .page h2 {
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  [data-preview] .page .sub {
+    margin-top: 0.25rem;
+  }
+  [data-preview] .new-page {
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    height: 44%;
+    padding-bottom: 1.5rem;
+    text-align: center;
+  }
+  [data-preview] .card {
+    max-width: 32rem;
+    margin-top: 1.25rem !important;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--a-surface);
+    box-shadow: var(--a-card);
+  }
+  [data-preview] .card li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+  }
+  [data-preview] .card li + li {
+    box-shadow: inset 0 0.5px 0 var(--a-border);
+  }
+  [data-preview] .tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--a-wash);
+    color: var(--a-muted);
+  }
+
+  /* Side panel */
+  [data-preview] .side {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    width: 16rem;
+    min-height: 0;
+    box-shadow: inset 0.5px 0 0 var(--a-border);
+  }
+  [data-preview]:not([data-side-open]) .side {
+    display: none;
+  }
+  [data-preview] .side .bar {
+    box-shadow: inset 0 -0.5px 0 var(--a-border);
+  }
+  [data-preview] .side-pane {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  [data-preview] .side-label {
+    padding: 0.75rem 0.875rem 0.375rem;
+    color: var(--a-muted);
     font-size: 11px;
+    font-weight: 500;
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
-  .tree li {
+  [data-preview] .tree ul {
+    display: none;
+  }
+  [data-preview] .tree li.open > ul {
+    display: block;
+  }
+  [data-preview] .tree button {
     display: flex;
     align-items: center;
     gap: 0.375rem;
+    width: calc(100% - 0.75rem);
     height: 1.75rem;
     margin: 0 0.375rem;
     padding: 0 0.5rem 0 calc(0.5rem + var(--depth) * 0.875rem);
-    border-radius: 0.4rem;
-    color: var(--text);
+    border-radius: 6px;
+    transition: background-color 150ms;
   }
-  .tree li.active {
-    background: color-mix(in srgb, var(--ink) 7%, transparent);
-    color: var(--ink);
+  [data-preview] .tree button:hover {
+    background: var(--a-wash);
   }
-  .tree .chevron {
+  [data-preview] .tree button.on {
+    background: var(--a-wash-strong);
+  }
+  [data-preview] .tree .ico {
+    width: 15px;
+    height: 15px;
+    color: var(--a-muted);
+  }
+  [data-preview] .tree .chev {
     width: 12px;
     height: 12px;
-    color: var(--muted);
+    transition: transform 150ms;
   }
-  .tree .folder {
-    fill: var(--muted);
-    stroke: none;
+  [data-preview] .tree li.open > button .chev {
+    transform: rotate(90deg);
   }
-  .tree .file {
-    margin-left: 18px;
-    width: 14px;
-    height: 14px;
-    color: var(--muted);
+  [data-preview] .tree .spacer {
+    flex: none;
+    width: 12px;
   }
-  .changed {
-    color: var(--w-changed);
+  [data-preview] .badge {
+    color: var(--a-changed);
     font-size: 11.5px;
     font-weight: 600;
   }
+  [data-preview] .search {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0.75rem 0.75rem 0;
+    padding: 0 0.625rem;
+    height: 30px;
+    border-radius: 8px;
+    background: var(--a-wash);
+    color: var(--a-muted);
+  }
+  [data-preview] .search .ico {
+    width: 14px;
+    height: 14px;
+  }
+  [data-preview] .search input,
+  [data-preview] .commit input,
+  [data-preview] .prompt input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: none;
+    color: var(--a-fg);
+    font: inherit;
+    font-size: 13px;
+    outline: none;
+  }
+  [data-preview] .results button {
+    display: flex;
+    flex-direction: column;
+    width: calc(100% - 0.75rem);
+    margin: 0 0.375rem;
+    padding: 0.375rem 0.5rem;
+    border-radius: 6px;
+    font-size: 12.5px;
+  }
+  [data-preview] .results button:hover {
+    background: var(--a-wash);
+  }
+  [data-preview] .where {
+    font-weight: 500;
+  }
+  [data-preview] .ln {
+    color: var(--a-subtle);
+    font-weight: 400;
+  }
+  [data-preview] .results .text {
+    overflow: hidden;
+    color: var(--a-muted);
+    font-family: var(--a-mono);
+    font-size: 11.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  [data-preview] mark {
+    border-radius: 3px;
+    background: color-mix(in srgb, #f5c400 35%, transparent);
+    color: var(--a-fg);
+  }
+  [data-preview] .commit {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem 0.75rem 0;
+  }
+  [data-preview] .commit input {
+    flex: none;
+    height: 30px;
+    padding: 0 0.625rem;
+    border-radius: 8px;
+    background: var(--a-wash);
+  }
+  [data-preview] .commit button {
+    height: 30px;
+    border-radius: 8px;
+    background: var(--a-fg) !important;
+    color: var(--a-bg) !important;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center !important;
+  }
+  [data-preview] .commit button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  [data-preview] .changes button {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    width: calc(100% - 0.75rem);
+    height: 1.75rem;
+    margin: 0 0.375rem;
+    padding: 0 0.5rem;
+    border-radius: 6px;
+    font-size: 13px;
+  }
+  [data-preview] .changes button:hover {
+    background: var(--a-wash);
+  }
+  [data-preview] .changes .ico {
+    width: 15px;
+    height: 15px;
+    color: var(--a-muted);
+  }
+  [data-preview] .plus {
+    color: var(--a-live);
+    font-size: 12px;
+  }
+  [data-preview] .minus {
+    color: var(--a-danger);
+    font-size: 12px;
+  }
+  [data-preview] .committed {
+    padding: 0.5rem 0.875rem;
+    color: var(--a-muted);
+    font-size: 12.5px;
+  }
+  [data-preview] .terminal {
+    background: var(--a-tray);
+    font-family: var(--a-mono);
+    font-size: 12px;
+  }
+  [data-preview] .term {
+    flex: 1;
+    min-height: 0;
+    padding: 0.75rem 0.875rem 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    line-height: 1.65;
+    white-space: pre-wrap;
+  }
+  [data-preview] .out.cmd {
+    color: var(--a-fg);
+    font-weight: 600;
+  }
+  [data-preview] .out.ok {
+    color: var(--a-live);
+  }
+  [data-preview] .out.dim {
+    color: var(--a-subtle);
+  }
+  [data-preview] .prompt {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.5rem 0.875rem 0.75rem;
+    color: var(--a-muted);
+  }
+  [data-preview] .prompt input {
+    font-family: var(--a-mono);
+    font-size: 12px;
+  }
 
-  @keyframes ping {
+  @keyframes preview-ping {
     from {
       transform: scale(1);
       opacity: 0.5;
@@ -679,12 +2078,12 @@ const tree: { name: string; depth: number; kind: 'open' | 'closed' | 'file'; cha
       opacity: 0;
     }
   }
-  @keyframes spin {
+  @keyframes preview-spin {
     to {
       transform: rotate(360deg);
     }
   }
-  @keyframes shimmer {
+  @keyframes preview-shimmer {
     from {
       background-position: 100% 0;
     }
@@ -693,73 +2092,62 @@ const tree: { name: string; depth: number; kind: 'open' | 'closed' | 'file'; cha
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .live::after,
-    .spinner,
-    .shimmer {
+    [data-preview] .live::after,
+    [data-preview] .spin,
+    [data-preview] .shimmer {
       animation: none;
     }
   }
-  @media (prefers-color-scheme: dark) {
-    .window {
-      --w-live: #5fc88a;
-      --w-changed: #e3b341;
-    }
-    .shimmer {
-      background-image: linear-gradient(90deg, var(--text) 35%, var(--ink) 50%, var(--text) 65%);
-    }
-  }
 
-  /* Narrower screens drop the explorer, then the sidebar and the extra tools. */
+  /* Narrower: the side panel goes, then the sidebar and the view buttons. */
   @media (max-width: 1100px) {
-    .window {
-      grid-template-columns: 13rem minmax(0, 1fr);
-    }
-    .explorer {
-      display: none;
+    [data-preview] .side,
+    [data-preview] .side-toggle {
+      display: none !important;
     }
   }
   @media (max-width: 720px) {
-    .window {
-      grid-template-columns: minmax(0, 1fr);
-      /* Tall enough that at 360px wide the running test still clears the composer. */
+    [data-preview] {
       height: 37rem;
     }
-    .sidebar,
-    .tools,
-    .tab:not(.on) {
-      display: none;
+    [data-preview] .sidebar,
+    [data-preview] .seg,
+    [data-preview] .add,
+    [data-preview] .expand,
+    [data-preview] .tab:not(.on) {
+      display: none !important;
     }
-    .answer {
-      padding: 0.5rem 1rem 1rem;
+    [data-preview] .panel {
+      margin: 0;
+      border-radius: 0;
+      box-shadow: none;
     }
-    .composer {
+    [data-preview] .running-pill {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      gap: 0.5rem;
+      height: 26px;
+      padding: 0 0.625rem 0 0.6875rem;
+      border-radius: 999px;
+      box-shadow: inset 0 0 0 0.5px var(--a-border);
+      color: var(--a-muted);
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    [data-preview] .running-pill .live {
+      margin-right: 0;
+    }
+    [data-preview] .log {
+      padding: 1rem 1rem 0.75rem;
+    }
+    [data-preview] .composer {
       width: calc(100% - 1.5rem);
       margin-bottom: 0.75rem;
     }
-    .pick:nth-child(2) {
+    [data-preview] .access {
       display: none;
-    }
-    .running-count {
-      display: inline-flex;
-    }
-    /* A phone has room for the fix itself, not the whole story: start the answer
-       at "What I changed" so it opens on a heading rather than mid-sentence, and
-       drop the usage line so the running test stays in view above the composer. */
-    .scroll {
-      mask-image: none;
-      -webkit-mask-image: none;
-    }
-    .faded,
-    .answer h4:first-of-type,
-    .answer h4:first-of-type + p,
-    .usage {
-      display: none;
-    }
-    .answer h4:nth-of-type(2) {
-      margin-top: 0.5rem;
-    }
-    .running {
-      margin-bottom: 0;
     }
   }
 </style>

@@ -26,6 +26,7 @@ export { default as history } from './history';
 export { default as lock } from './lock';
 export { default as navigation } from './navigation';
 export { default as panelLeftContract } from './panel-left-contract';
+export { default as panelLeftExpand } from './panel-left-expand';
 export { default as panelRightContract } from './panel-right-contract';
 export { default as people } from './people';
 export { default as play } from './play';
