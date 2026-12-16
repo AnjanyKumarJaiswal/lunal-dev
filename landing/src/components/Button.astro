@@ -13,7 +13,7 @@ const { href, variant = 'secondary', size = 'default', arrow = false } = Astro.p
 const external = /^https?:/.test(href)
 
 const variants = {
-  primary: 'bg-ink text-paper shadow-primary hover:bg-[color-mix(in_srgb,var(--ink)_86%,var(--paper))]',
+  primary: 'bg-brand text-[#1a1a1a] shadow-primary hover:brightness-105',
   secondary: 'bg-surface text-ink shadow-control hover:shadow-control-hover',
 }
 const sizes = {
