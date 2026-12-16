@@ -76,29 +76,30 @@ function UpdateCard({ version, onClose }: { version: string; onClose: () => void
       transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       role="status"
       aria-live="polite"
-      className="pointer-events-auto flex w-full items-center gap-3 rounded-xl bg-surface py-2.5 pr-2.5 pl-3.5 shadow-popover"
+      className="pointer-events-auto relative w-full rounded-xl bg-surface p-3.5 shadow-popover"
     >
-      <IconSync className="size-4 shrink-0 text-fg-muted" aria-hidden />
-      <div className="min-w-0 flex-1">
-        <p className="text-[13px] leading-5 font-medium text-foreground">A new version is out</p>
-        <p className="truncate text-[12.5px] leading-[18px] text-fg-muted">Refresh to get v{version}.</p>
-      </div>
-      <button
-        type="button"
-        onClick={() => window.location.reload()}
-        className="h-7 shrink-0 rounded-lg bg-foreground px-2.5 text-[12.5px] font-medium text-background transition-opacity hover:opacity-90"
-      >
-        Refresh
-      </button>
       <button
         type="button"
         onClick={onClose}
         aria-label="Later"
         title="Later"
-        className="grid size-7 shrink-0 place-items-center rounded-lg text-fg-subtle transition-colors hover:bg-wash hover:text-foreground"
+        className="absolute top-2 right-2 grid size-7 place-items-center rounded-lg text-fg-subtle transition-colors hover:bg-wash hover:text-foreground"
       >
         <IconClose className="size-3.5" />
       </button>
+      <IconError className="mb-2 size-5 text-info" aria-hidden />
+      <p className="pr-6 text-[13px] leading-5 font-medium text-foreground">A new version is out</p>
+      <p className="truncate pr-6 text-[12.5px] leading-[18px] text-fg-muted">Refresh to get v{version}.</p>
+      <div className="mt-3 flex justify-end">
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="flex h-7 items-center gap-1.5 rounded-lg bg-foreground px-2.5 text-[12.5px] font-medium text-background transition-opacity hover:opacity-90"
+        >
+          <IconSync className="size-3.5" />
+          Refresh
+        </button>
+      </div>
     </motion.li>
   )
 }
