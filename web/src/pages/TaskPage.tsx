@@ -5,6 +5,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useOutletContext, useParams } from 'react-router-dom'
 import {
   IconArchive,
+  IconRename,
   IconArrowUpRight,
   IconChat,
   IconChevronRight,
@@ -361,6 +362,17 @@ function TaskView({ task }: { task: Task }) {
     if (el) el.scrollTop = el.scrollHeight
   }, [chat?.id])
 
+  // A sent message back in the box, to change and send again; the caret at its end.
+  const composerRef = useRef<HTMLDivElement>(null)
+  const editMessage = (text: string) => {
+    setPrompt(text)
+    requestAnimationFrame(() => {
+      const box = composerRef.current?.querySelector('textarea')
+      box?.focus()
+      box?.setSelectionRange(text.length, text.length)
+    })
+  }
+
   const submit = async () => {
     const text = prompt.trim()
     const target = chat?.id
@@ -465,7 +477,7 @@ function TaskView({ task }: { task: Task }) {
                 )}
                 {messages.filter((message) => message.status !== 'QUEUED').map((message) =>
                   message.role === 'USER' ? (
-                    <UserMessage key={message.id} taskId={task.id} message={message} />
+                    <UserMessage key={message.id} taskId={task.id} message={message} onEdit={editMessage} />
                   ) : (
                     <AgentMessage key={message.id} message={message} live={live?.messageId === message.id ? live.run : null} />
                   ),
@@ -473,7 +485,7 @@ function TaskView({ task }: { task: Task }) {
               </ol>
             </div>
 
-            <div className="relative mx-auto w-full max-w-3xl px-4 pb-4">
+            <div ref={composerRef} className="relative mx-auto w-full max-w-3xl px-4 pb-4">
               <AnimatePresence>
                 {farFromBottom && (
                   <motion.button
@@ -782,12 +794,21 @@ function TaskHeader({
 const LONG_MESSAGE_LINES = 12
 const LONG_MESSAGE_CHARS = 1200
 
-function UserMessage({ taskId, message }: { taskId: string; message: TaskMessage }) {
+/** "2:14 PM" today, "Dec 16, 2:14 PM" before. */
+const sentAt = (iso: string) => {
+  const at = new Date(iso)
+  const time = at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return at.toDateString() === new Date().toDateString()
+    ? time
+    : `${at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${time}`
+}
+
+function UserMessage({ taskId, message, onEdit }: { taskId: string; message: TaskMessage; onEdit: (text: string) => void }) {
   const long = message.content.split('\n').length > LONG_MESSAGE_LINES || message.content.length > LONG_MESSAGE_CHARS
   const [open, setOpen] = useState(false)
   const folded = long && !open
   return (
-    <li className="flex justify-end">
+    <li className="group flex justify-end">
       <div className="flex max-w-[85%] min-w-0 flex-col items-end gap-1">
         <SentAttachments taskId={taskId} files={message.attachments} />
         <p
@@ -808,6 +829,16 @@ function UserMessage({ taskId, message }: { taskId: string; message: TaskMessage
             {open ? 'Show less' : 'Show more'}
           </button>
         )}
+        {/* On hover: when it was sent, then copy it, or put it back in the box to change and send again. */}
+        <div className="-mr-1.5 flex h-[30px] items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
+          <time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString()} className="mr-1 text-[12px] text-fg-faint tabular-nums">
+            {sentAt(message.createdAt)}
+          </time>
+          <CopyButton text={message.content} label="Copy message" />
+          <IconButton label="Edit" size="xs" onClick={() => onEdit(message.content)}>
+            <IconRename className="size-3.5" />
+          </IconButton>
+        </div>
       </div>
     </li>
   )
