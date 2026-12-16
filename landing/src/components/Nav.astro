@@ -4,14 +4,16 @@
 import Button from './Button.astro'
 import Globe from './Globe.astro'
 import StarButton from './StarButton.astro'
+import JiggIcon from './JiggIcon.astro'
+import type { JiggName } from '../lib/jigg'
 import { changelog, home, nav, tryUrl } from '../data/site'
 
-const mobileIcons: Record<string, string> = {
-  [`${home}#agents`]: 'M12 8V4H9 M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z M9 13v2m6-2v2M1 13v2m22-2v2',
-  [`${home}#features`]: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
-  [`${home}#how`]: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0Z M10 8l6 4-6 4Z',
-  [changelog]: 'M12 7v5l3 2 M3.05 11a9 9 0 1 1 .5 4 M3 4v5h5',
-  [`${home}#community`]: 'M15 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z M17 3.5a4 4 0 0 1 0 7.5 M21 21v-2a4 4 0 0 0-3-3.9',
+const mobileIcons: Record<string, JiggName> = {
+  [`${home}#agents`]: 'bot',
+  [`${home}#features`]: 'grid',
+  [`${home}#how`]: 'play',
+  [changelog]: 'history',
+  [`${home}#community`]: 'people',
 }
 ---
 
@@ -38,20 +40,14 @@ const mobileIcons: Record<string, string> = {
       <details class="mobile-menu mobile:hidden">
         <summary class="grid size-[2.125rem] cursor-pointer list-none place-items-center rounded-[0.625rem] bg-surface text-ink shadow-control hover:shadow-control-hover">
           <span class="sr-only">Sections</span>
-          <svg class="menu-icon size-4" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-            <path d="M2.5 4h11m-11 4h11m-11 4h11" />
-          </svg>
-          <svg class="close-icon hidden size-4" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-            <path d="m4 4 8 8m0-8-8 8" />
-          </svg>
+          <span class="menu-icon"><JiggIcon name="navigation" class="size-4" /></span>
+          <span class="close-icon hidden"><JiggIcon name="dismiss" class="size-4" /></span>
         </summary>
         <nav class="absolute top-[calc(100%-0.25rem)] right-4 w-48 max-w-[calc(100%-2rem)] rounded-xl bg-surface p-1.5 shadow-card" aria-label="Sections">
           {
             nav.map((link) => (
               <a class="flex items-center gap-3 rounded-lg px-3 py-2 text-[14px] font-medium text-ink hover:bg-ink/5" href={link.href}>
-                <svg class="size-4 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d={mobileIcons[link.href]} />
-                </svg>
+                <JiggIcon name={mobileIcons[link.href]} class="size-4 text-muted" />
                 {link.label}
               </a>
             ))

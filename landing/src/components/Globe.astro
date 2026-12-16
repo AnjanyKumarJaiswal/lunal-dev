@@ -1,10 +1,6 @@
 ---
-// A line-drawn globe for "Try on Web". Buttons size it through their svg rule.
-// The circle sits a little inside its box, so the button's content looked 0.75px
-// right of centre; the negative margin pulls it back so the ink is centred.
+// The globe for "Try on Web": a Jiggicon. Buttons size it through their svg rule.
+import JiggIcon from './JiggIcon.astro'
 ---
 
-<svg viewBox="0 0 24 24" aria-hidden="true" class="-ml-[0.75px]" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-  <circle cx="12" cy="12" r="9.25" />
-  <path d="M12 2.75a13.5 13.5 0 0 0 0 18.5 13.5 13.5 0 0 0 0-18.5M2.75 12h18.5" />
-</svg>
+<JiggIcon name="globe" />

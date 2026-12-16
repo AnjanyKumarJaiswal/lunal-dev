@@ -16,6 +16,7 @@
     "@fontsource-variable/inter": "^5.3.1",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.4.14",
+    "jiggicons": "^0.1.3",
     "tailwindcss": "^4.3.5"
   },
   "license": "FSL-1.1-MIT"

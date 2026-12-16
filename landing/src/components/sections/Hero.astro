@@ -4,6 +4,7 @@ import Button from '../Button.astro'
 import DotField from '../DotField.astro'
 import Globe from '../Globe.astro'
 import Icon from '../Icon.astro'
+import JiggIcon from '../JiggIcon.astro'
 import AgentConfetti from '../AgentConfetti.astro'
 import { changelog, discord, tryUrl } from '../../data/site'
 import { latest } from '../../lib/changelog'
@@ -26,9 +27,7 @@ const release = latest('web')
           v{release.version}
           <span class="text-faint" aria-hidden="true">·</span>
           <span class="text-ink">What's new</span>
-          <svg class="size-3 text-muted transition-transform duration-150 ease-smooth group-hover:translate-x-0.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M6 3.5 10.5 8 6 12.5" />
-          </svg>
+          <JiggIcon name="chevronRight" class="size-3.5 text-muted" />
         </a>
       )
     }

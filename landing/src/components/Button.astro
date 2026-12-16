@@ -1,5 +1,6 @@
 ---
 // A link styled as a button. External links open in a new tab.
+import JiggIcon from './JiggIcon.astro'
 interface Props {
   href: string
   variant?: 'primary' | 'secondary'
@@ -34,15 +35,5 @@ const sizes = {
   ]}
 >
   <slot />
-  {
-    arrow && (
-      <svg
-        viewBox="0 0 16 16"
-        aria-hidden="true"
-        class="fill-none stroke-current transition-transform duration-200 ease-smooth [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.6] group-hover:translate-x-0.5"
-      >
-        <path d="M3.5 8h9M8.5 4l4 4-4 4" />
-      </svg>
-    )
-  }
+  {arrow && <JiggIcon name="arrowRight" class="transition-transform duration-200 ease-smooth group-hover:translate-x-0.5" />}
 </a>

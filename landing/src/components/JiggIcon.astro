@@ -1,0 +1,17 @@
+---
+// One Jiggicon. Size it with a class (or `size`). It wiggles when the link or
+// button it sits in is hovered or focused (scripts/jiggle.ts); `still` turns
+// that off, for pictures of the app.
+import { jigg, type JiggName } from '../lib/jigg'
+
+interface Props {
+  name: JiggName
+  size?: number
+  class?: string
+  still?: boolean
+}
+
+const { name, size, class: className, still = false } = Astro.props
+---
+
+<svg viewBox="0 0 24 24" width={size} height={size} class={className} aria-hidden="true" data-jigg={still ? undefined : name} set:html={jigg(name)} />
