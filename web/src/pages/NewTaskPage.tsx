@@ -224,6 +224,7 @@ export default function NewTaskPage() {
               <>
                 <NestedMenu
                   title="Sandbox and machine size"
+                  icon={provider && <SandboxLogo provider={provider.id} className="size-3.5 shrink-0" />}
                   summary={
                     <>
                       <span className="truncate">{provider?.name ?? 'Sandbox'}</span>
