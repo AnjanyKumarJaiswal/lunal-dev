@@ -863,7 +863,10 @@ function UserMessage({
           <CopyButton text={message.content} label="Copy message" />
           {editable && (
             <IconButton label="Edit" size="xs" onClick={() => setEditing(true)}>
-              <IconEdit className="size-3.5" />
+              {/* Wrapped like Copy's icon, so the two match in size. */}
+              <span className="flex [&>svg]:size-3.5">
+                <IconEdit />
+              </span>
             </IconButton>
           )}
         </div>
