@@ -49,15 +49,26 @@ if [ -n "$WANT" ] && [ -n "$LUNAL_DOWNLOAD" ]; then
   if [ "$HAVE" != "$WANT" ]; then
     mkdir -p "$DIR"
     TMP="$DIR/${BINARY}.download"
-    if command -v curl >/dev/null 2>&1; then
-      LINK="$(curl -fsS --retry 2 -H "Authorization: Bearer $LUNAL_TOKEN" "$LUNAL_DOWNLOAD/$TARGET")" &&
-        curl -fsSL --retry 2 -o "$TMP" "$LINK" || { echo "Couldn't download Lunal's daemon." >&2; exit 1; }
-    elif command -v wget >/dev/null 2>&1; then
-      LINK="$(wget -qO- --header="Authorization: Bearer $LUNAL_TOKEN" "$LUNAL_DOWNLOAD/$TARGET")" &&
-        wget -q -O "$TMP" "$LINK" || { echo "Couldn't download Lunal's daemon." >&2; exit 1; }
-    else
-      echo "This sandbox has neither curl nor wget to download Lunal's daemon." >&2; exit 127
-    fi
+    # One try: a fresh link, then the file. curl's own --retry skips TLS and connection
+    # errors, so a blip (an "unexpected eof" in the handshake) is retried here instead.
+    fetch_daemon() {
+      if command -v curl >/dev/null 2>&1; then
+        LINK="$(curl -fsS --connect-timeout 15 -H "Authorization: Bearer $LUNAL_TOKEN" "$LUNAL_DOWNLOAD/$TARGET")" &&
+          curl -fsSL --connect-timeout 15 -o "$TMP" "$LINK"
+      elif command -v wget >/dev/null 2>&1; then
+        LINK="$(wget -qO- --timeout=15 --header="Authorization: Bearer $LUNAL_TOKEN" "$LUNAL_DOWNLOAD/$TARGET")" &&
+          wget -q --timeout=15 -O "$TMP" "$LINK"
+      else
+        echo "This sandbox has neither curl nor wget to download Lunal's daemon." >&2; exit 127
+      fi
+    }
+    TRIED=0
+    until fetch_daemon 2>"$TMP.err"; do
+      TRIED=$((TRIED + 1))
+      if [ "$TRIED" -ge 4 ]; then cat "$TMP.err" >&2; rm -f "$TMP.err"; echo "Couldn't download Lunal's daemon." >&2; exit 1; fi
+      sleep "$TRIED"
+    done
+    rm -f "$TMP.err"
     if [ "$(sha "$TMP")" != "$WANT" ]; then rm -f "$TMP"; echo "The downloaded daemon didn't match its checksum." >&2; exit 1; fi
     chmod 0755 "$TMP" && mv -f "$TMP" "$DIR/${BINARY}"
     BIN="$DIR/${BINARY}"

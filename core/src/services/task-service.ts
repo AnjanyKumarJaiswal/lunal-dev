@@ -541,6 +541,32 @@ const promptFiles = async (userId: string, sandboxId: string, promptId: string) 
   return { images, paths }
 }
 
+/**
+ * The chat's prompts the agent never got: ones whose reply failed before the agent
+ * started (no run at all: the sandbox or daemon didn't come up), since the agent last
+ * got one. Oldest first. A reply stopped by hand ends DONE, so it isn't one of them.
+ */
+const missedPrompts = async (chatId: string, before: string) => {
+  const messages = await prisma.taskMessage.findMany({
+    where: { chatId, status: { not: 'QUEUED' } },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true, role: true, status: true, content: true, run: true },
+  })
+  const missed: { id: string; content: string }[] = []
+  for (let i = 0; i < messages.length; i++) {
+    const message = messages[i]!
+    if (message.id === before) break
+    if (message.role === 'AGENT') {
+      // The agent got the prompt before this: what came earlier is in its session.
+      if (message.run !== null) missed.length = 0
+      continue
+    }
+    const reply = messages[i + 1]
+    if (reply?.role === 'AGENT' && reply.status === 'FAILED' && reply.run === null) missed.push({ id: message.id, content: message.content })
+  }
+  return missed
+}
+
 const runSetup = async (userId: string, taskId: string, chatId: string, messageId: string, promptMessage: { id: string; content: string }, access: AccessMode) => {
   const prompt = promptMessage.content
   const startedAt = Date.now()
@@ -572,7 +598,15 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
     const nameChat = !chat.title || (!chat.agentSessionId && chat.title === autoTitle)
     if (!chat.title) await prisma.taskChat.update({ where: { id: chatId }, data: { title: autoTitle } })
     const nameIt = nameTask || nameChat
-    const files = await promptFiles(userId, sandbox.id, promptMessage.id)
+    // Earlier messages that never reached the agent go with this one, so "try again" knows what to try.
+    const missed = await missedPrompts(chatId, promptMessage.id)
+    const parts = await Promise.all([...missed, promptMessage].map((message) => promptFiles(userId, sandbox.id, message.id)))
+    const files = { images: parts.flatMap((part) => part.images), paths: parts.flatMap((part) => part.paths) }
+    const asked = missed.length
+      ? `Earlier messages in this chat didn't reach you (the sandbox failed to start), oldest first:\n\n${missed
+          .map((message) => `<earlier-message>\n${message.content}\n</earlier-message>`)
+          .join('\n\n')}\n\nThe new message:\n\n${prompt}`
+      : prompt
     await startAgentRun({
       userId,
       taskId,
@@ -582,7 +616,7 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
       cwd: sandbox.repoPath ?? '/home/user',
       agentCredentialId,
       sessionId: chat.agentSessionId,
-      prompt: files.paths.length ? `${prompt}\n\nAttached files:\n${files.paths.map((path) => `- ${path}`).join('\n')}` : prompt,
+      prompt: files.paths.length ? `${asked}\n\nAttached files:\n${files.paths.map((path) => `- ${path}`).join('\n')}` : asked,
       images: files.images,
       model,
       effort: chat.agentCredentialId ? chat.effort : (chat.effort ?? task.effort),
