@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import ConnectProviderDialog from '@/components/providers/ConnectProviderDialog'
 import { ConnectorSection, SandboxList, type DialogState } from '@/components/providers/Connectors'
 import { rowsClass, SettingsFrame, SettingsSection } from '@/components/settings/SettingsFrame'
-import { DurationSetting, ProviderNote } from '@/components/settings/settingsParts'
+import { DurationSetting } from '@/components/settings/settingsParts'
 import { EmptyState } from '@/components/ui/Card'
 import Segmented from '@/components/ui/Segmented'
 import { Loading } from '@/components/ui/Spinner'
@@ -94,9 +94,6 @@ export default function SandboxesSettings() {
               }
               saved={(value) => `Unused sandboxes now delete after ${value} days`}
             />
-          </div>
-          <div className="mt-3">
-            <ProviderNote />
           </div>
         </SettingsSection>
       )}

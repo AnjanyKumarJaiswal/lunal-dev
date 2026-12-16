@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { IconImage, IconInfo } from '@/icons'
+import { IconImage } from '@/icons'
 import Button from '@/components/ui/Button'
 import ChipSelect from '@/components/tasks/ChipSelect'
 import { effortLabel } from '@/components/tasks/options'
-import { Notice } from '@/components/ui/Card'
 import { rowsClass, SettingsSection } from '@/components/settings/SettingsFrame'
 import Segmented from '@/components/ui/Segmented'
 import Spinner from '@/components/ui/Spinner'
@@ -320,23 +319,5 @@ export function DurationSetting({ settings, setting, unit, presets, title, descr
         </label>
       </div>
     </div>
-  )
-}
-
-/** Which of the user's connected providers can pause, since Modal and Vercel can't. */
-export function ProviderNote() {
-  const catalog = useProviderCatalog()
-  const credentials = useCredentials()
-  if (!catalog.data || !credentials.data) return null
-
-  const connected = new Set(credentials.data.filter((c) => c.kind === 'SANDBOX').map((c) => c.provider))
-  const cannot = catalog.data.filter((p) => connected.has(p.id) && !p.capabilities.pauseWhenIdle)
-  if (cannot.length === 0) return null
-
-  return (
-    <Notice icon={<IconInfo />}>
-      {cannot.map((p) => p.name).join(' and ')} can't pause, so when {cannot.length > 1 ? 'their' : 'its'} sandboxes sit idle,
-      your work is saved and the sandbox shut down. Using the task again brings it all back in a fresh one.
-    </Notice>
   )
 }
