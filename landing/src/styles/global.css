@@ -56,8 +56,6 @@
   --shadow-hairline: 0 0 0 0.5px var(--border), 0 1px 2px rgb(0 0 0 / 0.04);
   --shadow-control: 0 0 0 0.5px var(--border-strong), 0 1px 2px rgb(0 0 0 / 0.04);
   --shadow-control-hover: 0 0 0 0.5px var(--faint), 0 2px 6px -1px rgb(0 0 0 / 0.08);
-  /* The ring is a step lighter than the fill, so the edge reads like the secondary button's outline. */
-  --shadow-primary: 0 0 0 0.5px color-mix(in srgb, var(--brand) 70%, #000), 0 1px 2px rgb(0 0 0 / 0.04);
   --shadow-card: 0 0 0 0.5px var(--border), 0 1px 2px rgb(0 0 0 / 0.03), 0 18px 40px -16px rgb(0 0 0 / 0.18);
   --inset-shadow-hairline: inset 0 0 0 0.5px var(--border);
 }

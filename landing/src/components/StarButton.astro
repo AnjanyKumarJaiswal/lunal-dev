@@ -10,7 +10,7 @@ const format = new Intl.NumberFormat('en', { notation: 'compact' })
 ---
 
 <a
-  class="star-button inline-flex h-[2.125rem] min-w-[2.125rem] items-center justify-center gap-[0.4rem] rounded-[0.625rem] bg-surface px-3 text-[14px] font-medium whitespace-nowrap text-ink shadow-control transition-[box-shadow,transform] duration-150 ease-smooth hover:shadow-control-hover active:scale-[0.97] max-narrow:gap-1 max-narrow:px-2"
+  class="star-button inline-flex h-[2.125rem] min-w-[2.125rem] items-center justify-center gap-[0.4rem] rounded-[0.625rem] bg-ink/[0.07] px-3 text-[14px] font-medium whitespace-nowrap text-ink transition-[background-color,transform] duration-150 ease-smooth hover:bg-ink/[0.11] active:scale-[0.97] max-narrow:gap-1 max-narrow:px-2"
   href={github}
   target="_blank"
   rel="noopener"
@@ -22,7 +22,7 @@ const format = new Intl.NumberFormat('en', { notation: 'compact' })
   </span>
   <span class="max-narrow:hidden">Star</span>
   <span
-    class="ml-0.5 inline-flex items-center pl-2 text-muted tabular-nums shadow-[inset_0.5px_0_0_var(--border-strong)] max-narrow:ml-0 max-narrow:pl-1 max-narrow:text-[12px]"
+    class="ml-0.5 inline-flex items-center pl-2 text-muted tabular-nums shadow-[inset_0.5px_0_0_color-mix(in_srgb,var(--ink)_18%,transparent)] max-narrow:ml-0 max-narrow:pl-1 max-narrow:text-[12px]"
     data-stars
     data-repo={repo}
     hidden={starCount === null}
