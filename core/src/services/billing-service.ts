@@ -112,6 +112,15 @@ export const requireLicense = async (userId: string) => {
   }
 }
 
+/** The Self-host price with no user: for the landing page. */
+export const publicPrice = async () => ({
+  enabled: billingEnabled,
+  /** In the currency's smallest unit (cents). */
+  price: billingEnabled ? await licensePrice() : null,
+  /** The crossed-out price, in cents; 0 for none. */
+  originalPrice: billingEnabled ? await originalCents() : 0,
+})
+
 export const billingStatus = async (userId: string) => {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { selfHostLicensedAt: true } })
   return {
