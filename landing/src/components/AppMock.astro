@@ -6,6 +6,7 @@
 // (preview/data.ts); the script at the bottom runs it.
 import { agents, type Mark } from '../lib/marks'
 import AgentMark from './AgentMark.astro'
+import ProviderMark from './ProviderMark.astro'
 import JiggIcon from './JiggIcon.astro'
 import { jigg, type JiggName } from '../lib/jigg'
 import { codeLines, files, openFolders, searchIndex, terminalScript, threads, tree, type AgentName, type TreeNode } from './preview/data'
@@ -41,36 +42,30 @@ const walk = (node: TreeNode) => {
 }
 walk(tree)
 
-const pages = {
-  environments: {
-    title: 'Environments',
-    sub: 'What a sandbox starts with: the repos, setup script and secrets.',
-    rows: [
-      { name: 'checkout-app', hint: 'Node 22 · pnpm install · 3 secrets' },
-      { name: 'storefront', hint: 'Node 22 · pnpm install · 1 secret' },
-      { name: 'data-pipeline', hint: 'Python 3.12 · uv sync' },
-    ],
-  },
-  agents: {
-    title: 'Agents',
-    sub: 'Coding agents on your own subscriptions.',
-    rows: [
-      { name: 'Claude Code', hint: 'Max plan · connected', agent: 'Claude Code' },
-      { name: 'Codex', hint: 'ChatGPT Pro · connected', agent: 'Codex' },
-      { name: 'Gemini', hint: 'API key · connected', agent: 'Gemini' },
-      { name: 'OpenCode', hint: 'API key · connected', agent: 'OpenCode' },
-    ],
-  },
-  sandboxes: {
-    title: 'Sandboxes',
-    sub: 'Where tasks run, on your own provider keys.',
-    rows: [
-      { name: 'Modal', hint: '3 running' },
-      { name: 'Vercel', hint: 'Connected' },
-      { name: 'Daytona', hint: 'Connected' },
-    ],
-  },
-}
+// The Environments, Agents and Sandboxes pages, with the app's own copy.
+const environments = [
+  { name: 'checkout-app', repo: 'acme/checkout-app', branch: 'main', extras: 'Scripts · 3 variables' },
+  { name: 'storefront', repo: 'acme/storefront', branch: 'main', extras: '1 variable' },
+  { name: 'data-pipeline', repo: 'acme/data-pipeline', branch: 'develop', extras: 'Scripts' },
+]
+const agentRows = [
+  { name: 'Claude Code', description: 'Anthropic’s coding agent. Use an Anthropic API key or a Claude subscription token.', keys: [{ label: 'Claude Max', hint: 'a91f' }] },
+  { name: 'Codex', description: 'OpenAI’s coding agent. Use your ChatGPT plan or an OpenAI API key.', keys: [{ label: 'ChatGPT Pro', hint: '7c2e' }] },
+  { name: 'Gemini', description: 'Google’s coding agent. Use your Google account or a Gemini API key.', keys: [] },
+  { name: 'OpenCode', description: 'The open-source coding agent, on OpenCode Go or Zen, your ChatGPT or Copilot plan, or the model provider you pick.', keys: [] },
+  { name: 'Cursor', description: 'Cursor’s agent from the terminal, on your Cursor plan. Use a Cursor API key.', keys: [] },
+  { name: 'Copilot', description: 'GitHub’s coding agent, on your Copilot plan. Sign in with GitHub, or use a fine-grained token with the Copilot Requests permission.', keys: [] },
+]
+const sandboxRows = [
+  { name: 'Daytona', description: 'Stateful dev sandboxes with snapshots, auto-stop and resume, and preview links.', keys: [{ label: 'Personal', hint: '3d8b', running: 3 }] },
+  { name: 'Modal', description: 'gVisor-isolated containers from any OCI image, with GPUs and long timeouts.', keys: [] },
+  { name: 'Vercel', description: 'Firecracker microVMs on Vercel, with Node and Python runtimes and persistent sandboxes.', keys: [] },
+  { name: 'Blaxel', description: 'microVMs that go to standby when idle, keeping their memory, and resume in milliseconds.', keys: [] },
+  { name: 'Sprites', description: 'Fly.io’s persistent Linux machines for agents: a 100 GB disk, asleep and free when idle.', keys: [] },
+  { name: 'Upstash', description: 'Durable containers billed by active CPU time that pause when idle and resume weeks later.', keys: [] },
+]
+const githubMark = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>'
+const arrowUpRight = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11l6-6M6 5h5v5"/></svg>'
 
 // File and folder icons: the app's own (Material Icon Theme, from web/public/file-icons),
 // picked by name the way the app does and inlined, with light variants where they exist.
@@ -312,30 +307,118 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
         </div>
       </div>
 
-      <!-- New task -->
-      <div class="pane page new-page" data-page-pane="new" hidden>
-        <h2>What should the agent do?</h2>
-        <p class="sub">It runs in its own sandbox on <strong>checkout-app</strong>. Close the tab; it keeps going.</p>
+      <!-- New task: the box alone in the middle, on the dots -->
+      <div class="pane new-page" data-page-pane="new" hidden>
+        <form class="composer new-composer" data-new-composer>
+          <div class="composer-box">
+            <textarea rows="3" data-new-input placeholder="Describe a change, a bug to fix, or a question about the code…" aria-label="Task"></textarea>
+            <div class="composer-row">
+              <button type="button" class="plus-btn" aria-label="Add files"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('add')} /></button>
+              <button type="button" class="chip"><ProviderMark name="Daytona" size={14} uid="nt" />Daytona<span class="dim">2 CPU · 8 GB</span><svg class="ico caret" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('chevronDown')} /></button>
+              <button type="button" class="chip"><span data-new-agent-mark><AgentMark mark={mark('Claude Code')} size={14} /></span>Opus<span class="dim">High</span><svg class="ico caret" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('chevronDown')} /></button>
+              <button type="submit" class="send" data-new-send aria-label="Start task" disabled>
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('chevronUp')} />
+              </button>
+            </div>
+          </div>
+          <div class="tray-row">
+            <button type="button" class="chip"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('cube')} />checkout-app<svg class="ico caret" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('chevronDown')} /></button>
+            <button type="button" class="chip push"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('lock')} />Full access<svg class="ico caret" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('chevronDown')} /></button>
+          </div>
+        </form>
       </div>
 
-      {
-        Object.entries(pages).map(([id, page]) => (
-          <div class="pane page list-page" data-page-pane={id} hidden>
-            <h2>{page.title}</h2>
-            <p class="sub">{page.sub}</p>
-            <ul class="card">
-              {page.rows.map((row) => (
-                <li>
-                  <span class="tile">
-                    {'agent' in row && row.agent ? <AgentMark mark={mark(row.agent as string)} size={18} /> : <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg(id === 'environments' ? 'cube' : 'box')} />}
-                  </span>
+      <!-- Environments -->
+      <div class="pane page" data-page-pane="environments" hidden>
+        <div class="page-in">
+          <div class="page-head">
+            <div>
+              <h2>Environments</h2>
+              <p class="sub">Repos, scripts and variables your tasks start with.</p>
+            </div>
+            <button type="button" class="btn btn-primary"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('add')} />New environment</button>
+          </div>
+          <div class="card rows">
+            {
+              environments.map((env) => (
+                <button type="button" class="env-row">
+                  <span class="tile"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('cube')} /></span>
                   <span class="who">
-                    <span class="name">{row.name}</span>
-                    <span class="hint">{row.hint}</span>
+                    <span class="name">{env.name}</span>
+                    <span class="hint repo">
+                      <Fragment set:html={githubMark} />
+                      <span>{env.repo}</span>
+                      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('branch')} />
+                      <span class="mono">{env.branch}</span>
+                    </span>
                   </span>
-                </li>
-              ))}
-            </ul>
+                  <span class="extras">{env.extras}</span>
+                  <svg class="ico chev-r" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('chevronRight')} />
+                </button>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- Agents and Sandboxes: the app's connector list -->
+      {
+        [
+          { id: 'agents', title: 'Agents', sub: 'The coding agent that does the work, on your own API key or subscription.', rows: agentRows, agent: true },
+          { id: 'sandboxes', title: 'Sandboxes', sub: 'Where agents run. Sandboxes bill to your own provider account.', rows: sandboxRows, agent: false },
+        ].map((pageInfo) => (
+          <div class="pane page" data-page-pane={pageInfo.id} hidden>
+            <div class="page-in">
+              <div class="page-head">
+                <div>
+                  <h2>{pageInfo.title}</h2>
+                  <p class="sub">{pageInfo.sub}</p>
+                </div>
+              </div>
+              {!pageInfo.agent && (
+                <div class="track" role="tablist" aria-label="Sandboxes">
+                  <button type="button" role="tab" class="on">Providers</button>
+                  <button type="button" role="tab">Settings</button>
+                </div>
+              )}
+              <ul class:list={['card', 'rows', { tight: !pageInfo.agent }]}>
+                {pageInfo.rows.map((row) => (
+                  <li>
+                    <div class="conn">
+                      <span class="pmark">
+                        {pageInfo.agent ? <AgentMark mark={mark(row.name)} size={18} /> : <ProviderMark name={row.name} size={18} uid={`pg-${row.name}`} />}
+                      </span>
+                      <span class="who">
+                        <span class="name-line">
+                          <span class="name">{row.name}</span>
+                          <span class="ext" set:html={arrowUpRight} />
+                        </span>
+                        <span class="desc">{row.description}</span>
+                      </span>
+                      {row.keys.length ? (
+                        <button type="button" class="btn btn-ghost"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('add')} />Add key</button>
+                      ) : (
+                        <button type="button" class="btn btn-secondary" data-connect>Connect</button>
+                      )}
+                    </div>
+                    {row.keys.length > 0 && (
+                      <ul class="keys">
+                        {row.keys.map((key) => (
+                          <li>
+                            <span class="dot" />
+                            <span class="key-label">{key.label}</span>
+                            <span class="mono faint-mono">••••{key.hint}</span>
+                            {'running' in key && <span class="pill-ok">{key.running} running</span>}
+                            <span class="spacer-flex" />
+                            <span class="icon-btn"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('arrowClockwise')} /></span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         ))
       }
@@ -486,8 +569,7 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
       for (const pane of $$('[data-page-pane]')) pane.hidden = pane.dataset.pagePane !== page
       for (const row of $$('[data-nav]')) row.classList.toggle('on', row.dataset.nav === page && row.classList.contains('row'))
       for (const row of $$('[data-thread]')) row.classList.toggle('on', page === 'task' && row.dataset.thread === state.thread)
-      $('[data-composer]').hidden = page !== 'task' && page !== 'new'
-      input.placeholder = page === 'new' ? 'Describe a task… it runs in its own cloud sandbox' : 'Ask for a follow-up…'
+      $('[data-composer]').hidden = page !== 'task'
       if (page === 'task') setView(app.dataset.view!)
     }
 
@@ -598,8 +680,26 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
       if (!text) return
       input.value = ''
       resize()
-      if (app.dataset.page === 'new') newThread(text)
-      else post(state.chatOf[state.thread], text)
+      post(state.chatOf[state.thread], text)
+    })
+
+    // New task: its own box, like the app's
+    const newInput = $<HTMLTextAreaElement>('[data-new-input]')
+    const newSend = $<HTMLButtonElement>('[data-new-send]')
+    newInput.addEventListener('input', () => (newSend.disabled = !newInput.value.trim()))
+    newInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        event.preventDefault()
+        $<HTMLFormElement>('[data-new-composer]').requestSubmit()
+      }
+    })
+    $('[data-new-composer]').addEventListener('submit', (event) => {
+      event.preventDefault()
+      const text = newInput.value.trim()
+      if (!text) return
+      newInput.value = ''
+      newSend.disabled = true
+      newThread(text)
     })
     input.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
@@ -779,7 +879,7 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
       const navRow = hit('[data-nav]')
       if (navRow) {
         setPage(navRow.dataset.nav!)
-        if (navRow.dataset.nav === 'new') input.focus({ preventScroll: true })
+        if (navRow.dataset.nav === 'new') newInput.focus({ preventScroll: true })
         return
       }
       const select = hit('[data-select-chat]')
@@ -847,6 +947,18 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
         $('[data-access]').textContent = state.access
         syncMenus()
         return closeMenus()
+      }
+
+      const connect = hit('[data-connect]')
+      if (connect) {
+        connect.textContent = 'Connected'
+        connect.setAttribute('disabled', '')
+        return
+      }
+      const track = hit('.track button')
+      if (track) {
+        for (const button of track.parentElement!.children) button.classList.toggle('on', button === track)
+        return
       }
 
       if (hit('[data-commit]')) {
@@ -1598,13 +1710,6 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
     background: var(--a-tray);
   }
 
-  [data-preview][data-page='new'] .composer {
-    position: absolute;
-    top: 44%;
-    left: 50%;
-    margin: 0;
-    transform: translateX(-50%);
-  }
   [data-preview] .composer-box {
     border-radius: 1rem;
     background: var(--a-surface);
@@ -2033,52 +2138,296 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
     background: rgb(255 255 255 / 0.25);
   }
 
-  /* Pages */
+  /* New task: the composer alone in the middle, on the app's pink dots */
+  [data-preview] .new-page {
+    align-items: center;
+    justify-content: center;
+    padding: 3rem 1rem;
+    background-image: radial-gradient(circle, color-mix(in srgb, #ff98b1 35%, transparent) 1px, transparent 1.5px);
+    background-size: 22px 22px;
+  }
+  [data-preview] .new-composer {
+    position: relative;
+    width: 100%;
+    max-width: 42rem;
+    margin: 0;
+  }
+  [data-preview] .new-composer textarea {
+    min-height: 106px;
+  }
+  [data-preview] .tray-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 6px 4px;
+  }
+  [data-preview] .push {
+    margin-left: auto;
+  }
+  [data-preview] .chip .pv-logo {
+    flex: none;
+  }
+
+  /* Pages: max-w-3xl, a header, then a card of rows */
   [data-preview] .page {
-    padding: 2.5rem 2rem;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  [data-preview] .page-in {
+    width: 100%;
+    max-width: 48rem;
+    margin: 0 auto;
+    padding: 3.5rem 1rem;
+  }
+  [data-preview] .page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
   }
   [data-preview] .page h2 {
     font-size: 20px;
     font-weight: 600;
+    line-height: 28px;
     letter-spacing: -0.015em;
   }
   [data-preview] .page .sub {
-    margin-top: 0.25rem;
+    margin-top: 4px;
+    color: var(--a-muted);
+    font-size: 13.5px;
+    line-height: 20px;
   }
-  [data-preview] .new-page {
+  [data-preview] .btn {
+    display: inline-flex;
     flex: none;
     align-items: center;
-    justify-content: flex-end;
-    height: 44%;
-    padding-bottom: 1.5rem;
-    text-align: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid transparent !important;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: -0.006em;
+    white-space: nowrap;
+    text-align: center !important;
+  }
+  [data-preview] .btn .ico {
+    width: 16px;
+    height: 16px;
+  }
+  [data-preview] .btn-primary {
+    background: linear-gradient(#323137, #201e25) padding-box, linear-gradient(#4b4951, #31303a, #18171b) border-box !important;
+    box-shadow: 0 2px 4px rgb(0 0 0 / 0.1);
+    color: #fafafa !important;
+  }
+  [data-preview] .btn-secondary {
+    border-color: var(--a-border) !important;
+    background: var(--a-surface) !important;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+  }
+  [data-preview] .btn-secondary:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  [data-preview] .btn-ghost {
+    color: var(--a-muted) !important;
+  }
+  [data-preview] .btn-ghost:hover {
+    background: var(--a-wash) !important;
+    color: var(--a-fg) !important;
+  }
+  @media (prefers-color-scheme: dark) {
+    [data-preview] .btn-primary {
+      background: linear-gradient(#f4f4f5, #e4e4e7) padding-box, linear-gradient(#fff, #ececef, #d4d4d8) border-box !important;
+      color: #121213 !important;
+    }
+    [data-preview] .btn-secondary {
+      box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+    }
   }
   [data-preview] .card {
-    max-width: 32rem;
-    margin-top: 1.25rem !important;
-    overflow: hidden;
+    margin-top: 2rem;
     border-radius: 12px;
     background: var(--a-surface);
     box-shadow: var(--a-card);
   }
-  [data-preview] .card li {
+  [data-preview] .card.tight {
+    margin-top: 1.5rem;
+  }
+  [data-preview] .rows > * + * {
+    box-shadow: inset 0 1px 0 var(--a-border);
+  }
+  [data-preview] .env-row {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.75rem 1rem;
+    gap: 12px;
+    width: 100%;
+    padding: 12px 16px;
+    transition: background-color 150ms;
   }
-  [data-preview] .card li + li {
-    box-shadow: inset 0 0.5px 0 var(--a-border);
+  [data-preview] .env-row:first-child {
+    border-radius: 12px 12px 0 0;
+  }
+  [data-preview] .env-row:last-child {
+    border-radius: 0 0 12px 12px;
+  }
+  [data-preview] .env-row:hover {
+    background: var(--a-wash);
   }
   [data-preview] .tile {
     display: grid;
     flex: none;
     place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
     background: var(--a-wash);
     color: var(--a-muted);
+  }
+  [data-preview] .page .name {
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+  [data-preview] .repo {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    font-size: 12.5px;
+  }
+  [data-preview] .repo svg {
+    flex: none;
+    width: 12px;
+    height: 12px;
+  }
+  [data-preview] .mono {
+    font-family: var(--a-mono);
+    font-size: 12px;
+  }
+  [data-preview] .extras {
+    flex: none;
+    color: var(--a-subtle);
+    font-size: 12.5px;
+  }
+  [data-preview] .chev-r {
+    color: var(--a-faint);
+    transition: transform 150ms;
+  }
+  [data-preview] .env-row:hover .chev-r {
+    transform: translateX(2px);
+  }
+  [data-preview] .rows > li {
+    padding: 0 16px;
+  }
+  [data-preview] .conn {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+  }
+  [data-preview] .pmark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background: var(--a-surface);
+    box-shadow: var(--a-card);
+    color: var(--a-fg);
+  }
+  [data-preview] .name-line {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  [data-preview] .ext {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    color: var(--a-faint);
+  }
+  [data-preview] .ext svg {
+    width: 14px;
+    height: 14px;
+  }
+  [data-preview] .desc {
+    overflow: hidden;
+    color: var(--a-subtle);
+    font-size: 12.5px;
+    line-height: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  [data-preview] .keys {
+    display: flex;
+    flex-direction: column;
+    margin: 0 0 12px 48px;
+    padding: 0 12px;
+    border-radius: 10px;
+    box-shadow: inset 0 0 0 1px var(--a-border);
+  }
+  [data-preview] .keys li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 0;
+    font-size: 13px;
+  }
+  [data-preview] .dot {
+    width: 6px;
+    height: 6px;
+    margin: 0 4px;
+    border-radius: 50%;
+    background: var(--a-live);
+  }
+  [data-preview] .key-label {
+    font-weight: 500;
+  }
+  [data-preview] .faint-mono {
+    color: var(--a-subtle);
+  }
+  [data-preview] .pill-ok {
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--a-live) 14%, transparent);
+    color: var(--a-live);
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+  [data-preview] .spacer-flex {
+    flex: 1;
+  }
+  [data-preview] .track {
+    display: inline-flex;
+    height: 36px;
+    margin-top: 2rem;
+    padding: 4px;
+    border-radius: 9px;
+    background: var(--a-wash);
+    box-shadow: inset 0 0 0 0.5px var(--a-border);
+  }
+  [data-preview] .track button {
+    padding: 0 10px;
+    border-radius: 8px;
+    color: var(--a-muted);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  [data-preview] .track button.on {
+    background: var(--a-surface);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 0 0 0.5px var(--a-border);
+    color: var(--a-fg);
+  }
+  @media (prefers-color-scheme: dark) {
+    [data-preview] .track button.on {
+      background: color-mix(in srgb, var(--a-fg) 16%, transparent);
+      box-shadow: inset 0 0 0 0.5px var(--a-border-strong);
+    }
   }
 
   /* Side panel */
