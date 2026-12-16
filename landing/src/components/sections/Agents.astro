@@ -31,7 +31,7 @@ const vmCopies = 3
       </div>
     </div>
 
-    <div class="conveyor-link relative flex h-14 items-center justify-center">
+    <div class="relative flex h-14 items-center justify-center">
       <span class="conveyor-pair grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-[20px] max-mobile:text-[18px] font-semibold tracking-[-0.015em] text-ink">
         <span class="text-right" data-pair-agent>{agents[0].name}</span>
         <span class="font-normal text-muted">on</span>
@@ -58,7 +58,7 @@ const vmCopies = 3
 </script>
 
 <style>
-  .conveyor { --tile: 7.5rem; --gap: 0.75rem; --card: calc(var(--tile) * 1.22); --pad: 1.5rem; --gap-y: calc(var(--tile) / 2 + var(--pad) - var(--card) / 2); }
+  .conveyor { --tile: 7.5rem; --gap: 0.75rem; --card: calc(var(--tile) * 1.2); --pad: 1rem; }
   @media (max-width: 760px) { .conveyor { --tile: 5.75rem; --gap: 0.5rem; } }
 
   .conveyor-belt {
@@ -94,52 +94,31 @@ const vmCopies = 3
     .conveyor-name { font-size: 11px; }
   }
 
-  /* A fixed card marks the slot the tile in focus slides into: a brand-lit
-     edge, a glow from the top, and a halo behind it. */
-  .conveyor-belt::before,
-  .conveyor-belt::after {
+  /* Viewfinder corners frame the slot the tile in focus slides into. */
+  .conveyor-belt::before {
     content: '';
     position: absolute;
     top: 50%;
     left: 50%;
     z-index: -1;
-    translate: -50% -50%;
-    pointer-events: none;
-  }
-  .conveyor-belt::before {
     width: var(--card);
     height: var(--card);
-    border: 1px solid transparent;
-    border-radius: 22px;
-    background:
-      radial-gradient(90% 70% at 50% 0%, color-mix(in srgb, var(--brand) 16%, transparent), transparent 70%) padding-box,
-      linear-gradient(var(--surface), var(--surface)) padding-box,
-      linear-gradient(to bottom, color-mix(in srgb, var(--brand) 70%, transparent), color-mix(in srgb, var(--brand) 12%, var(--border)) 55%, var(--border)) border-box;
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 10px 24px -12px color-mix(in srgb, var(--brand) 45%, transparent);
-  }
-  .conveyor-belt::after {
-    z-index: -2;
-    width: calc(var(--card) * 1.9);
-    height: calc(var(--card) * 1.1);
-    border-radius: 50%;
-    background: radial-gradient(closest-side, color-mix(in srgb, var(--brand) 14%, transparent), transparent);
-    filter: blur(6px);
-  }
-
-  /* A thread joins the two cards through the pair label. */
-  .conveyor-link::before,
-  .conveyor-link::after {
-    content: '';
-    position: absolute;
-    left: 50%;
-    z-index: 2;
-    width: 1px;
-    height: calc(var(--gap-y) + 0.85rem);
-    translate: -50% 0;
+    translate: -50% -50%;
     pointer-events: none;
+    --c: color-mix(in srgb, var(--ink) 55%, transparent);
+    --l: 14px;
+    --w: 1.5px;
+    background:
+      linear-gradient(var(--c), var(--c)) top left / var(--l) var(--w),
+      linear-gradient(var(--c), var(--c)) top left / var(--w) var(--l),
+      linear-gradient(var(--c), var(--c)) top right / var(--l) var(--w),
+      linear-gradient(var(--c), var(--c)) top right / var(--w) var(--l),
+      linear-gradient(var(--c), var(--c)) bottom left / var(--l) var(--w),
+      linear-gradient(var(--c), var(--c)) bottom left / var(--w) var(--l),
+      linear-gradient(var(--c), var(--c)) bottom right / var(--l) var(--w),
+      linear-gradient(var(--c), var(--c)) bottom right / var(--w) var(--l);
+    background-repeat: no-repeat;
   }
-  .conveyor-link::before { top: calc(var(--gap-y) * -1); background: linear-gradient(color-mix(in srgb, var(--brand) 70%, transparent), transparent); }
-  .conveyor-link::after { bottom: calc(var(--gap-y) * -1); background: linear-gradient(transparent, color-mix(in srgb, var(--brand) 70%, transparent)); }
   .conveyor-pair {
     flex: none;
     width: min(100%, 21rem);
