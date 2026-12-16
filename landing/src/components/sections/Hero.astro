@@ -18,7 +18,7 @@ const release = latest('web')
     {
       release && (
         <a
-          class="group mb-6 inline-flex h-8 items-center gap-2.5 rounded-full bg-ink/[0.04] py-1 pr-3 pl-1 text-[13px] font-medium shadow-[inset_0_0_0_1px_var(--border)] transition-colors duration-150 hover:bg-ink/[0.08] max-mobile:mb-5"
+          class="group mb-6 inline-flex h-8 items-center gap-2.5 rounded-full bg-[color-mix(in_srgb,var(--ink)_4%,var(--paper))] py-1 pr-3 pl-1 text-[13px] font-medium shadow-[inset_0_0_0_1px_var(--border)] transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--ink)_8%,var(--paper))] max-mobile:mb-5"
           href={`${changelog}#web-${release.version}`}
           data-reveal
           style="--rise: 10px; --blur: 4px; --dur: 900ms"
