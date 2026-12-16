@@ -1,6 +1,8 @@
 ---
 import AppMock from '../AppMock.astro'
 import Button from '../Button.astro'
+// The dot background is switched off for now; uncomment it (and the <DotField> below) to bring it back.
+// import DotField from '../DotField.astro'
 import Globe from '../Globe.astro'
 import Icon from '../Icon.astro'
 import JiggIcon from '../JiggIcon.astro'
@@ -12,6 +14,7 @@ const release = latest('web')
 ---
 
 <section class="relative px-6 pt-32 max-mobile:px-4 max-mobile:pt-14" data-reveal-group="load">
+  {/* <DotField class="hero-dots absolute inset-x-0 -top-16 h-[calc(85%+4rem)] w-full" fade={0.45} data-reveal style="--rise: 0px; --dur: 1200ms" /> */}
   <div class="relative mx-auto max-w-[72rem]">
     {
       release && (
@@ -49,3 +52,50 @@ const release = latest('web')
     <AppMock />
   </div>
 </section>
+
+<style>
+  /* The .hero-dots rules below are for the dot background, switched off above. */
+  /* The dots run from the top of the page, faintly behind the nav, down 85% of
+     the hero, so the bottom of the preview has none. Their lower half melts
+     into the page twice over: the field thins its dots (fade={0.45}) and the
+     mask fades their opacity to nothing, so they blend instead of stopping on a
+     hard row. They part around the headline, on the left, so it stays easy to
+     read. The canvas starts 4rem above the hero (the nav's height), so its
+     patch sits 4rem lower. */
+  .hero-dots {
+    --fade: linear-gradient(to bottom, rgb(0 0 0 / 0.2), #000 10rem, #000 50%, transparent 100%);
+    --clear: radial-gradient(ellipse 34rem 13rem at 30% 18rem, transparent 30%, #000 100%);
+    --preview: linear-gradient(#000, #000);
+    -webkit-mask-image: var(--fade), var(--clear), var(--preview);
+    -webkit-mask-composite: source-in;
+    mask-image: var(--fade), var(--clear), var(--preview);
+    mask-composite: intersect;
+  }
+  /* On phones the headline and paragraph sit flush left, one block from 1rem to
+     nearly the right edge and from 7.5rem to 21.5rem down the canvas, so the clear
+     patch is centred on that block (a little left of the page's middle) and
+     scales with the width. The right edge keeps a few faint dots. */
+  @media (max-width: 760px) {
+    .hero-dots {
+      --fade: linear-gradient(to bottom, rgb(0 0 0 / 0.2), #000 9rem, #000 50%, transparent 100%);
+      --clear: radial-gradient(ellipse 80% 13.5rem at calc(1rem + 42%) 14.75rem, transparent 50%, #000 100%);
+    }
+  }
+  /* On the dark page the dots' faint halos pile up into muddy blotches, worst
+     where they crowd the preview's top edge and corners. So in dark mode they
+     run at three quarters strength, start melting away sooner, and part around
+     the preview's top edge (about 30rem down the canvas) too. Light mode keeps
+     the plain fade. Masks, not opacity: the reveal animates opacity. */
+  @media (prefers-color-scheme: dark) {
+    .hero-dots {
+      --fade: linear-gradient(to bottom, rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.75) 10rem, rgb(0 0 0 / 0.75) 35%, transparent 90%);
+      --preview: radial-gradient(ellipse 60% 12rem at 50% 30rem, transparent 20%, #000 100%);
+    }
+  }
+  @media (prefers-color-scheme: dark) and (max-width: 760px) {
+    .hero-dots {
+      --fade: linear-gradient(to bottom, rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.75) 9rem, rgb(0 0 0 / 0.75) 35%, transparent 90%);
+      --preview: radial-gradient(ellipse 70% 10rem at 50% 28rem, transparent 20%, #000 100%);
+    }
+  }
+</style>
