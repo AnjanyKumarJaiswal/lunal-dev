@@ -7,6 +7,7 @@ import { agentSetup, getCredential, keepRefreshedLogin, requireAgent, revealCred
 import { callDaemon, followDaemon, notifyDaemon, waitForDaemon } from './daemon-gateway.js'
 import { callSandbox, ensureDaemon } from './daemon-service.js'
 import { sandboxToucher } from './sandbox-service.js'
+import { markSetup, setupKey, type SandboxSetup } from './sandbox-setup.js'
 
 /*
  * Agent runs, from core's side. The daemon runs the agent and numbers what
@@ -240,6 +241,8 @@ export interface StartAgentInput {
   chatId: string
   messageId: string
   sandboxId: string
+  /** What's already done in the sandbox (its row's `setup`): an agent known installed isn't checked again. */
+  setup?: SandboxSetup
   cwd: string
   agentCredentialId: string
   sessionId: string | null
@@ -310,7 +313,9 @@ export const startAgentRun = async (input: StartAgentInput) => {
   const forCredentials = (value: string | ((c: typeof credentials) => string)) => (typeof value === 'function' ? value(credentials) : value)
 
   const installedKey = `${input.sandboxId}:${runtime.kind}:${runtime.installed ? forCredentials(runtime.installed) : ''}`
-  const check = installedIn.has(installedKey)
+  // Hashed: the check may carry a key.
+  const noted = `agent:${setupKey(installedKey)}`
+  const check = installedIn.has(installedKey) || input.setup?.[noted]
     ? { exitCode: 0 }
     : await callSandbox(input.userId, input.sandboxId, 'exec', {
         command: runtime.installed ? forCredentials(runtime.installed) : `command -v ${runtime.command} >/dev/null 2>&1`,
@@ -321,6 +326,7 @@ export const startAgentRun = async (input: StartAgentInput) => {
     const install = await callSandbox(input.userId, input.sandboxId, 'exec', { command: forCredentials(runtime.install), timeoutMs: INSTALL_TIMEOUT_MS }, { timeoutMs: INSTALL_TIMEOUT_MS + 10_000 })
     if (install.exitCode !== 0) throw new HttpError(502, 'agent_install_failed', `Couldn’t install ${agent.info.name}: ${(install.stderr || install.stdout).trim().slice(-500)}`)
   }
+  if (!installedIn.has(installedKey) && !input.setup?.[noted]) void markSetup(input.sandboxId, { [noted]: true })
   installedIn.add(installedKey)
 
   // A follow-up goes to the agent already running in the chat: no "Starting" for that.

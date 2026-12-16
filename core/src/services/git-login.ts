@@ -3,6 +3,7 @@ import type { Sandbox } from '../generated/prisma/client.js'
 import { daemonToken } from '../lib/crypto.js'
 import { callSandbox } from './daemon-service.js'
 import { quote } from './repo-service.js'
+import { markSetup, setupOf } from './sandbox-setup.js'
 
 /*
  * Sets git in a sandbox up to log in to GitHub by itself: a credential helper
@@ -39,7 +40,7 @@ export const helperScript = (url: string, token: string) =>
 
 /** Puts the helper in place and points git at it for github.com. Once per sandbox; quietly skipped where it can't be. */
 export const ensureGitLogin = async (userId: string, sandbox: Sandbox) => {
-  if (doneIn.has(sandbox.id) || !env.SANDBOX_API_URL) return
+  if (doneIn.has(sandbox.id) || setupOf(sandbox).git || !env.SANDBOX_API_URL) return
   const command = [
     'set -e',
     'mkdir -p "$HOME/.lunal/bin"',
@@ -55,5 +56,8 @@ export const ensureGitLogin = async (userId: string, sandbox: Sandbox) => {
     env: { LUNAL_HELPER: Buffer.from(helperScript(env.SANDBOX_API_URL, daemonToken(sandbox.id))).toString('base64') },
     timeoutMs: 20_000,
   }).catch(() => null)
-  if (result?.exitCode === 0) doneIn.add(sandbox.id)
+  if (result?.exitCode === 0) {
+    doneIn.add(sandbox.id)
+    void markSetup(sandbox.id, { git: true })
+  }
 }

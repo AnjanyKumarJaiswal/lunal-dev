@@ -172,6 +172,10 @@ model Sandbox {
   /// When the provider ends it regardless of use: set for ones with a fixed
   /// lifetime Lunal can't extend (Modal). The work is saved before then.
   expiresAt     DateTime?
+  /// What's already done in this sandbox, so a message doesn't check again
+  /// (git signed in, the environment's scripts' hash, agents installed).
+  /// Kept here, not in memory, so it outlives a core deploy.
+  setup         Json?
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
   terminatedAt  DateTime?

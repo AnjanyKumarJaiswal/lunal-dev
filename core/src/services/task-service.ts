@@ -17,6 +17,7 @@ import { runEnvironmentScripts } from './script-service.js'
 import { ensureGitLogin } from './git-login.js'
 import { createSandbox, destroySandbox, refreshSandbox, toSandboxDto } from './sandbox-service.js'
 import { deleteTaskSnapshots, restoreSnapshot, snapshotsEnabled } from './snapshot-service.js'
+import { setupOf } from './sandbox-setup.js'
 import { reopenTerminals, runStartScripts } from './terminal-resume.js'
 
 /*
@@ -390,9 +391,11 @@ const startRun = async (userId: string, taskId: string, chatId: string, prompt: 
 
 /** For a chat already claimed (RUNNING): the placeholder reply, and the run set up in the background. */
 const beginRun = async (userId: string, taskId: string, chatId: string, prompt: { id: string; content: string }, access: AccessMode) => {
-  await prisma.task.update({ where: { id: taskId }, data: { status: 'RUNNING' } })
   // A follow-up in a chat the agent already has: it just thinks. Only a first message really starts things.
-  const chat = await prisma.taskChat.findUnique({ where: { id: chatId }, select: { agentSessionId: true } })
+  const [, chat] = await Promise.all([
+    prisma.task.update({ where: { id: taskId }, data: { status: 'RUNNING' } }),
+    prisma.taskChat.findUnique({ where: { id: chatId }, select: { agentSessionId: true } }),
+  ])
   const reply = await prisma.taskMessage.create({
     data: { taskId, chatId, role: 'AGENT', status: 'RUNNING', phase: chat?.agentSessionId ? 'Thinking' : 'Starting' },
   })
@@ -454,11 +457,11 @@ const setPhase = async (messageId: string, phase: string) => {
 /** Says what setup is doing: on the message being answered, or nowhere when nobody's waiting on one. */
 type Phase = (phase: string) => Promise<unknown>
 
-const ensureSandbox = async (userId: string, task: Task, phase: Phase): Promise<Sandbox> => {
+const ensureSandbox = async (userId: string, task: Task & { sandbox?: Sandbox | null }, phase: Phase): Promise<Sandbox> => {
   if (task.sandboxId) {
     // Its daemon is connected: it's up, without asking the provider (a slow call on every message).
     if (daemonStatus(task.sandboxId).connected) {
-      const live = await prisma.sandbox.findUnique({ where: { id: task.sandboxId } })
+      const live = task.sandbox ?? (await prisma.sandbox.findUnique({ where: { id: task.sandboxId } }))
       if (live?.status === 'RUNNING') return live
     }
     const current = await refreshSandbox(userId, task.sandboxId).catch((error: unknown) => {
@@ -551,22 +554,25 @@ const promptFiles = async (userId: string, sandboxId: string, promptId: string) 
  * got one. Oldest first. A reply stopped by hand ends DONE, so it isn't one of them.
  */
 const missedPrompts = async (chatId: string, before: string) => {
+  // The agent got the prompt before its last run: what came earlier is in its session. Only what's after is read.
+  const reached = await prisma.taskMessage.findFirst({
+    where: { chatId, role: 'AGENT', run: { not: Prisma.DbNull } },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true },
+  })
   const messages = await prisma.taskMessage.findMany({
-    where: { chatId, status: { not: 'QUEUED' } },
+    where: { chatId, status: { not: 'QUEUED' }, ...(reached && { createdAt: { gt: reached.createdAt } }) },
     orderBy: { createdAt: 'asc' },
-    select: { id: true, role: true, status: true, content: true, run: true },
+    select: { id: true, role: true, status: true, content: true },
   })
   const missed: { id: string; content: string }[] = []
   for (let i = 0; i < messages.length; i++) {
     const message = messages[i]!
     if (message.id === before) break
-    if (message.role === 'AGENT') {
-      // The agent got the prompt before this: what came earlier is in its session.
-      if (message.run !== null) missed.length = 0
-      continue
-    }
+    if (message.role === 'AGENT') continue
+    // Its reply has no run (every reply since the last run hasn't): it failed before the agent started.
     const reply = messages[i + 1]
-    if (reply?.role === 'AGENT' && reply.status === 'FAILED' && reply.run === null) missed.push({ id: message.id, content: message.content })
+    if (reply?.role === 'AGENT' && reply.status === 'FAILED') missed.push({ id: message.id, content: message.content })
   }
   return missed
 }
@@ -578,8 +584,9 @@ const missedPrompts = async (chatId: string, before: string) => {
  */
 const readyTaskSandbox = (userId: string, taskId: string, phase: Phase) =>
   oneAtATime(taskId, async () => {
-    // Read inside the queue: a chat set up just before may have made the sandbox.
-    const task = await findTask(userId, taskId)
+    // Read inside the queue: a chat set up just before may have made the sandbox. One query for all three.
+    const task = await prisma.task.findFirst({ where: { id: taskId, userId }, include: { sandbox: true, environment: true } })
+    if (!task) throw notFoundError('Task not found.')
     const sandbox = await ensureSandbox(userId, task, phase)
     // Only said when it isn't connected already (a follow-up's sandbox usually is).
     if (!daemonStatus(sandbox.id).connected) await phase('Connecting to the sandbox')
@@ -590,11 +597,14 @@ const readyTaskSandbox = (userId: string, taskId: string, phase: Phase) =>
     // git logs in to GitHub by itself here (for a push from the terminal or by the agent).
     await ensureGitLogin(userId, ready)
     // The environment's setup and update scripts, unless they've already run here as they are now.
-    const environment = task.environmentId ? await prisma.environment.findUnique({ where: { id: task.environmentId } }) : null
+    const environment = task.environment
     await runEnvironmentScripts(userId, ready, environment, phase)
-    // What was running before: the saved terminals, then the start scripts (dev servers). Never fails the run.
-    if (fresh) await reopenTerminals(userId, taskId, ready).catch((error: unknown) => console.warn('[task] terminals', taskId, error))
-    await runStartScripts(userId, taskId, ready, environment).catch((error: unknown) => console.warn('[task] start scripts', taskId, error))
+    // What was running before: the saved terminals, then the start scripts (dev servers). In the
+    // background: the agent doesn't wait for them, and they never fail the run.
+    void (async () => {
+      if (fresh) await reopenTerminals(userId, taskId, ready).catch((error: unknown) => console.warn('[task] terminals', taskId, error))
+      await runStartScripts(userId, taskId, ready, environment).catch((error: unknown) => console.warn('[task] start scripts', taskId, error))
+    })()
     return ready
   })
 
@@ -646,10 +656,11 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
   const prompt = promptMessage.content
   const startedAt = Date.now()
   try {
+    // Read meanwhile: the model and effort may have changed with this message.
+    const reads = Promise.all([findTask(userId, taskId), findChat(taskId, chatId), missedPrompts(chatId, promptMessage.id)])
+    reads.catch(() => {})
     const sandbox = await readyTaskSandbox(userId, taskId, (phase) => setPhase(messageId, phase))
-    // Read again: the model and effort may have changed with this message.
-    const task = await findTask(userId, taskId)
-    const chat = await findChat(taskId, chatId)
+    const [task, chat, missed] = await reads
     const agentCredentialId = chat.agentCredentialId ?? task.agentCredentialId
     const model = chat.agentCredentialId ? chat.model : (chat.model ?? task.model)
     // The task's first message: its title is still the prompt's first line, so let the agent name it.
@@ -657,10 +668,9 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
     const nameTask = !chat.agentSessionId && task.title === autoTitle
     // A chat's first message names it the same way: the prompt's first line now, the agent's title once it comes.
     const nameChat = !chat.title || (!chat.agentSessionId && chat.title === autoTitle)
-    if (!chat.title) await prisma.taskChat.update({ where: { id: chatId }, data: { title: autoTitle } })
+    if (!chat.title) void prisma.taskChat.update({ where: { id: chatId }, data: { title: autoTitle } }).catch(() => {})
     const nameIt = nameTask || nameChat
-    // Earlier messages that never reached the agent go with this one, so "try again" knows what to try.
-    const missed = await missedPrompts(chatId, promptMessage.id)
+    // Earlier messages that never reached the agent (missed) go with this one, so "try again" knows what to try.
     const parts = await Promise.all([...missed, promptMessage].map((message) => promptFiles(userId, sandbox.id, message.id)))
     const files = { images: parts.flatMap((part) => part.images), paths: parts.flatMap((part) => part.paths) }
     const asked = missed.length
@@ -674,6 +684,7 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
       chatId,
       messageId,
       sandboxId: sandbox.id,
+      setup: setupOf(sandbox),
       cwd: sandbox.repoPath ?? '/home/user',
       agentCredentialId,
       sessionId: chat.agentSessionId,

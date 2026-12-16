@@ -5,6 +5,7 @@ import { HttpError } from '../lib/http-error.js'
 import { callSandbox } from './daemon-service.js'
 import { environmentRepoScripts, environmentVars, repoEnvironmentVars, repoSetupScripts, splitRepoFolderKey } from './environment-service.js'
 import { quote, sandboxRepos, tail } from './repo-service.js'
+import { markSetup, setupOf } from './sandbox-setup.js'
 
 /*
  * An environment's setup and update scripts, run in a task's sandbox once its
@@ -145,11 +146,12 @@ export const runEnvironmentScripts = async (
   if (!steps.length) return
 
   const hash = scriptsHash(environment)
-  if (doneIn.get(sandbox.id) === hash) return
+  if (doneIn.get(sandbox.id) === hash || setupOf(sandbox).scripts === hash) return
   const marker = `${MARKERS}/done-${hash}`
   const check = await callSandbox(userId, sandbox.id, 'exec', { command: `test -f "${marker}"`, timeoutMs: 15_000 })
   if (check.exitCode === 0) {
     doneIn.set(sandbox.id, hash)
+    void markSetup(sandbox.id, { scripts: hash })
     return
   }
 
@@ -159,4 +161,5 @@ export const runEnvironmentScripts = async (
   }
   await callSandbox(userId, sandbox.id, 'exec', { command: `mkdir -p "${MARKERS}" && touch "${marker}"`, timeoutMs: 15_000 })
   doneIn.set(sandbox.id, hash)
+  void markSetup(sandbox.id, { scripts: hash })
 }

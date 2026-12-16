@@ -330,17 +330,26 @@ const whileAwake = async <T>(userId: string, live: Live, busyMs: number, fn: () 
   try {
     const needed = Date.now() + busyMs + idle
     if (state.deadline < needed) {
-      await setDeadline(needed + AWAKE_SLACK_MS).catch((error: unknown) => {
-        // The next call retries rather than trusting a deadline that never landed.
-        state.deadline = 0
-        throw error
-      })
-      // Rides on the deadline refresh, so it's written about once a minute at most.
-      // Keeping it awake resumes it, so it's running again if it had paused.
-      await prisma.sandbox.updateMany({
-        where: { id: sandbox.id, status: { in: [...ACTIVE_STATUSES] } },
-        data: { lastActiveAt: new Date(), status: 'RUNNING' },
-      })
+      const extend = async () => {
+        await setDeadline(needed + AWAKE_SLACK_MS).catch((error: unknown) => {
+          // The next call retries rather than trusting a deadline that never landed.
+          state.deadline = 0
+          throw error
+        })
+        // Rides on the deadline refresh, so it's written about once a minute at most.
+        // Keeping it awake resumes it, so it's running again if it had paused.
+        await prisma.sandbox.updateMany({
+          where: { id: sandbox.id, status: { in: [...ACTIVE_STATUSES] } },
+          data: { lastActiveAt: new Date(), status: 'RUNNING' },
+        })
+      }
+      // Known up and not about to pause (the deadline set last is still ahead, and its daemon is
+      // connected or the deadline outlasts this call): the provider hears about it meanwhile,
+      // instead of the call waiting on it. Unknown (after a restart) or past: waits, as that may resume it.
+      const ahead = state.deadline - Date.now()
+      const upNow = ahead > 30_000 && (daemonStatus(sandbox.id).connected || ahead > busyMs + AWAKE_SLACK_MS)
+      if (upNow) void extend().catch((error: unknown) => console.warn('[sandbox] keep awake', sandbox.id, error instanceof Error ? error.message : error))
+      else await extend()
     }
     return await fn()
   } finally {
