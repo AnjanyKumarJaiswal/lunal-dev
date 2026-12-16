@@ -33,6 +33,7 @@ export { DocumentEdit } from './document-edit';
 export { DocumentSearch } from './document-search';
 export { DocumentText } from './document-text';
 export { Download } from './download';
+export { Edit } from './edit';
 export { ErrorCircle } from './error-circle';
 export { Eye } from './eye';
 export { EyeOff } from './eye-off';

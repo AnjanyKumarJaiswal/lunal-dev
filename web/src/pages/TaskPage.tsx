@@ -1,10 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { LuArrowDown, LuPencil } from 'react-icons/lu'
+import { LuArrowDown } from 'react-icons/lu'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useOutletContext, useParams } from 'react-router-dom'
 import {
   IconArchive,
+  IconEdit,
   IconClose,
   IconArrowUpRight,
   IconChat,
@@ -862,7 +863,7 @@ function UserMessage({
           <CopyButton text={message.content} label="Copy message" />
           {editable && (
             <IconButton label="Edit" size="xs" onClick={() => setEditing(true)}>
-              <LuPencil className="size-3.5" />
+              <IconEdit className="size-3.5" />
             </IconButton>
           )}
         </div>
