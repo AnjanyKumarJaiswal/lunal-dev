@@ -14,7 +14,7 @@ const money = (cents: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: selfHostPrice.currency.toUpperCase(), maximumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100)
 ---
 
-<div class:list={["grid grid-cols-[repeat(2,minmax(0,22rem))] justify-center gap-4 max-tablet:grid-cols-[minmax(0,22rem)] ", className]} data-reveal style="--rise: 24px; --blur: 6px; --dur: 1000ms; --delay: 200ms">
+<div class:list={["grid grid-cols-[repeat(2,minmax(0,20.5rem))] justify-center gap-4 max-tablet:grid-cols-[minmax(0,20.5rem)] ", className]} data-reveal style="--rise: 24px; --blur: 6px; --dur: 1000ms; --delay: 200ms">
   <!-- The Self-host plan, as the app's plan dialog shows it. Its price is read live from the API. -->
   <article class="plan plan-featured flex flex-col rounded-2xl p-6 max-mobile:p-5">
     <div class="flex items-center justify-between gap-2">
