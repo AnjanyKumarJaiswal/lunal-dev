@@ -6,6 +6,19 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/landing/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.3 - 2026-12-17
+
+- Your work is no longer lost when a sandbox reaches its time limit: it's saved first and comes back in a new sandbox (Modal sandboxes now last up to 24 hours).
+- Terminals come back after a sandbox is saved and restarted: same tabs, same folders, their old output, and dev servers running again.
+- Environments have a start script, run in its own terminal each time the sandbox starts (for dev servers).
+- Typing in the terminal stays instant on slow connections, and a terminal reconnects by itself with just a spinner.
+- Git-ignored files up to 50 MB each (was 5 MB) are kept when a sandbox is saved.
+- Edit a sent message in place, and copy it or see when it was sent; sent pictures show as thumbnails above it.
+- A button to jump back down when you scroll up in a chat.
+- A sound when the agent finishes or asks you something, even in a background tab.
+- Coming back to a tab shows the reply as it is right away.
+- Starting a sandbox retries Lunal's daemon download, and "try again" after a failed start knows what you'd asked.
+
 ## web 0.1.0-beta.2 - 2026-12-16
 
 - When a new version of Lunal is out, a card in the corner asks you to refresh.
