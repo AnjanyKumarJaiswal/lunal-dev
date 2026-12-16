@@ -103,10 +103,11 @@ export const setPrices = async (input: { licenseCents: number; originalCents: nu
 /** Whether the user may start tasks. */
 export const hasLicense = (user: { selfHostLicensedAt: Date | null }) => !billingEnabled || user.selfHostLicensedAt !== null
 
-/** Throws 402 unless the user may start tasks. */
-export const requireLicense = async (userId: string) => {
+/** Throws 402 unless the user may start tasks. Pass the user already loaded to skip reading it. */
+export const requireLicense = async (userId: string, known?: { selfHostLicensedAt: Date | null }) => {
   if (!billingEnabled) return
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { selfHostLicensedAt: true } })
+  // The signed-in user, when the caller has it, saves a read.
+  const user = known ?? (await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { selfHostLicensedAt: true } }))
   if (!hasLicense(user)) {
     throw new HttpError(402, 'license_required', 'Get the Self-host plan to start tasks.')
   }

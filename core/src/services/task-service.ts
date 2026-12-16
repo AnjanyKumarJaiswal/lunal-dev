@@ -131,15 +131,17 @@ const findTask = async (userId: string, id: string) => {
   return task
 }
 
+const ATTACHMENT_INFO = { id: true, name: true, mime: true, size: true } as const
+
+/** What a task is read with: its sandbox, chats and messages (with their files' details). */
+const TASK_INCLUDE = {
+  sandbox: true,
+  chats: { orderBy: { number: 'asc' } },
+  messages: { orderBy: { createdAt: 'asc' }, include: { attachments: { select: ATTACHMENT_INFO, orderBy: { createdAt: 'asc' } } } },
+} satisfies Prisma.TaskInclude
+
 export const getTask = async (userId: string, id: string) => {
-  const task = await prisma.task.findFirst({
-    where: { id, userId },
-    include: {
-      sandbox: true,
-      chats: { orderBy: { number: 'asc' } },
-      messages: { orderBy: { createdAt: 'asc' }, include: { attachments: { select: ATTACHMENT_INFO, orderBy: { createdAt: 'asc' } } } },
-    },
-  })
+  const task = await prisma.task.findFirst({ where: { id, userId }, include: TASK_INCLUDE })
   if (!task) throw notFoundError('Task not found.')
   return task
 }
@@ -166,7 +168,6 @@ export interface PromptAttachment {
   base64: string
 }
 
-const ATTACHMENT_INFO = { id: true, name: true, mime: true, size: true } as const
 
 /** Pictures the agents take as pictures; anything else goes into the sandbox as a file. */
 const AGENT_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
@@ -202,16 +203,20 @@ export interface CreateTaskRequest {
   model?: string
   access?: AccessMode
   attachments?: PromptAttachment[]
+  /** Picked by the client, so it can open the task's page before this returns. */
+  id?: string
 }
 
-export const createTask = async (userId: string, input: CreateTaskRequest) => {
-  await requireLicense(userId)
-  const sandboxCredentialId = input.sandboxCredentialId ?? (await defaultCredential(userId, 'SANDBOX'))
-  const agentCredentialId = input.agentCredentialId ?? (await defaultCredential(userId, 'AGENT'))
-  // Ownership and kind checks.
-  await getCredential(userId, sandboxCredentialId, 'SANDBOX')
-  await getCredential(userId, agentCredentialId, 'AGENT')
-  const environment = input.environmentId ? await getEnvironment(userId, input.environmentId) : null
+export const createTask = async (userId: string, input: CreateTaskRequest, user?: { selfHostLicensedAt: Date | null }) => {
+  // The checks don't depend on each other: one wait, not five.
+  const [, sandboxCredentialId, agentCredentialId, environment] = await Promise.all([
+    requireLicense(userId, user),
+    input.sandboxCredentialId
+      ? getCredential(userId, input.sandboxCredentialId, 'SANDBOX').then((c) => c.id)
+      : defaultCredential(userId, 'SANDBOX'),
+    input.agentCredentialId ? getCredential(userId, input.agentCredentialId, 'AGENT').then((c) => c.id) : defaultCredential(userId, 'AGENT'),
+    input.environmentId ? getEnvironment(userId, input.environmentId) : null,
+  ])
   const repos: RepoRef[] = environment
     ? environmentRepos(environment)
     : input.repo
@@ -221,26 +226,55 @@ export const createTask = async (userId: string, input: CreateTaskRequest) => {
   if (environment && input.branch && repos[0]) repos[0] = { ...repos[0], baseBranch: input.branch }
   if (!repos.length) throw badRequest('no_environment', 'Pick an environment.')
 
-  const task = await prisma.task.create({
-    data: {
-      userId,
-      title: titleFrom(input.prompt),
-      repoFullName: repos[0]!.fullName,
-      baseBranch: repos[0]!.baseBranch,
-      repos: repos as unknown as Prisma.InputJsonValue,
-      environmentId: environment?.id ?? null,
-      size: input.size ?? null,
-      sandboxCredentialId,
-      agentCredentialId,
-      model: input.model || null,
-      effort: input.effort || null,
-      chats: { create: { number: 0 } },
-    },
-    include: { chats: true },
-  })
-  await startRun(userId, task.id, task.chats[0]!.id, input.prompt, input.access ?? 'full', input.attachments)
-  return getTask(userId, task.id)
+  // The task, its first chat, the prompt and the "Starting" reply, written at once and already running.
+  const taskId = input.id ?? newId()
+  const chatId = newId()
+  const promptId = newId()
+  const replyId = newId()
+  const now = Date.now()
+  const task = await prisma.task
+    .create({
+      data: {
+        id: taskId,
+        userId,
+        title: titleFrom(input.prompt),
+        status: 'RUNNING',
+        repoFullName: repos[0]!.fullName,
+        baseBranch: repos[0]!.baseBranch,
+        repos: repos as unknown as Prisma.InputJsonValue,
+        environmentId: environment?.id ?? null,
+        size: input.size ?? null,
+        sandboxCredentialId,
+        agentCredentialId,
+        model: input.model || null,
+        effort: input.effort || null,
+        chats: {
+          create: {
+            id: chatId,
+            number: 0,
+            status: 'RUNNING',
+            messages: {
+              create: [
+                // The reply a millisecond later, so the two always list in order.
+                { id: promptId, taskId, role: 'USER', content: input.prompt, createdAt: new Date(now), ...attachmentRows(input.attachments) },
+                { id: replyId, taskId, role: 'AGENT', status: 'RUNNING', phase: 'Starting', createdAt: new Date(now + 1) },
+              ],
+            },
+          },
+        },
+      },
+      include: TASK_INCLUDE,
+    })
+    .catch((error: unknown) => {
+      if ((error as { code?: string })?.code === 'P2002') throw conflict('task_exists', 'That task already exists.')
+      throw error
+    })
+  void runSetup(userId, taskId, chatId, replyId, { id: promptId, content: input.prompt }, input.access ?? 'full')
+  return task
 }
+
+/** A fresh row id, like Prisma's cuid(): a letter, then lowercase letters and digits. */
+const newId = () => `c${crypto.randomUUID().replaceAll('-', '').slice(0, 24)}`
 
 const findChat = async (taskId: string, chatId?: string) => {
   const chat = await prisma.taskChat.findFirst({

@@ -72,10 +72,14 @@ tasksRouter.post('/', async (req, res) => {
       effort: effort.optional(),
       access: access.optional(),
       attachments: attachments.optional(),
+      id: z
+        .string()
+        .regex(/^c[a-z0-9]{20,31}$/)
+        .optional(),
     })
     .refine((body) => body.environmentId || body.repo, 'Pick an environment.')
     .parse(req.body)
-  res.status(201).json({ data: toTaskDto(await createTask(req.user!.id, body)) })
+  res.status(201).json({ data: toTaskDto(await createTask(req.user!.id, body, req.user)) })
 })
 
 tasksRouter.get('/:id', async (req, res) => {

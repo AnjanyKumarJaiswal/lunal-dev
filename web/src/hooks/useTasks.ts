@@ -115,7 +115,7 @@ export const useTask = (id: string | undefined) => {
     queryKey: taskKey(id ?? ''),
     queryFn: async () => {
       const cached = queryClient.getQueryData<Task>(taskKey(id ?? ''))
-      if (cached && queryClient.isMutating({ mutationKey: taskMutationKey(id ?? '') })) return cached
+      if (cached && (queryClient.isMutating({ mutationKey: taskMutationKey(id ?? '') }) || isCreating(queryClient, id ?? ''))) return cached
       const task = (await api.get(`/tasks/${id}`)).data.data as Task
       // Keep the sidebar's status dot in step with what this page sees.
       queryClient.setQueriesData<TaskSummary[]>({ queryKey: TASKS_KEY }, (list) =>
@@ -181,10 +181,23 @@ const useStoreTask = () => {
   }
 }
 
+/** A task id made here, like the server's: the page can open before the task is saved. */
+export const newTaskId = () => `c${crypto.randomUUID().replaceAll('-', '').slice(0, 24)}`
+
+const CREATE_KEY = ['task-create'] as const
+
+/** Whether the task is still being created: its page shows the optimistic copy until then. */
+const isCreating = (queryClient: QueryClient, id: string) =>
+  queryClient.isMutating({ mutationKey: CREATE_KEY, predicate: (m) => (m.state.variables as { id?: string } | undefined)?.id === id }) > 0
+
 export const useCreateTask = () => {
+  const queryClient = useQueryClient()
   const store = useStoreTask()
   return useMutation({
+    mutationKey: CREATE_KEY,
     mutationFn: async (input: {
+      /** From newTaskId(). */
+      id: string
       environmentId: string
       branch?: string
       size?: string
@@ -195,7 +208,66 @@ export const useCreateTask = () => {
       model?: string
       access?: AccessMode
       attachments?: AttachmentPayload[]
-    }) => (await api.post('/tasks', input, SLOW)).data.data as Task,
+      /** Shown on the prompt until the server's copy arrives; not sent. */
+      attachmentInfo?: AttachmentInfo[]
+      /** For the optimistic copy; not sent. */
+      repoFullName?: string
+    }) => {
+      const { attachmentInfo: _shown, repoFullName: _repo, ...body } = input
+      return (await api.post('/tasks', body, SLOW)).data.data as Task
+    },
+    // The task, the prompt and a "Starting" reply show at once; the server's copy replaces them.
+    // Synchronous, so the copy is in place before the page navigates to it.
+    onMutate: (input) => {
+      const now = new Date().toISOString()
+      const chatId = `pending-chat-${input.id}`
+      const line = input.prompt.split('\n')[0]!.trim()
+      const summary: TaskSummary = {
+        id: input.id,
+        title: line.length > 80 ? `${line.slice(0, 79)}…` : line,
+        status: 'RUNNING',
+        repoFullName: input.repoFullName ?? '',
+        archived: false,
+        pinned: false,
+        createdAt: now,
+        updatedAt: now,
+      }
+      const message = { chatId, phase: null, output: null, steps: null, run: null, error: null, durationMs: null, createdAt: now }
+      queryClient.setQueryData<Task>(taskKey(input.id), {
+        ...summary,
+        baseBranch: input.branch ?? null,
+        sandboxCredentialId: input.sandboxCredentialId ?? '',
+        agentCredentialId: input.agentCredentialId ?? '',
+        model: input.model ?? null,
+        effort: input.effort ?? null,
+        sandbox: null,
+        hasSnapshot: false,
+        environmentId: input.environmentId,
+        size: input.size ?? null,
+        chats: [
+          {
+            id: chatId,
+            number: 0,
+            title: null,
+            status: 'RUNNING',
+            agentCredentialId: null,
+            model: null,
+            effort: null,
+            createdAt: now,
+          },
+        ],
+        messages: [
+          { ...message, id: `pending-prompt-${input.id}`, role: 'USER', status: 'DONE', content: input.prompt, attachments: input.attachmentInfo },
+          { ...message, id: `pending-reply-${input.id}`, role: 'AGENT', status: 'RUNNING', content: '', phase: 'Starting' },
+        ],
+      })
+      void queryClient.cancelQueries({ queryKey: TASKS_KEY })
+      queryClient.setQueriesData<TaskSummary[]>({ queryKey: [...TASKS_KEY, false] }, (list) => (list ? placeTask(list, summary) : list))
+    },
+    onError: (_error, input) => {
+      queryClient.removeQueries({ queryKey: taskKey(input.id), exact: true })
+      queryClient.setQueriesData<TaskSummary[]>({ queryKey: TASKS_KEY }, (list) => list?.filter((t) => t.id !== input.id))
+    },
     onSuccess: store,
   })
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { IconAdd, IconCheck, IconLayers, IconLock, IconPlug, IconSettings } from '@/icons'
 import AgentMenu from '@/components/tasks/AgentMenu'
 import ConnectProviderDialog from '@/components/providers/ConnectProviderDialog'
@@ -24,7 +24,7 @@ import {
   useProviderCatalog,
   type ProviderInfo,
 } from '@/hooks/useProviders'
-import { useCreateTask } from '@/hooks/useTasks'
+import { newTaskId, useCreateTask } from '@/hooks/useTasks'
 import { useTabState } from '@/hooks/useTabState'
 import { apiErrorCode, apiErrorMessage } from '@/lib/apiError'
 import PlanDialog from '@/components/billing/PlanDialog'
@@ -39,6 +39,8 @@ import { useHarnesses } from '@/hooks/useHarnesses'
 
 export default function NewTaskPage() {
   const navigate = useNavigate()
+  // Back from a task that couldn't be started: its prompt, to try again.
+  const returned = useLocation().state as { prompt?: string; planNeeded?: boolean } | null
   const github = useGithubStatus()
   const githubReady = github.data?.configured === true && github.data.connected && !github.data.needsReconnect
   const environments = useEnvironments()
@@ -57,7 +59,7 @@ export default function NewTaskPage() {
   const [checkedOut] = useState(() => params.get('checkout') === 'success')
   const billing = useBilling(checkedOut)
   const needsPlan = billing.data?.enabled === true && !billing.data.licensed
-  const [planOpen, setPlanOpen] = useState(false)
+  const [planOpen, setPlanOpen] = useState(() => !!returned?.planNeeded)
   useEffect(() => {
     if (!checkedOut) return
     setParams({}, { replace: true })
@@ -66,7 +68,7 @@ export default function NewTaskPage() {
     if (checkedOut && billing.data?.licensed) toast.success('You’re on the Self-host plan', { description: 'Start your first task.' })
   }, [checkedOut, billing.data?.licensed])
 
-  const [prompt, setPrompt] = useState('')
+  const [prompt, setPrompt] = useState(returned?.prompt ?? '')
   const attachments = useAttachments()
   const [environmentId, setEnvironmentId] = useState('')
   // The task box's picks last for this browser tab; a new tab starts from the saved defaults (Settings → General).
@@ -122,27 +124,36 @@ export default function NewTaskPage() {
     if (!environment) return
     if (needsPlan) return setPlanOpen(true)
     const files = await attachments.take()
+    const id = newTaskId()
+    const text = prompt.trim()
+    // The task's page opens at once with the prompt and a "Starting" reply; the server catches up behind it.
+    const saving = create.mutateAsync({
+      id,
+      repoFullName: environment.repos[0]?.fullName,
+      attachmentInfo: files.info.length ? files.info : undefined,
+      environmentId: environment.id,
+      prompt: text,
+      attachments: files.payload.length ? files.payload : undefined,
+      sandboxCredentialId: chosenSandboxKey,
+      agentCredentialId: chosenAgentKey,
+      // Sent as picked, so a task keeps what it started with.
+      model: (agent?.models.some((m) => m.id === chosenModel) ? chosenModel : agent?.models[0]?.id) || undefined,
+      effort: (() => {
+        const { efforts, defaultEffort } = effortChoices(agent, chosenModel)
+        return (efforts.includes(chosenEffort) ? chosenEffort : defaultEffort) || undefined
+      })(),
+      size: chosenSize || undefined,
+      access,
+    })
+    navigate(`/tasks/${id}`)
     try {
-      const task = await create.mutateAsync({
-        environmentId: environment.id,
-        prompt: prompt.trim(),
-        attachments: files.payload.length ? files.payload : undefined,
-        sandboxCredentialId: chosenSandboxKey,
-        agentCredentialId: chosenAgentKey,
-        // Sent as picked, so a task keeps what it started with.
-        model: (agent?.models.some((m) => m.id === chosenModel) ? chosenModel : agent?.models[0]?.id) || undefined,
-        effort: (() => {
-          const { efforts, defaultEffort } = effortChoices(agent, chosenModel)
-          return (efforts.includes(chosenEffort) ? chosenEffort : defaultEffort) || undefined
-        })(),
-        size: chosenSize || undefined,
-        access,
-      })
-      navigate(`/tasks/${task.id}`)
+      await saving
     } catch (error) {
-      files.restore()
-      if (apiErrorCode(error) === 'license_required') return setPlanOpen(true)
-      toast.error("Couldn't start the task", { description: apiErrorMessage(error) })
+      // Back to a new task with the prompt as it was, if the task's page is still the one open. (Attached files aren't kept.)
+      if (window.location.pathname === `/tasks/${id}`) {
+        navigate('/tasks/new', { replace: true, state: { prompt: text, planNeeded: apiErrorCode(error) === 'license_required' } })
+      }
+      if (apiErrorCode(error) !== 'license_required') toast.error("Couldn't start the task", { description: apiErrorMessage(error) })
     }
   }
 
