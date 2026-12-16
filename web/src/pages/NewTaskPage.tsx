@@ -227,7 +227,6 @@ export default function NewTaskPage() {
             value={prompt}
             onChange={setPrompt}
             onSubmit={submit}
-            pending={create.isPending}
             autoFocus
             minRows={3}
             attachments={attachments}
