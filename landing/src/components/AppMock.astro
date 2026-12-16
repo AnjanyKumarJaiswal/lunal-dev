@@ -2138,13 +2138,11 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
     background: rgb(255 255 255 / 0.25);
   }
 
-  /* New task: the composer alone in the middle, on the app's pink dots */
+  /* New task: the composer alone in the middle */
   [data-preview] .new-page {
     align-items: center;
     justify-content: center;
     padding: 3rem 1rem;
-    background-image: radial-gradient(circle, color-mix(in srgb, #ff98b1 35%, transparent) 1px, transparent 1.5px);
-    background-size: 22px 22px;
   }
   [data-preview] .new-composer {
     position: relative;
