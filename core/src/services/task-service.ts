@@ -133,6 +133,16 @@ const findTask = async (userId: string, id: string) => {
 
 const ATTACHMENT_INFO = { id: true, name: true, mime: true, size: true } as const
 
+/** A file sent with one of the user's prompts: its type and bytes. */
+export const getAttachment = async (userId: string, taskId: string, attachmentId: string) => {
+  const file = await prisma.taskAttachment.findFirst({
+    where: { id: attachmentId, message: { taskId, task: { userId } } },
+    select: { name: true, mime: true, data: true },
+  })
+  if (!file) throw notFoundError('File not found.')
+  return file
+}
+
 /** What a task is read with: its sandbox, chats and messages (with their files' details). */
 const TASK_INCLUDE = {
   sandbox: true,

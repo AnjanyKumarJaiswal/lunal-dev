@@ -10,6 +10,7 @@ import { BRANCH_PATTERN, REPO_PATTERN } from '../services/github-service.js'
 import { MACHINE_SIZES } from '../sandbox/types.js'
 import { watchAgentRun } from '../services/agent-run-service.js'
 import {
+  getAttachment,
   answerAgent,
   closeChat,
   createChat,
@@ -85,6 +86,17 @@ tasksRouter.post('/', async (req, res) => {
 tasksRouter.get('/:id', async (req, res) => {
   const { id } = idParam.parse(req.params)
   res.json({ data: toTaskDto(await getTask(req.user!.id, id)) })
+})
+
+// A sent file's bytes, for showing a picture in the chat. Its contents never change.
+tasksRouter.get('/:id/attachments/:attachmentId', async (req, res) => {
+  const { id, attachmentId } = z.object({ id: z.string().min(1).max(64), attachmentId: z.string().min(1).max(64) }).parse(req.params)
+  const file = await getAttachment(req.user!.id, id, attachmentId)
+  res.setHeader('Content-Type', file.mime)
+  res.setHeader('Cache-Control', 'private, max-age=31536000, immutable')
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox")
+  res.send(Buffer.from(file.data))
 })
 
 tasksRouter.post('/:id/messages', async (req, res) => {

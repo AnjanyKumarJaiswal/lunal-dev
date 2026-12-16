@@ -465,7 +465,7 @@ function TaskView({ task }: { task: Task }) {
                 )}
                 {messages.filter((message) => message.status !== 'QUEUED').map((message) =>
                   message.role === 'USER' ? (
-                    <UserMessage key={message.id} message={message} />
+                    <UserMessage key={message.id} taskId={task.id} message={message} />
                   ) : (
                     <AgentMessage key={message.id} message={message} live={live?.messageId === message.id ? live.run : null} />
                   ),
@@ -782,13 +782,14 @@ function TaskHeader({
 const LONG_MESSAGE_LINES = 12
 const LONG_MESSAGE_CHARS = 1200
 
-function UserMessage({ message }: { message: TaskMessage }) {
+function UserMessage({ taskId, message }: { taskId: string; message: TaskMessage }) {
   const long = message.content.split('\n').length > LONG_MESSAGE_LINES || message.content.length > LONG_MESSAGE_CHARS
   const [open, setOpen] = useState(false)
   const folded = long && !open
   return (
     <li className="flex justify-end">
       <div className="flex max-w-[85%] min-w-0 flex-col items-end gap-1">
+        <SentAttachments taskId={taskId} files={message.attachments} />
         <p
           className={cx(
             // Long words and paths wrap inside the bubble instead of running out of it.
@@ -798,7 +799,6 @@ function UserMessage({ message }: { message: TaskMessage }) {
         >
           {message.content}
         </p>
-        <SentAttachments files={message.attachments} />
         {long && (
           <button
             type="button"

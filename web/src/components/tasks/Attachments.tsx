@@ -1,5 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { IconClose, IconFile, IconImage } from '@/icons'
+import api from '@/lib/api'
 import { toast } from '@/lib/toast'
 import { cx } from '@/components/ui/cx'
 
@@ -22,6 +24,8 @@ export interface AttachmentInfo {
   name: string
   mime: string
   size: number
+  /** A picture still on its way: its local thumbnail, until the server's copy arrives. */
+  preview?: string
 }
 
 /** What goes in the request body. */
@@ -108,7 +112,9 @@ export function useAttachments() {
     )
     setItems([])
     const restore = () => setItems((all) => [...taken, ...all])
-    return { payload, info: taken.map((item) => ({ id: item.id, name: item.file.name, mime: item.file.type, size: item.file.size })), restore }
+    return { payload, info: taken.map((item) => ({ id: item.id, name: item.file.name, mime: item.file.type, size: item.file.size, preview: item.preview ?? undefined })),
+      restore,
+    }
   }, [])
 
   return { items, add, remove, clear, take }
@@ -162,13 +168,41 @@ function FileChip({ name, size, mime, className }: { name: string; size: number;
 }
 
 /** A sent message's files, under its text. */
-export function SentAttachments({ files }: { files: AttachmentInfo[] | undefined }) {
+/** A sent picture's bytes, as a local URL: fetched with the session (an <img> can't send it), kept for the visit. */
+const useAttachmentUrl = (taskId: string, file: AttachmentInfo) =>
+  useQuery({
+    queryKey: ['attachment', taskId, file.id],
+    queryFn: async () => URL.createObjectURL((await api.get(`/tasks/${taskId}/attachments/${file.id}`, { responseType: 'blob' })).data as Blob),
+    enabled: !file.preview,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  })
+
+/** A sent picture, as itself: no name or size. Opens full size in a new tab. */
+function SentImage({ taskId, file }: { taskId: string; file: AttachmentInfo }) {
+  const fetched = useAttachmentUrl(taskId, file)
+  const url = file.preview ?? fetched.data
+  return url ? (
+    <a href={url} target="_blank" rel="noreferrer" title={file.name} className="block overflow-hidden rounded-[12px] ring-1 ring-border">
+      <img src={url} alt={file.name} className="block h-40 w-auto max-w-64 object-cover" />
+    </a>
+  ) : (
+    <div aria-label={file.name} className="h-40 w-40 animate-pulse rounded-[12px] bg-wash ring-1 ring-border" />
+  )
+}
+
+/** A sent message's files, above its text: pictures as thumbnails, other files as chips. */
+export function SentAttachments({ taskId, files }: { taskId: string; files: AttachmentInfo[] | undefined }) {
   if (!files?.length) return null
   return (
     <ul className="flex flex-wrap justify-end gap-2">
       {files.map((file) => (
         <li key={file.id}>
-          <FileChip name={file.name} size={file.size} mime={file.mime} className="h-12" />
+          {isImage(file.mime) ? (
+            <SentImage taskId={taskId} file={file} />
+          ) : (
+            <FileChip name={file.name} size={file.size} mime={file.mime} className="h-12" />
+          )}
         </li>
       ))}
     </ul>
