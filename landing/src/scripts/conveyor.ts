@@ -21,8 +21,8 @@ for (const el of document.querySelectorAll<HTMLElement>('[data-conveyor]')) {
     }
   })
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
-  const MOVE = 720
-  const DWELL = 1850
+  const MOVE = 600
+  const DWELL = 1400
   let hovering = false
   let visible = false
   let frame = 0
