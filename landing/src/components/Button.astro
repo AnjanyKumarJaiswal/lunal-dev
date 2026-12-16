@@ -17,7 +17,7 @@ const variants = {
   secondary: 'bg-ink/[0.07] text-ink shadow-[inset_0_0_0_1px_var(--border)] hover:bg-ink/[0.11]',
 }
 const sizes = {
-  default: 'h-11 rounded-xl px-[1.125rem] text-[15px]',
+  default: 'h-10 rounded-[0.7rem] px-3.5 text-[15px]',
   small: 'h-[2.125rem] rounded-[0.625rem] px-3.5 text-[14px]',
 }
 ---
@@ -27,7 +27,7 @@ const sizes = {
   target={external ? '_blank' : undefined}
   rel={external ? 'noopener' : undefined}
   class:list={[
-    'group inline-flex items-center gap-2 font-medium whitespace-nowrap',
+    'group inline-flex items-center justify-center gap-2 font-medium whitespace-nowrap',
     'transition-[background-color,transform] duration-150 ease-smooth active:scale-[0.97]',
     '[&_svg]:size-[1.125rem]',
     variants[variant],
