@@ -27,7 +27,7 @@ export default function ChipSelect<T extends string>({
   variant = 'chip',
   small = false,
   placeholder = 'Pick one',
-  action,
+  actions,
 }: {
   /** What it picks, for screen readers and the tooltip. */
   label: string
@@ -43,8 +43,8 @@ export default function ChipSelect<T extends string>({
   /** The field variant at 32px, beside small buttons. */
   small?: boolean
   placeholder?: string
-  /** A last row that does something else, like "New environment…". */
-  action?: { label: string; icon?: ReactNode; onSelect: () => void }
+  /** Last rows that do something else, like "New environment…". */
+  actions?: { label: string; icon?: ReactNode; onSelect: () => void }[]
 }) {
   const [query, setQuery] = useState('')
   const current = options.find((option) => option.value === value)
@@ -115,12 +115,14 @@ export default function ChipSelect<T extends string>({
         ))}
         {shown.length === 0 && <p className="px-2.5 py-2 text-[13px] text-fg-subtle">Nothing matches.</p>}
       </div>
-      {action && (
+      {actions && actions.length > 0 && (
         <>
           <MenuSeparator />
-          <MenuItem icon={action.icon} onSelect={action.onSelect}>
-            {action.label}
-          </MenuItem>
+          {actions.map((action) => (
+            <MenuItem key={action.label} icon={action.icon} onSelect={action.onSelect}>
+              {action.label}
+            </MenuItem>
+          ))}
         </>
       )}
     </Menu>

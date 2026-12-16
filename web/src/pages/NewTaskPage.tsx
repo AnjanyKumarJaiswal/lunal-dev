@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { IconAdd, IconCheck, IconCube, IconLock, IconPlug } from '@/icons'
+import { IconAdd, IconCheck, IconCube, IconLock, IconPlug, IconSettings } from '@/icons'
 import AgentMenu from '@/components/tasks/AgentMenu'
 import ConnectProviderDialog from '@/components/providers/ConnectProviderDialog'
 import SandboxLogo from '@/components/providers/SandboxLogo'
@@ -145,7 +145,10 @@ export default function NewTaskPage() {
     }
   }
 
-  const newEnvironment = { label: 'New environment…', icon: <IconAdd />, onSelect: () => navigate('/environments/new') }
+  const environmentActions = [
+    { label: 'New environment…', icon: <IconAdd />, onSelect: () => navigate('/environments/new') },
+    { label: 'Manage environments', icon: <IconSettings />, onSelect: () => navigate('/environments') },
+  ]
 
   return (
     // Nothing here is text to copy: a double-click on the background selects nothing (the box's own text still can).
@@ -318,7 +321,7 @@ export default function NewTaskPage() {
                     const repos = e.repos.map((repo) => repo.fullName).join(', ')
                     return { value: e.id, label: e.name, hint: e.name === repos ? undefined : repos }
                   })}
-                  action={newEnvironment}
+                  actions={environmentActions}
                 />
                 <div className="ml-auto">
                   <AccessChip value={access} onChange={setAccess} />
