@@ -22,8 +22,10 @@ import type { IBufferCell, Terminal } from '@xterm/xterm'
  * - Only keys on the input part of the line are predicted: never into the
  *   prompt, never past the right edge, not on password-looking prompts, and
  *   not in full-screen apps (vim, htop: the alternate screen).
- * - If the shell doesn't answer within CONFIRM_TIMEOUT_MS (hidden input, an
- *   app drawing its own UI), the guess is dropped and paused until Enter.
+ * - If the shell doesn't answer in time (hidden input, an app drawing its own
+ *   UI), the guess is dropped and paused until Enter. "In time" follows the
+ *   measured round trip (a few times it, at least CONFIRM_TIMEOUT_MS), so a
+ *   far-away sandbox or a slow moment doesn't switch prediction off.
  */
 
 type Cell = { ch: string; width: number; sgr: string }
@@ -43,7 +45,12 @@ const SECRET_PROMPT = /pass(word|phrase)|passcode|\bpin\b|token|secret|otp/i
 const PROMPT_ENDS = new Set(['$', '#', '%', '>', '❯', '»', '➜', 'λ', '›', '→'])
 const PASTE_START = '\x1b[200~'
 const PASTE_END = '\x1b[201~'
-const CONFIRM_TIMEOUT_MS = 1000
+/** The least time a guess waits for the shell to confirm it. */
+const CONFIRM_TIMEOUT_MS = 1500
+/** …and the most, however slow the round trip has been. */
+const MAX_CONFIRM_TIMEOUT_MS = 8000
+/** How many round trips a guess waits for. */
+const CONFIRM_RTTS = 4
 /** How long to keep showing the guess while the shell's redraw is still arriving. */
 const HOLD_MS = 300
 /** Output this recent means the shell is still drawing: keep holding. */
@@ -365,6 +372,10 @@ export class LocalEcho {
   private unsettled = false
   /** Predicted keystrokes the shell hasn't confirmed yet. */
   private pending: string[] = []
+  /** When each pending keystroke was sent, to measure the round trip. */
+  private pendingAt: number[] = []
+  /** Smoothed round trip from a keystroke to the shell's echo of it, once measured. */
+  private rtt = 0
   /** What's on screen while a guess shows; null when the screen is the shell's. */
   private drawn: LineState | null = null
   /** An unpredicted key went out after pending ones: stop guessing until they settle. */
@@ -472,6 +483,7 @@ export class LocalEcho {
     // A key that changes nothing (Backspace at the prompt) needs no confirming.
     if (shown.cursor === next.cursor && textOf(shown.cells) === textOf(next.cells)) return
     this.pending.push(data)
+    this.pendingAt.push(Date.now())
     this.write(render(shown, next, this.sgr()))
     this.drawn = next
     this.armTimer()
@@ -576,7 +588,7 @@ export class LocalEcho {
       this.holdTimer = undefined
       this.unsettled = false
       nextBase = { ...actual, row: base.row, start: base.start }
-      this.pending = this.pending.slice(confirmed)
+      this.confirm(confirmed)
     } else {
       // Only the text up to the cursor agrees. The rest may be a redraw still
       // arriving or an autosuggestion: keep our version of it, for a moment.
@@ -588,7 +600,7 @@ export class LocalEcho {
         cells: [...actual.cells.slice(0, actual.cursor), ...expected.cells.slice(expected.cursor)],
         start: base.start,
       }
-      this.pending = this.pending.slice(confirmed)
+      this.confirm(confirmed)
     }
     this.base = nextBase
 
@@ -605,6 +617,17 @@ export class LocalEcho {
     this.drawn = sameState(next, actual) ? null : next
     if (this.pending.length) this.armTimer()
     return exact
+  }
+
+  /** The first `count` pending keys are confirmed: the last of them times the round trip. */
+  private confirm(count: number) {
+    const sentAt = this.pendingAt[count - 1]
+    if (sentAt) {
+      const sample = Date.now() - sentAt
+      this.rtt = this.rtt ? this.rtt * 0.8 + sample * 0.2 : sample
+    }
+    this.pending = this.pending.slice(count)
+    this.pendingAt = this.pendingAt.slice(count)
   }
 
   /** Keeps the guess on screen over a line the shell hasn't finished drawing; drops it after HOLD_MS. */
@@ -709,6 +732,7 @@ export class LocalEcho {
     this.unsettled = false
     this.base = null
     this.pending = []
+    this.pendingAt = []
     this.drawn = null
     this.frozen = false
   }
@@ -730,7 +754,7 @@ export class LocalEcho {
       // A shell-specific key we got wrong; otherwise no answer at all (hidden
       // input, an app drawing its own screen): stop guessing until Enter.
       if (!this.distrust(key)) this.suspended = true
-    }, CONFIRM_TIMEOUT_MS)
+    }, Math.min(MAX_CONFIRM_TIMEOUT_MS, Math.max(CONFIRM_TIMEOUT_MS, this.rtt * CONFIRM_RTTS)))
   }
 
   private clearTimer() {
