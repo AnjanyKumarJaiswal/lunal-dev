@@ -216,7 +216,8 @@ export function MenuItem({
       role="menuitem"
       disabled={disabled}
       onMouseEnter={() => ctx.setHovered(key)}
-      onFocus={() => ctx.setHovered(key)}
+      // Only keyboard focus lights a row: the first row takes focus when a click opens the menu, and shouldn't look pointed at.
+      onFocus={(event) => event.currentTarget.matches(':focus-visible') && ctx.setHovered(key)}
       onClick={() => {
         if (!keepOpen) ctx.close()
         onSelect()
