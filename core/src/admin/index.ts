@@ -1,5 +1,7 @@
+import { createHmac } from 'node:crypto'
 import express, { Router, type NextFunction, type Request, type Response } from 'express'
 import type { Prisma } from '../generated/prisma/client.js'
+import { env } from '../config/env.js'
 import { HttpError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
 import { pricing, setPrices } from '../services/billing-service.js'
@@ -7,10 +9,12 @@ import { auditLog, requireAdminKey } from './auth.js'
 
 /**
  * Admin API, mounted at /admin/v1 and consumed only by the admin dashboard's
- * server. Accounts, usage counts, agent runs (status, timing and Lunal's own
- * error line), sandboxes, onboarding answers, the feedback and bug reports
- * people send from the app, and the Self-host plan's prices. Nothing else
- * users store: no credentials, task titles, prompts, messages or output.
+ * server. Accounts, usage counts, the feedback and bug reports people send
+ * from the app, and the Self-host plan's prices. Agent runs and sandboxes are
+ * anonymous: each person is a stable pseudonym (never an email or name),
+ * errors are a fixed category (never their text, which can quote repos, paths
+ * or output), and no free text is passed on. Nothing else users store: no
+ * credentials, task titles, repos, prompts, messages or output.
  */
 export const adminRoutes = Router()
 
@@ -170,7 +174,6 @@ adminRoutes.get('/users', async (req, res) => {
         blocked: true,
         createdAt: true,
         onboardedAt: true,
-        heardFrom: true,
         selfHostLicensedAt: true,
         github: { select: { login: true } },
         _count: { select: { tasks: true, credentials: true, sandboxes: true } },
@@ -251,19 +254,40 @@ adminRoutes.delete('/feedback/:id', async (req, res) => {
 
 // --- Agent runs ---
 
-/** The first line of a failed run's error: Lunal's own words, not the script output that may follow. */
-const errorLine = (error: string | null) => (error ? error.split('\n')[0]!.slice(0, 300) : null)
+/**
+ * A stable stand-in for a person on the anonymous pages: the same for all
+ * their runs and sandboxes, and no way back to them. Keyed with a server
+ * secret the dashboard doesn't have, so user ids from /users can't be matched
+ * to it.
+ */
+const pseudonym = (userId: string) =>
+  `user-${createHmac('sha256', `admin-pseudonym:${env.CREDENTIALS_ENCRYPTION_KEY}`).update(userId).digest('hex').slice(0, 8)}`
 
-/** ?status=all|failed|running|done&q=(user email)&limit=&cursor= : newest first. */
+/**
+ * What kind of failure an error is, from its text, which itself never leaves:
+ * it can quote repo names, paths, script or agent output.
+ */
+const ERROR_KINDS: [RegExp, string][] = [
+  [/daemon/i, 'Daemon couldn’t start'],
+  [/stopped|cancell?ed/i, 'Stopped'],
+  [/setup script|update script|script_/i, 'Environment script failed'],
+  [/credential|api key|\bkey\b|unauthori[sz]ed|forbidden|\b40[13]\b|sign in|log ?in/i, 'Key or sign-in problem'],
+  [/limit|quota|rate|credits?|usage|billing|license/i, 'Limit or plan'],
+  [/timed? ?out|timeout/i, 'Timed out'],
+  [/clone|github|repositor|branch|push/i, 'Git or GitHub'],
+  [/sandbox|provider|snapshot|restore/i, 'Sandbox problem'],
+  [/agent|couldn.t finish|model/i, 'Agent failed'],
+]
+const errorKind = (error: string | null) => (error ? (ERROR_KINDS.find(([pattern]) => pattern.test(error))?.[1] ?? 'Other error') : null)
+
+/** ?status=all|failed|running|done&agent=&limit=&cursor= : newest first. Anonymous. */
 adminRoutes.get('/runs', async (req, res) => {
   const status = str(req.query.status)
-  const q = str(req.query.q)
   const cursor = str(req.query.cursor)
   const limit = limitOf(req.query.limit)
   const where: Prisma.TaskMessageWhereInput = {
     role: 'AGENT',
     ...(status === 'failed' ? { status: 'FAILED' } : status === 'running' ? { status: { in: ['RUNNING', 'QUEUED'] } } : status === 'done' ? { status: 'DONE' } : {}),
-    ...(q ? { task: { user: { email: { contains: q, mode: 'insensitive' } } } } : {}),
   }
   const [rows, total] = await Promise.all([
     prisma.taskMessage.findMany({
@@ -274,20 +298,11 @@ adminRoutes.get('/runs', async (req, res) => {
       select: {
         id: true,
         status: true,
-        phase: true,
         error: true,
         durationMs: true,
         createdAt: true,
-        taskId: true,
-        chat: { select: { number: true, model: true, agentCredentialId: true } },
-        task: {
-          select: {
-            model: true,
-            agentCredentialId: true,
-            sandboxCredentialId: true,
-            user: { select: { id: true, email: true, firstName: true, lastName: true, imageUrl: true } },
-          },
-        },
+        chat: { select: { model: true, agentCredentialId: true } },
+        task: { select: { userId: true, model: true, agentCredentialId: true, sandboxCredentialId: true } },
       },
     }),
     prisma.taskMessage.count({ where }),
@@ -301,17 +316,14 @@ adminRoutes.get('/runs', async (req, res) => {
   res.json({
     runs: page.map((row) => ({
       id: row.id,
-      taskId: row.taskId,
-      chat: row.chat.number,
       status: row.status,
-      phase: row.status === 'RUNNING' ? row.phase : null,
-      error: errorLine(row.error),
+      errorKind: row.status === 'FAILED' ? (errorKind(row.error) ?? 'Other error') : null,
       durationMs: row.durationMs,
       createdAt: row.createdAt,
       agent: providers.get(row.chat.agentCredentialId ?? row.task.agentCredentialId) ?? null,
       model: row.chat.agentCredentialId ? row.chat.model : (row.chat.model ?? row.task.model),
       sandbox: providers.get(row.task.sandboxCredentialId) ?? null,
-      user: row.task.user,
+      user: pseudonym(row.task.userId),
     })),
     total,
     nextCursor: rows.length > limit ? page[page.length - 1]!.id : null,
@@ -322,7 +334,7 @@ adminRoutes.get('/runs', async (req, res) => {
 
 const LIVE = ['STARTING', 'RUNNING', 'STOPPED'] as const
 
-/** ?status=live|running|stopped|error|all&provider=&limit=&cursor= : newest first. */
+/** ?status=live|running|stopped|error|all&provider=&limit=&cursor= : newest first. Anonymous. */
 adminRoutes.get('/sandboxes', async (req, res) => {
   const status = str(req.query.status) || 'live'
   const provider = str(req.query.provider)
@@ -350,14 +362,13 @@ adminRoutes.get('/sandboxes', async (req, res) => {
         id: true,
         provider: true,
         status: true,
-        template: true,
         pauseWhenIdle: true,
         lastActiveAt: true,
         expiresAt: true,
         lastError: true,
         createdAt: true,
         terminatedAt: true,
-        user: { select: { id: true, email: true, firstName: true, lastName: true, imageUrl: true } },
+        userId: true,
         _count: { select: { tasks: true } },
       },
     }),
@@ -366,7 +377,7 @@ adminRoutes.get('/sandboxes', async (req, res) => {
   ])
   const page = rows.slice(0, limit)
   res.json({
-    sandboxes: page.map(({ _count, lastError, ...row }) => ({ ...row, lastError: errorLine(lastError), tasks: _count.tasks })),
+    sandboxes: page.map(({ _count, lastError, userId, ...row }) => ({ ...row, errorKind: errorKind(lastError), tasks: _count.tasks, user: pseudonym(userId) })),
     total,
     providers: byProvider.map((row) => ({ provider: row.provider, count: row._count._all })).sort((a, b) => b.count - a.count),
     nextCursor: rows.length > limit ? page[page.length - 1]!.id : null,
@@ -375,10 +386,17 @@ adminRoutes.get('/sandboxes', async (req, res) => {
 
 // --- Onboarding ---
 
+/** The choices the app offers (web OnboardingScreen's SOURCES). Anything else was typed under "Other" and is counted as that, unread. */
+const SOURCES = new Set(['X (Twitter)', 'YouTube', 'Reddit', 'Hacker News', 'Google search', 'An AI assistant', 'A friend or colleague'])
+
 /** Answers to "Where did you hear about Lunal?": { total, counts, sources }, most first. */
 adminRoutes.get('/onboarding/source-stats', async (_req, res) => {
   const rows = await prisma.user.groupBy({ by: ['heardFrom'], where: { heardFrom: { not: null } }, _count: { _all: true } })
-  const counts = Object.fromEntries(rows.map((row) => [row.heardFrom!, row._count._all]))
+  const counts: Record<string, number> = {}
+  for (const row of rows) {
+    const source = SOURCES.has(row.heardFrom!) ? row.heardFrom! : 'Other'
+    counts[source] = (counts[source] ?? 0) + row._count._all
+  }
   const sources = Object.keys(counts).sort((a, b) => counts[b]! - counts[a]!)
   res.json({ total: rows.reduce((n, row) => n + row._count._all, 0), counts, sources })
 })
