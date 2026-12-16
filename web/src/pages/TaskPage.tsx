@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
+import { LuArrowDown } from 'react-icons/lu'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useOutletContext, useParams } from 'react-router-dom'
 import {
   IconArchive,
-  IconArrowDown,
   IconArrowUpRight,
   IconChat,
   IconChevronRight,
@@ -490,7 +490,7 @@ function TaskView({ task }: { task: Task }) {
                     }}
                     className="absolute -top-11 left-1/2 z-10 -ml-4 grid size-8 place-items-center rounded-full border border-border bg-surface text-fg-muted shadow-card transition-colors hover:text-foreground"
                   >
-                    <IconArrowDown className="size-4" />
+                    <LuArrowDown className="size-4" />
                   </motion.button>
                 )}
               </AnimatePresence>
