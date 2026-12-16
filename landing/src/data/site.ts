@@ -38,7 +38,6 @@ export const selfHostPerks = [
 export const nav = [
   { label: 'Agents', href: `${home}#agents` },
   { label: 'Features', href: `${home}#features` },
-  { label: 'How it works', href: `${home}#how` },
   { label: 'Pricing', href: pricing },
   { label: 'Changelog', href: changelog },
   { label: 'Community', href: `${home}#community` },
