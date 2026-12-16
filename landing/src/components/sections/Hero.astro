@@ -1,8 +1,7 @@
 ---
 import AppMock from '../AppMock.astro'
 import Button from '../Button.astro'
-// The dot background is switched off for now; uncomment it (and the <DotField> below) to bring it back.
-// import DotField from '../DotField.astro'
+import DotField from '../DotField.astro'
 import Globe from '../Globe.astro'
 import Icon from '../Icon.astro'
 import JiggIcon from '../JiggIcon.astro'
@@ -14,7 +13,7 @@ const release = latest('web')
 ---
 
 <section class="relative px-6 pt-32 max-mobile:px-4 max-mobile:pt-14" data-reveal-group="load">
-  {/* <DotField class="hero-dots absolute inset-x-0 -top-16 h-[calc(85%+4rem)] w-full" fade={0.45} data-reveal style="--rise: 0px; --dur: 1200ms" /> */}
+  <DotField class="hero-dots absolute inset-x-0 -top-16 h-[calc(85%+4rem)] w-full" fade={0.45} data-reveal style="--rise: 0px; --dur: 1200ms" />
   <div class="relative mx-auto max-w-[72rem]">
     {
       release && (
@@ -56,7 +55,6 @@ const release = latest('web')
 </section>
 
 <style>
-  /* The .hero-dots rules below are for the dot background, switched off above. */
   /* The dots run from the top of the page, faintly behind the nav, down 85% of
      the hero, so the bottom of the preview has none. Their lower half melts
      into the page twice over: the field thins its dots (fade={0.45}) and the
