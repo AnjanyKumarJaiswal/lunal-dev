@@ -89,8 +89,6 @@ const took = (usage?: string) => {
   return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
 }
 const stepsOf = (usage?: string) => Math.max(3, Math.round(parseFloat(usage ?? '20') / 7))
-const running = threads.filter((thread) => !thread.when)
-const done = threads.filter((thread) => thread.when)
 
 // JSON for the script, safe inside <script type="application/json">.
 const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
@@ -121,31 +119,16 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
         ))
       }
     </nav>
-    <div class="groups" data-threads>
-      <section>
-        <h3 class="group">In progress</h3>
-        <ul class="threads" data-running>
-          {
-            running.map((thread, index) => (
-              <li>
-                <button type="button" class:list={['row', 'thread', { on: index === 0 }]} data-thread={thread.id}>
-                  <span class="spin" />
-                  <span class="title">{thread.title}</span>
-                </button>
-              </li>
-            ))
-          }
-        </ul>
-      </section>
+    <div class="groups">
       <section>
         <h3 class="group">Threads</h3>
-        <ul class="threads">
+        <ul class="threads" data-running>
           {
-            done.map((thread) => (
+            threads.map((thread, index) => (
               <li>
-                <button type="button" class="row thread" data-thread={thread.id}>
+                <button type="button" class:list={['row', 'thread', { on: index === 0 }]} data-thread={thread.id}>
                   <span class="title">{thread.title}</span>
-                  <span class="when">{thread.when}</span>
+                  <span class="when">{thread.when ?? 'now'}</span>
                 </button>
               </li>
             ))
@@ -573,7 +556,7 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
       const id = `t${Date.now()}`
       const title = text.length > 42 ? `${text.slice(0, 40).trimEnd()}…` : text
       const li = document.createElement('li')
-      li.innerHTML = `<button type="button" class="row thread" data-thread="${id}"><span class="spin"></span><span class="title"></span></button>`
+      li.innerHTML = `<button type="button" class="row thread" data-thread="${id}"><span class="title"></span><span class="when">now</span></button>`
       li.querySelector('.title')!.textContent = title
       $('[data-running]').prepend(li)
       const chat = addChat(id, title, text)
