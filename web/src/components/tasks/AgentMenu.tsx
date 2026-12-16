@@ -134,7 +134,6 @@ export default function AgentMenu({
     <>
       <NestedMenu
         title="Agent, model and effort"
-        heading="Agent"
         icon={<AgentLogo agent={currentHarness?.agent ?? agent?.id} className="size-3.5 shrink-0" />}
         rows={rows}
         summary={

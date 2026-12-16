@@ -2,7 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, use
 import type { AgentCommand } from '@lunal/shared'
 import { IconAdd, IconChevronUp, IconStop, IconUpload } from '@/icons'
 import { IconButton } from '@/components/ui/Button'
-import Menu, { MenuItem, MenuLabel } from '@/components/ui/Menu'
+import Menu, { MenuItem } from '@/components/ui/Menu'
 import { cx } from '@/components/ui/cx'
 import { AttachmentTray, type AttachmentsState } from '@/components/tasks/Attachments'
 import ComposerSuggest, { offeredCommands, PAGE, suggestionsFor, triggerAt, type Suggestion } from '@/components/tasks/ComposerSuggest'
@@ -234,7 +234,6 @@ export default function Composer({
                 </button>
               )}
             >
-              <MenuLabel>Add</MenuLabel>
               <MenuItem icon={<IconUpload />} onSelect={() => fileInput.current?.click()}>
                 Upload from device
               </MenuItem>

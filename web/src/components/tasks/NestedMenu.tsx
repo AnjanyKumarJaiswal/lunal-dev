@@ -41,7 +41,6 @@ export default function NestedMenu({
   summary,
   rows,
   icon,
-  heading,
 }: {
   /** Tooltip and accessible name of the chip. */
   title: string
@@ -49,8 +48,6 @@ export default function NestedMenu({
   summary: ReactNode
   rows: NestedRow[]
   icon?: ReactNode
-  /** A muted title at the top of the menu. */
-  heading?: string
 }) {
   const [sub, setSub] = useState<string | null>(null)
   return (
@@ -73,7 +70,6 @@ export default function NestedMenu({
     >
       {/* Leaving the rows and their side list together closes it. */}
       <div onMouseLeave={() => setSub(null)}>
-        {heading && <MenuLabel>{heading}</MenuLabel>}
         {rows.map((row) => (
           <SubRow
             key={row.key}
@@ -85,8 +81,6 @@ export default function NestedMenu({
             onOpen={() => setSub(row.key)}
             onClose={() => setSub(null)}
           >
-            {/* Each list is titled: by its row's name, unless its first group has a heading of its own. */}
-            {!row.choices[0]?.section && <MenuLabel>{row.label}</MenuLabel>}
             {row.choices.map((choice, index) => (
               <Fragment key={choice.id}>
                 {choice.section && index > 0 && <MenuSeparator />}
