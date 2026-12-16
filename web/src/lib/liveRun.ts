@@ -1,7 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { foldRun, type AgentEvent, type RunState } from '@lunal/shared'
 import { getAuthToken } from '@/lib/authToken'
-import { playAskSound, playDoneSound } from '@/lib/sounds'
 
 /*
  * A chat's run as it happens. Core streams it as server-sent events: the run
@@ -36,8 +35,6 @@ class ChatStream {
   private users = 0
   private retries = 0
   private ended = false
-  /** Requests already seen, so each one sounds once. */
-  private asked = new Set<string>()
   /** When anything last came down the connection (heartbeats too). */
   private heardAt = 0
   /** The wait before the next reconnect, to skip when the tab is seen again. */
@@ -93,18 +90,6 @@ class ChatStream {
     for (const event of this.queue) run = foldRun(run, event)
     this.queue = []
     this.set({ ...this.value, run })
-    if (this.noteAsked(run)) playAskSound()
-  }
-
-  /** Marks the run's waiting requests seen; true if any was new. */
-  private noteAsked(run: RunState) {
-    let fresh = false
-    for (const request of run.waiting) {
-      if (this.asked.has(request.id)) continue
-      this.asked.add(request.id)
-      fresh = true
-    }
-    return fresh
   }
 
   /** Back on the tab: show everything that came meanwhile, and get a live connection now. */
@@ -170,18 +155,10 @@ class ChatStream {
       this.retries = 0
       this.queue = []
       const live = JSON.parse(data) as LiveRun
-      // The run so far: what it already asks was heard before (or on another page).
-      this.noteAsked(live.run)
       this.set(live)
     } else if (event === 'event') {
       const agentEvent = JSON.parse(data) as AgentEvent
       this.queue.push(agentEvent)
-      // A question rings the moment it arrives, not when it's folded in: a hidden tab's
-      // timers can be held back for seconds (or a minute), and that's when you need the sound.
-      if (agentEvent.type === 'request.open' && !this.asked.has(agentEvent.request.id)) {
-        this.asked.add(agentEvent.request.id)
-        playAskSound()
-      }
       // Hidden: nothing to draw, so they wait for the tab to be seen (onVisible folds them).
       if (this.pending || document.hidden) return
       const frame = requestAnimationFrame(this.flush)
@@ -190,7 +167,6 @@ class ChatStream {
       this.ended = true
       this.pending?.()
       this.flush()
-      playDoneSound()
       this.onEnd?.()
     }
   }
