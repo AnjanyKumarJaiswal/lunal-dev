@@ -140,7 +140,14 @@ class ChatStream {
       this.noteAsked(live.run)
       this.set(live)
     } else if (event === 'event') {
-      this.queue.push(JSON.parse(data) as AgentEvent)
+      const agentEvent = JSON.parse(data) as AgentEvent
+      this.queue.push(agentEvent)
+      // A question rings the moment it arrives, not when it's folded in: a hidden tab's
+      // timers can be held back for seconds (or a minute), and that's when you need the sound.
+      if (agentEvent.type === 'request.open' && !this.asked.has(agentEvent.request.id)) {
+        this.asked.add(agentEvent.request.id)
+        playAskSound()
+      }
       if (this.pending) return
       // Hidden tabs get no frames: fold there on a timer instead.
       if (document.hidden) {
