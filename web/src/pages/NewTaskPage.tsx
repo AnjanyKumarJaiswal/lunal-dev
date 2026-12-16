@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { IconAdd, IconCheck, IconCube, IconLock, IconPlug, IconSettings } from '@/icons'
+import { IconAdd, IconCheck, IconLayers, IconLock, IconPlug, IconSettings } from '@/icons'
 import AgentMenu from '@/components/tasks/AgentMenu'
 import ConnectProviderDialog from '@/components/providers/ConnectProviderDialog'
 import SandboxLogo from '@/components/providers/SandboxLogo'
@@ -200,7 +200,7 @@ export default function NewTaskPage() {
           <Card>
             <EmptyState
               className="rounded-2xl bg-surface py-10 shadow-card"
-              icon={<IconCube />}
+              icon={<IconLayers />}
               title="Set up an environment"
               description="Pick a repo and, if it needs one, a setup script. Tasks start from it with everything installed."
             >
@@ -312,7 +312,7 @@ export default function NewTaskPage() {
               <>
                 <ChipSelect
                   label="Environment"
-                  icon={<IconCube />}
+                  icon={<IconLayers />}
                   value={environment?.id ?? ''}
                   placeholder="Environment"
                   onChange={setEnvironmentId}

@@ -3,7 +3,7 @@ import { FaGithub } from 'react-icons/fa'
 import { LuBraces } from 'react-icons/lu'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useEnvironmentsBase } from '@/hooks/useEnvironmentsBase'
-import { IconAdd, IconBranch, IconChevronRight, IconClose, IconCube, IconDelete, IconEye, IconEyeOff, IconFile, IconFolder, IconGlobe, IconMore, IconSearch } from '@/icons'
+import { IconAdd, IconBranch, IconChevronRight, IconClose, IconLayers, IconDelete, IconEye, IconEyeOff, IconFile, IconFolder, IconGlobe, IconMore, IconSearch } from '@/icons'
 import ChipSelect from '@/components/tasks/ChipSelect'
 import Button, { IconButton } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/Card'
@@ -291,7 +291,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
 
       <header className="mt-6 flex items-center gap-3">
         <span className="flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-wash text-fg-muted [&>svg]:size-5">
-          <IconCube />
+          <IconLayers />
         </span>
         <div className="min-w-0">
           <h1 className="truncate text-[20px] font-semibold tracking-[-0.02em]">{environment ? environment.name : 'New environment'}</h1>

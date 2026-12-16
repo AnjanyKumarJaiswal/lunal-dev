@@ -73,7 +73,7 @@ What the app actually does. Where these differ from the general notes below, **t
 
 **Settings pages**
 - A page header's action ("New environment", a small primary button) sits on the right, level with the bottom of the title and description, like a section's actions. Each environment row shows its name, its repos, and on the right, faint, what else it has ("Scripts · 12 variables").
-- The settings sidebar lists: General, Appearance, Environments, then Connections (Agents, Sandboxes, Integrations). Icons: Environments a cube, Sandboxes a box (not a monitor). Environments, Agents and Sandboxes are also in the main sidebar, under New task (`/environments`, `/agents`, `/sandboxes`). Both use the same pages, and links stay on whichever side you came from (`useEnvironmentsBase`).
+- The settings sidebar lists: General, Appearance, Environments, then Connections (Agents, Sandboxes, Integrations). Icons: Environments are layers (a stack of setup), Sandboxes a cube (the container), Agents a bot; Environments use layers everywhere (pickers, list rows, page headers). Environments, Agents and Sandboxes are also in the main sidebar, under New task (`/environments`, `/agents`, `/sandboxes`). Both use the same pages, and links stay on whichever side you came from (`useEnvironmentsBase`).
 - Lists of things you open (environments, integrations) are one plain card (`cardClass`) with rows: an icon tile on `bg-wash`, a name and a line, the state, and a chevron.
 
 **Form pages (an environment)**

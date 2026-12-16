@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
-import { IconArchive, IconBot, IconBox, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
+import { IconArchive, IconBot, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
 import Button, { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import Dialog from '@/components/ui/Dialog'
@@ -66,13 +66,13 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
           <IconCompose /> New task
         </NavLink>
         <NavLink to="/environments" className={navClass}>
-          <IconCube /> Environments
+          <IconLayers /> Environments
         </NavLink>
         <NavLink to="/agents" className={navClass}>
           <IconBot /> Agents
         </NavLink>
         <NavLink to="/sandboxes" className={navClass}>
-          <IconBox /> Sandboxes
+          <IconCube /> Sandboxes
         </NavLink>
       </nav>
 

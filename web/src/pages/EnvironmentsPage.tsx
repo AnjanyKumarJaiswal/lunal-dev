@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { FaGithub } from 'react-icons/fa'
-import { IconAdd, IconBranch, IconChevronRight, IconCube } from '@/icons'
+import { IconAdd, IconBranch, IconChevronRight, IconLayers } from '@/icons'
 import { EmptyState, PageHeader } from '@/components/ui/Card'
 import { cardClass } from '@/components/settings/SettingsFrame'
 import { buttonClass } from '@/components/ui/classes'
@@ -53,7 +53,7 @@ export default function EnvironmentsPage() {
         ) : !environments.data?.length ? (
           <div className={cardClass}>
             <EmptyState
-              icon={<IconCube />}
+              icon={<IconLayers />}
               title="No environments yet"
               description="Pick the repos, and add scripts and variables if they need them. Tasks start from it."
             >
@@ -73,7 +73,7 @@ export default function EnvironmentsPage() {
                   className="group flex items-center gap-3 px-4 py-3 transition-colors first:rounded-t-[inherit] last:rounded-b-[inherit] hover:bg-wash"
                 >
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-wash text-fg-muted [&>svg]:size-4">
-                    <IconCube />
+                    <IconLayers />
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{environment.name}</p>
