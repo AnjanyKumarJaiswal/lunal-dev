@@ -5,7 +5,6 @@ import '@xterm/xterm/css/xterm.css'
 import { useTheme } from 'next-themes'
 import { useEffect, useRef, useState } from 'react'
 import { IconAdd, IconClose } from '@/icons'
-import Button from '@/components/ui/Button'
 import { useOpenInBrowser } from '@/components/tasks/openInBrowser'
 import Spinner from '@/components/ui/Spinner'
 import api from '@/lib/api'
@@ -14,13 +13,13 @@ import { isLocalUrl } from '@/lib/localAddress'
 import { LocalEcho } from '@/lib/localEcho'
 import { shortcutFor } from '@/lib/terminalKeys'
 
-type Status = { state: 'connecting' } | { state: 'ready' } | { state: 'closed'; message: string }
+type Status = { state: 'connecting' } | { state: 'ready' }
 
 /** Most tabs in one task. (The server allows ten running terminals per user, across tasks.) */
 const MAX_TABS = 5
 
-/** A dropped connection is retried this many times (the shell keeps running on the server) before asking you to. */
-const MAX_AUTO_RETRIES = 6
+/** The longest wait between tries to reconnect (the shell keeps running on the server). */
+const MAX_RETRY_WAIT_MS = 10_000
 
 /** Terminals whose tab was closed on purpose: their shells are killed, not just detached. */
 const killed = new Set<string>()
@@ -309,8 +308,6 @@ function TerminalSession({
   onStatusRef.current = onStatus
   const onTitleRef = useRef(onTitle)
   onTitleRef.current = onTitle
-  const statusRef = useRef(status)
-  statusRef.current = status
   const activeRef = useRef(active)
   activeRef.current = active
   const openInBrowser = useOpenInBrowser()
@@ -320,6 +317,8 @@ function TerminalSession({
   onRestartRef.current = onRestart
   /** Reconnects since the last time the shell was ready. */
   const retries = useRef(0)
+  /** The next try, while one is waiting: opening the tab tries at once. */
+  const retryRef = useRef<{ timer: ReturnType<typeof setTimeout> } | null>(null)
 
   useEffect(() => {
     const container = containerRef.current
@@ -393,11 +392,14 @@ function TerminalSession({
           // A tab opened in the background mustn't take the keyboard.
           if (activeRef.current) term.focus()
         } else if (message.type === 'exit') {
+          // The shell ended (exit typed): a new one, straight away.
           echo.enabled = false
-          onStatusRef.current({ state: 'closed', message: 'The shell exited.' })
+          retries.current = 0
+          onStatusRef.current({ state: 'connecting' })
         } else if (message.type === 'error') {
+          // Tried again when the socket closes, which follows.
           echo.enabled = false
-          onStatusRef.current({ state: 'closed', message: message.message ?? 'The terminal closed.' })
+          onStatusRef.current({ state: 'connecting' })
         }
       } catch {
         // Ignore anything we don't understand.
@@ -406,14 +408,16 @@ function TerminalSession({
     socket.onclose = () => {
       echo.enabled = false
       echo.reset()
-      if (closedByUs || statusRef.current.state === 'closed') return
-      // The shell outlives the connection: dial back in quietly, and only ask once that keeps failing.
-      if (retries.current >= MAX_AUTO_RETRIES) {
-        onStatusRef.current({ state: 'closed', message: 'Disconnected from the sandbox.' })
-        return
-      }
+      if (closedByUs) return
+      // The shell outlives the connection: dial back in quietly, sooner when the tab is on screen.
       onStatusRef.current({ state: 'connecting' })
-      retryTimer = setTimeout(() => onRestartRef.current(), Math.min(1000 * 2 ** retries.current++, 15_000))
+      const wait = retries.current === 0 ? 0 : Math.min(500 * 2 ** retries.current, MAX_RETRY_WAIT_MS)
+      retries.current++
+      retryTimer = setTimeout(() => {
+        retryRef.current = null
+        onRestartRef.current()
+      }, wait)
+      retryRef.current = { timer: retryTimer }
     }
 
     const input = term.onData((data) => {
@@ -439,6 +443,7 @@ function TerminalSession({
     return () => {
       closedByUs = true
       clearTimeout(retryTimer)
+      retryRef.current = null
       // Closing the socket only detaches the shell; a killed tab says so first.
       if (killed.delete(sid)) sendJson({ type: 'close' })
       clearTimeout(resizeTimer)
@@ -462,6 +467,12 @@ function TerminalSession({
   // Shown again: refit (the size may have changed while hidden) and focus.
   useEffect(() => {
     if (!active) return
+    // Waiting to reconnect: try now.
+    if (retryRef.current) {
+      clearTimeout(retryRef.current.timer)
+      retryRef.current = null
+      onRestartRef.current()
+    }
     const frame = requestAnimationFrame(() => {
       fitRef.current?.fit()
       termRef.current?.focus()
@@ -473,22 +484,8 @@ function TerminalSession({
     <>
       <div ref={containerRef} className="absolute inset-0 py-2 pl-3" />
       {status.state !== 'ready' && (
-        <div className="absolute inset-x-3 bottom-3 flex animate-fade-up items-center justify-center gap-3 rounded-xl bg-surface px-4 py-2.5 text-[13px] text-fg-muted shadow-popover">
-          {status.state === 'connecting' ? (
-            <>
-              <Spinner className="text-fg-subtle" />
-              <span className="shimmer" data-active data-text="Connecting to the sandbox…">
-                Connecting to the sandbox…
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="min-w-0">{status.message}</span>
-              <Button size="xs" onClick={onRestart}>
-                Reconnect
-              </Button>
-            </>
-          )}
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center" role="status" aria-label="Connecting to the sandbox">
+          <Spinner className="text-fg-subtle" />
         </div>
       )}
     </>
