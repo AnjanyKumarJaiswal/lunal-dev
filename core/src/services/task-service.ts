@@ -298,7 +298,17 @@ const findChat = async (taskId: string, chatId?: string) => {
 export const sendMessage = async (
   userId: string,
   taskId: string,
-  input: { prompt: string; model?: string; effort?: string; chatId?: string; access?: AccessMode; agentCredentialId?: string; attachments?: PromptAttachment[] },
+  input: {
+    prompt: string
+    model?: string
+    effort?: string
+    chatId?: string
+    access?: AccessMode
+    agentCredentialId?: string
+    attachments?: PromptAttachment[]
+    /** Files already sent in this task to send again (an edited message keeps its pictures). */
+    reuseAttachments?: string[]
+  },
 ) => {
   await requireLicense(userId)
   const task = await findTask(userId, taskId)
@@ -332,7 +342,16 @@ export const sendMessage = async (
       },
     })
   }
-  await startRun(userId, taskId, chat.id, input.prompt, input.access ?? 'full', input.attachments)
+  const reused = input.reuseAttachments?.length
+    ? await prisma.taskAttachment.findMany({
+        where: { id: { in: input.reuseAttachments }, message: { taskId, task: { userId } } },
+        orderBy: { createdAt: 'asc' },
+        select: { name: true, mime: true, data: true },
+      })
+    : []
+  const files = [...reused.map((file) => ({ name: file.name, mime: file.mime, base64: Buffer.from(file.data).toString('base64') })), ...(input.attachments ?? [])]
+  if (files.length > 10) throw badRequest('too_many_files', 'Up to 10 files at a time.')
+  await startRun(userId, taskId, chat.id, input.prompt, input.access ?? 'full', files.length ? files : undefined)
   return getTask(userId, taskId)
 }
 

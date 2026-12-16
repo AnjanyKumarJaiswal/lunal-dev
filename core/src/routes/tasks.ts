@@ -112,6 +112,7 @@ tasksRouter.post('/:id/messages', async (req, res) => {
       /** A new chat's harness (agent key). */
       agentCredentialId: z.string().min(1).max(64).optional(),
       attachments: attachments.optional(),
+      reuseAttachments: z.array(z.string().min(1).max(64)).max(10).optional(),
     })
     .parse(req.body)
   res.status(201).json({ data: toTaskDto(await sendMessage(req.user!.id, id, body)) })

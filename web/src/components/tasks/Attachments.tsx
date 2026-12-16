@@ -179,27 +179,27 @@ const useAttachmentUrl = (taskId: string, file: AttachmentInfo) =>
   })
 
 /** A sent picture, as itself: no name or size. Opens full size in a new tab. */
-function SentImage({ taskId, file }: { taskId: string; file: AttachmentInfo }) {
+function SentImage({ taskId, file, small }: { taskId: string; file: AttachmentInfo; small?: boolean }) {
   const fetched = useAttachmentUrl(taskId, file)
   const url = file.preview ?? fetched.data
   return url ? (
     <a href={url} target="_blank" rel="noreferrer" title={file.name} className="block overflow-hidden rounded-[12px] ring-1 ring-border">
-      <img src={url} alt={file.name} className="block h-40 w-auto max-w-64 object-cover" />
+      <img src={url} alt={file.name} className={cx('block w-auto object-cover', small ? 'h-16 max-w-32' : 'h-40 max-w-64')} />
     </a>
   ) : (
-    <div aria-label={file.name} className="h-40 w-40 animate-pulse rounded-[12px] bg-wash ring-1 ring-border" />
+    <div aria-label={file.name} className={cx('animate-pulse rounded-[12px] bg-wash ring-1 ring-border', small ? 'size-16' : 'size-40')} />
   )
 }
 
 /** A sent message's files, above its text: pictures as thumbnails, other files as chips. */
-export function SentAttachments({ taskId, files }: { taskId: string; files: AttachmentInfo[] | undefined }) {
+export function SentAttachments({ taskId, files, small }: { taskId: string; files: AttachmentInfo[] | undefined; small?: boolean }) {
   if (!files?.length) return null
   return (
     <ul className="flex flex-wrap justify-end gap-2">
       {files.map((file) => (
         <li key={file.id}>
           {isImage(file.mime) ? (
-            <SentImage taskId={taskId} file={file} />
+            <SentImage taskId={taskId} file={file} small={small} />
           ) : (
             <FileChip name={file.name} size={file.size} mime={file.mime} className="h-12" />
           )}

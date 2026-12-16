@@ -285,6 +285,8 @@ export const useSendMessage = (taskId: string) => {
       access?: AccessMode
       agentCredentialId?: string
       attachments?: AttachmentPayload[]
+      /** Files already sent in this task to send again (an edited message keeps its pictures). */
+      reuseAttachments?: string[]
       /** Shown on the prompt until the server's copy arrives; not sent. */
       attachmentInfo?: AttachmentInfo[]
     }) => {
