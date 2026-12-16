@@ -58,6 +58,9 @@ jobs:
 
       - run: pnpm install --frozen-lockfile --filter web... --filter core...
       - name: Build core
+        # Generating the Prisma client needs no database.
+        env:
+          PRISMA_GENERATE_ONLY: '1'
         run: pnpm --filter core build
       - name: Build web
         run: pnpm --filter web build
