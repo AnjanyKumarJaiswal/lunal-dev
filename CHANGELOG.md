@@ -6,6 +6,10 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/landing/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.3 - 2026-12-16
+
+- When a new version of Lunal is out, a card in the corner asks you to refresh.
+
 ## web 0.1.0-beta.2 - 2026-12-16
 
 - Starting a task opens it instantly, and it's saved much faster.
