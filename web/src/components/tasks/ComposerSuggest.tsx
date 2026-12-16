@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import type { AgentCommand } from '@lunal/shared'
-import { IconTerminal } from '@/icons'
 import { cx } from '@/components/ui/cx'
 import { EntryIcon } from '@/components/tasks/fileBits'
 
@@ -141,10 +140,12 @@ export default function ComposerSuggest({
       style={{ transformOrigin: 'bottom left' }}
       className="absolute right-0 bottom-full left-0 z-20 mb-2 rounded-[14px] bg-tray p-1 shadow-popover"
     >
-      <div className="flex items-center justify-between px-2.5 pt-1 pb-1.5 text-[12px] font-medium text-fg-subtle">
-        <span>{kind === '/' ? 'Commands' : 'Files'}</span>
-        <span className="tabular-nums text-fg-faint">{more ? `${items.length}+` : items.length}</span>
-      </div>
+      {kind === '@' && (
+        <div className="flex items-center justify-between px-2.5 pt-1 pb-1.5 text-[12px] font-medium text-fg-subtle">
+          <span>Files</span>
+          <span className="tabular-nums text-fg-faint">{more ? `${items.length}+` : items.length}</span>
+        </div>
+      )}
       <div className="relative overflow-hidden rounded-[11px] bg-surface shadow-card">
         <motion.div
           ref={listRef}
@@ -179,9 +180,11 @@ export default function ComposerSuggest({
                     transition={{ type: 'spring', stiffness: 700, damping: 45, mass: 0.6 }}
                   />
                 )}
-                <span className="relative flex shrink-0 text-fg-subtle">
-                  {item.kind === '/' ? <IconTerminal className="size-4" /> : <EntryIcon name={item.label} />}
-                </span>
+                {item.kind === '@' && (
+                  <span className="relative flex shrink-0 text-fg-subtle">
+                    <EntryIcon name={item.label} />
+                  </span>
+                )}
                 {item.kind === '/' ? (
                   <span className="relative flex min-w-0 flex-1 flex-col">
                     <span className="flex min-w-0 items-baseline gap-2 text-[13.5px] leading-5">
