@@ -19,7 +19,7 @@ const vmCopies = 3
   </div>
 
   <p class="sr-only">Agents: {agents.map((agent) => agent.name).join(', ')}. Sandbox providers: {providers.join(', ')}.</p>
-  <div data-reveal class="conveyor relative mx-auto mt-12 max-w-[75rem]" style="--delay: 140ms" data-conveyor>
+  <div data-reveal class="conveyor relative mx-auto mt-20 max-w-[75rem] max-mobile:mt-14" style="--delay: 140ms" data-conveyor>
     <div class="conveyor-belt" data-belt="agent" data-direction="-1" aria-hidden="true">
       <div class="conveyor-track">
         {Array.from({ length: agentCopies }, () => agents.map((agent, i) => (
