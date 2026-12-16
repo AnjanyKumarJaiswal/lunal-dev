@@ -6,6 +6,13 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/landing/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.5 - 2026-12-17
+
+- Messages reach the agent faster: a follow-up skips checks already done in its sandbox and gets ready side by side.
+- Opening the files, git, search, terminal, desktop or a preview brings back a sandbox saved while idle, no message needed.
+- Your message's time and Copy show when you hover the message itself; editing a sent message is gone.
+- Agent sounds are gone.
+
 ## web 0.1.0-beta.4 - 2026-12-17
 
 - Lunal's admin dashboard shows agent runs, sandboxes and onboarding sources, all anonymous: no one's email, prompts, output or error text.
