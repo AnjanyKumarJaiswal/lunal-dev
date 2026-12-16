@@ -109,6 +109,60 @@ export const retireIdleSandboxes = async () => {
   }
 }
 
+/** How long before a fixed lifetime ends an idle sandbox is saved and retired. */
+const EXPIRY_SAVE_IDLE_MS = 20 * MINUTE_MS
+/** How long before it ends a busy one is saved anyway (and left running). */
+const EXPIRY_SAVE_BUSY_MS = 5 * MINUTE_MS
+/** Used this recently (an editor, a terminal), a sandbox counts as busy. */
+const RECENT_USE_MS = 3 * MINUTE_MS
+/** Busy sandboxes already saved this way: once each. */
+const savedBeforeExpiry = new Set<string>()
+
+/**
+ * Task sandboxes with a fixed lifetime (Modal's): the provider ends them at
+ * `expiresAt` however busy they are, so their work is saved first. Idle in
+ * the last 20 minutes, one is saved and retired, as if it had gone unused;
+ * still busy 5 minutes before the end, it's saved and left to finish what
+ * it can. Either way the next message starts a new sandbox with the work
+ * (and the agent's sessions) restored.
+ */
+export const saveExpiringSandboxes = async () => {
+  if (!snapshotsEnabled) return
+  const now = Date.now()
+  const candidates = await prisma.sandbox.findMany({
+    where: {
+      status: 'RUNNING',
+      expiresAt: { gt: new Date(now), lt: new Date(now + EXPIRY_SAVE_IDLE_MS) },
+      repoPath: { not: null },
+      tasks: { some: {} },
+    },
+    take: 100,
+  })
+  for (const sandbox of candidates) {
+    const task = await prisma.task.findFirst({ where: { sandboxId: sandbox.id } })
+    const left = sandbox.expiresAt!.getTime() - Date.now()
+    const busy = task?.status === 'RUNNING' || isSandboxBusy(sandbox.id) || Date.now() - sandbox.lastActiveAt.getTime() < RECENT_USE_MS
+    try {
+      if (!busy) {
+        await saveAndDelete(sandbox, task)
+        continue
+      }
+      if (left > EXPIRY_SAVE_BUSY_MS || !task || savedBeforeExpiry.has(sandbox.id)) continue
+      savedBeforeExpiry.add(sandbox.id)
+      const snapshotId = await snapshotSandbox(sandbox.userId, task, sandbox)
+      // Restored into the next sandbox, once this one has ended.
+      await prisma.task.update({ where: { id: task.id }, data: { snapshotId } })
+      await pruneSnapshots(sandbox.userId, task.id).catch(() => {})
+      console.log('[sandbox] saved before its lifetime ends', sandbox.id)
+    } catch (error) {
+      savedBeforeExpiry.delete(sandbox.id)
+      console.warn('[sandbox] save before expiry failed', sandbox.id, reason(error))
+    }
+  }
+  // Ended ones needn't be remembered.
+  for (const id of savedBeforeExpiry) if (!candidates.some((sandbox) => sandbox.id === id)) savedBeforeExpiry.delete(id)
+}
+
 export const deleteStaleSandboxes = async () => {
   const candidates = await prisma.sandbox.findMany({
     where: {
@@ -156,9 +210,10 @@ const every = (name: string, everyMs: number, job: () => Promise<void>) => {
   return setInterval(() => void run(), everyMs).unref()
 }
 
-/** Checks for paused sandboxes every minute and deletes unused ones hourly. */
+/** Checks for paused, idle and soon-to-end sandboxes every minute, and deletes unused ones hourly. */
 export const startSandboxSweeper = () => {
   every('pause check', PAUSE_CHECK_EVERY_MS, markPausedSandboxes)
   every('idle pass', PAUSE_CHECK_EVERY_MS, retireIdleSandboxes)
+  every('expiry pass', PAUSE_CHECK_EVERY_MS, saveExpiringSandboxes)
   every('sweep', SWEEP_EVERY_MS, deleteStaleSandboxes)
 }

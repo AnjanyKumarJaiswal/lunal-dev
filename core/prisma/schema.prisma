@@ -169,6 +169,9 @@ model Sandbox {
   /// Where the agent works: the clone, or with several repos the folder that
   /// holds them. Default cwd for agent runs, scripts and terminals.
   repoPath      String?
+  /// When the provider ends it regardless of use: set for ones with a fixed
+  /// lifetime Lunal can't extend (Modal). The work is saved before then.
+  expiresAt     DateTime?
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
   terminatedAt  DateTime?
@@ -176,6 +179,7 @@ model Sandbox {
   tasks Task[]
 
   @@unique([provider, externalId])
+  @@index([status, expiresAt])
   @@index([userId, status])
   @@index([credentialId, status])
   @@index([pauseWhenIdle, status, lastActiveAt])

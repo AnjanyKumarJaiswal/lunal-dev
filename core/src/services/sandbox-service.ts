@@ -193,16 +193,22 @@ export const createSandbox = async (userId: string, input: CreateSandboxRequest)
   const size = option?.id
   const pauseWhenIdle = !!input.pauseWhenIdle && provider.info.capabilities.pauseWhenIdle
   // Pausing ones: the idle time. Ones Lunal pauses or saves when idle, and keeps up while used: the idle time and room for that.
+  // The rest have a fixed lifetime: a task's gets the provider's longest (Lunal saves the work before it ends).
+  const fixedLifetime = !pauseWhenIdle && !(input.pauseWhenIdle && provider.keepAwake)
   const timeoutMs = pauseWhenIdle
     ? await idleTimeoutMs(userId)
-    : input.pauseWhenIdle && provider.keepAwake
+    : !fixedLifetime
       ? (await idleTimeoutMs(userId)) + RETIRE_MARGIN_MS
-      : (input.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+      : input.pauseWhenIdle && provider.info.maxLifetimeMs
+        ? provider.info.maxLifetimeMs
+        : (input.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+  // Counted from before the provider call, so it's never later than the provider's.
+  const expiresAt = fixedLifetime ? new Date(Date.now() + timeoutMs) : null
 
   // Record first, so the provider-side sandbox can be tagged with our id and
   // a crash mid-create leaves a traceable row rather than an invisible VM.
   const sandbox = await prisma.sandbox.create({
-    data: { userId, credentialId: credential.id, provider: provider.info.id, template, pauseWhenIdle },
+    data: { userId, credentialId: credential.id, provider: provider.info.id, template, pauseWhenIdle, expiresAt },
   })
 
   try {

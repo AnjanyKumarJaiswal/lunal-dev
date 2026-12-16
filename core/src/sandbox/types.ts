@@ -148,6 +148,12 @@ export interface ProviderInfo extends ConnectorInfo {
   fixedSize?: Machine
   /** Not yet run against a real account: shown as Beta. */
   beta?: boolean
+  /**
+   * The longest a sandbox can live, for one with a fixed lifetime (no
+   * `keepAwake`, can't pause): task sandboxes get all of it, and Lunal saves
+   * their work before it ends.
+   */
+  maxLifetimeMs?: number
 }
 
 export type Credentials = Record<string, string>

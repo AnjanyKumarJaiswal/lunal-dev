@@ -91,6 +91,8 @@ export const modalProvider: SandboxProvider = {
     templateLabel: 'Container image',
     defaultTemplate: DEFAULT_IMAGE,
     capabilities: { portsAtCreate: true, pauseWhenIdle: false, snapshots: true },
+    // Modal can't extend a running sandbox: it lives at most its timeout, up to 24 hours.
+    maxLifetimeMs: 24 * 60 * 60_000,
     sizes: sizeOptions(),
   },
 
