@@ -243,6 +243,9 @@ model Task {
   /// Latest saved workspace in R2 (users/<userId>/tasks/<taskId>/snapshots/<snapshotId>/),
   /// taken before an unused sandbox was deleted. Restored into the next sandbox, then cleared.
   snapshotId          String?
+  /// The terminals open when that workspace was saved ([{ id, kind, cwd, command, history }]):
+  /// opened again in the next sandbox with their output, and their commands run again.
+  savedTerminals      Json?
   archivedAt          DateTime?
   /// Pinned tasks list first in the sidebar.
   pinnedAt            DateTime?
@@ -353,6 +356,9 @@ model Environment {
   setupScript  String   @default("")
   /// Runs in the repo when a task starts from the saved machine, after the latest code is pulled.
   updateScript String   @default("")
+  /// Runs in a terminal each time a task's sandbox starts (new, restored or woken without its
+  /// processes), after setup and update: dev servers and the like. Never has to end.
+  startScript  String   @default("")
   /// Each repo's own setup and update scripts, run in its folder: { "owner/name": { setup, update } }.
   repoScripts  Json?
   /// Env vars set in every sandbox for this environment: encrypted JSON object.

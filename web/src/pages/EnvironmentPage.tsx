@@ -20,6 +20,7 @@ import {
   useEnvironment,
   useUpdateEnvironment,
   type Environment,
+  type RepoScripts,
 } from '@/hooks/useEnvironments'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiError'
@@ -74,8 +75,9 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   )
   const [setupScript, setSetupScript] = useState(environment?.setupScript ?? '')
   const [updateScript, setUpdateScript] = useState(environment?.updateScript ?? '')
+  const [startScript, setStartScript] = useState(environment?.startScript ?? '')
   // Each repo's own scripts, run in its folder; and which scripts the boxes show ('' the environment's).
-  const [repoScripts, setRepoScripts] = useState<Record<string, { setup: string; update: string }>>(environment?.repoScripts ?? {})
+  const [repoScripts, setRepoScripts] = useState<Record<string, RepoScripts>>(environment?.repoScripts ?? {})
   const [scriptFor, setScriptFor] = useState('')
   const [importing, setImporting] = useState(false)
   const [vars, setVars] = useState<VarRow[]>(() => [
@@ -147,11 +149,12 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
     const name = repo.split('/')[1] ?? repo
     return folder ? `the ${folder} folder of ${name}` : name
   }
-  const hasScripts = (key: string) => !!(repoScripts[key]?.setup.trim() || repoScripts[key]?.update.trim())
-  const setScript = (which: 'setup' | 'update', value: string) => {
-    if (!scriptTarget) return which === 'setup' ? setSetupScript(value) : setUpdateScript(value)
+  const hasScripts = (key: string) =>
+    !!(repoScripts[key]?.setup.trim() || repoScripts[key]?.update.trim() || repoScripts[key]?.start?.trim())
+  const setScript = (which: 'setup' | 'update' | 'start', value: string) => {
+    if (!scriptTarget) return { setup: setSetupScript, update: setUpdateScript, start: setStartScript }[which](value)
     setRepoScripts((all) => {
-      const current = all[scriptTarget] ?? { setup: '', update: '' }
+      const current = all[scriptTarget] ?? { setup: '', update: '', start: '' }
       return { ...all, [scriptTarget]: { ...current, [which]: value } }
     })
   }
@@ -247,6 +250,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
       repos: picked.map((row) => ({ fullName: row.fullName, baseBranch: row.branch.trim() || null })),
       setupScript,
       updateScript,
+      startScript,
       // Only repos still in the environment (their roots and folders).
       repoScripts: Object.fromEntries(
         Object.entries(repoScripts).filter(([key]) => repoNames.includes(key.split('#')[0]!)),
@@ -395,7 +399,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
                     ? 'all repos'
                     : key.includes('#')
                       ? hasScripts(key) ? 'folder · has scripts' : 'folder'
-                      : hasScripts(key) || (!key && (setupScript.trim() || updateScript.trim()))
+                      : hasScripts(key) || (!key && (setupScript.trim() || updateScript.trim() || startScript.trim()))
                         ? 'whole repo · has scripts'
                         : 'whole repo',
               }))}
@@ -425,6 +429,16 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
             value={scriptTarget ? (repoScripts[scriptTarget]?.update ?? '') : updateScript}
             onChange={(value) => setScript('update', value)}
             placeholder={scriptExample('update')}
+            rows={2}
+          />
+          <ScriptRow
+            key={`start-${scriptTarget}`}
+            id="env-start"
+            title="Start script"
+            line="Runs in a terminal each time the sandbox starts, after the others. For dev servers: it can keep running."
+            value={scriptTarget ? (repoScripts[scriptTarget]?.start ?? '') : startScript}
+            onChange={(value) => setScript('start', value)}
+            placeholder={scriptTarget || repoNames.length < 2 ? 'pnpm dev' : `cd ${repoNames[0]!.split('/')[1]} && pnpm dev`}
             rows={2}
           />
         </div>

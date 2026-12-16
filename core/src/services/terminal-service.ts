@@ -8,7 +8,7 @@ import { clerk } from '../lib/clerk.js'
 import { HttpError } from '../lib/http-error.js'
 import { authorizedPartiesFor, isAllowedOrigin } from '../lib/origins.js'
 import { prisma } from '../lib/prisma.js'
-import { callDaemon, followDaemon, notifyDaemon, waitForDaemon } from './daemon-gateway.js'
+import { callDaemon, daemonStatus, followDaemon, notifyDaemon, waitForDaemon } from './daemon-gateway.js'
 import { ensureDaemon } from './daemon-service.js'
 import { sandboxToucher, withSandboxAwake } from './sandbox-service.js'
 import { getOrProvisionUser } from './user-service.js'
@@ -129,6 +129,22 @@ const authenticate = async (token: string, origin?: string) => {
 const errorMessage = (error: unknown) =>
   error instanceof HttpError ? error.message : 'Couldn’t open a terminal in this sandbox.'
 
+/**
+ * Points a shell at its task's current sandbox when the task has moved to a
+ * new one (its last was saved and replaced): the shell is picked up there,
+ * where it was opened again with its output, or a new one opens. True if it moved.
+ */
+const moveToCurrentSandbox = async (shell: Shell) => {
+  const task = await prisma.task.findUnique({ where: { id: shell.taskId }, select: { sandboxId: true } })
+  if (!task?.sandboxId || task.sandboxId === shell.sandboxId) return false
+  shell.unfollow?.()
+  shell.unfollow = null
+  shell.linked = false
+  shell.sandboxId = task.sandboxId
+  shell.touch = await sandboxToucher(shell.userId, task.sandboxId)
+  return true
+}
+
 /** Starts the countdown to ending a shell nobody is attached to. */
 const scheduleExpiry = (shell: Shell) => {
   if (shell.expiry) clearTimeout(shell.expiry)
@@ -199,6 +215,15 @@ const follow = (shell: Shell) => {
         const back = await waitForDaemon(shell.sandboxId!, RELINK_WAIT_MS)
         if (shell.dead || shell.linked) return
         if (back) return void link(shell).catch(() => {})
+        // Its sandbox was replaced meanwhile: carry on in the new one.
+        if (await moveToCurrentSandbox(shell).catch(() => false)) {
+          try {
+            await withSandboxAwake(shell.userId, shell.sandboxId!, 60_000, () => ensureDaemon(shell.userId, shell.sandboxId!))
+            return void (await link(shell))
+          } catch {
+            // Told below.
+          }
+        }
         // It didn't: the browser can retry, which also wakes a paused sandbox.
         if (shell.socket) fail(shell.socket, 'Disconnected from the sandbox.')
       })()
@@ -252,6 +277,16 @@ const link = (shell: Shell): Promise<void> => {
 }
 
 /** Registers a shell and opens it on the sandbox's daemon in the background. */
+/** The shells running in a task's sandbox, for the browser to show tabs for (ones opened for it, on another device). */
+export const listTaskTerminals = async (userId: string, taskId: string) => {
+  const task = await prisma.task.findFirst({ where: { id: taskId, userId }, select: { sandboxId: true } })
+  if (!task) throw new HttpError(404, 'not_found', 'Task not found.')
+  // Not woken for this: a sandbox that isn't connected has none to show.
+  if (!task.sandboxId || !daemonStatus(task.sandboxId).connected) return []
+  const list = await callDaemon(task.sandboxId, 'terminal.list', {}).catch(() => [])
+  return list.map(({ id, kind }) => ({ id, kind }))
+}
+
 const createShell = (userId: string, taskId: string, id: string, cols: number, rows: number): Shell => {
   const shell: Shell = {
     id,
@@ -314,6 +349,7 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
       await shell.ready
       // Its sandbox may have paused or its link dropped since: wake it and pick the shell up again.
       if (!shell.linked && !shell.dead) {
+        await moveToCurrentSandbox(shell)
         await withSandboxAwake(shell.userId, shell.sandboxId!, 60_000, () => ensureDaemon(shell.userId, shell.sandboxId!))
         await link(shell)
       }

@@ -6,6 +6,7 @@ import { createEntry, deleteEntries, listFiles, readFile, renameEntry, writeFile
 import { fileIndex, replaceInFiles, searchFiles, searchQuery } from '../services/search-service.js'
 import { discardFiles, getGitState, gitOperation, readGitVersion, runGit, stageFiles } from '../services/git-service.js'
 import { openPreview } from '../services/preview-service.js'
+import { listTaskTerminals } from '../services/terminal-service.js'
 import { BRANCH_PATTERN, REPO_PATTERN } from '../services/github-service.js'
 import { MACHINE_SIZES } from '../sandbox/types.js'
 import { watchAgentRun } from '../services/agent-run-service.js'
@@ -86,6 +87,12 @@ tasksRouter.post('/', async (req, res) => {
 tasksRouter.get('/:id', async (req, res) => {
   const { id } = idParam.parse(req.params)
   res.json({ data: toTaskDto(await getTask(req.user!.id, id)) })
+})
+
+// The shells running in the task's sandbox (reopened or start-script ones too), for the browser's terminal tabs.
+tasksRouter.get('/:id/terminals', async (req, res) => {
+  const { id } = idParam.parse(req.params)
+  res.json({ data: await listTaskTerminals(req.user!.id, id) })
 })
 
 // A sent file's bytes, for showing a picture in the chat. Its contents never change.

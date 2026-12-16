@@ -22,6 +22,13 @@ export interface EnvironmentRepo {
   baseBranch: string | null
 }
 
+/** A repo's own scripts, run in its folder. `start` is missing on ones saved before it existed. */
+export interface RepoScripts {
+  setup: string
+  update: string
+  start?: string
+}
+
 export interface Environment {
   id: string
   name: string
@@ -29,8 +36,10 @@ export interface Environment {
   repos: EnvironmentRepo[]
   setupScript: string
   updateScript: string
-  /** Each repo's own scripts, run in its folder: { "owner/name": { setup, update } }. */
-  repoScripts: Record<string, { setup: string; update: string }>
+  /** Runs in a terminal each time a sandbox starts (dev servers). */
+  startScript: string
+  /** Each repo's own scripts, run in its folder: { "owner/name": { setup, update, start } }. */
+  repoScripts: Record<string, RepoScripts>
   /** Variable names; values come from /environments/:id/env-vars, when shown. */
   envVarNames: string[]
   /** Each repo's own variables (in a .env file in its folder), by "owner/name". */
@@ -45,8 +54,9 @@ export interface EnvironmentInput {
   repos?: EnvironmentRepo[]
   setupScript?: string
   updateScript?: string
+  startScript?: string
   /** Replaces each repo's own scripts. */
-  repoScripts?: Record<string, { setup: string; update: string }>
+  repoScripts?: Record<string, RepoScripts>
   /** Replaces the variables; null keeps a saved value. */
   envVars?: Record<string, string | null>
   /** Replaces each repo's own variables, by "owner/name"; null keeps a saved value. */

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Subprocess } from 'bun'
@@ -13,6 +13,12 @@ import { MethodError, type Rpc } from './rpc.ts'
  * keeps running). Each keeps its recent output, and core picks it back up with
  * `terminal.attach`, which replays that. Shells core never comes back for are
  * closed after ORPHAN_TTL_MS without a link.
+ *
+ * Each bash shell notes its folder and the command it's running in two small
+ * files, so `terminal.list` can say what each was doing: core saves that with
+ * a task's work, and a new sandbox opens the same terminals again (their
+ * output shown above, the command run again or typed ready) through
+ * `terminal.open`'s `history` and `run`.
  */
 
 const MAX_TERMINALS = 10
@@ -20,15 +26,23 @@ const MAX_TERMINALS = 10
 const MAX_BUFFER_BYTES = 512 * 1024
 /** How long shells outlive a link that doesn't come back. */
 const ORPHAN_TTL_MS = 8 * 60 * 60_000
+/** Output `terminal.list` gives with each shell, at most. */
+const LIST_HISTORY_BYTES = 64 * 1024
+/** How long a `run` waits for its `waitFor` file to go (dependencies installing). */
+const WAIT_FOR_MAX_MS = 20 * 60_000
 
 interface Session {
   proc: Subprocess
   terminal: Bun.Terminal
   chunks: Uint8Array[]
   bytes: number
+  /** What core opened it as ('start' for an environment's start script), if anything. */
+  kind: string | null
 }
 
 const sessions = new Map<string, Session>()
+/** Every id opened since the daemon started: `once` opens one only the first time. */
+const opened = new Set<string>()
 
 /**
  * Bash setup for our shells: everything a login shell loads, then the
@@ -46,9 +60,13 @@ const BASHRC = [
   'fi',
   `__lunal_title() { printf '\\033]0;%s\\007' "$1"; }`,
   '__lunal_at_prompt=',
+  // Where core reads what the shell is doing: its folder (at each prompt) and the command running, if any.
+  '__lunal_note() { [ -n "$LUNAL_TERMINAL_STATE" ] && printf %s "$2" > "$LUNAL_TERMINAL_STATE.$1" 2>/dev/null; return 0; }',
   // The folder, with the home folder as ~ (spelled out: bash versions differ on ${PWD/#$HOME/~}).
   '__lunal_prompt() {',
   '  case "$PWD" in "$HOME" | "$HOME"/*) __lunal_title "~${PWD#"$HOME"}" ;; *) __lunal_title "$PWD" ;; esac',
+  '  __lunal_note cwd "$PWD"',
+  '  __lunal_note cmd ""',
   '  __lunal_at_prompt=1',
   '}',
   // Only the first command after a prompt: not completions, nor the prompt's own hooks.
@@ -57,6 +75,10 @@ const BASHRC = [
   '  case "$BASH_COMMAND" in __lunal_*) return 0 ;; esac',
   '  __lunal_at_prompt=',
   '  __lunal_title "${BASH_COMMAND:0:80}"',
+  // The whole line typed (BASH_COMMAND is only its first part), from history; numbers stripped.
+  '  local line; line=$(HISTTIMEFORMAT= builtin history 1 2>/dev/null)',
+  '  line="${line#"${line%%[![:space:][:digit:]]*}"}"',
+  '  __lunal_note cmd "${line:-$BASH_COMMAND}"',
   '}',
   "trap '__lunal_command' DEBUG",
   'PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND; }__lunal_prompt"',
@@ -76,12 +98,55 @@ const bashrcPath = () => {
 
 const shell = () => (Bun.which('bash') ? ['bash', '--rcfile', bashrcPath(), '-i'] : ['sh', '-l'])
 
+/** Where a shell's folder and command are noted: `<this>.cwd`, `<this>.cmd`. */
+const statePath = (id: string) => {
+  const dir = join(tmpdir(), 'lunal-daemon', 'terminals')
+  mkdirSync(dir, { recursive: true })
+  return join(dir, id.replace(/[^\w-]/g, '_'))
+}
+
+const readNote = (id: string, which: 'cwd' | 'cmd') => {
+  try {
+    return readFileSync(`${statePath(id)}.${which}`, 'utf8').trim() || null
+  } catch {
+    return null
+  }
+}
+
 const close = (id: string) => {
   const session = sessions.get(id)
   if (!session) return
   sessions.delete(id)
   session.proc.kill('SIGHUP')
   session.terminal.close()
+}
+
+/** The last `max` bytes of a shell's output, from the start of a line where it can. */
+const tailOf = (chunks: Uint8Array[], max: number) => {
+  const all = Buffer.concat(chunks)
+  if (all.length <= max) return all
+  const cut = all.subarray(all.length - max)
+  const line = cut.indexOf(0x0a)
+  return line >= 0 && line < cut.length - 1 ? cut.subarray(line + 1) : cut
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * Types `command` into a shell once it's ready: after `waitFor` (a file) is
+ * gone and the shell has shown its prompt. With `enter` it runs; without, it
+ * waits at the prompt for the user.
+ */
+const typeWhenReady = async (id: string, command: string, enter: boolean, waitFor: string | undefined) => {
+  if (waitFor) {
+    const until = Date.now() + WAIT_FOR_MAX_MS
+    while (existsSync(waitFor) && Date.now() < until && sessions.has(id)) await sleep(1000)
+  }
+  // Its prompt: a note of its folder, which bash writes there (or, for sh, a moment).
+  const until = Date.now() + 15_000
+  while (sessions.has(id) && !readNote(id, 'cwd') && Date.now() < until) await sleep(100)
+  await sleep(150)
+  sessions.get(id)?.terminal.write(enter ? `${command}\r` : command)
 }
 
 export const registerTerminal = (rpc: Rpc) => {
@@ -91,12 +156,26 @@ export const registerTerminal = (rpc: Rpc) => {
     const cols = p.int(params, 'cols', 10, 500)
     const rows = p.int(params, 'rows', 5, 200)
     const cwd = p.optionalString(params, 'cwd')
+    const env = p.env(params)
+    const kind = p.optionalString(params, 'kind', 32) ?? null
+    // Output shown above the new shell's (a terminal brought back from a saved sandbox).
+    const history = p.optionalString(params, 'history', 256 * 1024)
+    const run = p.optionalString(params, 'run', 16 * 1024)
+    const enter = params.enter !== false
+    const waitFor = p.optionalString(params, 'waitFor')
+    // Opened by core on its own (a start script): only the first time since the daemon started.
+    if (params.once === true && opened.has(id)) return { pid: null, skipped: true }
     if (sessions.has(id)) throw new MethodError('exists', 'A terminal with that id is already open.')
     if (sessions.size >= MAX_TERMINALS) throw new MethodError('too_many', `Up to ${MAX_TERMINALS} terminals at once.`)
+    opened.add(id)
 
+    const state = statePath(id)
+    for (const which of ['cwd', 'cmd']) writeFileSync(`${state}.${which}`, '')
+    // A folder that isn't there (any more) would stop the shell starting.
+    const folder = cwd && existsSync(cwd) ? cwd : homedir()
     const proc = Bun.spawn(shell(), {
-      cwd: cwd ?? homedir(),
-      env: { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' },
+      cwd: folder,
+      env: { ...process.env, ...env, TERM: 'xterm-256color', COLORTERM: 'truecolor', LUNAL_TERMINAL_STATE: state },
       terminal: {
         cols,
         rows,
@@ -113,7 +192,9 @@ export const registerTerminal = (rpc: Rpc) => {
         },
       },
     })
-    sessions.set(id, { proc, terminal: proc.terminal!, chunks: [], bytes: 0 })
+    const seeded = history ? [new Uint8Array(Buffer.from(history, 'base64'))] : []
+    sessions.set(id, { proc, terminal: proc.terminal!, chunks: seeded, bytes: seeded[0]?.length ?? 0, kind })
+    if (run) void typeWhenReady(id, run, enter, waitFor)
     void proc.exited.then((exitCode) => {
       // Closed by us (close or a dropped link) is no news to core.
       if (sessions.get(id)?.proc !== proc) return
@@ -127,6 +208,18 @@ export const registerTerminal = (rpc: Rpc) => {
   rpc.on('terminal.close', async (raw) => {
     close(p.string(p.object(raw), 'id', 64))
     return null
+  })
+
+  // What each shell is doing, for core to save with the task's work.
+  rpc.on('terminal.list', async (raw) => {
+    const withHistory = p.object(raw ?? {}).history === true
+    return [...sessions.entries()].map(([id, session]) => ({
+      id,
+      kind: session.kind,
+      cwd: readNote(id, 'cwd'),
+      command: readNote(id, 'cmd'),
+      ...(withHistory && { history: tailOf(session.chunks, LIST_HISTORY_BYTES).toString('base64') }),
+    }))
   })
 
   rpc.on('terminal.attach', async (raw) => {

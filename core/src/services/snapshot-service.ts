@@ -351,9 +351,12 @@ const installScript = (paths: string[]) =>
     '  if [ -f uv.lock ] && [ ! -d .venv ] && command -v uv >/dev/null 2>&1; then uv sync; fi',
     '  if [ -f poetry.lock ] && [ ! -d .venv ] && command -v poetry >/dev/null 2>&1; then poetry install; fi',
     'done',
+    `rm -f ${INSTALL_MARKER}`,
   ].join('\n')
 
 const INSTALL_LOG = '/tmp/lunal-install.log'
+/** There while dependencies install after a restore: restored terminals wait for it to go. */
+export const INSTALL_MARKER = '/tmp/lunal-install.running'
 
 /**
  * Restores a task's snapshot into a fresh sandbox: each repo at the same path
@@ -415,7 +418,7 @@ export const restoreSnapshot = async (userId: string, task: Task, sandboxId: str
   await exec(
     userId,
     sandboxId,
-    `if command -v setsid >/dev/null 2>&1; then setsid nohup sh -c ${quote(install)} > ${INSTALL_LOG} 2>&1 < /dev/null & else nohup sh -c ${quote(install)} > ${INSTALL_LOG} 2>&1 < /dev/null & fi`,
+    `touch ${INSTALL_MARKER}; if command -v setsid >/dev/null 2>&1; then setsid nohup sh -c ${quote(install)} > ${INSTALL_LOG} 2>&1 < /dev/null & else nohup sh -c ${quote(install)} > ${INSTALL_LOG} 2>&1 < /dev/null & fi`,
     30_000,
   ).catch((error: unknown) => console.warn('[snapshot] dependency install didn’t start', sandboxId, error))
 

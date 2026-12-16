@@ -4,6 +4,8 @@ import { prisma } from '../lib/prisma.js'
 import { requireProvider } from './credential-service.js'
 import { ACTIVE_STATUSES, destroyOnProvider, isSandboxBusy, pauseOnProvider, refreshSandbox, SETTING_LIMITS } from './sandbox-service.js'
 import { pruneSnapshots, snapshotSandbox, snapshotsEnabled } from './snapshot-service.js'
+import { captureTerminals } from './terminal-resume.js'
+import { Prisma } from '../generated/prisma/client.js'
 
 /*
  * Sandboxes that pause when idle: notes the ones the provider has paused, so
@@ -48,6 +50,8 @@ const reason = (error: unknown) => (error instanceof HttpError ? error.message :
  * meanwhile.
  */
 const saveAndDelete = async (sandbox: Sandbox, task: Task | null) => {
+  // What its terminals were doing, to open them again with the work.
+  const terminals = snapshotsEnabled && task && sandbox.repoPath ? await captureTerminals(sandbox.id) : null
   const snapshotId = snapshotsEnabled && task && sandbox.repoPath ? await snapshotSandbox(sandbox.userId, task, sandbox) : null
   // Used while it saved (a file saved in the editor, a terminal): that would be lost, so it stays.
   if (isSandboxBusy(sandbox.id)) return { deleted: false, saved: false }
@@ -58,7 +62,9 @@ const saveAndDelete = async (sandbox: Sandbox, task: Task | null) => {
       where: { id: sandbox.id, status: { in: [...ACTIVE_STATUSES] }, tasks: { none: { status: 'RUNNING' } } },
       data: { status: 'TERMINATED', terminatedAt: new Date() },
     })
-    if (count && task && snapshotId) await tx.task.update({ where: { id: task.id }, data: { snapshotId } })
+    if (count && task && snapshotId) {
+      await tx.task.update({ where: { id: task.id }, data: { snapshotId, savedTerminals: terminals ?? Prisma.DbNull } })
+    }
     return count > 0
   })
   if (!claimed) return { deleted: false, saved: false }
@@ -149,9 +155,10 @@ export const saveExpiringSandboxes = async () => {
       }
       if (left > EXPIRY_SAVE_BUSY_MS || !task || savedBeforeExpiry.has(sandbox.id)) continue
       savedBeforeExpiry.add(sandbox.id)
+      const terminals = await captureTerminals(sandbox.id)
       const snapshotId = await snapshotSandbox(sandbox.userId, task, sandbox)
       // Restored into the next sandbox, once this one has ended.
-      await prisma.task.update({ where: { id: task.id }, data: { snapshotId } })
+      await prisma.task.update({ where: { id: task.id }, data: { snapshotId, savedTerminals: terminals ?? Prisma.DbNull } })
       await pruneSnapshots(sandbox.userId, task.id).catch(() => {})
       console.log('[sandbox] saved before its lifetime ends', sandbox.id)
     } catch (error) {

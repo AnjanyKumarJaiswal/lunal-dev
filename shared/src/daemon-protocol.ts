@@ -92,6 +92,38 @@ export type FsReadResult =
   | { type: 'missing' }
 
 /** Methods core can call on the daemon: their params and results. Paths are absolute. */
+export interface TerminalOpenParams {
+  id: string
+  cols: number
+  rows: number
+  /** Its folder; the home folder when left out or not there. */
+  cwd?: string
+  /** Variables set in the shell, on top of the daemon's own. */
+  env?: Record<string, string>
+  /** What core opened it as ('start': an environment's start script), listed back by `terminal.list`. */
+  kind?: string
+  /** Output (base64) shown above the shell's own: a terminal brought back from a saved sandbox. */
+  history?: string
+  /** A command typed into the shell once it's ready: run unless `enter` is false, which leaves it at the prompt. */
+  run?: string
+  enter?: boolean
+  /** A file `run` waits to be gone first (dependencies installing). */
+  waitFor?: string
+  /** Opened only the first time since the daemon started; later calls answer `skipped`. */
+  once?: boolean
+}
+
+export interface TerminalInfo {
+  id: string
+  kind: string | null
+  /** Its folder at the last prompt. */
+  cwd: string | null
+  /** The command it's running, null at the prompt. */
+  command: string | null
+  /** Recent output, base64. */
+  history?: string
+}
+
 export interface DaemonMethods {
   health: { params: undefined; result: DaemonHealth }
   /** Runs a command in a login shell and waits for it. */
@@ -103,8 +135,10 @@ export interface DaemonMethods {
   /** Writes a file, creating its folders. */
   'fs.write': { params: { path: string; base64: string }; result: { size: number } }
   /** Opens a shell in a PTY; its output comes back as `terminal.data` events. */
-  'terminal.open': { params: { id: string; cols: number; rows: number; cwd?: string }; result: { pid: number } }
+  'terminal.open': { params: TerminalOpenParams; result: { pid: number | null; skipped?: boolean } }
   'terminal.close': { params: { id: string }; result: null }
+  /** What each open shell is doing: its folder and running command (from its last prompt), and with `history` its recent output. */
+  'terminal.list': { params: { history?: boolean }; result: TerminalInfo[] }
   /**
    * Picks up a shell the daemon kept through a lost link (or a core restart):
    * resizes it and answers with its recent output (base64) to replay. Fails

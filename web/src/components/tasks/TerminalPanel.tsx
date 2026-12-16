@@ -8,6 +8,7 @@ import { IconAdd, IconClose } from '@/icons'
 import Button from '@/components/ui/Button'
 import { useOpenInBrowser } from '@/components/tasks/openInBrowser'
 import Spinner from '@/components/ui/Spinner'
+import api from '@/lib/api'
 import { getAuthToken } from '@/lib/authToken'
 import { isLocalUrl } from '@/lib/localAddress'
 import { LocalEcho } from '@/lib/localEcho'
@@ -127,6 +128,37 @@ export default function TerminalPanel({
       // Storage blocked: the shells just aren't found again.
     }
   }, [taskId, tabs, activeId])
+
+  // Shells the sandbox has that these tabs don't (a start script's, ones opened on another device): a tab each.
+  useEffect(() => {
+    if (!visible) return
+    let cancelled = false
+    void api
+      .get(`/tasks/${taskId}/terminals`)
+      .then(({ data }) => {
+        if (cancelled) return
+        const running = (data.data as { id: string; kind: string | null }[]).filter((shell) => !killed.has(shell.id))
+        setTabs((current) => {
+          const missing = running.filter((shell) => !current.some((tab) => tab.sid === shell.id))
+          if (!missing.length) return current
+          const used = new Set(current.map((tab) => tab.number))
+          const added: Tab[] = []
+          for (const shell of missing.slice(0, MAX_TABS - current.length)) {
+            let number = 1
+            while (used.has(number)) number++
+            used.add(number)
+            added.push({ id: nextId.current++, sid: shell.id, number, attempt: 0, status: { state: 'connecting' } })
+          }
+          return [...current, ...added]
+        })
+      })
+      .catch(() => {
+        // No sandbox running: nothing to add.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [taskId, visible])
 
   const update = (id: number, change: Partial<Tab>) =>
     setTabs((current) => current.map((tab) => (tab.id === id ? { ...tab, ...change } : tab)))

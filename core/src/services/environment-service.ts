@@ -54,6 +54,8 @@ export const environmentVars = (environment: Environment): Record<string, string
 export interface RepoScripts {
   setup: string
   update: string
+  /** Run in a terminal each time a sandbox starts: a dev server and the like. */
+  start: string
 }
 
 /**
@@ -62,8 +64,21 @@ export interface RepoScripts {
  */
 export const environmentRepoScripts = (environment: Pick<Environment, 'repoScripts'>): Record<string, RepoScripts> =>
   environment.repoScripts && typeof environment.repoScripts === 'object' && !Array.isArray(environment.repoScripts)
-    ? (environment.repoScripts as unknown as Record<string, RepoScripts>)
+    ? Object.fromEntries(
+        Object.entries(environment.repoScripts as Record<string, Partial<RepoScripts>>).map(([key, scripts]) => [
+          key,
+          { setup: scripts.setup ?? '', update: scripts.update ?? '', start: scripts.start ?? '' },
+        ]),
+      )
     : {}
+
+/** Only the setup and update scripts of each repo: what a change to makes them run again (start scripts don't). */
+export const repoSetupScripts = (environment: Pick<Environment, 'repoScripts'>) =>
+  Object.fromEntries(
+    Object.entries(environmentRepoScripts(environment))
+      .filter(([, scripts]) => scripts.setup.trim() || scripts.update.trim())
+      .map(([key, { setup, update }]) => [key, { setup, update }]),
+  )
 
 /** A repo's folder from a scripts key: '' for its root, else the path in it ("core"). Null if it isn't one. */
 export const splitRepoFolderKey = (key: string) => {
@@ -80,7 +95,8 @@ const cleanRepoScripts = (repos: RepoRef[], next: Record<string, Partial<RepoScr
     const fullName = repos.find((r) => r.fullName.toLowerCase() === split.repo.toLowerCase())?.fullName
     const setup = scripts.setup ?? ''
     const update = scripts.update ?? ''
-    if (fullName && (setup.trim() || update.trim())) kept[split.folder ? `${fullName}#${split.folder}` : fullName] = { setup, update }
+    const start = scripts.start ?? ''
+    if (fullName && (setup.trim() || update.trim() || start.trim())) kept[split.folder ? `${fullName}#${split.folder}` : fullName] = { setup, update, start }
   }
   return Object.keys(kept).length ? (kept as unknown as Prisma.InputJsonValue) : Prisma.DbNull
 }
@@ -100,7 +116,7 @@ const setupHash = (environment: Environment) => {
       JSON.stringify({
         repos: environmentRepos(environment),
         setup: environment.setupScript,
-        repoScripts: environmentRepoScripts(environment),
+        repoScripts: repoSetupScripts(environment),
         vars: sorted,
         repoVars: repoEnvironmentVars(environment),
       }),
@@ -116,7 +132,8 @@ export const toEnvironmentDto = (environment: WithSnapshots) => {
     repos: environmentRepos(environment),
     setupScript: environment.setupScript,
     updateScript: environment.updateScript,
-    /** Each repo's own scripts, run in its folder: { "owner/name": { setup, update } }. */
+    startScript: environment.startScript,
+    /** Each repo's own scripts, run in its folder: { "owner/name": { setup, update, start } }. */
     repoScripts: environmentRepoScripts(environment),
     /** Values stay on the server: they may be secrets. */
     envVarNames: Object.keys(environmentVars(environment)).sort(),
@@ -152,6 +169,7 @@ export interface EnvironmentInput {
   repos?: RepoRef[]
   setupScript?: string
   updateScript?: string
+  startScript?: string
   /** Replaces the env vars. A null value keeps that variable's saved value. */
   envVars?: Record<string, string | null>
   /** Replaces each repo's own scripts, by repo ("owner/name"). */
@@ -231,6 +249,7 @@ export const createEnvironment = async (userId: string, input: EnvironmentInput 
         repos: jsonRepos(repos),
         setupScript: input.setupScript ?? '',
         updateScript: input.updateScript ?? '',
+        startScript: input.startScript ?? '',
         repoScripts: cleanRepoScripts(repos, input.repoScripts ?? {}),
         envVars: encodeVars(userId, input.envVars ?? {}, {}),
         repoEnvVars: encodeRepoVars(userId, repos, input.repoEnvVars ?? {}, {}),
@@ -254,6 +273,7 @@ export const updateEnvironment = async (userId: string, id: string, input: Envir
         ...(repos && { repos: jsonRepos(repos) }),
         ...(input.setupScript !== undefined && { setupScript: input.setupScript }),
         ...(input.updateScript !== undefined && { updateScript: input.updateScript }),
+        ...(input.startScript !== undefined && { startScript: input.startScript }),
         ...((input.repoScripts !== undefined || repos) && {
           repoScripts: cleanRepoScripts(repos ?? environmentRepos(environment), input.repoScripts ?? environmentRepoScripts(environment)),
         }),

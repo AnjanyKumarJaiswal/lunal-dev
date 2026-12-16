@@ -13,7 +13,8 @@ const extras = (environment: Environment) => {
   const scripts =
     !!environment.setupScript.trim() ||
     !!environment.updateScript.trim() ||
-    Object.values(environment.repoScripts ?? {}).some((s) => s.setup.trim() || s.update.trim())
+    !!environment.startScript?.trim() ||
+    Object.values(environment.repoScripts ?? {}).some((s) => s.setup.trim() || s.update.trim() || s.start?.trim())
   const variables =
     environment.envVarNames.length + Object.values(environment.repoEnvVarNames ?? {}).reduce((n, names) => n + names.length, 0)
   return [scripts && 'Scripts', variables > 0 && `${variables} variable${variables === 1 ? '' : 's'}`].filter(Boolean).join(' · ')

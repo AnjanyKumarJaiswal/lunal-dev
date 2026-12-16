@@ -17,6 +17,7 @@ import { runEnvironmentScripts } from './script-service.js'
 import { ensureGitLogin } from './git-login.js'
 import { createSandbox, destroySandbox, refreshSandbox, toSandboxDto } from './sandbox-service.js'
 import { deleteTaskSnapshots, restoreSnapshot, snapshotsEnabled } from './snapshot-service.js'
+import { reopenTerminals, runStartScripts } from './terminal-resume.js'
 
 /*
  * A task is work with an agent on one or more repos, in one sandbox. It holds
@@ -578,12 +579,17 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
       // Only said when it isn't connected already (a follow-up's sandbox usually is).
       if (!daemonStatus(sandbox.id).connected) await setPhase(messageId, 'Connecting to the sandbox')
       await ensureDaemon(userId, sandbox.id)
-      const ready = sandboxRepos(sandbox).length ? sandbox : await prepareWork(userId, task, sandbox, messageId)
+      // A sandbox new to the task: its work comes back (or is cloned), and then its terminals.
+      const fresh = !sandboxRepos(sandbox).length
+      const ready = fresh ? await prepareWork(userId, task, sandbox, messageId) : sandbox
       // git logs in to GitHub by itself here (for a push from the terminal or by the agent).
       await ensureGitLogin(userId, ready)
       // The environment's setup and update scripts, unless they've already run here as they are now.
       const environment = task.environmentId ? await prisma.environment.findUnique({ where: { id: task.environmentId } }) : null
       await runEnvironmentScripts(userId, ready, environment, (phase) => setPhase(messageId, phase))
+      // What was running before: the saved terminals, then the start scripts (dev servers). Never fails the run.
+      if (fresh) await reopenTerminals(userId, taskId, ready).catch((error: unknown) => console.warn('[task] terminals', taskId, error))
+      await runStartScripts(userId, taskId, ready, environment).catch((error: unknown) => console.warn('[task] start scripts', taskId, error))
       return ready
     })
     // Read again: the model and effort may have changed with this message.
