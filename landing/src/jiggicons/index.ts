@@ -35,4 +35,6 @@ export { default as search } from './search';
 export { default as subtract } from './subtract';
 export { default as tag } from './tag';
 export { default as terminal } from './terminal';
+export { default as weatherMoon } from './weather-moon';
+export { default as weatherSunny } from './weather-sunny';
 export { default as windowConsole } from './window-console';

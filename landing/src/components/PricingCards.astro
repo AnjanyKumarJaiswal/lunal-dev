@@ -133,7 +133,5 @@ const money = (cents: number) =>
     color: #1e8a4f;
     background: #e6f6ed;
   }
-  @media (prefers-color-scheme: dark) {
-    [data-price] :global(.price-off) { color: #7dcf9f; background: color-mix(in srgb, #5fc88a 14%, transparent); }
-  }
+  :global(:root[data-theme='dark']) [data-price] :global(.price-off) { color: #7dcf9f; background: color-mix(in srgb, #5fc88a 14%, transparent); }
 </style>

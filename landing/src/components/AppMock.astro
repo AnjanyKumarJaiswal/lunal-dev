@@ -1022,28 +1022,26 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
     line-height: 1.5;
     text-align: left;
   }
-  @media (prefers-color-scheme: dark) {
-    [data-preview] {
-      --a-window: #0c0c0d;
-      --a-bg: #111113;
-      --a-surface: #19191b;
-      --a-tray: #0c0c0d;
-      --a-fg: #ededed;
-      --a-text: #c8c8cc;
-      --a-muted: #a1a1a6;
-      --a-subtle: #8b8b92;
-      --a-faint: #5c5c63;
-      --a-border: #2a2a2e;
-      --a-border-strong: #3a3a40;
-      --a-wash: rgba(255, 255, 255, 0.05);
-      --a-wash-strong: rgba(255, 255, 255, 0.09);
-      --a-live: #7dcf9f;
-      --a-changed: #f2a15c;
-      --a-info: #4fb0fe;
-      --a-danger: #ff7a70;
-      --a-card: 0 0 0 0.5px var(--a-border), 0 1px 2px rgb(0 0 0 / 0.2);
-      --a-pop: 0 0 0 0.5px var(--a-border-strong), 0 16px 40px -8px rgb(0 0 0 / 0.6);
-    }
+  :root[data-theme='dark'] [data-preview] {
+    --a-window: #0c0c0d;
+    --a-bg: #111113;
+    --a-surface: #19191b;
+    --a-tray: #0c0c0d;
+    --a-fg: #ededed;
+    --a-text: #c8c8cc;
+    --a-muted: #a1a1a6;
+    --a-subtle: #8b8b92;
+    --a-faint: #5c5c63;
+    --a-border: #2a2a2e;
+    --a-border-strong: #3a3a40;
+    --a-wash: rgba(255, 255, 255, 0.05);
+    --a-wash-strong: rgba(255, 255, 255, 0.09);
+    --a-live: #7dcf9f;
+    --a-changed: #f2a15c;
+    --a-info: #4fb0fe;
+    --a-danger: #ff7a70;
+    --a-card: 0 0 0 0.5px var(--a-border), 0 1px 2px rgb(0 0 0 / 0.2);
+    --a-pop: 0 0 0 0.5px var(--a-border-strong), 0 16px 40px -8px rgb(0 0 0 / 0.6);
   }
   [data-preview] *,
   [data-preview] *::before {
@@ -1927,16 +1925,14 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
     color: var(--a-subtle);
     font-style: italic;
   }
-  @media (prefers-color-scheme: dark) {
-    [data-preview] .c-keyword {
-      color: #c792ea;
-    }
-    [data-preview] .c-string {
-      color: #a5d6a7;
-    }
-    [data-preview] .c-number {
-      color: #f2a15c;
-    }
+  :root[data-theme='dark'] [data-preview] .c-keyword {
+    color: #c792ea;
+  }
+  :root[data-theme='dark'] [data-preview] .c-string {
+    color: #a5d6a7;
+  }
+  :root[data-theme='dark'] [data-preview] .c-number {
+    color: #f2a15c;
   }
 
   /* Browser */
@@ -2236,14 +2232,12 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
     background: var(--a-wash) !important;
     color: var(--a-fg) !important;
   }
-  @media (prefers-color-scheme: dark) {
-    [data-preview] .btn-primary {
-      background: linear-gradient(#f4f4f5, #e4e4e7) padding-box, linear-gradient(#fff, #ececef, #d4d4d8) border-box !important;
-      color: #121213 !important;
-    }
-    [data-preview] .btn-secondary {
-      box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
-    }
+  :root[data-theme='dark'] [data-preview] .btn-primary {
+    background: linear-gradient(#f4f4f5, #e4e4e7) padding-box, linear-gradient(#fff, #ececef, #d4d4d8) border-box !important;
+    color: #121213 !important;
+  }
+  :root[data-theme='dark'] [data-preview] .btn-secondary {
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
   }
   [data-preview] .card {
     margin-top: 2rem;
@@ -2421,11 +2415,9 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 0 0 0.5px var(--a-border);
     color: var(--a-fg);
   }
-  @media (prefers-color-scheme: dark) {
-    [data-preview] .track button.on {
-      background: color-mix(in srgb, var(--a-fg) 16%, transparent);
-      box-shadow: inset 0 0 0 0.5px var(--a-border-strong);
-    }
+  :root[data-theme='dark'] [data-preview] .track button.on {
+    background: color-mix(in srgb, var(--a-fg) 16%, transparent);
+    box-shadow: inset 0 0 0 0.5px var(--a-border-strong);
   }
 
   /* Side panel */
@@ -2498,13 +2490,11 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
   [data-preview] .fi-light {
     display: none;
   }
-  @media (prefers-color-scheme: light) {
-    [data-preview] .fi-light {
-      display: block;
-    }
-    [data-preview] .fi-dark {
-      display: none;
-    }
+  :root[data-theme='light'] [data-preview] .fi-light {
+    display: block;
+  }
+  :root[data-theme='light'] [data-preview] .fi-dark {
+    display: none;
   }
   [data-preview] .tree li > button > .opened,
   [data-preview] .tree li.open > button > .shut {
@@ -2513,17 +2503,15 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
   [data-preview] .tree li.open > button > .opened {
     display: block;
   }
-  @media (prefers-color-scheme: light) {
-    [data-preview] .tree li > button > .opened.fi-light,
-    [data-preview] .tree li.open > button > .shut.fi-light {
-      display: none;
-    }
-    [data-preview] .tree li.open > button > .opened.fi-light {
-      display: block;
-    }
-    [data-preview] .tree li.open > button > .opened.fi-dark {
-      display: none;
-    }
+  :root[data-theme='light'] [data-preview] .tree li > button > .opened.fi-light,
+  :root[data-theme='light'] [data-preview] .tree li.open > button > .shut.fi-light {
+    display: none;
+  }
+  :root[data-theme='light'] [data-preview] .tree li.open > button > .opened.fi-light {
+    display: block;
+  }
+  :root[data-theme='light'] [data-preview] .tree li.open > button > .opened.fi-dark {
+    display: none;
   }
   [data-preview] .tree .chev {
     width: 12px;

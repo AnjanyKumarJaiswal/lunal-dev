@@ -21,22 +21,23 @@
   --brand: #e14b7d;
   --focus: rgb(0 96 226 / 0.7);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  color-scheme: light dark;
+  color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ink: #ededed;
-    --text: #c8c8cc;
-    --muted: #8b8b92;
-    --faint: #74747c;
-    --paper: #0f0f11;
-    --surface: #19191b;
-    --tray: #131314;
-    --border: #2a2a2e;
-    --border-strong: #3a3a40;
-    --dots: #8a3354;
-    --focus: rgb(77 141 255 / 0.8);
-  }
+/* Base.astro sets data-theme before first paint: the visitor's pick from the
+   footer, or the system's. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ink: #ededed;
+  --text: #c8c8cc;
+  --muted: #8b8b92;
+  --faint: #74747c;
+  --paper: #0f0f11;
+  --surface: #19191b;
+  --tray: #131314;
+  --border: #2a2a2e;
+  --border-strong: #3a3a40;
+  --dots: #8a3354;
+  --focus: rgb(77 141 255 / 0.8);
 }
 
 @theme inline {

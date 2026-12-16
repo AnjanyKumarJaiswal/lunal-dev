@@ -86,14 +86,12 @@ const release = latest('web')
      run at three quarters strength, start melting away sooner, and part around
      the preview's top edge (about 30rem down the canvas) too. Light mode keeps
      the plain fade. Masks, not opacity: the reveal animates opacity. */
-  @media (prefers-color-scheme: dark) {
-    .hero-dots {
-      --fade: linear-gradient(to bottom, rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.75) 10rem, rgb(0 0 0 / 0.75) 35%, transparent 90%);
-      --preview: radial-gradient(ellipse 60% 12rem at 50% 30rem, transparent 20%, #000 100%);
-    }
+  :global(:root[data-theme='dark']) .hero-dots {
+    --fade: linear-gradient(to bottom, rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.75) 10rem, rgb(0 0 0 / 0.75) 35%, transparent 90%);
+    --preview: radial-gradient(ellipse 60% 12rem at 50% 30rem, transparent 20%, #000 100%);
   }
-  @media (prefers-color-scheme: dark) and (max-width: 760px) {
-    .hero-dots {
+  @media (max-width: 760px) {
+    :global(:root[data-theme='dark']) .hero-dots {
       --fade: linear-gradient(to bottom, rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.75) 9rem, rgb(0 0 0 / 0.75) 35%, transparent 90%);
       --preview: radial-gradient(ellipse 70% 10rem at 50% 28rem, transparent 20%, #000 100%);
     }

@@ -49,6 +49,39 @@ const pageUrl = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : unde
     <title>{title}</title>
     <!-- Lets Reveal hide [data-reveal] elements until they enter. Without JS nothing is hidden. -->
     <script is:inline>document.documentElement.classList.add('motion')</script>
+    <!-- The theme, set before first paint so nothing flashes: the visitor's pick
+         from the footer (lunal.theme: system, light or dark), else the system's.
+         With "system" it follows the OS as it changes. Pages hear a `themechange`. -->
+    <script is:inline>
+      ;(() => {
+        const root = document.documentElement
+        const media = matchMedia('(prefers-color-scheme: dark)')
+        const pick = () => {
+          try {
+            const mode = localStorage.getItem('lunal.theme')
+            return mode === 'light' || mode === 'dark' ? mode : 'system'
+          } catch {
+            return 'system'
+          }
+        }
+        const apply = () => {
+          const mode = pick()
+          const theme = mode === 'system' ? (media.matches ? 'dark' : 'light') : mode
+          root.dataset.themeMode = mode
+          if (root.dataset.theme === theme) return
+          root.dataset.theme = theme
+          dispatchEvent(new Event('themechange'))
+        }
+        window.lunalSetTheme = (mode) => {
+          try {
+            localStorage.setItem('lunal.theme', mode)
+          } catch {}
+          apply()
+        }
+        media.addEventListener('change', apply)
+        apply()
+      })()
+    </script>
   </head>
   <body>
     <a

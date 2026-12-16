@@ -130,10 +130,8 @@ const format = new Intl.NumberFormat('en', { notation: 'compact' })
     }
   }
 
-  @media (prefers-color-scheme: dark) {
-    .slot :global(.star) {
-      color: #f0c75e;
-    }
+  :global(:root[data-theme='dark']) .slot :global(.star) {
+    color: #f0c75e;
   }
 
   /* Reduced motion: the icons cross-fade in place, nothing moves. */

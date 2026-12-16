@@ -91,14 +91,12 @@ const { label, title, text, art } = Astro.props
       radial-gradient(ellipse 30% 30% at var(--lobe-a), rgb(0 0 0 / 0.6), transparent 100%);
   }
 
-  @media (prefers-color-scheme: dark) {
-    .stage {
-      --tint: color-mix(in srgb, var(--dots) 10%, var(--paper));
-      box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--dots) 25%, var(--border));
-    }
-    .stage::before { opacity: 0.5; }
-    .stage::after { opacity: 0.4; }
+  :global(:root[data-theme='dark']) .stage {
+    --tint: color-mix(in srgb, var(--dots) 10%, var(--paper));
+    box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--dots) 25%, var(--border));
   }
+  :global(:root[data-theme='dark']) .stage::before { opacity: 0.5; }
+  :global(:root[data-theme='dark']) .stage::after { opacity: 0.4; }
   .comment { margin-top: clamp(3rem, 5vw, 4.5rem); max-width: 30rem; }
   .bubble {
     margin: 0;

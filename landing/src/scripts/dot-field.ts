@@ -68,7 +68,6 @@ function start(canvas: HTMLCanvasElement) {
   if (!ctx) return
   const fade = Number(canvas.dataset.fade ?? 0)
   const still = window.matchMedia('(prefers-reduced-motion: reduce)')
-  const dark = window.matchMedia('(prefers-color-scheme: dark)')
   let image: ImageData | null = null
   let samples = new Float32Array(0)
   let columns = 0
@@ -200,7 +199,8 @@ function start(canvas: HTMLCanvasElement) {
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) return
     rings = [...rings.slice(1 - MAX_RINGS), { x: (event.clientX - box.left) / CELL, y: (event.clientY - box.top) / CELL, start: performance.now() }]
   })
-  dark.addEventListener('change', () => {
+  // Base.astro's theme script: the visitor's pick or the system's.
+  window.addEventListener('themechange', () => {
     color = readColor(canvas)
     draw()
   })

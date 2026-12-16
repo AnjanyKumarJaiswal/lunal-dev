@@ -2,8 +2,38 @@
 import Button from './Button.astro'
 import Globe from './Globe.astro'
 import Icon from './Icon.astro'
+import JiggIcon from './JiggIcon.astro'
 import PlatformIcon from './PlatformIcon.astro'
-import { discord, github, tryUrl } from '../data/site'
+import { changelog, discord, github, home, pricing, tagline, tryUrl } from '../data/site'
+import type { JiggName } from '../lib/jigg'
+
+const columns = [
+  {
+    title: 'Product',
+    links: [
+      { label: 'Agents', href: `${home}#agents` },
+      { label: 'Features', href: `${home}#features` },
+      { label: 'How it works', href: `${home}#how` },
+      { label: 'Pricing', href: pricing },
+      { label: 'Changelog', href: changelog },
+    ],
+  },
+  {
+    title: 'Community',
+    links: [
+      { label: 'GitHub', href: github },
+      { label: 'Discord', href: discord },
+      { label: 'Try on Web', href: tryUrl },
+    ],
+  },
+]
+
+const themes: { mode: string; label: string; icon: JiggName }[] = [
+  { mode: 'system', label: 'System', icon: 'desktop' },
+  { mode: 'light', label: 'Light', icon: 'weatherSunny' },
+  { mode: 'dark', label: 'Dark', icon: 'weatherMoon' },
+]
+const external = (href: string) => /^https?:/.test(href)
 import { platforms } from '../data/platforms'
 ---
 
@@ -38,7 +68,130 @@ import { platforms } from '../data/platforms'
     </div>
   </div>
 
-  <div class="mx-auto mt-24 max-w-[72rem] py-6 text-[13.5px] text-muted shadow-[inset_0_0.5px_0_var(--border)] max-mobile:mt-16">
-    <p>© 2026 Lunal</p>
+  <div class="mx-auto mt-28 max-w-[72rem] border-t border-border pt-14 pb-10 max-mobile:mt-20 max-mobile:pt-10">
+    <div class="grid grid-cols-[minmax(0,1.6fr)_repeat(2,minmax(0,1fr))] gap-10 max-mobile:grid-cols-2 max-mobile:gap-y-10">
+      <div class="max-mobile:col-span-2">
+        <a class="inline-flex items-center gap-2 text-[16px] font-semibold tracking-[-0.01em] text-ink" href={home}>
+          <img class="rounded-[0.45rem]" src="/logo-128.png" alt="" width="28" height="28" />
+          Lunal
+        </a>
+        <p class="mt-3 max-w-[20rem] text-[14px] leading-6 text-pretty text-muted">{tagline}</p>
+        <div class="mt-5 flex gap-2">
+          <a class="social" href={github} target="_blank" rel="noopener" aria-label="GitHub"><Icon name="github" class="size-4" /></a>
+          <a class="social" href={discord} target="_blank" rel="noopener" aria-label="Discord"><Icon name="discord" class="size-4" /></a>
+        </div>
+      </div>
+      {
+        columns.map((column) => (
+          <nav aria-label={column.title}>
+            <h3 class="text-[13px] font-semibold text-ink">{column.title}</h3>
+            <ul class="mt-4 grid gap-2.5">
+              {column.links.map((link) => (
+                <li>
+                  <a
+                    class="text-[14px] text-muted transition-colors duration-150 hover:text-ink"
+                    href={link.href}
+                    target={external(link.href) ? '_blank' : undefined}
+                    rel={external(link.href) ? 'noopener' : undefined}
+                  >
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))
+      }
+    </div>
+
+    <div class="mt-14 flex items-center justify-between gap-4 border-t border-border pt-6 text-[13.5px] text-muted max-mobile:mt-10">
+      <p>© 2026 Lunal</p>
+      <div class="theme-switch" role="radiogroup" aria-label="Theme" data-theme-switch>
+        {
+          themes.map((theme) => (
+            <button type="button" role="radio" aria-checked="false" aria-label={theme.label} title={theme.label} data-mode={theme.mode}>
+              <JiggIcon name={theme.icon} class="size-4" />
+            </button>
+          ))
+        }
+      </div>
+    </div>
   </div>
 </footer>
+
+<script>
+  // The footer's theme switch: System, Light or Dark, kept by Base.astro's theme script.
+  type ThemeWindow = Window & { lunalSetTheme?: (mode: string) => void }
+  const group = document.querySelector<HTMLElement>('[data-theme-switch]')
+  if (group) {
+    const buttons = [...group.querySelectorAll<HTMLButtonElement>('button')]
+    const sync = () => {
+      const mode = document.documentElement.dataset.themeMode ?? 'system'
+      for (const button of buttons) {
+        const on = button.dataset.mode === mode
+        button.setAttribute('aria-checked', String(on))
+        button.tabIndex = on ? 0 : -1
+      }
+    }
+    for (const button of buttons) {
+      button.addEventListener('click', () => {
+        ;(window as ThemeWindow).lunalSetTheme?.(button.dataset.mode!)
+        sync()
+      })
+    }
+    // Arrow keys move the choice, as in any radio group.
+    group.addEventListener('keydown', (event) => {
+      const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0
+      if (!step) return
+      event.preventDefault()
+      const index = buttons.findIndex((button) => button.getAttribute('aria-checked') === 'true')
+      const next = buttons[(index + step + buttons.length) % buttons.length]!
+      next.click()
+      next.focus()
+    })
+    sync()
+  }
+</script>
+
+<style>
+  .social {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.5rem;
+    color: var(--muted);
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+    box-shadow: inset 0 0 0 1px var(--border);
+    transition: color 150ms, background-color 150ms;
+  }
+  .social:hover {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 10%, transparent);
+  }
+  .theme-switch {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ink) 5%, transparent);
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .theme-switch button {
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 999px;
+    color: var(--muted);
+    transition: color 150ms, background-color 150ms;
+  }
+  .theme-switch button:hover {
+    color: var(--ink);
+  }
+  .theme-switch button[aria-checked='true'] {
+    color: var(--ink);
+    background: var(--surface);
+    box-shadow: 0 0 0 0.5px var(--border-strong), 0 1px 2px rgb(0 0 0 / 0.08);
+  }
+</style>
