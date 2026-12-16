@@ -23,26 +23,18 @@ const sizes = {
 ---
 
 <style is:global>
-  /* Raspberry with a little depth: lit from above, a darker rim, a soft
-     tinted shadow, and a hairline of light along the top edge. */
+  /* Raspberry with a little depth: lit from above, a darker rim and a
+     hairline of light along the top edge. */
   .btn-primary {
     background: linear-gradient(to bottom, color-mix(in srgb, var(--brand) 88%, #fff), var(--brand) 60%, color-mix(in srgb, var(--brand) 92%, #000));
     box-shadow:
       0 0 0 1px color-mix(in srgb, var(--brand) 75%, #000),
       inset 0 1px 0 rgb(255 255 255 / 0.28),
-      inset 0 -1px 0 rgb(0 0 0 / 0.12),
-      0 1px 2px rgb(0 0 0 / 0.12),
-      0 4px 12px -4px color-mix(in srgb, var(--brand) 60%, transparent);
+      inset 0 -1px 0 rgb(0 0 0 / 0.12);
     text-shadow: 0 1px 0 rgb(0 0 0 / 0.12);
   }
   .btn-primary:hover {
     filter: brightness(1.07);
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--brand) 75%, #000),
-      inset 0 1px 0 rgb(255 255 255 / 0.32),
-      inset 0 -1px 0 rgb(0 0 0 / 0.12),
-      0 1px 2px rgb(0 0 0 / 0.12),
-      0 6px 16px -4px color-mix(in srgb, var(--brand) 70%, transparent);
   }
 </style>
 
