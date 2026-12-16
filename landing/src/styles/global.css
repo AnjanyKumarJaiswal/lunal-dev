@@ -16,9 +16,9 @@
   --tray: #f4f4f2;
   --border: #e2e2de;
   --border-strong: #d4d4d0;
-  --dots: #ff98b1;
-  /* The app's brand pink (web's --brand), the same in both modes. */
-  --brand: #ff98b1;
+  --dots: #f29ab5;
+  /* Brand raspberry, the same in both modes. */
+  --brand: #e14b7d;
   --focus: rgb(0 96 226 / 0.7);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light dark;
@@ -34,7 +34,7 @@
     --tray: #131314;
     --border: #2a2a2e;
     --border-strong: #3a3a40;
-    --dots: #8a4557;
+    --dots: #8a3354;
     --focus: rgb(77 141 255 / 0.8);
   }
 }

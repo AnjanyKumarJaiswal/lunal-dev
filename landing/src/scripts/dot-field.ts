@@ -60,7 +60,7 @@ const fieldAt = (x: number, y: number, t: number) => {
 
 const readColor = (canvas: HTMLCanvasElement): [number, number, number] => {
   const match = getComputedStyle(canvas).color.match(/[\d.]+/g)
-  return match ? [Number(match[0]), Number(match[1]), Number(match[2])] : [255, 152, 177]
+  return match ? [Number(match[0]), Number(match[1]), Number(match[2])] : [225, 75, 125]
 }
 
 function start(canvas: HTMLCanvasElement) {
