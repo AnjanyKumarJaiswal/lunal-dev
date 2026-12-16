@@ -6,6 +6,16 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/landing/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.2 - 2026-12-16
+
+- Starting a task opens it instantly, and it's saved much faster.
+- A Usage button on the new task page shows how much of each agent's limits you've used, with slimmer usage bars on the Agents page.
+- The sandbox and agent pickers show their logos; the environment picker can manage environments.
+- Environments and sandboxes have their own icons.
+- Running threads stay in Threads instead of a separate In progress group.
+- Cleaner command suggestions, and menus no longer highlight their first row when opened with a click.
+- Lunal's brand color is now raspberry, and the app is marked Beta.
+
 ## web 0.1.0-beta.1 - 2026-12-16
 
 The first public beta of Lunal on the web.
