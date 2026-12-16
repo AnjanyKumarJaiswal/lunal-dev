@@ -399,7 +399,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
                         ? 'whole repo · has scripts'
                         : 'whole repo',
               }))}
-              action={{ label: 'Add folder…', icon: <IconAdd />, onSelect: () => setFolderDialog(true) }}
+              actions={[{ label: 'Add folder…', icon: <IconAdd />, onSelect: () => setFolderDialog(true) }]}
             />
           </div>
         )}
@@ -472,7 +472,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
                 { value: 'all', label: 'All variables', hint: String(vars.filter((row) => row.key.trim()).length) },
                 ...placeOptions.map((option) => ({ ...option, hint: String(countIn(option.value)) })),
               ]}
-              action={repoNames.length ? newFileAction : undefined}
+              actions={repoNames.length ? [newFileAction] : undefined}
             />
           </div>
           <label className={fieldClass('sm', 'flex min-w-40 flex-1 items-center gap-2')}>

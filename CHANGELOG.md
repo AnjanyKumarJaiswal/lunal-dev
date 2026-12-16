@@ -6,12 +6,9 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/landing/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
-## web 0.1.0-beta.3 - 2026-12-16
-
-- When a new version of Lunal is out, a card in the corner asks you to refresh.
-
 ## web 0.1.0-beta.2 - 2026-12-16
 
+- When a new version of Lunal is out, a card in the corner asks you to refresh.
 - Starting a task opens it instantly, and it's saved much faster.
 - A Usage button on the new task page shows how much of each agent's limits you've used, with slimmer usage bars on the Agents page.
 - The sandbox and agent pickers show their logos; the environment picker can manage environments.

@@ -1,0 +1,108 @@
+# Releases the web app when the production branch moves:
+#   1. builds core and web (stops here if either is broken),
+#   2. deploys web to Cloudflare Workers,
+#   3. waits until the live site serves this very build (its /version.json),
+#   4. only then tags web-vX.Y.Z (the version in web/package.json) and makes a
+#      GitHub release from that version's CHANGELOG.md section.
+# So a version is never tagged before it's live. Core deploys from the same
+# branch on Railway by itself.
+#
+# Needs the CLOUDFLARE_API_TOKEN (Workers edit) and CLOUDFLARE_ACCOUNT_ID
+# secrets. Optional variables: WEB_URL (default https://app.lunal.cloud) and
+# CLOUDFLARE_WORKER (the Worker's name, default lunal).
+name: Release web
+
+on:
+  push:
+    branches: [production]
+  workflow_dispatch:
+
+concurrency:
+  group: release-web
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      WEB_URL: ${{ vars.WEB_URL || 'https://app.lunal.cloud' }}
+      WORKER: ${{ vars.CLOUDFLARE_WORKER || 'lunal' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Read the version
+        id: version
+        run: |
+          version=$(node -p "require('./web/package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          tag="web-v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # A version is released once: a tag already on another commit means the version wasn't bumped.
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            if [ "$(git rev-list -n 1 "$tag")" != "$GITHUB_SHA" ]; then
+              echo "::error::$tag is already released from another commit. Bump the version in package.json first."
+              exit 1
+            fi
+            echo "already_tagged=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - run: pnpm install --frozen-lockfile --filter web... --filter core...
+      - name: Build core
+        run: pnpm --filter core build
+      - name: Build web
+        run: pnpm --filter web build
+
+      - name: Deploy web to Cloudflare
+        working-directory: web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 deploy --name "$WORKER"
+
+      - name: Wait until the site serves this build
+        run: |
+          build=$(node -p "require('./web/dist/version.json').build")
+          for attempt in $(seq 1 30); do
+            live=$(curl -fsS "$WEB_URL/version.json?t=$(date +%s)" 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).build??"")}catch{console.log("")}})')
+            if [ "$live" = "$build" ]; then
+              echo "Live: $build"
+              exit 0
+            fi
+            echo "Not live yet (serving '${live:-nothing}'), waiting…"
+            sleep 10
+          done
+          echo "::error::$WEB_URL never served build $build"
+          exit 1
+
+      - name: Tag the version
+        if: steps.version.outputs.already_tagged != 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "web v$VERSION"
+          git push origin "$TAG"
+
+      - name: Make the GitHub release
+        if: steps.version.outputs.already_tagged != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # This version's section of the changelog: from its heading to the next one.
+          awk -v head="## web $VERSION " 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          prerelease=$([[ "$VERSION" == *-* ]] && echo --prerelease || true)
+          gh release create "$TAG" --title "web v$VERSION" --notes-file notes.md $prerelease
