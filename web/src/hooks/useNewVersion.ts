@@ -5,10 +5,13 @@ const EVERY_MS = 5 * 60_000
 /**
  * The version of the app now live, once it differs from the one running here:
  * read from /version.json every few minutes and when the tab comes back. Null
- * until then, and always in dev.
+ * until then, and in dev (unless the URL has ?preview-update).
  */
 export const useNewVersion = () => {
-  const [live, setLive] = useState<string | null>(null)
+  // In dev, ?preview-update shows the card with a made-up next version, to see how it looks.
+  const [live, setLive] = useState<string | null>(() =>
+    !import.meta.env.PROD && new URLSearchParams(window.location.search).has('preview-update') ? `${__APP_VERSION__}-next` : null,
+  )
 
   useEffect(() => {
     if (!import.meta.env.PROD) return
