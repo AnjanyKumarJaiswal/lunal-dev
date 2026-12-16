@@ -36,9 +36,10 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
   const [shown, setShown] = useState(THREADS_PAGE)
   const tasks = useTasks(false, shown + 1)
   const pinned = (tasks.data ?? []).filter((t) => t.pinned)
+  // Running threads sit in the list like any other (their spinner marks them), always shown, newest first.
   const running = (tasks.data ?? []).filter((t) => !t.pinned && t.status === 'RUNNING')
   const others = (tasks.data ?? []).filter((t) => !t.pinned && t.status !== 'RUNNING')
-  const rest = others.slice(0, shown)
+  const rest = [...running, ...others.slice(0, shown)].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))
   const hasMore = others.length > shown
 
   return (
@@ -91,7 +92,6 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
         ) : (
           <>
             {pinned.length > 0 && <TaskGroup label="Pinned" tasks={pinned} />}
-            {running.length > 0 && <TaskGroup label="In progress" tasks={running} />}
             <TaskGroup label="Threads" tasks={rest} empty="No threads yet. Start one above." />
             {hasMore && (
               <button
