@@ -6,12 +6,13 @@ import Globe from './Globe.astro'
 import StarButton from './StarButton.astro'
 import JiggIcon from './JiggIcon.astro'
 import type { JiggName } from '../lib/jigg'
-import { changelog, home, nav, tryUrl } from '../data/site'
+import { changelog, home, nav, pricing, tryUrl } from '../data/site'
 
 const mobileIcons: Record<string, JiggName> = {
   [`${home}#agents`]: 'bot',
   [`${home}#features`]: 'grid',
   [`${home}#how`]: 'play',
+  [pricing]: 'tag',
   [changelog]: 'history',
   [`${home}#community`]: 'people',
 }

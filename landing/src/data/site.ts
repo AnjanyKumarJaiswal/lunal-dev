@@ -12,11 +12,29 @@ export const tryUrl = github
 // so they also work from other pages (the changelog).
 export const home = '/landing'
 export const changelog = `${home}/changelog`
+export const pricing = `${home}/pricing`
+// The core API. The pricing page reads the live Self-host price from it.
+export const api = 'https://api.lunal.cloud/api'
+
+// What the Self-host plan gives: the same list as the app's plan dialog
+// (web/src/components/billing/PlanDialog.tsx, SELF_HOST_PERKS). Keep them in step.
+export const selfHostPerks = [
+  'Unlimited tasks',
+  'Connect any coding agent',
+  'Connect any sandbox provider',
+  'Terminal, previews, computer use, etc.',
+  'Work saved and restored',
+  'Early access to new features',
+  'Free lifetime updates',
+  'Pay once',
+  'Priority support',
+]
 
 export const nav = [
   { label: 'Agents', href: `${home}#agents` },
   { label: 'Features', href: `${home}#features` },
   { label: 'How it works', href: `${home}#how` },
+  { label: 'Pricing', href: pricing },
   { label: 'Changelog', href: changelog },
   { label: 'Community', href: `${home}#community` },
 ]

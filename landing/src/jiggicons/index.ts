@@ -33,5 +33,6 @@ export { default as people } from './people';
 export { default as play } from './play';
 export { default as search } from './search';
 export { default as subtract } from './subtract';
+export { default as tag } from './tag';
 export { default as terminal } from './terminal';
 export { default as windowConsole } from './window-console';
