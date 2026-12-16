@@ -23,7 +23,6 @@ for (const el of document.querySelectorAll<HTMLElement>('[data-conveyor]')) {
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const MOVE = 600
   const DWELL = 1400
-  let hovering = false
   let visible = false
   let frame = 0
   let timer = 0
@@ -59,7 +58,7 @@ for (const el of document.querySelectorAll<HTMLElement>('[data-conveyor]')) {
 
   const schedule = () => {
     clearTimeout(timer)
-    if (visible && !hovering && !motion.matches && !frame) timer = window.setTimeout(step, DWELL)
+    if (visible && !motion.matches && !frame) timer = window.setTimeout(step, DWELL)
   }
 
   const step = () => {
@@ -99,14 +98,6 @@ for (const el of document.querySelectorAll<HTMLElement>('[data-conveyor]')) {
     schedule()
   })
   io.observe(el)
-  el.addEventListener('pointerenter', (e) => {
-    hovering = e.pointerType === 'mouse'
-    schedule()
-  })
-  el.addEventListener('pointerleave', () => {
-    hovering = false
-    schedule()
-  })
   motion.addEventListener('change', reset)
   reset()
 }
