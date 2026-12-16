@@ -34,7 +34,7 @@ What the app actually does. Where these differ from the general notes below, **t
 **Color you can change** (Appearance, kept in the browser, put on before first paint)
 - **Mode:** System, Light or Dark (next-themes). It is shown as small window previews; System is split half light, half dark.
 - **Theme** (`web/src/lib/colorTheme.ts`): each theme is five colors per mode (background, sidebar, surface, foreground, accent). Every other token (borders, `fg-*`, washes, focus, `info`) is **mixed from those five** with `color-mix`, so a theme restyles the whole app. Adding a theme means adding the five colors per mode, nothing else. Themes without a light palette are marked `darkOnly`.
-- **Brand color:** `--brand`, default pink `#FF98B1`. It is used for your own chat messages (`bg-brand/10` with a 30% brand edge) and selection rings. It applies over any theme. Use `var(--brand)` for "yours / chosen", and `--accent` / `--info` for links and focus.
+- **Brand color:** `--brand`, default raspberry `#E14B7D`. It is used for your own chat messages (`bg-brand/10` with a 30% brand edge), selection rings, and solid brand buttons. Text on a solid brand fill uses `text-on-brand` (`--on-brand`): white by default, near-black when someone picks a light brand color. It applies over any theme. Use `var(--brand)` for "yours / chosen", and `--accent` / `--info` for links and focus.
 - **New task background:** dots (in a chosen color), a picture of your own (stored in R2; shown `object-cover`, behind everything, not clickable), or plain.
 
 **Beta**

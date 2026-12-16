@@ -113,7 +113,7 @@ export function SelfHostPlan({ className }: { className?: string }) {
           type="button"
           onClick={buy}
           disabled={busy || licensed}
-          className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-brand px-4 text-[13.5px] font-semibold text-[#1a1a1a] transition-[filter,opacity] hover:brightness-105 disabled:opacity-60"
+          className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-brand px-4 text-[13.5px] font-semibold text-on-brand transition-[filter,opacity] hover:brightness-105 disabled:opacity-60"
         >
           {busy ? <Spinner className="size-4" /> : <IconCrown className="size-4" />}
           {licensed ? 'You have Self-host' : busy ? 'Opening checkout…' : 'Get Self-host'}

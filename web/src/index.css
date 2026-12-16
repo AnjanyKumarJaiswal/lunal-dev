@@ -27,7 +27,8 @@
   --text: #404040;
   --focus: rgba(0, 96, 226, 0.7);
   --accent: #4fb0fe;
-  --brand: #ff98b1;
+  --brand: #e14b7d;
+  --on-brand: #ffffff;
 
   --success: #1e8a4f;
   --success-soft: #e6f6ed;
@@ -84,7 +85,8 @@
   --text: #c8c8cc;
   --focus: rgba(77, 141, 255, 0.8);
   --accent: #4fb0fe;
-  --brand: #ff98b1;
+  --brand: #e14b7d;
+  --on-brand: #ffffff;
 
   --success: #7dcf9f;
   --success-soft: color-mix(in srgb, #5fc88a 14%, transparent);
@@ -130,6 +132,7 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --color-background: var(--background);
+  --color-on-brand: var(--on-brand);
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);
   --color-tray: var(--tray);

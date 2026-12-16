@@ -185,7 +185,7 @@ export const useColorTheme = () => useSyncExternalStore(subscribe, read)
 
 // --- Brand color: your messages and what's chosen. Its own choice, kept over any theme. ---
 
-export const DEFAULT_BRAND = '#FF98B1'
+export const DEFAULT_BRAND = '#E14B7D'
 const BRAND_KEY = 'lunal.brand'
 let brand: string | null = null
 
@@ -200,6 +200,16 @@ const readBrand = () => {
   return brand
 }
 
+// Text on a solid brand fill: white on deep colors, near-black on light ones.
+// The cut sits above the contrast midpoint so mid tones like raspberry get white.
+const onBrand = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! > 0.35 ? '#1a1a1a' : '#ffffff'
+}
+
 export const applyBrand = (color = readBrand()) => {
   let style = document.getElementById('lunal-brand')
   if (color.toLowerCase() === DEFAULT_BRAND.toLowerCase()) return style?.remove()
@@ -209,7 +219,7 @@ export const applyBrand = (color = readBrand()) => {
     document.head.appendChild(style)
   }
   // `html:root` outranks the stylesheet's :root and .dark.
-  style.textContent = `html:root{--brand:${color}}`
+  style.textContent = `html:root{--brand:${color};--on-brand:${onBrand(color)}}`
 }
 
 export const setBrand = (color: string) => {

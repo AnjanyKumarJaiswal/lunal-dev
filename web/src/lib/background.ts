@@ -16,7 +16,7 @@ export interface Background {
 }
 
 export const DOT_COLORS = [
-  { value: '#FF98B1', label: 'Pink' },
+  { value: '#E14B7D', label: 'Raspberry' },
   { value: '#0095FF', label: 'Blue' },
   { value: '#8B7CFF', label: 'Violet' },
   { value: '#3CCB7F', label: 'Green' },

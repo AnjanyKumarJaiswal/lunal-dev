@@ -331,7 +331,7 @@ function StarRepo() {
         target="_blank"
         rel="noreferrer"
         onClick={() => setStarred(true)}
-        className="mt-5 inline-flex h-9 items-stretch overflow-hidden rounded-[9px] bg-brand text-[13px] font-medium text-[#111] shadow-card transition-[filter] hover:brightness-105"
+        className="mt-5 inline-flex h-9 items-stretch overflow-hidden rounded-[9px] bg-brand text-[13px] font-medium text-on-brand shadow-card transition-[filter] hover:brightness-105"
       >
         <span className="flex items-center gap-2 px-4">
           <FaGithub className="size-4 text-[#111]" />

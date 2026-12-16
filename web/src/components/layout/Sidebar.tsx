@@ -344,7 +344,7 @@ function PlanButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="mx-2 mb-1.5 flex h-8 items-center justify-between gap-2 rounded-[6px] bg-brand px-2.5 text-[12.5px] font-medium text-[#1a1a1a] transition-[filter] hover:brightness-105"
+        className="mx-2 mb-1.5 flex h-8 items-center justify-between gap-2 rounded-[6px] bg-brand px-2.5 text-[12.5px] font-medium text-on-brand transition-[filter] hover:brightness-105"
       >
         <span className="flex items-center gap-1.5">
           <IconCrown className="size-3.5" />
