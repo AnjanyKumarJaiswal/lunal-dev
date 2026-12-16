@@ -385,14 +385,25 @@ const startRun = async (userId: string, taskId: string, chatId: string, prompt: 
     void drainQueue(taskId, chatId)
     return
   }
-  const sent = await prisma.taskMessage.create({ data: { taskId, chatId, role: 'USER', content: prompt, ...attachmentRows(attachments) } })
-  await beginRun(userId, taskId, chatId, { id: sent.id, content: prompt }, access)
+  // Saved while the run begins; the reply is only written after it, so it comes after it.
+  const sent = prisma.taskMessage
+    .create({ data: { taskId, chatId, role: 'USER', content: prompt, ...attachmentRows(attachments) }, select: { id: true } })
+    .then(({ id }) => ({ id, content: prompt }))
+  await beginRun(userId, taskId, chatId, sent, access)
 }
 
 /** For a chat already claimed (RUNNING): the placeholder reply, and the run set up in the background. */
-const beginRun = async (userId: string, taskId: string, chatId: string, prompt: { id: string; content: string }, access: AccessMode) => {
-  // A follow-up in a chat the agent already has: it just thinks. Only a first message really starts things.
-  const [, chat] = await Promise.all([
+const beginRun = async (
+  userId: string,
+  taskId: string,
+  chatId: string,
+  sending: { id: string; content: string } | Promise<{ id: string; content: string }>,
+  access: AccessMode,
+) => {
+  // The prompt (maybe still being saved), the task marked running, and whether the agent has the
+  // chat already, together. A follow-up in a chat the agent has just thinks; a first message starts things.
+  const [prompt, , chat] = await Promise.all([
+    sending,
     prisma.task.update({ where: { id: taskId }, data: { status: 'RUNNING' } }),
     prisma.taskChat.findUnique({ where: { id: chatId }, select: { agentSessionId: true } }),
   ])
@@ -671,13 +682,19 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
     if (!chat.title) void prisma.taskChat.update({ where: { id: chatId }, data: { title: autoTitle } }).catch(() => {})
     const nameIt = nameTask || nameChat
     // Earlier messages that never reached the agent (missed) go with this one, so "try again" knows what to try.
-    const parts = await Promise.all([...missed, promptMessage].map((message) => promptFiles(userId, sandbox.id, message.id)))
-    const files = { images: parts.flatMap((part) => part.images), paths: parts.flatMap((part) => part.paths) }
     const asked = missed.length
       ? `Earlier messages in this chat didn't reach you (the sandbox failed to start), oldest first:\n\n${missed
           .map((message) => `<earlier-message>\n${message.content}\n</earlier-message>`)
           .join('\n\n')}\n\nThe new message:\n\n${prompt}`
       : prompt
+    // Their files are written into the sandbox while the agent is readied.
+    const message = Promise.all([...missed, promptMessage].map((sent) => promptFiles(userId, sandbox.id, sent.id))).then((parts) => {
+      const paths = parts.flatMap((part) => part.paths)
+      return {
+        prompt: paths.length ? `${asked}\n\nAttached files:\n${paths.map((path) => `- ${path}`).join('\n')}` : asked,
+        images: parts.flatMap((part) => part.images),
+      }
+    })
     await startAgentRun({
       userId,
       taskId,
@@ -688,8 +705,7 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
       cwd: sandbox.repoPath ?? '/home/user',
       agentCredentialId,
       sessionId: chat.agentSessionId,
-      prompt: files.paths.length ? `${asked}\n\nAttached files:\n${files.paths.map((path) => `- ${path}`).join('\n')}` : asked,
-      images: files.images,
+      message,
       model,
       effort: chat.agentCredentialId ? chat.effort : (chat.effort ?? task.effort),
       access,

@@ -246,9 +246,11 @@ export interface StartAgentInput {
   cwd: string
   agentCredentialId: string
   sessionId: string | null
-  prompt: string
-  /** Pictures sent with the prompt. */
-  images?: { mime: string; base64: string }[]
+  /**
+   * The prompt and the pictures sent with it. May still be on its way (its
+   * files being written into the sandbox): the agent is readied meanwhile.
+   */
+  message: Promise<{ prompt: string; images?: { mime: string; base64: string }[] }>
   model: string | null
   effort: string | null
   access: AccessMode
@@ -305,6 +307,8 @@ const installedIn = new Set<string>()
 
 /** Starts the agent on the prompt in the chat's sandbox. Its run then carries on by itself. */
 export const startAgentRun = async (input: StartAgentInput) => {
+  // Failing here is handled where it's awaited, below.
+  input.message.catch(() => {})
   const credential = await getCredential(input.userId, input.agentCredentialId, 'AGENT')
   const agent = requireAgent(credential.provider)
   const { runtime } = agent
@@ -330,7 +334,8 @@ export const startAgentRun = async (input: StartAgentInput) => {
   installedIn.add(installedKey)
 
   // A follow-up goes to the agent already running in the chat: no "Starting" for that.
-  await input.setPhase(input.sessionId ? 'Thinking' : `Starting ${agent.info.name}`)
+  const phased = input.setPhase(input.sessionId ? 'Thinking' : `Starting ${agent.info.name}`)
+  phased.catch(() => {})
   const runId = input.messageId
   const startedAt = Date.now()
   // Tracked first, so no event can come before we listen.
@@ -345,8 +350,12 @@ export const startAgentRun = async (input: StartAgentInput) => {
     startedAt,
     onEnd: input.onEnd,
   })
-  const history = input.sessionId && HISTORY_FALLBACK.has(runtime.kind) ? await chatHistory(input.chatId, input.messageId) : undefined
   try {
+    const [history, message] = await Promise.all([
+      input.sessionId && HISTORY_FALLBACK.has(runtime.kind) ? chatHistory(input.chatId, input.messageId) : undefined,
+      input.message,
+      phased,
+    ])
     if (input.cancelled?.()) throw new HttpError(409, 'stopped', 'Stopped.')
     await startWhenFree(() => callSandbox(input.userId, input.sandboxId, 'agent.start', {
       chatId: input.chatId,
@@ -357,7 +366,7 @@ export const startAgentRun = async (input: StartAgentInput) => {
       sessionId: input.sessionId ?? undefined,
       history,
       prompt: {
-        parts: [{ kind: 'text', text: input.prompt }, ...(input.images ?? []).map((image) => ({ kind: 'image' as const, ...image }))],
+        parts: [{ kind: 'text', text: message.prompt }, ...(message.images ?? []).map((image) => ({ kind: 'image' as const, ...image }))],
         model: input.model ?? undefined,
         effort: input.effort ?? undefined,
         access: input.access,
