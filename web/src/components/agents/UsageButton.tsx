@@ -1,29 +1,9 @@
 import { Link } from 'react-router-dom'
-import type { LimitWindow } from '@lunal/shared'
 import AgentLogo from '@/components/agents/AgentLogo'
-import { limitsAge, planName, resetIn } from '@/components/agents/AgentLimits'
+import { WindowRow, limitsAge, planName } from '@/components/agents/AgentLimits'
 import { cx } from '@/components/ui/cx'
 import { useHarnesses } from '@/hooks/useHarnesses'
 import { IconArrowRight, IconGauge } from '@/icons'
-
-const barTone = (used: number) => (used >= 95 ? 'bg-danger' : used >= 80 ? 'bg-warning' : 'bg-foreground/70')
-const textTone = (used: number) => (used >= 95 ? 'text-danger' : used >= 80 ? 'text-warning' : 'text-fg-muted')
-
-/** One limit as a line: its name, a thin bar, the percent, and when it starts over. */
-function WindowRow({ window }: { window: LimitWindow }) {
-  const used = Math.round(window.usedPercent)
-  return (
-    <div className="grid grid-cols-[4.5rem_1fr_2.5rem] items-center gap-2.5 text-[12px]">
-      <span className="truncate text-fg-subtle" title={window.resetsAt !== undefined ? `Resets ${resetIn(window.resetsAt)}` : undefined}>
-        {window.label}
-      </span>
-      <div className="h-1 overflow-hidden rounded-full bg-wash-strong">
-        <div className={cx('h-full rounded-full', barTone(used))} style={{ width: `${Math.max(used, 1.5)}%` }} />
-      </div>
-      <span className={cx('text-right font-medium tabular-nums', textTone(used))}>{used}%</span>
-    </div>
-  )
-}
 
 /**
  * A quiet pill that shows, on hover or focus, how much of each connected agent
@@ -69,7 +49,7 @@ export default function UsageButton({ className }: { className?: string }) {
                   {limits?.windows.length ? (
                     <div className="flex flex-col gap-1.5">
                       {limits.windows.map((window) => (
-                        <WindowRow key={window.id} window={window} />
+                        <WindowRow key={window.id} window={window} compact />
                       ))}
                     </div>
                   ) : (

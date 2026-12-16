@@ -13,8 +13,8 @@ export const resetIn = (at: number, now = Date.now()) => {
   return days < 7 ? `in ${days}d ${hours % 24}h` : new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
-const tone = (used: number) => (used >= 95 ? 'bg-danger' : used >= 80 ? 'bg-warning' : 'bg-foreground/70')
-const textTone = (used: number) => (used >= 95 ? 'text-danger' : used >= 80 ? 'text-warning' : 'text-foreground')
+const barTone = (used: number) => (used >= 95 ? 'bg-danger' : used >= 80 ? 'bg-warning' : 'bg-foreground/70')
+const textTone = (used: number) => (used >= 95 ? 'text-danger' : used >= 80 ? 'text-warning' : 'text-fg-muted')
 
 /** "free" → "Free", "plus" → "Plus", "copilot_pro" → "Copilot pro". */
 export const planName = (plan: string) => (plan[0]!.toUpperCase() + plan.slice(1)).replaceAll('_', ' ')
@@ -25,34 +25,41 @@ export const limitsAge = (limits: Limits) => {
   return age === 'now' ? 'just now' : `${age} ago`
 }
 
-/** One limit: its name, how much is used, a bar, and when it starts over. */
-function Window({ window }: { window: LimitWindow }) {
+/**
+ * One limit as a line: its name, a thin bar, the percent, then when it starts
+ * over (or, `compact`, that only on hover).
+ */
+export function WindowRow({ window, compact = false }: { window: LimitWindow; compact?: boolean }) {
   const used = Math.round(window.usedPercent)
+  const reset = window.resetsAt !== undefined ? `Resets ${resetIn(window.resetsAt)}` : undefined
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-2 rounded-[8px] bg-wash p-3">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="truncate text-[12.5px] font-medium text-fg-muted">{window.label}</span>
-        <span className={cx('text-[15px] font-semibold tracking-[-0.01em] tabular-nums', textTone(used))}>{used}%</span>
-      </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-wash-strong">
-        <div className={cx('h-full rounded-full transition-[width] duration-500', tone(used))} style={{ width: `${Math.max(used, 1.5)}%` }} />
-      </div>
-      <span className="text-[11.5px] text-fg-faint tabular-nums">
-        {window.resetsAt !== undefined ? `Resets ${resetIn(window.resetsAt)}` : 'Used'}
+    <div
+      className={cx(
+        'grid items-center gap-2.5 text-[12px]',
+        compact ? 'grid-cols-[4.5rem_1fr_2.5rem]' : 'grid-cols-[4.5rem_1fr_2.5rem] sm:grid-cols-[5.5rem_1fr_2.5rem_7.5rem] sm:gap-3',
+      )}
+    >
+      <span className="truncate text-fg-subtle" title={compact ? reset : undefined}>
+        {window.label}
       </span>
+      <div className="h-1 overflow-hidden rounded-full bg-wash-strong">
+        <div className={cx('h-full rounded-full transition-[width] duration-500', barTone(used))} style={{ width: `${Math.max(used, 1.5)}%` }} />
+      </div>
+      <span className={cx('text-right font-medium tabular-nums', textTone(used))}>{used}%</span>
+      {!compact && <span className="hidden truncate text-right text-fg-faint tabular-nums sm:inline">{reset ?? ''}</span>}
     </div>
   )
 }
 
-/** An agent account's usage limits: a tile per window, side by side and sharing the full width, then credits and any block. */
+/** An agent account's usage limits: a line per window, then credits and any block. */
 export default function AgentLimits({ limits, className }: { limits: Limits; className?: string }) {
   if (!limits.windows.length && !limits.credits) return null
   return (
     <div className={cx('flex flex-col gap-2', className)}>
       {limits.windows.length > 0 && (
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex flex-col gap-1.5">
           {limits.windows.map((window) => (
-            <Window key={window.id} window={window} />
+            <WindowRow key={window.id} window={window} />
           ))}
         </div>
       )}

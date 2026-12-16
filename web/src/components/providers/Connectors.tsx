@@ -261,7 +261,7 @@ function KeyRow({
           </MenuItem>
         </Menu>
       </div>
-      {limits && <AgentLimits limits={limits} className="mt-2" />}
+      {limits && <AgentLimits limits={limits} className="mt-2.5 pl-4" />}
       <Dialog
         open={!!revealed}
         onClose={() => setRevealed(null)}
