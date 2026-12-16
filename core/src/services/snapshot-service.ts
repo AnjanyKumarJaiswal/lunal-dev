@@ -96,7 +96,7 @@ const REBUILT = [
   '.serverless', '.git',
 ]
 /** Files outside git larger than this aren't saved. */
-const EXTRA_MAX_KB = 5 * 1024
+const EXTRA_MAX_KB = 50 * 1024
 /** At most this many files outside git are saved. */
 const EXTRA_MAX_FILES = 50_000
 /** An agent folder bigger than this isn't saved (something's install, not a conversation). */
