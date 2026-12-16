@@ -16,9 +16,10 @@ export const pricing = `${home}/pricing`
 // The core API. The pricing page reads the live Self-host price from it.
 export const api = 'https://api.lunal.cloud/api'
 
-// The Self-host price the page is built with, in cents (Polar's current
-// price). The page swaps in the live one, with any launch discount, from the API.
-export const selfHostPrice = { amount: 499, currency: 'usd', original: 0 }
+// The Self-host price the page is built with, in cents: the charged price
+// (Polar's) and the crossed-out one (the database's selfhost.originalCents).
+// The page swaps in the live pair from the API when it answers.
+export const selfHostPrice = { amount: 499, currency: 'usd', original: 4999 }
 
 // What the Self-host plan gives: the same list as the app's plan dialog
 // (web/src/components/billing/PlanDialog.tsx, SELF_HOST_PERKS). Keep them in step.
