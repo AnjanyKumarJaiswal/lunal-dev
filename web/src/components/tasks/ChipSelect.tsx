@@ -43,7 +43,7 @@ export default function ChipSelect<T extends string>({
   /** The field variant at 32px, beside small buttons. */
   small?: boolean
   placeholder?: string
-  /** Last rows that do something else, like "New environment…". */
+  /** Last rows that do something else, like "New environment". */
   actions?: { label: string; icon?: ReactNode; onSelect: () => void }[]
 }) {
   const [query, setQuery] = useState('')

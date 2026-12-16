@@ -146,7 +146,7 @@ export default function NewTaskPage() {
   }
 
   const environmentActions = [
-    { label: 'New environment…', icon: <IconAdd />, onSelect: () => navigate('/environments/new') },
+    { label: 'New environment', icon: <IconAdd />, onSelect: () => navigate('/environments/new') },
     { label: 'Manage environments', icon: <IconSettings />, onSelect: () => navigate('/environments') },
   ]
 
