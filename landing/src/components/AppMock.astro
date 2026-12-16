@@ -83,6 +83,15 @@ function renderTree(node: TreeNode, depth: number): string {
   return `<li><button type="button" data-file="${node.path}" style="--depth: ${depth}"><span class="spacer"></span>${svg('document')}<span class="title">${escapeHtml(node.name)}</span>${node.changed ? '<span class="badge">M</span>' : ''}</button></li>`
 }
 
+// How long a chat's turn took, made up from its token count.
+const took = (usage?: string) => {
+  const seconds = Math.round(parseFloat(usage ?? '20') * 2.3)
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+}
+const stepsOf = (usage?: string) => Math.max(3, Math.round(parseFloat(usage ?? '20') / 7))
+const running = threads.filter((thread) => !thread.when)
+const done = threads.filter((thread) => thread.when)
+
 // JSON for the script, safe inside <script type="application/json">.
 const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
 ---
@@ -99,7 +108,7 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
   <!-- The app's own sidebar -->
   <aside class="sidebar">
     <div class="brand">
-      <button type="button" class="brand-link" data-nav="new"><img src="/logo-128.png" alt="" width="22" height="22" />Lunal</button>
+      <button type="button" class="brand-link" data-nav="new"><img src="/logo-128.png" alt="" width="24" height="24" />Lunal<span class="beta">Beta</span></button>
       <button type="button" class="icon-btn" data-collapse aria-label="Hide sidebar"><JiggIcon name="panelLeftContract" class="ico" /></button>
     </div>
     <nav class="nav" aria-label="App">
@@ -112,27 +121,44 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
         ))
       }
     </nav>
-    <h3 class="group">Threads</h3>
-    <ul class="threads" data-threads>
-      {
-        threads.map((thread, index) => (
-          <li>
-            <button type="button" class:list={['row', 'thread', { on: index === 0 }]} data-thread={thread.id}>
-              <span class="title">{thread.title}</span>
-              {thread.when ? <span class="when">{thread.when}</span> : <span class="live" title="Running" />}
-            </button>
-          </li>
-        ))
-      }
-    </ul>
+    <div class="groups" data-threads>
+      <section>
+        <h3 class="group">In progress</h3>
+        <ul class="threads" data-running>
+          {
+            running.map((thread, index) => (
+              <li>
+                <button type="button" class:list={['row', 'thread', { on: index === 0 }]} data-thread={thread.id}>
+                  <span class="spin" />
+                  <span class="title">{thread.title}</span>
+                </button>
+              </li>
+            ))
+          }
+        </ul>
+      </section>
+      <section>
+        <h3 class="group">Threads</h3>
+        <ul class="threads">
+          {
+            done.map((thread) => (
+              <li>
+                <button type="button" class="row thread" data-thread={thread.id}>
+                  <span class="title">{thread.title}</span>
+                  <span class="when">{thread.when}</span>
+                </button>
+              </li>
+            ))
+          }
+        </ul>
+      </section>
+    </div>
     <div class="account">
-      <img class="avatar" src="/avatars/gruz.jpg" alt="" width="28" height="28" />
-      <span class="who">
-        <span class="name">Gruz</span>
-        <span class="handle">@damnGruz</span>
-      </span>
-      <button type="button" class="icon-btn" aria-label="Account"><JiggIcon name="chevronUpDown" class="ico" /></button>
-      <button type="button" class="icon-btn" aria-label="Feedback"><JiggIcon name="chatEmpty" class="ico" /></button>
+      <button type="button" class="user">
+        <img class="avatar" src="/avatars/gruz.jpg" alt="" width="28" height="28" />
+        <span class="title">Gruz</span>
+        <svg class="ico updown" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('chevronUpDown')} />
+      </button>
     </div>
   </aside>
 
@@ -192,17 +218,27 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
                       <p>{chat.ask}</p>
                     </li>
                     <li class="agent">
+                      <p class="meta">
+                        {chat.running ? (
+                          <>
+                            <span>{took(chat.usage)}</span>
+                            <span class="shimmer" set:html={chat.running} />
+                          </>
+                        ) : (
+                          <span class="meta-btn">
+                            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('chevronRight')} />
+                            Worked for {took(chat.usage)}
+                            <span class="faint">·</span>
+                            {stepsOf(chat.usage)} steps
+                          </span>
+                        )}
+                        <span class="rule" />
+                      </p>
                       <div class="answer" set:html={chat.answer} />
-                      {chat.running && (
-                        <p class="working">
-                          <span class="spin" />
-                          <span class="shimmer" set:html={chat.running} />
-                        </p>
-                      )}
-                      {chat.usage && (
-                        <p class="usage">
-                          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('copy')} />
-                          {chat.usage}
+                      {!chat.running && (
+                        <p class="actions">
+                          <button type="button" class="icon-btn" aria-label="Copy reply"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('copy')} /></button>
+                          <button type="button" class="ghost"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('terminal')} />Output</button>
                         </p>
                       )}
                     </li>
@@ -297,13 +333,14 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
       <!-- The composer, shared by chats and New task -->
       <form class="composer" data-composer>
         <div class="composer-box">
-          <textarea rows="1" data-input placeholder="Ask for a follow-up… Type / for commands, @ for files" aria-label="Message"></textarea>
+          <textarea rows="1" data-input placeholder="The agent is working. Queue a message…" aria-label="Message"></textarea>
           <div class="composer-row">
+            <button type="button" class="plus-btn" aria-label="Add files"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('add')} /></button>
             <div class="menu-wrap">
               <button type="button" class="chip" data-menu="agent" aria-haspopup="menu" aria-expanded="false">
                 <span data-agent-mark><AgentMark mark={mark('Claude Code')} size={14} /></span>
-                <span data-agent-name>Claude Code</span>
-                <span class="dim" data-effort>Medium</span>
+                <span data-agent-name>Opus</span>
+                <span class="dim" data-effort>High</span>
                 <svg class="ico caret" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('chevronDown')} />
               </button>
               <div class="menu" data-menu-list="agent" role="menu" hidden>
@@ -318,7 +355,7 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
                 }
                 <p class="menu-label">Effort</p>
                 {
-                  ['Low', 'Medium', 'High'].map((effort) => (
+                  ['Low', 'Medium', 'High', 'Max'].map((effort) => (
                     <button type="button" role="menuitemradio" class="menu-item" data-pick-effort={effort}>
                       {effort}
                     </button>
@@ -334,16 +371,16 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
               </button>
               <div class="menu" data-menu-list="access" role="menu" hidden>
                 {
-                  ['Read only', 'Ask before edits', 'Full access'].map((access) => (
+                  [['Full access', 'never asks'], ['Ask first', 'before commands and edits'], ['Plan only', 'reads, changes nothing']].map(([access, hint]) => (
                     <button type="button" role="menuitemradio" class="menu-item" data-pick-access={access}>
-                      {access}
+                      {access}<span class="hint">{hint}</span>
                     </button>
                   ))
                 }
               </div>
             </div>
             <button type="submit" class="send" data-send aria-label="Send" disabled>
-              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('arrowUp')} />
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('chevronUp')} />
             </button>
           </div>
         </div>
@@ -425,7 +462,7 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
       openFiles: [] as string[],
       activeFile: '',
       agent: 'Claude Code',
-      effort: 'Medium',
+      effort: 'High',
       access: 'Full access',
     }
     for (const tab of $$('[data-tab]')) if (!state.chatOf[tab.dataset.of!]) state.chatOf[tab.dataset.of!] = tab.dataset.tab!
@@ -440,7 +477,7 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
       for (const row of $$('[data-nav]')) row.classList.toggle('on', row.dataset.nav === page && row.classList.contains('row'))
       for (const row of $$('[data-thread]')) row.classList.toggle('on', page === 'task' && row.dataset.thread === state.thread)
       $('[data-composer]').hidden = page !== 'task' && page !== 'new'
-      input.placeholder = page === 'new' ? 'Describe a task… it runs in its own cloud sandbox' : 'Ask for a follow-up… Type / for commands, @ for files'
+      input.placeholder = page === 'new' ? 'Describe a task… it runs in its own cloud sandbox' : 'The agent is working. Queue a message…'
       if (page === 'task') setView(app.dataset.view!)
     }
 
@@ -522,12 +559,12 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
       you.innerHTML = `<p>${escape(text)}</p>`
       const agent = document.createElement('li')
       agent.className = 'agent'
-      agent.innerHTML = `<p class="working"><span class="spin"></span><span class="shimmer">Thinking</span></p>`
+      agent.innerHTML = `<p class="meta"><span>0s</span><span class="shimmer">Thinking</span><span class="rule"></span></p><div class="skeleton"><span></span><span></span></div>`
       log.append(you, agent)
       const scroll = log.parentElement!
       scroll.scrollTo({ top: scroll.scrollHeight, behavior: 'smooth' })
       setTimeout(() => {
-        agent.innerHTML = `<div class="answer"><p>This is a preview with demo data, so I can't touch a real repo here. In Lunal, <strong>${escape(state.agent)}</strong> would pick this up in its own cloud sandbox, on your own subscription, and you could close the tab while it works.</p><p><a href="https://github.com/rinkitadhana/lunal" target="_blank" rel="noopener">Try Lunal for real →</a></p></div>`
+        agent.innerHTML = `<p class="meta"><span class="meta-btn">Worked for 2s</span><span class="rule"></span></p><div class="answer"><p>This is a preview with demo data, so I can't touch a real repo here. In Lunal, <strong>${escape(state.agent)}</strong> would pick this up in its own cloud sandbox, on your own subscription, and you could close the tab while it works.</p><p><a href="https://github.com/rinkitadhana/lunal" target="_blank" rel="noopener">Try Lunal for real →</a></p></div>`
         scroll.scrollTo({ top: scroll.scrollHeight, behavior: 'smooth' })
       }, 1400)
     }
@@ -536,9 +573,9 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
       const id = `t${Date.now()}`
       const title = text.length > 42 ? `${text.slice(0, 40).trimEnd()}…` : text
       const li = document.createElement('li')
-      li.innerHTML = `<button type="button" class="row thread" data-thread="${id}"><span class="title"></span><span class="live" title="Running"></span></button>`
+      li.innerHTML = `<button type="button" class="row thread" data-thread="${id}"><span class="spin"></span><span class="title"></span></button>`
       li.querySelector('.title')!.textContent = title
-      $('[data-threads]').prepend(li)
+      $('[data-running]').prepend(li)
       const chat = addChat(id, title, text)
       state.chatOf[id] = chat
       showThread(id)
@@ -782,7 +819,7 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
       const pickAgent = hit('[data-pick-agent]')
       if (pickAgent) {
         state.agent = pickAgent.dataset.pickAgent!
-        $('[data-agent-name]').textContent = state.agent
+        $('[data-agent-name]').textContent = ({ 'Claude Code': 'Opus', Codex: 'GPT-5', Gemini: 'Gemini Pro' } as Rec)[state.agent] ?? 'Default model'
         $('[data-agent-mark]').replaceChildren(agentMark(state.agent))
         syncMenus()
         return closeMenus()
@@ -829,8 +866,10 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
     --a-surface: #ffffff;
     --a-tray: #f0f0f0;
     --a-fg: #171717;
+    --a-text: #404040;
     --a-muted: #737373;
     --a-subtle: #8f8f8f;
+    --a-faint: #b5b5b5;
     --a-border: #e6e6e8;
     --a-border-strong: #d4d4d8;
     --a-wash: rgba(0, 0, 0, 0.04);
@@ -844,10 +883,13 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
     --a-card: 0 0 0 0.5px var(--a-border), 0 1px 2px rgb(0 0 0 / 0.04);
     --a-pop: 0 0 0 0.5px var(--a-border-strong), 0 12px 32px -8px rgb(0 0 0 / 0.22);
 
+    /* Laid out at the app's real size, then drawn at 80% so it reads as a
+       screenshot of a laptop window. */
+    zoom: 0.8;
     display: flex;
-    height: 46rem;
+    height: 900px;
     overflow: hidden;
-    border-radius: 1.125rem;
+    border-radius: 1.375rem;
     background: var(--a-window);
     box-shadow:
       0 0 0 0.5px var(--border-strong),
@@ -865,8 +907,10 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
       --a-surface: #19191b;
       --a-tray: #0c0c0d;
       --a-fg: #ededed;
+      --a-text: #c8c8cc;
       --a-muted: #a1a1a6;
       --a-subtle: #8b8b92;
+      --a-faint: #5c5c63;
       --a-border: #2a2a2e;
       --a-border-strong: #3a3a40;
       --a-wash: rgba(255, 255, 255, 0.05);
@@ -940,42 +984,64 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
     display: flex;
     flex: none;
     flex-direction: column;
-    width: 15rem;
+    width: 16rem;
     min-height: 0;
-    padding: 0.5rem 0.5rem 0.625rem;
     transition:
       margin 300ms var(--ease),
       opacity 200ms;
   }
+
   [data-preview]:not([data-sidebar-open]) .sidebar {
-    margin-left: -15rem;
+    margin-left: -16rem;
     opacity: 0;
     pointer-events: none;
   }
   [data-preview] .brand {
     display: flex;
+    flex: none;
     align-items: center;
     height: 3rem;
-    padding: 0 0.25rem 0 0.375rem;
+    margin-top: 0.5rem;
+    padding: 0 0.5rem 0 0.875rem;
   }
+
   [data-preview] .brand-link {
     display: flex;
     flex: 1;
     align-items: center;
     gap: 0.5rem;
+    height: 2rem;
+    padding: 0 2px;
     font-size: 15px;
     font-weight: 600;
     letter-spacing: -0.015em;
   }
+
   [data-preview] .brand-link img {
-    border-radius: 4px;
+    width: 24px;
+    height: 24px;
+    border-radius: 2px;
+  }
+  [data-preview] .beta {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--a-wash-strong);
+    color: var(--a-muted);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: normal;
+    line-height: 1;
   }
   [data-preview] .nav {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    margin: 0.5rem 0 1rem;
+    padding: 0.5rem 0.5rem 0;
   }
+
   [data-preview] .row {
     display: flex;
     align-items: center;
@@ -1016,12 +1082,30 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
     font-size: 12.5px;
     font-weight: 600;
   }
+  [data-preview] .groups {
+    flex: 1;
+    min-height: 0;
+    margin-top: 1.25rem;
+    padding: 0 0.5rem 1rem;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
+  }
+  [data-preview] .groups section {
+    margin-bottom: 1rem;
+  }
   [data-preview] .threads {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    min-height: 0;
-    overflow: hidden;
+  }
+  [data-preview] .thread {
+    gap: 0.5rem;
+  }
+  [data-preview] .thread .spin {
+    width: 14px;
+    height: 14px;
+    margin: 0 1px;
   }
   [data-preview] .title {
     flex: 1;
@@ -1031,8 +1115,11 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
     white-space: nowrap;
   }
   [data-preview] .when {
-    color: var(--a-subtle);
+    color: var(--a-faint);
     font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-preview] .thread {
     font-weight: 400;
   }
   [data-preview] .live {
@@ -1053,18 +1140,38 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
     animation: preview-ping 1.6s var(--ease) infinite;
   }
   [data-preview] .account {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-top: auto;
-    padding: 0.625rem 0.25rem 0 0.375rem;
+    flex: none;
+    padding: 0.5rem;
   }
+
   [data-preview] .avatar {
     flex: none;
     width: 28px;
     height: 28px;
-    border-radius: 8px;
+    border-radius: 6px;
     object-fit: cover;
+    box-shadow: 0 0 0 0.5px var(--a-border);
+  }
+
+  [data-preview] .user {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    height: 2.5rem;
+    padding: 0 0.375rem;
+    border-radius: 6px;
+    font-size: 13.5px;
+    font-weight: 500;
+    transition: background-color 150ms;
+  }
+  [data-preview] .user:hover {
+    background: var(--a-wash);
+  }
+  [data-preview] .updown {
+    width: 14px;
+    height: 14px;
+    color: var(--a-subtle);
   }
   [data-preview] .who {
     display: flex;
@@ -1259,22 +1366,24 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
   [data-preview] .log {
     display: flex;
     flex-direction: column;
-    gap: 2rem;
-    max-width: 36rem;
+    gap: 2.5rem;
+    max-width: 48rem;
     margin: 0 auto;
-    padding: 1.5rem 1.5rem 1rem;
+    padding: 2rem 1rem 2.5rem;
   }
+
   [data-preview] .you {
     display: flex;
     justify-content: flex-end;
   }
   [data-preview] .you p {
     max-width: 85%;
-    padding: 0.5rem 0.875rem;
+    padding: 0.625rem 1rem;
     border-radius: 14px 14px 6px 14px;
     background: color-mix(in srgb, var(--a-brand) 10%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a-brand) 30%, transparent);
-    font-size: 14px;
+    font-size: 14.5px;
+    line-height: 24px;
     overflow-wrap: anywhere;
   }
   [data-preview] .hello {
@@ -1282,51 +1391,140 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
     color: var(--a-subtle);
     text-align: center;
   }
-  [data-preview] .answer p {
-    margin: 0 0 0.75rem;
+  [data-preview] .answer {
+    color: var(--a-text);
+    font-size: 14.5px;
+    line-height: 24px;
+  }
+  [data-preview] .answer > * + * {
+    margin-top: 0.75em;
+  }
+  [data-preview] .answer > * {
+    margin-bottom: 0;
   }
   [data-preview] .answer .faded {
     color: var(--a-muted);
   }
   [data-preview] .answer h4 {
-    margin: 1.125rem 0 0.5rem;
-    font-size: 14.5px;
+    margin: 1.4em 0 0;
+    color: var(--a-fg);
+    font-size: 1em;
     font-weight: 600;
+    letter-spacing: -0.01em;
   }
   [data-preview] .answer h4:first-child {
     margin-top: 0;
   }
   [data-preview] .answer ul {
-    display: grid;
-    gap: 0.375rem;
-    margin: 0 0 0.75rem;
+    padding-left: 1.25em;
+    list-style: disc;
   }
-  [data-preview] .answer li {
-    position: relative;
-    padding-left: 1rem;
+  [data-preview] .answer li + li {
+    margin-top: 0.3em;
   }
-  [data-preview] .answer li::before {
-    content: '';
-    position: absolute;
-    top: 0.62em;
-    left: 0.25rem;
-    width: 4px;
-    height: 4px;
-    border-radius: 50%;
-    background: var(--a-subtle);
+  [data-preview] .answer li::marker {
+    color: var(--a-faint);
   }
   [data-preview] .answer a {
     color: var(--a-fg);
     text-decoration: underline;
     text-decoration-color: var(--a-border-strong);
-    text-underline-offset: 0.18em;
+    text-underline-offset: 3px;
     cursor: pointer;
   }
   [data-preview] .answer a:hover {
     text-decoration-color: var(--a-fg);
   }
   [data-preview] .answer strong {
+    color: var(--a-fg);
     font-weight: 600;
+  }
+  [data-preview] .answer code {
+    color: var(--a-fg);
+  }
+  [data-preview] .meta {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+    color: var(--a-subtle);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-preview] .meta .shimmer {
+    font-weight: 500;
+  }
+  [data-preview] .meta-btn {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    margin-left: -6px;
+    padding: 0 8px 0 4px;
+    border-radius: 6px;
+    font-weight: 500;
+  }
+  [data-preview] .meta-btn .ico {
+    width: 14px;
+    height: 14px;
+  }
+  [data-preview] .faint {
+    color: var(--a-faint);
+  }
+  [data-preview] .rule {
+    flex: 1;
+    height: 1px;
+    background: var(--a-border);
+  }
+  [data-preview] .actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 30px;
+    margin: 0.5rem 0 0 -6px;
+    opacity: 0.6;
+    transition: opacity 150ms;
+  }
+  [data-preview] .agent:hover .actions {
+    opacity: 1;
+  }
+  [data-preview] .actions .ico {
+    width: 15px;
+    height: 15px;
+  }
+  [data-preview] .ghost {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 8px;
+    color: var(--a-muted);
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  [data-preview] .ghost:hover {
+    background: var(--a-wash);
+    color: var(--a-fg);
+  }
+  [data-preview] .ghost .ico {
+    width: 14px;
+    height: 14px;
+  }
+  [data-preview] .skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 4px;
+  }
+  [data-preview] .skeleton span {
+    width: 75%;
+    height: 12px;
+    border-radius: 6px;
+    background: var(--a-tray);
+  }
+  [data-preview] .skeleton span + span {
+    width: 50%;
   }
   [data-preview] code {
     padding: 0.05em 0.35em;
@@ -1382,13 +1580,14 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
 
   /* Composer: a tray around a raised card, like the app */
   [data-preview] .composer {
-    width: calc(100% - 3rem);
-    max-width: 36rem;
+    width: calc(100% - 2rem);
+    max-width: 47rem;
     margin: 0 auto 1rem;
     padding: 4px;
     border-radius: 16px;
     background: var(--a-tray);
   }
+
   [data-preview][data-page='new'] .composer {
     position: absolute;
     top: 44%;
@@ -1397,7 +1596,7 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
     transform: translateX(-50%);
   }
   [data-preview] .composer-box {
-    border-radius: 13px;
+    border-radius: 1rem;
     background: var(--a-surface);
     box-shadow: var(--a-card);
     transition: box-shadow 150ms;
@@ -1410,18 +1609,18 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
   [data-preview] textarea {
     display: block;
     width: 100%;
-    padding: 0.75rem 0.875rem 0.375rem;
+    padding: 14px 16px 8px;
     border: 0;
     background: none;
     color: inherit;
     font: inherit;
-    font-size: 14px;
-    line-height: 1.5;
+    font-size: 15px;
+    line-height: 24px;
     resize: none;
     outline: none;
   }
   [data-preview] textarea::placeholder {
-    color: var(--a-subtle);
+    color: var(--a-faint);
   }
   [data-preview] textarea:focus-visible {
     outline: none;
@@ -1429,27 +1628,49 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
   [data-preview] .composer-row {
     display: flex;
     align-items: center;
-    gap: 2px;
-    padding: 0 0.5rem 0.5rem 0.375rem;
+    gap: 4px;
+    padding: 0 8px 8px;
   }
+
   [data-preview] .menu-wrap {
     position: relative;
+  }
+  [data-preview] .plus-btn {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    color: var(--a-muted);
+  }
+  [data-preview] .plus-btn:hover {
+    background: var(--a-wash);
+    color: var(--a-fg);
   }
   [data-preview] .chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 6px;
     height: 28px;
-    padding: 0 0.5rem;
+    padding: 0 8px;
     border-radius: 8px;
-    font-size: 13px;
+    color: var(--a-muted);
+    font-size: 12.5px;
     font-weight: 500;
     white-space: nowrap;
-    transition: background-color 150ms;
+    transition:
+      background-color 150ms,
+      color 150ms;
   }
+
   [data-preview] .chip:hover,
   [data-preview] .chip[aria-expanded='true'] {
     background: var(--a-wash);
+    color: var(--a-fg);
+  }
+  [data-preview] .chip .dim {
+    color: var(--a-subtle);
   }
   [data-preview] .chip .ico {
     width: 14px;
@@ -1459,6 +1680,15 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
   [data-preview] .chip .caret {
     width: 12px;
     height: 12px;
+    color: var(--a-subtle);
+  }
+  [data-preview] .menu-item .hint {
+    margin-left: 6px;
+    color: var(--a-subtle);
+    font-size: 12px;
+  }
+  [data-preview] .access .menu {
+    min-width: 16rem;
   }
   [data-preview] .chip [data-agent-mark] {
     display: flex;
@@ -1519,8 +1749,9 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
     cursor: default;
   }
   [data-preview] .send .ico {
-    width: 15px;
-    height: 15px;
+    width: 16px;
+    height: 16px;
+    stroke-width: 2;
   }
 
   /* Editor */
@@ -2108,7 +2339,8 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
   }
   @media (max-width: 720px) {
     [data-preview] {
-      height: 37rem;
+      zoom: 0.85;
+      height: 720px;
     }
     [data-preview] .sidebar,
     [data-preview] .seg,

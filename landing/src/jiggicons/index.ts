@@ -10,6 +10,7 @@ export { default as checkmark } from './checkmark';
 export { default as chevronDown } from './chevron-down';
 export { default as chevronLeft } from './chevron-left';
 export { default as chevronRight } from './chevron-right';
+export { default as chevronUp } from './chevron-up';
 export { default as chevronUpDown } from './chevron-up-down';
 export { default as code } from './code';
 export { default as compose } from './compose';
