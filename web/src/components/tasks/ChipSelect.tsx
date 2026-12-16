@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { IconCheck, IconChevronDown, IconSearch } from '@/icons'
-import Menu, { MenuItem, MenuSeparator } from '@/components/ui/Menu'
+import Menu, { MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/Menu'
 import { cx } from '@/components/ui/cx'
 
 export interface ChipOption<T extends string> {
@@ -28,6 +28,7 @@ export default function ChipSelect<T extends string>({
   small = false,
   placeholder = 'Pick one',
   actions,
+  heading,
 }: {
   /** What it picks, for screen readers and the tooltip. */
   label: string
@@ -45,6 +46,8 @@ export default function ChipSelect<T extends string>({
   placeholder?: string
   /** Last rows that do something else, like "New environment". */
   actions?: { label: string; icon?: ReactNode; onSelect: () => void }[]
+  /** A muted title at the top of the menu. */
+  heading?: string
 }) {
   const [query, setQuery] = useState('')
   const current = options.find((option) => option.value === value)
@@ -83,6 +86,7 @@ export default function ChipSelect<T extends string>({
         </button>
       )}
     >
+      {heading && <MenuLabel>{heading}</MenuLabel>}
       {searchable && (
         <div className="mb-[5px] flex h-[34px] items-center gap-2 border-b border-border px-2.5 pb-[5px]">
           <IconSearch className="size-3.5 shrink-0 text-fg-subtle" />

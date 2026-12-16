@@ -224,6 +224,7 @@ export default function NewTaskPage() {
               <>
                 <NestedMenu
                   title="Sandbox and machine size"
+                  heading="Sandbox"
                   icon={provider && <SandboxLogo provider={provider.id} className="size-3.5 shrink-0" />}
                   summary={
                     <>
@@ -312,6 +313,7 @@ export default function NewTaskPage() {
               <>
                 <ChipSelect
                   label="Environment"
+                  heading="Environment"
                   icon={<IconCube />}
                   value={environment?.id ?? ''}
                   placeholder="Environment"
