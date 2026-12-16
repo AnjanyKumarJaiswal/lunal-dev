@@ -39,6 +39,7 @@ export { EyeOff } from './eye-off';
 export { Folder } from './folder';
 export { FolderOpen } from './folder-open';
 export { FullScreenMaximize } from './full-screen-maximize';
+export { Gauge } from './gauge';
 export { Globe } from './globe';
 export { Headset } from './headset';
 export { Image } from './image';

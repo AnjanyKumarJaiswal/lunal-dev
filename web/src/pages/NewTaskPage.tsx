@@ -5,6 +5,7 @@ import AgentMenu from '@/components/tasks/AgentMenu'
 import ConnectProviderDialog from '@/components/providers/ConnectProviderDialog'
 import SandboxLogo from '@/components/providers/SandboxLogo'
 import ChipSelect from '@/components/tasks/ChipSelect'
+import UsageButton from '@/components/agents/UsageButton'
 import NestedMenu from '@/components/tasks/NestedMenu'
 import Composer from '@/components/tasks/Composer'
 import { useAttachments } from '@/components/tasks/Attachments'
@@ -163,6 +164,7 @@ export default function NewTaskPage() {
           <DotColorPicker color={background.color} className="absolute right-4 bottom-4" />
         </>
       )}
+      <UsageButton className="absolute top-4 right-4" />
       <ConnectProviderDialog provider={connectingProvider} kind="SANDBOX" onClose={() => setConnectingProvider(null)} />
       <PlanDialog open={planOpen} onClose={() => setPlanOpen(false)} />
       <div className="relative z-10 w-full max-w-2xl">

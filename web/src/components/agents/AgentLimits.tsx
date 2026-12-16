@@ -3,7 +3,7 @@ import { cx } from '@/components/ui/cx'
 import { shortAge } from '@/lib/time'
 
 /** "in 3h 12m", "in 4d 2h", "Dec 23": when a limit starts over. */
-const resetIn = (at: number, now = Date.now()) => {
+export const resetIn = (at: number, now = Date.now()) => {
   const minutes = Math.round((at - now) / 60_000)
   if (minutes <= 0) return 'now'
   if (minutes < 60) return `in ${minutes}m`
