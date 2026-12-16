@@ -5,8 +5,6 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useOutletContext, useParams } from 'react-router-dom'
 import {
   IconArchive,
-  IconEdit,
-  IconClose,
   IconArrowUpRight,
   IconChat,
   IconChevronRight,
@@ -377,16 +375,6 @@ function TaskView({ task }: { task: Task }) {
     }
   }
 
-  /** An edited message, sent as a new one with the pictures it kept. Throws if it couldn't be sent. */
-  const sendEdited = async (text: string, kept: AttachmentInfo[]) => {
-    try {
-      await sendPrompt(text, { reuseAttachments: kept.length ? kept.map((file) => file.id) : undefined, attachmentInfo: kept })
-    } catch (error) {
-      toast.error("Couldn't send", { description: apiErrorMessage(error) })
-      throw error
-    }
-  }
-
   const sendPrompt = async (
     text: string,
     files: { attachments?: AttachmentPayload[]; reuseAttachments?: string[]; attachmentInfo?: AttachmentInfo[] },
@@ -475,7 +463,7 @@ function TaskView({ task }: { task: Task }) {
                 )}
                 {messages.filter((message) => message.status !== 'QUEUED').map((message) =>
                   message.role === 'USER' ? (
-                    <UserMessage key={message.id} taskId={task.id} message={message} onSend={sendEdited} />
+                    <UserMessage key={message.id} taskId={task.id} message={message} />
                   ) : (
                     <AgentMessage key={message.id} message={message} live={live?.messageId === message.id ? live.run : null} />
                   ),
@@ -804,34 +792,13 @@ const sentAt = (iso: string) => {
 function UserMessage({
   taskId,
   message,
-  onSend,
 }: {
   taskId: string
   message: TaskMessage
-  onSend: (text: string, kept: AttachmentInfo[]) => Promise<void>
 }) {
   const long = message.content.split('\n').length > LONG_MESSAGE_LINES || message.content.length > LONG_MESSAGE_CHARS
   const [open, setOpen] = useState(false)
-  const [editing, setEditing] = useState(false)
   const folded = long && !open
-  // Only a message the server has: a pending copy's files aren't stored yet.
-  const editable = !message.id.startsWith('pending-')
-
-  if (editing) {
-    return (
-      <li className="flex justify-end">
-        <MessageEditor
-          taskId={taskId}
-          message={message}
-          onCancel={() => setEditing(false)}
-          onSend={async (text, kept) => {
-            await onSend(text, kept)
-            setEditing(false)
-          }}
-        />
-      </li>
-    )
-  }
 
   return (
     <li className="group flex justify-end">
@@ -855,114 +822,15 @@ function UserMessage({
             {open ? 'Show less' : 'Show more'}
           </button>
         )}
-        {/* On hover: when it was sent, then copy it, or edit it and send it again. */}
+        {/* On hover: when it was sent, and copy it. */}
         <div className="flex h-[30px] items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
           <time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString()} className="mr-1 text-[12px] text-fg-faint tabular-nums">
             {sentAt(message.createdAt)}
           </time>
           <CopyButton text={message.content} label="Copy message" />
-          {editable && (
-            <IconButton label="Edit" size="xs" onClick={() => setEditing(true)}>
-              {/* Wrapped like Copy's icon, so the two match in size. */}
-              <span className="flex [&>svg]:size-3.5">
-                <IconEdit />
-              </span>
-            </IconButton>
-          )}
         </div>
       </div>
     </li>
-  )
-}
-
-/**
- * A sent message, editable in place: its text and the pictures to keep.
- * Sending posts it as a new message (what came after stays: the agent and the
- * sandbox can't go back). Enter sends, Shift+Enter is a new line, Esc cancels.
- */
-function MessageEditor({
-  taskId,
-  message,
-  onCancel,
-  onSend,
-}: {
-  taskId: string
-  message: TaskMessage
-  onCancel: () => void
-  onSend: (text: string, kept: AttachmentInfo[]) => Promise<void>
-}) {
-  const [text, setText] = useState(message.content)
-  const [kept, setKept] = useState(message.attachments ?? [])
-  const [sending, setSending] = useState(false)
-  const boxRef = useRef<HTMLTextAreaElement>(null)
-  const changed = text.trim() !== message.content.trim() || kept.length !== (message.attachments?.length ?? 0)
-  const canSend = text.trim() !== '' && changed && !sending
-
-  // Opens with the caret at the end.
-  useEffect(() => {
-    const box = boxRef.current
-    if (!box) return
-    box.focus()
-    box.setSelectionRange(box.value.length, box.value.length)
-  }, [])
-
-  const send = async () => {
-    if (!canSend) return
-    setSending(true)
-    try {
-      await onSend(text.trim(), kept)
-    } catch {
-      setSending(false)
-    }
-  }
-
-  return (
-    <div className="flex w-full max-w-[85%] min-w-0 flex-col gap-2.5 rounded-[14px] bg-surface p-3 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--brand)_40%,transparent)]">
-      {kept.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {kept.map((file) => (
-            <div key={file.id} className="group/file relative">
-              <SentAttachments taskId={taskId} files={[file]} small />
-              <button
-                type="button"
-                aria-label={`Remove ${file.name}`}
-                title="Remove"
-                onClick={() => setKept((all) => all.filter((f) => f.id !== file.id))}
-                className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-surface text-fg-muted shadow-card transition-colors hover:text-foreground"
-              >
-                <IconClose className="size-3" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-      <textarea
-        ref={boxRef}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault()
-            onCancel()
-          } else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-            event.preventDefault()
-            void send()
-          }
-        }}
-        aria-label="Edit message"
-        disabled={sending}
-        className="max-h-80 min-h-12 w-full resize-none bg-transparent px-1 text-[14.5px] leading-6 outline-none [field-sizing:content] disabled:opacity-60"
-      />
-      <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate px-1 text-[12px] text-fg-faint">Sends as a new message</span>
-        <Button variant="ghost" size="xs" onClick={onCancel} disabled={sending}>
-          Cancel
-        </Button>
-        <Button variant="primary" size="xs" onClick={() => void send()} disabled={!canSend} loading={sending}>
-          Send
-        </Button>
-      </div>
-    </div>
   )
 }
 
