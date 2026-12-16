@@ -72,15 +72,42 @@ const pages = {
   },
 }
 
+// File and folder icons: the app's own (Material Icon Theme, from web/public/file-icons),
+// picked by name the way the app does and inlined, with light variants where they exist.
+import iconMap from '../../../web/public/file-icons/map.json'
+const iconSvgs = import.meta.glob<string>('../../../web/public/file-icons/*.svg', { query: '?raw', import: 'default', eager: true })
+type IconKeys = 'fileNames' | 'fileExtensions' | 'folderNames' | 'folderNamesExpanded'
+const findIcon = (key: IconKeys, name: string, light: boolean) =>
+  (light && (iconMap.light as Record<string, Record<string, string>>)[key]?.[name]) || (iconMap as unknown as Record<string, Record<string, string>>)[key][name]
+function iconFor(name: string, folder: boolean, open: boolean, light: boolean) {
+  const lower = name.toLowerCase()
+  if (folder) return findIcon(open ? 'folderNamesExpanded' : 'folderNames', lower, light) || (open ? iconMap.folderExpanded : iconMap.folder)
+  const byName = findIcon('fileNames', lower, light)
+  if (byName) return byName
+  const parts = lower.split('.')
+  for (let i = 1; i < parts.length; i++) {
+    const byExtension = findIcon('fileExtensions', parts.slice(i).join('.'), light)
+    if (byExtension) return byExtension
+  }
+  return iconMap.file
+}
+const dataUri = (icon: string) => `data:image/svg+xml,${encodeURIComponent(iconSvgs[`../../../web/public/file-icons/${icon}.svg`] ?? '')}`
+function entryIcon(name: string, folder = false, open = false, extra = '') {
+  const dark = iconFor(name, folder, open, false)
+  const light = iconFor(name, folder, open, true)
+  if (dark === light) return `<img class="fi ${extra}" src="${dataUri(dark)}" alt="" aria-hidden="true" draggable="false" />`
+  return `<img class="fi fi-dark ${extra}" src="${dataUri(dark)}" alt="" aria-hidden="true" draggable="false" /><img class="fi fi-light ${extra}" src="${dataUri(light)}" alt="" aria-hidden="true" draggable="false" />`
+}
+
 // The explorer, built as one string so folders can nest to any depth.
 const svg = (name: JiggName, className = 'ico') => `<svg class="${className}" viewBox="0 0 24 24" aria-hidden="true">${jigg(name)}</svg>`
 const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 function renderTree(node: TreeNode, depth: number): string {
   if (node.children) {
     const open = openFolders.includes(node.path)
-    return `<li class="${open ? 'open' : ''}"><button type="button" data-folder aria-expanded="${open}" style="--depth: ${depth}">${svg('chevronRight', 'ico chev')}${svg('folder')}<span class="title">${escapeHtml(node.name)}</span></button><ul>${node.children.map((child) => renderTree(child, depth + 1)).join('')}</ul></li>`
+    return `<li class="${open ? 'open' : ''}"><button type="button" data-folder aria-expanded="${open}" style="--depth: ${depth}">${svg('chevronRight', 'ico chev')}${entryIcon(node.name, true, false, 'shut')}${entryIcon(node.name, true, true, 'opened')}<span class="title">${escapeHtml(node.name)}</span></button><ul>${node.children.map((child) => renderTree(child, depth + 1)).join('')}</ul></li>`
   }
-  return `<li><button type="button" data-file="${node.path}" style="--depth: ${depth}"><span class="spacer"></span>${svg('document')}<span class="title">${escapeHtml(node.name)}</span>${node.changed ? '<span class="badge">M</span>' : ''}</button></li>`
+  return `<li><button type="button" data-file="${node.path}" style="--depth: ${depth}"><span class="spacer"></span>${entryIcon(node.name)}<span class="title">${escapeHtml(node.name)}</span>${node.changed ? '<span class="badge">M</span>' : ''}</button></li>`
 }
 
 // How long a chat's turn took, made up from its token count.
@@ -96,6 +123,7 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
 
 <div class="app" data-preview data-page="task" data-view="chat" data-side="files" data-side-open data-sidebar-open role="region" aria-label="Try the Lunal app: a clickable preview with demo data">
   <!-- Icons and agent marks the script clones into rows it adds. -->
+  {Object.keys(files).map((path) => <template data-file-icon={path}><span class="fi-wrap" set:html={entryIcon(path.split('/').pop()!)} /></template>)}
   <template data-icon="file"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('document')} /></template>
   <template data-icon="close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('dismiss')} /></template>
   <template data-icon="check"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('checkmark')} /></template>
@@ -128,7 +156,7 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
               <li>
                 <button type="button" class:list={['row', 'thread', { on: index === 0 }]} data-thread={thread.id}>
                   <span class="title">{thread.title}</span>
-                  <span class="when">{thread.when ?? 'now'}</span>
+                  <span class="when">{thread.when ?? ['12m', '34m', '1h'][index] ?? '1h'}</span>
                 </button>
               </li>
             ))
@@ -174,7 +202,6 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
             <button type="button" role="tab"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('globe')} /><span class="label">Checkout · localhost</span></button>
           </div>
         </div>
-        <span class="running-pill"><span class="live" />3 running</span>
         <div class="seg" role="tablist" aria-label="View">
           {
             views.map((view) => (
@@ -316,7 +343,7 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
       <!-- The composer, shared by chats and New task -->
       <form class="composer" data-composer>
         <div class="composer-box">
-          <textarea rows="1" data-input placeholder="The agent is working. Queue a message…" aria-label="Message"></textarea>
+          <textarea rows="1" data-input placeholder="Ask for a follow-up…" aria-label="Message"></textarea>
           <div class="composer-row">
             <button type="button" class="plus-btn" aria-label="Add files"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('add')} /></button>
             <div class="menu-wrap">
@@ -408,7 +435,7 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
             changed.map((file) => (
               <li>
                 <button type="button" data-open={file.path}>
-                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" set:html={jigg('document')} />
+                  <Fragment set:html={entryIcon(file.name)} />
                   <span class="title">{file.name}</span>
                   <span class="plus">+{file.changed!.added}</span>
                   <span class="minus">−{file.changed!.removed}</span>
@@ -460,7 +487,7 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
       for (const row of $$('[data-nav]')) row.classList.toggle('on', row.dataset.nav === page && row.classList.contains('row'))
       for (const row of $$('[data-thread]')) row.classList.toggle('on', page === 'task' && row.dataset.thread === state.thread)
       $('[data-composer]').hidden = page !== 'task' && page !== 'new'
-      input.placeholder = page === 'new' ? 'Describe a task… it runs in its own cloud sandbox' : 'The agent is working. Queue a message…'
+      input.placeholder = page === 'new' ? 'Describe a task… it runs in its own cloud sandbox' : 'Ask for a follow-up…'
       if (page === 'task') setView(app.dataset.view!)
     }
 
@@ -648,7 +675,7 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
           const label = document.createElement('span')
           label.className = 'label'
           label.textContent = name
-          select.append(clone('[data-icon="file"]'), label)
+          select.append(clone(`[data-file-icon="${CSS.escape(path)}"]`), label)
           close.append(clone('[data-icon="close"]'))
           select.addEventListener('click', () => openFile(path))
           close.addEventListener('click', () => closeFile(path))
@@ -2112,6 +2139,44 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
     width: 15px;
     height: 15px;
     color: var(--a-muted);
+  }
+  [data-preview] .fi {
+    flex: none;
+    width: 16px;
+    height: 16px;
+  }
+  [data-preview] .fi-wrap {
+    display: flex;
+  }
+  [data-preview] .fi-light {
+    display: none;
+  }
+  @media (prefers-color-scheme: light) {
+    [data-preview] .fi-light {
+      display: block;
+    }
+    [data-preview] .fi-dark {
+      display: none;
+    }
+  }
+  [data-preview] .tree li > button > .opened,
+  [data-preview] .tree li.open > button > .shut {
+    display: none;
+  }
+  [data-preview] .tree li.open > button > .opened {
+    display: block;
+  }
+  @media (prefers-color-scheme: light) {
+    [data-preview] .tree li > button > .opened.fi-light,
+    [data-preview] .tree li.open > button > .shut.fi-light {
+      display: none;
+    }
+    [data-preview] .tree li.open > button > .opened.fi-light {
+      display: block;
+    }
+    [data-preview] .tree li.open > button > .opened.fi-dark {
+      display: none;
+    }
   }
   [data-preview] .tree .chev {
     width: 12px;

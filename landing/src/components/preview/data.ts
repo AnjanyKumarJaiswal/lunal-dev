@@ -49,9 +49,8 @@ export const threads: Thread[] = [
           </ul>
           <h4>Checks</h4>
           <p><code>pnpm test checkout --repeat 20</code> passed <strong>40 of 40</strong> runs. <code>pnpm lint</code> and <code>pnpm typecheck</code> are clean.</p>
-          <h4>Next</h4>
-          <p>Running the full suite now, then I'll open a PR: <strong>Wait for the cart total in checkout tests</strong>.</p>`,
-        running: 'Running <code>pnpm test</code>',
+          <h4>Pull request</h4>
+          <p>The full suite passes. I opened a PR: <strong>Wait for the cart total in checkout tests</strong>.</p>`,
         usage: usage(182.4, 2.1, 9),
       },
       {
@@ -85,7 +84,6 @@ export const threads: Thread[] = [
             <li>Order by <code>created_at desc, id desc</code> so ties stay stable.</li>
             <li>Return <code>nextCursor</code>, or <code>null</code> on the last page.</li>
           </ul>`,
-        running: 'Editing <code>src/api/orders.ts</code>',
         usage: usage(41.2, 1.4, 3),
       },
     ],
@@ -102,7 +100,6 @@ export const threads: Thread[] = [
         answer: `
           <p>There's already a Redis client in <code>src/lib/redis.ts</code>, so I'm using a sliding window there rather than adding a package.</p>
           <p>Over the limit, the route answers <code>429</code> with a <code>Retry-After</code> header.</p>`,
-        running: 'Running <code>pnpm test auth</code>',
         usage: usage(28.9, 1.1, 2),
       },
     ],
