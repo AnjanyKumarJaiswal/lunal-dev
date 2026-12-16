@@ -801,8 +801,9 @@ function UserMessage({
   const folded = long && !open
 
   return (
-    <li className="group flex justify-end">
-      <div className="flex max-w-[85%] min-w-0 flex-col items-end gap-1">
+    <li className="flex justify-end">
+      {/* The hover area is the message itself (and its row below), not the whole width. */}
+      <div className="group flex max-w-[85%] min-w-0 flex-col items-end gap-1">
         <SentAttachments taskId={taskId} files={message.attachments} />
         <p
           className={cx(
