@@ -203,7 +203,7 @@ function Timeline({ steps, waitingSteps }: { steps: Step[]; waitingSteps: Set<st
 const RESULT_LABEL = { running: 'Working', done: 'Worked', failed: 'Failed', stopped: 'Stopped' } as const
 
 /** The run, as the agent's reply in the chat. */
-export default function RunView({ run, error }: { run: RunState; error?: string | null }) {
+export default function RunView({ run, error, since }: { run: RunState; error?: string | null; since?: number }) {
   const live = run.status === 'running'
   const [showWork, setShowWork] = useState(false)
   const waitingSteps = useMemo(() => new Set(run.waiting.flatMap((request) => (request.stepId ? [request.stepId] : []))), [run.waiting])
@@ -221,7 +221,16 @@ export default function RunView({ run, error }: { run: RunState; error?: string 
     <div className="group">
       <div className="mb-3 flex items-center gap-2 text-[12.5px] text-fg-subtle">
         {live ? (
-          <Elapsed from={run.startedAt} />
+          <>
+            {/* From when the message was sent, as the reply's loader before this counted: no jump back to 0s. */}
+            <Elapsed from={Math.min(since ?? run.startedAt, run.startedAt)} />
+            {/* Until the agent shows something, the same "Thinking" as before it started: one loader, not two. */}
+            {run.steps.length === 0 && (
+              <span className="shimmer font-medium" data-active data-text="Thinking">
+                Thinking
+              </span>
+            )}
+          </>
         ) : workCount > 0 ? (
           <button
             type="button"

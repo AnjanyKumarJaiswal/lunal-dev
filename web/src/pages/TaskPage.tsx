@@ -28,6 +28,7 @@ import { Loading } from '@/components/ui/Spinner'
 import AgentSteps from '@/components/tasks/AgentSteps'
 import AccessChip from '@/components/tasks/AccessChip'
 import RequestCard from '@/components/tasks/run/RequestCard'
+import Skeleton from '@/components/ui/Skeleton'
 import RunView from '@/components/tasks/run/RunView'
 import type { RunState } from '@lunal/shared'
 import BrowserView from '@/components/tasks/BrowserView'
@@ -849,7 +850,7 @@ function AgentMessage({ message, live }: { message: TaskMessage; live: RunState 
   if (run) {
     return (
       <li aria-live={run.status === 'running' ? 'polite' : undefined}>
-        <RunView run={settled(run, message)} error={message.error} />
+        <RunView run={settled(run, message)} error={message.error} since={new Date(message.createdAt).getTime()} />
       </li>
     )
   }
@@ -947,14 +948,8 @@ function RunningMessage({ message }: { message: TaskMessage }) {
       {message.steps && message.steps.length > 0 ? (
         <AgentSteps steps={message.steps} live />
       ) : (
-        <div className="flex flex-col gap-2.5 pt-1" aria-hidden>
-          <span className="relative h-3 w-3/4 overflow-hidden rounded-md bg-tray">
-            <span className="absolute inset-0 animate-sheen bg-linear-to-r from-transparent via-white/60 to-transparent dark:via-white/5" />
-          </span>
-          <span className="relative h-3 w-1/2 overflow-hidden rounded-md bg-tray">
-            <span className="absolute inset-0 animate-sheen bg-linear-to-r from-transparent via-white/60 to-transparent dark:via-white/5" />
-          </span>
-        </div>
+        // The same lines as the run's own loader once the agent starts, so it reads as one.
+        <Skeleton widths={[75, 50]} className="gap-3 pt-1.5" />
       )}
     </li>
   )
