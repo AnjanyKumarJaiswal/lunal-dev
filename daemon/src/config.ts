@@ -7,6 +7,8 @@ export interface Config {
   /** core's WebSocket endpoint for daemons. */
   url: string
   token: string
+  /** The port browsers can reach its shells on straight, if it serves them (direct.ts). */
+  terminalPort?: number
 }
 
 /**

@@ -253,6 +253,14 @@ export interface DaemonEvents {
   /** Terminal output, base64: it's raw bytes and may split a character. */
   'terminal.data': { id: string; data: string }
   'terminal.exit': { id: string; code: number | null }
+  /**
+   * A browser connected straight to the daemon for this shell (see
+   * DAEMON_TERMINAL_PORT): its output from here on also goes there. Sent after
+   * all the output before it, so core knows where the browser's two streams meet.
+   */
+  'terminal.direct': { id: string }
+  /** Someone is typing in a shell connected straight to the daemon (at most every so often): the sandbox is in use. */
+  'terminal.active': { id: string }
   /** A piece of an `http.request` response's body, base64. */
   'http.data': { id: string; data: string }
   /** The body is done, or broke off (`error`). */
@@ -279,6 +287,8 @@ export interface HelloMessage {
   token: string
   protocol: number
   version: string
+  /** The port it serves terminals on for browsers to connect to straight (DAEMON_TERMINAL_PORT). Older daemons leave it out. */
+  terminalPort?: number
 }
 
 export interface PingMessage {
@@ -358,7 +368,13 @@ export const parseDaemonMessage = (raw: string): DaemonMessage | null => {
   switch (message.type) {
     case 'hello':
       return isString(message.token, 512) && isNumber(message.protocol) && isString(message.version, 64)
-        ? { type: 'hello', token: message.token, protocol: message.protocol, version: message.version }
+        ? {
+            type: 'hello',
+            token: message.token,
+            protocol: message.protocol,
+            version: message.version,
+            ...(isNumber(message.terminalPort) && { terminalPort: message.terminalPort }),
+          }
         : null
     case 'ping':
       return isNumber(message.at) ? { type: 'ping', at: message.at } : null
@@ -421,3 +437,27 @@ export const decodeTerminalData = (frame: Uint8Array): { id: string; data: Uint8
   for (let index = 0; index < length; index++) id += String.fromCharCode(frame[2 + index]!)
   return { id, data: frame.subarray(2 + length) }
 }
+
+/*
+ * Terminals straight from the daemon. Core's path (browser ⇄ core ⇄ daemon)
+ * crosses the world twice for a sandbox far from core; where the provider
+ * gives a public URL for a port, the browser also connects to the daemon
+ * itself, on DAEMON_TERMINAL_PORT, and the shell's bytes go that way. Core
+ * still opens the shell and carries everything else (resize, exit, close).
+ *
+ * Core offers it ({ type: 'direct', url, ticket } on its terminal socket);
+ * the browser connects to `url` and sends { type: 'auth', ticket }, a ticket
+ * core signed with the sandbox's daemon token (only core and that daemon know
+ * it) naming the shell. The daemon answers { type: 'ready' }, and tells core
+ * (`terminal.direct`) after all the output core has had: core sends the
+ * browser { type: 'switched' } after all of it too, so the browser draws
+ * core's stream up to there, then the daemon's. Keystrokes typed meanwhile wait.
+ *
+ * Browser → daemon: { type: 'auth', ticket, flow? }, { type: 'input', data }, { type: 'ack', bytes }
+ * Daemon → browser: binary output, { type: 'ready' }, { type: 'reset' } (a flood skipped ahead:
+ * what follows is the shell's recent output). It closes when the shell ends.
+ * If it drops, the browser tells core { type: 'direct-off' } and core takes over again.
+ */
+export const DAEMON_TERMINAL_PORT = 47680
+/** The path the daemon serves terminals at. */
+export const DAEMON_TERMINAL_PATH = '/terminal'

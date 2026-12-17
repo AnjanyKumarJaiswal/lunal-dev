@@ -169,6 +169,17 @@ export const vercelProvider: SandboxProvider = {
       return { url: sandbox.domain(port) }
     }),
 
+  // Only for ports opened when the sandbox was made: `domain` throws for any other.
+  getBrowserUrl: (credentials, externalId, port) =>
+    call(async () => {
+      const sandbox = await get(credentials, externalId)
+      try {
+        return { url: sandbox.domain(port) }
+      } catch {
+        return null
+      }
+    }),
+
   // Stops the session; the sandbox is persistent, so its filesystem is saved and the next call (`get` resumes) restores it.
   pause: (credentials, externalId) =>
     call(async () => {

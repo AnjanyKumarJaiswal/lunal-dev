@@ -1,4 +1,4 @@
-import type { AccessMode, RequestReply } from '@lunal/shared'
+import { DAEMON_TERMINAL_PORT, type AccessMode, type RequestReply } from '@lunal/shared'
 import { Prisma, type Sandbox, type Task, type TaskAttachment, type TaskChat, type TaskMessage, type TaskStatus } from '../generated/prisma/client.js'
 import { isProduction } from '../config/env.js'
 import { errorReason } from '../lib/error-reason.js'
@@ -515,6 +515,8 @@ const ensureSandbox = async (userId: string, task: Task & { sandbox?: Sandbox | 
     pauseWhenIdle: true,
     size: (task.size as MachineSize | null) ?? undefined,
     env: environment ? environmentVars(environment) : undefined,
+    // Where a provider opens ports only when a sandbox is made: for terminals straight from the daemon.
+    ports: [DAEMON_TERMINAL_PORT],
   })
   // The saved work (snapshotId) stays until it's restored into this one.
   await prisma.task.update({ where: { id: task.id }, data: { sandboxId: sandbox.id } })

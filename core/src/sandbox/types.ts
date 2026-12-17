@@ -208,6 +208,12 @@ export interface PreviewUrl {
   tokenHeader?: string
 }
 
+export interface BrowserUrl {
+  url: string
+  /** When it stops working (a signed one), if it does. */
+  expiresAt?: number
+}
+
 export interface SandboxProvider extends Connector {
   info: ProviderInfo
   create(credentials: Credentials, input: CreateSandboxInput): Promise<CreatedSandbox>
@@ -216,6 +222,12 @@ export interface SandboxProvider extends Connector {
   exec(credentials: Credentials, externalId: string, input: ExecInput): Promise<ExecResult>
   /** The provider's own URL for a port. Optional: Lunal's previews go through the daemon on every provider. */
   getPreviewUrl?(credentials: Credentials, externalId: string, port: number): Promise<PreviewUrl>
+  /**
+   * A URL for a port a browser can open with nothing more (no header), for
+   * terminals straight from the daemon. Null when this sandbox has none (a
+   * private one, or the port wasn't opened when it was made). Optional.
+   */
+  getBrowserUrl?(credentials: Credentials, externalId: string, port: number): Promise<BrowserUrl | null>
   /** Permanently destroys the sandbox. Must succeed if it is already gone. */
   destroy(credentials: Credentials, externalId: string): Promise<void>
   /**

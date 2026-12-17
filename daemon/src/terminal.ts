@@ -19,6 +19,9 @@ import { MethodError, type Rpc } from './rpc.ts'
  * a task's work, and a new sandbox opens the same terminals again (their
  * output shown above, the command run again or typed ready) through
  * `terminal.open`'s `history` and `run`.
+ *
+ * A browser may also connect to a shell straight (direct.ts): it's the
+ * shell's `viewer`, and gets its output as well as core.
  */
 
 const MAX_TERMINALS = 10
@@ -38,6 +41,15 @@ const WAIT_FOR_MAX_MS = 20 * 60_000
 const FLUSH_MS = 5
 /** …or straight away once this much is waiting. */
 const MAX_BATCH_BYTES = 64 * 1024
+/** Typing in a shell connected straight tells core the sandbox is in use, at most this often. */
+const ACTIVE_EVERY_MS = 10_000
+
+/** A browser connected straight to a shell. */
+export interface Viewer {
+  output(chunk: Uint8Array): void
+  /** The shell ended, or another browser took it over. */
+  close(reason: 'ended' | 'replaced'): void
+}
 
 interface Session {
   proc: Subprocess
@@ -46,11 +58,16 @@ interface Session {
   bytes: number
   /** What core opened it as ('start' for an environment's start script), if anything. */
   kind: string | null
+  viewer: Viewer | null
+  /** When core was last told someone typed in it straight. */
+  activeAt: number
 }
 
 const sessions = new Map<string, Session>()
+/** The link to core, once registered. */
+let core: Rpc | null = null
 
-/** Each shell's output on its way to core. */
+/** Each shell's output on its way to core (and its viewer, the same batches). */
 interface Outbox {
   chunks: Uint8Array[]
   bytes: number
@@ -59,7 +76,7 @@ interface Outbox {
 }
 const outboxes = new Map<string, Outbox>()
 
-const flushOutput = (rpc: Rpc, id: string) => {
+const flushOutput = (rpc: Rpc, id: string, viewer = sessions.get(id)?.viewer) => {
   const box = outboxes.get(id)
   if (!box) return
   if (box.timer) clearTimeout(box.timer)
@@ -70,6 +87,7 @@ const flushOutput = (rpc: Rpc, id: string) => {
   box.bytes = 0
   box.sentAt = Date.now()
   rpc.emitTerminalData(id, data)
+  viewer?.output(data)
 }
 
 const queueOutput = (rpc: Rpc, id: string, chunk: Uint8Array) => {
@@ -166,6 +184,7 @@ const close = (id: string) => {
   if (!session) return
   sessions.delete(id)
   dropOutput(id)
+  session.viewer?.close('ended')
   session.proc.kill('SIGHUP')
   session.terminal.close()
 }
@@ -198,7 +217,40 @@ const typeWhenReady = async (id: string, command: string, enter: boolean, waitFo
   sessions.get(id)?.terminal.write(enter ? `${command}\r` : command)
 }
 
+/**
+ * Connects a browser straight to a shell, in place of any before it. Its
+ * output from here on goes to `viewer` too; core is told where that starts
+ * (`terminal.direct`, after all the output it has had). Null when there's no
+ * such shell, or no link to core to tell.
+ */
+export const viewTerminal = (id: string, viewer: Viewer) => {
+  const session = sessions.get(id)
+  if (!session || !core?.linked) return null
+  // What's waiting goes to whoever had it; the rest to this browser too, from where core is told.
+  flushOutput(core, id)
+  session.viewer?.close('replaced')
+  core.emit('terminal.direct', { id })
+  session.viewer = viewer
+  return {
+    /** Keystrokes from that browser. */
+    input: (data: string) => {
+      if (sessions.get(id) !== session) return
+      session.terminal.write(data)
+      const now = Date.now()
+      if (now - session.activeAt < ACTIVE_EVERY_MS) return
+      session.activeAt = now
+      core?.emit('terminal.active', { id })
+    },
+    /** The shell's recent output, to start the browser's screen over from. */
+    history: () => [...session.chunks],
+    detach: () => {
+      if (session.viewer === viewer) session.viewer = null
+    },
+  }
+}
+
 export const registerTerminal = (rpc: Rpc) => {
+  core = rpc
   rpc.on('terminal.open', async (raw) => {
     const params = p.object(raw)
     const id = p.string(params, 'id', 64)
@@ -242,16 +294,18 @@ export const registerTerminal = (rpc: Rpc) => {
       },
     })
     const seeded = history ? [new Uint8Array(Buffer.from(history, 'base64'))] : []
-    sessions.set(id, { proc, terminal: proc.terminal!, chunks: seeded, bytes: seeded[0]?.length ?? 0, kind })
+    sessions.set(id, { proc, terminal: proc.terminal!, chunks: seeded, bytes: seeded[0]?.length ?? 0, kind, viewer: null, activeAt: 0 })
     if (run) void typeWhenReady(id, run, enter, waitFor)
     void proc.exited.then((exitCode) => {
       // Closed by us (close or a dropped link) is no news to core.
-      if (sessions.get(id)?.proc !== proc) return
+      const session = sessions.get(id)
+      if (session?.proc !== proc) return
       sessions.delete(id)
       proc.terminal?.close()
       // Its last words first.
-      flushOutput(rpc, id)
+      flushOutput(rpc, id, session.viewer)
       dropOutput(id)
+      session.viewer?.close('ended')
       rpc.emit('terminal.exit', { id, code: exitCode })
     })
     return { pid: proc.pid }

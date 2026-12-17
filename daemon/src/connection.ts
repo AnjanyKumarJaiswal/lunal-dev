@@ -93,7 +93,13 @@ export class Connection {
 
     socket.addEventListener('open', () => {
       if (!current()) return
-      this.send({ type: 'hello', token: this.config.token, protocol: PROTOCOL_VERSION, version: VERSION })
+      this.send({
+        type: 'hello',
+        token: this.config.token,
+        protocol: PROTOCOL_VERSION,
+        version: VERSION,
+        ...(this.config.terminalPort && { terminalPort: this.config.terminalPort }),
+      })
     })
 
     socket.addEventListener('message', (event) => {

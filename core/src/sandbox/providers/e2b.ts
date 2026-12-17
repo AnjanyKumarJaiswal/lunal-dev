@@ -192,6 +192,13 @@ export const makeE2bProvider = (cloud: E2bCloud): SandboxProvider => {
         }
       }),
 
+    // Only for a project that keeps sandbox links public: a private one's token goes in a header.
+    getBrowserUrl: (credentials, externalId, port) =>
+      call(async () => {
+        const sandbox = await connect(credentials, externalId)
+        return sandbox.trafficAccessToken ? null : { url: `https://${sandbox.getHost(port)}` }
+      }),
+
     keepAwake: (credentials, externalId, timeoutMs) =>
       call(async () => {
         const ms = Math.min(timeoutMs, MAX_TIMEOUT_MS)

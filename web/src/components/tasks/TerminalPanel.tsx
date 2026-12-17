@@ -22,6 +22,8 @@ const MAX_TABS = 5
 
 /** The longest wait between tries to reconnect (the shell keeps running on the server). */
 const MAX_RETRY_WAIT_MS = 10_000
+/** How long taking the shell straight from the daemon may take before it stays on core's path. */
+const SWITCH_TIMEOUT_MS = 8_000
 
 /**
  * Someone clicked or typed on the page this recently: a reconnect may bring
@@ -412,36 +414,156 @@ function TerminalSession({
       if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
     }
 
+    /*
+     * The shell straight from the sandbox's daemon, where core offers it (DAEMON_TERMINAL_PORT in
+     * @lunal/shared): keystrokes and output skip the trip through core. Core's stream is drawn up to its
+     * 'switched', then the daemon's; keystrokes typed meanwhile wait, so they reach the shell in order.
+     * If it fails or drops, everything goes through core again.
+     */
+    let direct: WebSocket | null = null
+    let mode: 'core' | 'switching' | 'direct' = 'core'
+    /** The daemon's output (or its resets) before core said 'switched'. */
+    let early: (Uint8Array | 'reset')[] = []
+    /** Keystrokes typed while switching. */
+    let held: string[] = []
+    let switchTimer: ReturnType<typeof setTimeout> | undefined
+    /** Core's link to the sandbox is down (it said 'reconnecting'); a straight link may still be up. */
+    let coreDown = false
+
+    const sendDirect = (message: object) => {
+      if (direct?.readyState === WebSocket.OPEN) direct.send(JSON.stringify(message))
+    }
+    /** Output drawn and not yet acked, per path: acks go back the way it came. */
+    const acker = (sendAck: (message: object) => void) => {
+      let drawn = 0
+      return {
+        drawn: (bytes: number) => {
+          drawn += bytes
+          if (drawn < FLOW_ACK_BYTES) return
+          sendAck({ type: 'ack', bytes: drawn })
+          drawn = 0
+        },
+        reset: () => (drawn = 0),
+      }
+    }
+    const coreAcks = acker(sendJson)
+    const directAcks = acker(sendDirect)
+    const draw = (bytes: Uint8Array, acks: ReturnType<typeof acker>) => echo.output(bytes, () => acks.drawn(bytes.length))
+    /** The output that follows is the shell's whole recent output. */
+    const startOver = (acks: ReturnType<typeof acker>) => {
+      acks.reset()
+      echo.reset()
+      term.reset()
+    }
+
+    /** Back to core's path: it sends the screen again if it had stopped. */
+    const leaveDirect = () => {
+      clearTimeout(switchTimer)
+      const ws = direct
+      direct = null
+      ws?.close()
+      const was = mode
+      mode = 'core'
+      early = []
+      directAcks.reset()
+      if (was === 'core' || socket.readyState !== WebSocket.OPEN) return
+      sendJson({ type: 'direct-off' })
+      for (const data of held) sendJson({ type: 'input', data })
+      held = []
+      if (coreDown) {
+        echo.enabled = false
+        onStatusRef.current({ state: 'connecting' })
+      }
+    }
+
+    const takeDirect = (url: string, ticket: string) => {
+      let ws: WebSocket
+      try {
+        ws = new WebSocket(url)
+      } catch {
+        return
+      }
+      ws.binaryType = 'arraybuffer'
+      direct = ws
+      mode = 'switching'
+      switchTimer = setTimeout(leaveDirect, SWITCH_TIMEOUT_MS)
+      ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', ticket, flow: true }))
+      ws.onmessage = (event) => {
+        if (direct !== ws) return
+        if (event.data instanceof ArrayBuffer) {
+          const bytes = new Uint8Array(event.data)
+          if (mode === 'direct') draw(bytes, directAcks)
+          else early.push(bytes)
+          return
+        }
+        try {
+          // A flood skipped ahead.
+          if ((JSON.parse(event.data as string) as { type: string }).type !== 'reset') return
+          if (mode === 'direct') startOver(directAcks)
+          else early.push('reset')
+        } catch {
+          // Ignore anything we don't understand.
+        }
+      }
+      ws.onclose = () => {
+        if (direct === ws) leaveDirect()
+      }
+    }
+
+    /** Core has sent all its output: the daemon's follows straight. */
+    const switched = () => {
+      if (mode !== 'switching') return
+      clearTimeout(switchTimer)
+      mode = 'direct'
+      for (const item of early) {
+        if (item === 'reset') startOver(directAcks)
+        else draw(item, directAcks)
+      }
+      early = []
+      // Closing as it switched: they go through core instead, once it's closed.
+      if (direct?.readyState !== WebSocket.OPEN) return
+      for (const data of held) sendDirect({ type: 'input', data })
+      held = []
+    }
+
     socket.onopen = async () => {
       const token = await getAuthToken()
       // flow: output is acked as it's drawn, so a flood can't bury keystrokes (see TerminalPacer).
-      sendJson({ type: 'auth', token: token ?? '', terminal: sid, cols: term.cols, rows: term.rows, wake: Date.now() - lastActivity < ACTIVE_MS, flow: true })
+      // direct: the shell may come straight from the daemon.
+      sendJson({
+        type: 'auth',
+        token: token ?? '',
+        terminal: sid,
+        cols: term.cols,
+        rows: term.rows,
+        wake: Date.now() - lastActivity < ACTIVE_MS,
+        flow: true,
+        direct: true,
+      })
     }
-    /** Output drawn since the last ack. */
-    let drawn = 0
     socket.onmessage = (event) => {
       if (event.data instanceof ArrayBuffer) {
-        const bytes = new Uint8Array(event.data)
-        echo.output(bytes, () => {
-          drawn += bytes.length
-          if (drawn < FLOW_ACK_BYTES) return
-          sendJson({ type: 'ack', bytes: drawn })
-          drawn = 0
-        })
+        if (mode !== 'direct') draw(new Uint8Array(event.data), coreAcks)
         return
       }
       try {
-        const message = JSON.parse(event.data as string) as { type: string; message?: string; code?: number | null }
+        const message = JSON.parse(event.data as string) as { type: string; message?: string; code?: number | null; url?: string; ticket?: string }
         if (message.type === 'reset') {
           // The sandbox's link dropped and came back, or a flood skipped ahead: what follows is the shell's
           // whole recent output.
-          drawn = 0
-          echo.reset()
-          term.reset()
+          if (mode !== 'direct') startOver(coreAcks)
+        } else if (message.type === 'direct') {
+          if (mode === 'core' && !direct && message.url && message.ticket) takeDirect(message.url, message.ticket)
+        } else if (message.type === 'switched') {
+          switched()
         } else if (message.type === 'reconnecting') {
+          coreDown = true
+          // Taken straight, the shell may well still be there.
+          if (mode === 'direct') return
           echo.enabled = false
           onStatusRef.current({ state: 'connecting' })
         } else if (message.type === 'ready') {
+          coreDown = false
           retries.current = 0
           echo.enabled = true
           onStatusRef.current({ state: 'ready' })
@@ -462,6 +584,10 @@ function TerminalSession({
       }
     }
     socket.onclose = () => {
+      clearTimeout(switchTimer)
+      direct?.close()
+      direct = null
+      mode = 'core'
       echo.enabled = false
       echo.reset()
       if (closedByUs) return
@@ -484,7 +610,9 @@ function TerminalSession({
 
     const input = term.onData((data) => {
       echo.input(data)
-      sendJson({ type: 'input', data })
+      if (mode === 'switching' || (mode === 'direct' && direct?.readyState !== WebSocket.OPEN)) held.push(data)
+      else if (mode === 'direct') sendDirect({ type: 'input', data })
+      else sendJson({ type: 'input', data })
     })
 
     // Keep the PTY's size in step with the panel.
@@ -514,6 +642,10 @@ function TerminalSession({
       input.dispose()
       title.dispose()
       echo.dispose()
+      clearTimeout(switchTimer)
+      const ws = direct
+      direct = null
+      ws?.close()
       socket.close()
       term.dispose()
       termRef.current = null

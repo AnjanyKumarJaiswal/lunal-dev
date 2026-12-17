@@ -126,3 +126,19 @@ export const verifyDaemonToken = (token: string): string | null => {
   const expected = Buffer.from(daemonSignature(sandboxId))
   return given.length === expected.length && timingSafeEqual(given, expected) ? sandboxId : null
 }
+
+/** How long a terminal ticket can be used for: with room for a sandbox clock that's a little off. */
+const TERMINAL_TICKET_MS = 2 * 60_000
+
+/**
+ * A ticket for a browser to open one shell straight on its sandbox's daemon
+ * (DAEMON_TERMINAL_PORT): `<payload>.<signature>`, the payload base64url JSON
+ * { s: sandbox id, t: shell id, e: expiry (ms), n: nonce }, signed with
+ * HMAC-SHA256 under the sandbox's daemon token, which only core and that
+ * daemon know. The daemon takes each once (daemon/src/direct.ts).
+ */
+export const terminalTicket = (sandboxId: string, terminal: string) => {
+  const claims = { s: sandboxId, t: terminal, e: Date.now() + TERMINAL_TICKET_MS, n: randomBytes(12).toString('base64url') }
+  const payload = Buffer.from(JSON.stringify(claims)).toString('base64url')
+  return `${payload}.${createHmac('sha256', daemonToken(sandboxId)).update(payload).digest('base64url')}`
+}

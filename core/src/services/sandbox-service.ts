@@ -381,6 +381,29 @@ export const getSandboxPreviewUrl = async (userId: string, id: string, port: num
   )
 }
 
+/** Browser URLs for sandbox ports, by sandbox and port: asking the provider takes a while. */
+const browserUrls = new Map<string, { url: string | null; until: number }>()
+/** How long one is reused (a signed one's less, a minute before it stops working). */
+const BROWSER_URL_REUSE_MS = 10 * 60_000
+
+/**
+ * A URL a browser can open a sandbox's port at with nothing more, or null
+ * when its provider has none for it (see getBrowserUrl). The sandbox must be up.
+ */
+export const getSandboxBrowserUrl = async (userId: string, id: string, port: number) => {
+  const key = `${id}:${port}`
+  const now = Date.now()
+  for (const [cached, { until }] of browserUrls) if (until <= now) browserUrls.delete(cached)
+  const cached = browserUrls.get(key)
+  if (cached) return cached.url
+  const { provider, credentials, externalId, context } = await resolveLive(userId, id)
+  const getBrowserUrl = provider.getBrowserUrl
+  const found = getBrowserUrl ? await providerCall(context, () => getBrowserUrl(credentials, externalId, port)) : null
+  const until = Math.min(now + BROWSER_URL_REUSE_MS, (found?.expiresAt ?? Infinity) - 60_000)
+  browserUrls.set(key, { url: found?.url ?? null, until })
+  return found?.url ?? null
+}
+
 /**
  * Runs `fn` against a live sandbox, keeping one that pauses when idle awake
  * for `busyMs` plus the idle timeout, and resuming it first if it's paused.

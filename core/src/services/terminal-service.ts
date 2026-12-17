@@ -1,17 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { TerminalPacer } from '@lunal/shared'
+import { DAEMON_TERMINAL_PATH, TerminalPacer } from '@lunal/shared'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import { z } from 'zod'
 import { clerkEnabled, env } from '../config/env.js'
 import { clerk } from '../lib/clerk.js'
+import { terminalTicket } from '../lib/crypto.js'
 import { HttpError } from '../lib/http-error.js'
 import { authorizedPartiesFor, isAllowedOrigin } from '../lib/origins.js'
 import { prisma } from '../lib/prisma.js'
 import { callDaemon, daemonStatus, followDaemon, notifyDaemon, waitForDaemon } from './daemon-gateway.js'
 import { ensureDaemon } from './daemon-service.js'
-import { sandboxToucher, withSandboxAwake } from './sandbox-service.js'
+import { getSandboxBrowserUrl, sandboxToucher, withSandboxAwake } from './sandbox-service.js'
 import { taskSandbox } from './task-service.js'
 import { getOrProvisionUser } from './user-service.js'
 
@@ -34,19 +35,23 @@ import { getOrProvisionUser } from './user-service.js'
  * the first message and is verified exactly like an HTTP request's.
  *
  * Client → server (text, JSON):
- *   { type: 'auth', token, terminal, cols, rows, wake?, flow? }   first message, within AUTH_TIMEOUT_MS;
+ *   { type: 'auth', token, terminal, cols, rows, wake?, flow?, direct? }   first message, within AUTH_TIMEOUT_MS;
  *                                                  wake: the person is active, so a sandbox Lunal saved and
  *                                                  removed may be brought back (else a reconnect leaves it be);
- *                                                  flow: it acks what it draws, so output is paced (TerminalPacer)
+ *                                                  flow: it acks what it draws, so output is paced (TerminalPacer);
+ *                                                  direct: it can take the shell straight from the daemon
  *   { type: 'input', data }                         keystrokes / paste
  *   { type: 'ack', bytes }                          this much more output drawn (with flow)
  *   { type: 'resize', cols, rows }
+ *   { type: 'direct-off' }                          the daemon's straight link failed or dropped: back to this one
  *   { type: 'close' }                               kill the shell (closing the socket only detaches)
  * Server → client:
  *   binary frames                         terminal output
  *   { type: 'ready' } | { type: 'exit', code } | { type: 'error', message }
  *   { type: 'reconnecting' }              the sandbox's link dropped; 'reset' + output + 'ready' follow when it's back
  *   { type: 'reset' }                     clear the screen: the output that follows is the shell's whole recent history
+ *   { type: 'direct', url, ticket }       the shell can be had straight from the daemon (DAEMON_TERMINAL_PORT in @lunal/shared)
+ *   { type: 'switched' }                  output now comes that way: none more here
  */
 
 const PATH = /^\/api\/tasks\/([^/?]{1,64})\/terminal$/
@@ -62,7 +67,16 @@ const DETACHED_TTL_MS = 8 * 60 * 60_000
 
 const size = { cols: z.number().int().min(10).max(500), rows: z.number().int().min(5).max(200) }
 const clientMessage = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('auth'), token: z.string().min(1).max(8192), terminal: z.uuid(), wake: z.boolean().optional(), flow: z.boolean().optional(), ...size }),
+  z.object({
+    type: z.literal('auth'),
+    token: z.string().min(1).max(8192),
+    terminal: z.uuid(),
+    wake: z.boolean().optional(),
+    flow: z.boolean().optional(),
+    direct: z.boolean().optional(),
+    ...size,
+  }),
+  z.object({ type: z.literal('direct-off') }),
   z.object({ type: z.literal('ack'), bytes: z.number().int().min(0).max(1 << 30) }),
   z.object({ type: z.literal('input'), data: z.string().max(MAX_MESSAGE_BYTES) }),
   z.object({ type: z.literal('resize'), ...size }),
@@ -79,6 +93,9 @@ const outputOf = (data: unknown, id: string): Buffer | null => {
   if (bytes instanceof Uint8Array) return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   return typeof bytes === 'string' ? Buffer.from(bytes, 'base64') : null
 }
+
+/** The shell an event from the daemon is about. */
+const shellOf = (data: unknown) => (typeof data === 'object' && data !== null ? (data as { id?: unknown }).id : undefined)
 
 // From the daemon: checked before use.
 const exitEvent = z.object({ id: z.string(), code: z.number().int().nullable() })
@@ -108,6 +125,10 @@ interface Shell {
   socket: WebSocket | null
   /** Paces output to that browser, when it acks what it draws. */
   pacer: TerminalPacer | null
+  /** That browser was offered the shell straight from the daemon. */
+  offeredTo: WebSocket | null
+  /** …and takes its output that way now: none is sent from here. */
+  direct: boolean
   unfollow: (() => void) | null
   /** Typing keeps a sandbox that pauses when idle awake. */
   touch: (() => void) | null
@@ -190,6 +211,8 @@ const destroyShell = (shell: Shell, notice?: string) => {
   const socket = shell.socket
   shell.socket = null
   shell.pacer = null
+  shell.offeredTo = null
+  shell.direct = false
   if (socket && notice) fail(socket, notice)
   else socket?.close(1000, 'closed')
 }
@@ -199,7 +222,7 @@ const replay = (shell: Shell, data: Buffer, notice = '') => {
   const note = notice ? Buffer.from(`\r\n\x1b[2m${notice}\x1b[0m\r\n`) : null
   shell.chunks = note ? [data, note] : [data]
   shell.bytes = data.length + (note?.length ?? 0)
-  if (shell.socket) resend(shell, shell.socket)
+  if (shell.socket && !shell.direct) resend(shell, shell.socket)
 }
 
 /** Clears the browser's screen and sends the shell's recent output again. */
@@ -224,9 +247,20 @@ const follow = (shell: Shell) => {
         shell.bytes += chunk.length
         while (shell.bytes > MAX_BUFFER_BYTES && shell.chunks.length > 1) shell.bytes -= shell.chunks.shift()!.length
         const socket = shell.socket
-        if (socket?.readyState !== socket?.OPEN) return
+        if (shell.direct || socket?.readyState !== socket?.OPEN) return
         if (shell.pacer) shell.pacer.push(chunk)
         else socket?.send(chunk, { binary: true })
+      } else if (event === 'terminal.direct') {
+        // The browser connected straight to the daemon; all output before this has come here. Once the browser
+        // has it all, the rest comes that way.
+        const socket = shell.socket
+        if (shellOf(data) !== shell.id || !socket || shell.offeredTo !== socket || shell.direct) return
+        shell.pacer?.drain()
+        shell.direct = true
+        send(socket, { type: 'switched' })
+      } else if (event === 'terminal.active') {
+        // Typed into straight.
+        if (shellOf(data) === shell.id) shell.touch?.()
       } else if (event === 'terminal.exit') {
         const parsed = exitEvent.safeParse(data)
         if (!parsed.success || parsed.data.id !== shell.id) return
@@ -334,6 +368,8 @@ const createShell = (userId: string, taskId: string, id: string, cols: number, r
     bytes: 0,
     socket: null,
     pacer: null,
+    offeredTo: null,
+    direct: false,
     unfollow: null,
     touch: null,
     expiry: null,
@@ -377,8 +413,22 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
   }, KEEPALIVE_MS)
   keepalive.unref()
 
+  /** Offers this browser the shell straight from the daemon, where the sandbox's provider has a URL for its port. */
+  const offerDirect = async (shell: Shell) => {
+    const sandboxId = shell.sandboxId
+    const daemon = sandboxId ? daemonStatus(sandboxId) : null
+    if (!sandboxId || !daemon?.connected || !daemon.terminalPort) return
+    const base = await getSandboxBrowserUrl(shell.userId, sandboxId, daemon.terminalPort).catch(() => null)
+    if (!base || shell.dead || shell.socket !== socket || shell.sandboxId !== sandboxId) return
+    const url = new URL(base)
+    url.protocol = url.protocol === 'http:' ? 'ws:' : 'wss:'
+    url.pathname = `${url.pathname.replace(/\/+$/, '')}${DAEMON_TERMINAL_PATH}`
+    shell.offeredTo = socket
+    send(socket, { type: 'direct', url: url.toString(), ticket: terminalTicket(sandboxId, shell.id) })
+  }
+
   /** Hands the shell to this browser: replays what it has missed, then goes live. */
-  const attach = async (shell: Shell, cols: number, rows: number, wake: boolean, flow: boolean) => {
+  const attach = async (shell: Shell, cols: number, rows: number, wake: boolean, flow: boolean, direct: boolean) => {
     try {
       await shell.ready
       // Its sandbox may have paused or its link dropped since: wake it and pick the shell up again.
@@ -404,6 +454,8 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
     shell.expiry = null
     if (previous && previous !== socket) fail(previous, 'This terminal was opened in another window.')
 
+    shell.offeredTo = null
+    shell.direct = false
     shell.pacer = flow
       ? new TerminalPacer({
           send: (chunk) => socket.readyState === socket.OPEN && socket.send(chunk, { binary: true }),
@@ -419,9 +471,10 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
     notifyDaemon(shell.sandboxId!, 'terminal.resize', { id: shell.id, cols, rows })
     shell.touch?.()
     send(socket, { type: 'ready' })
+    if (direct) void offerDirect(shell)
   }
 
-  const start = async (token: string, terminal: string, cols: number, rows: number, wake: boolean, flow: boolean) => {
+  const start = async (token: string, terminal: string, cols: number, rows: number, wake: boolean, flow: boolean, direct: boolean) => {
     starting = true
     const user = await authenticate(token, origin).catch(() => null)
     clearTimeout(authTimer)
@@ -436,7 +489,7 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
         return fail(socket, `You can have up to ${MAX_TERMINALS_PER_USER} terminals running. Kill one to open another.`)
       shell = createShell(user.id, taskId, terminal, cols, rows, wake)
     }
-    await attach(shell, cols, rows, wake, flow)
+    await attach(shell, cols, rows, wake, flow, direct)
   }
 
   socket.on('message', (raw: RawData, isBinary) => {
@@ -451,13 +504,23 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
     const message = parsed.data
 
     if (message.type === 'auth') {
-      if (!starting) void start(message.token, message.terminal, message.cols, message.rows, message.wake ?? false, message.flow ?? false)
+      if (!starting) {
+        const { token, terminal, cols, rows, wake, flow, direct } = message
+        void start(token, terminal, cols, rows, wake ?? false, flow ?? false, direct ?? false)
+      }
       return
     }
     const shell = attached
     if (!shell || shell.socket !== socket) return
     if (message.type === 'close') return destroyShell(shell)
     if (message.type === 'ack') return shell.pacer?.ack(message.bytes)
+    if (message.type === 'direct-off') {
+      // Never switched (a late switch is ignored), or switched and dropped: from here again, screen and all.
+      shell.offeredTo = null
+      if (!shell.direct) return
+      shell.direct = false
+      return resend(shell, socket)
+    }
     if (message.type === 'resize') {
       shell.cols = message.cols
       shell.rows = message.rows
@@ -477,6 +540,8 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
     if (shell && shell.socket === socket) {
       shell.socket = null
       shell.pacer = null
+      shell.offeredTo = null
+      shell.direct = false
       if (!shell.dead) scheduleExpiry(shell)
     }
   })

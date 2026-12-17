@@ -50,6 +50,8 @@ interface DaemonConnection {
   socket: WebSocket
   version: string
   protocol: number
+  /** The port it serves shells on straight to browsers, if it does. */
+  terminalPort: number | null
   connectedAt: Date
   lastSeenAt: number
   pending: Map<string, Pending>
@@ -95,7 +97,7 @@ const accept = (socket: WebSocket) => {
     if (!connection) {
       if (message.type !== 'hello' || greeting) return
       greeting = true
-      void greet(socket, message.token, message.protocol, message.version).then(
+      void greet(socket, message.token, message.protocol, message.version, message.terminalPort).then(
         (accepted) => {
           clearTimeout(helloTimer)
           connection = accepted
@@ -142,7 +144,7 @@ const accept = (socket: WebSocket) => {
 }
 
 /** Checks a hello and registers the daemon. Null when it was turned away (the socket is closed). */
-const greet = async (socket: WebSocket, token: string, protocol: number, version: string) => {
+const greet = async (socket: WebSocket, token: string, protocol: number, version: string, terminalPort?: number) => {
   const sandboxId = verifyDaemonToken(token)
   const sandbox = sandboxId ? await prisma.sandbox.findUnique({ where: { id: sandboxId }, select: { status: true } }) : null
   if (!sandboxId || !sandbox || !isLive(sandbox.status)) {
@@ -162,6 +164,7 @@ const greet = async (socket: WebSocket, token: string, protocol: number, version
     socket,
     version,
     protocol,
+    terminalPort: terminalPort ?? null,
     connectedAt: new Date(),
     lastSeenAt: Date.now(),
     pending: new Map(),
@@ -180,7 +183,7 @@ const daemonError = (error: DaemonError) => new HttpError(502, `daemon_${error.c
 export const daemonStatus = (sandboxId: string) => {
   const connection = connections.get(sandboxId)
   return connection
-    ? { connected: true as const, version: connection.version, connectedAt: connection.connectedAt }
+    ? { connected: true as const, version: connection.version, connectedAt: connection.connectedAt, terminalPort: connection.terminalPort }
     : { connected: false as const }
 }
 

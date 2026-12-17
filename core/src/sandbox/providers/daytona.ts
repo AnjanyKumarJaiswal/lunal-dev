@@ -14,6 +14,8 @@ import { statusToKind, truncateOutput, withProviderErrors } from '../util.js'
 
 const ID = 'daytona'
 const DEFAULT_API_URL = 'https://app.daytona.io/api'
+/** How long a signed port URL (terminals straight from the daemon) works for. */
+const SIGNED_URL_SECONDS = 60 * 60
 
 const classify = (error: unknown) => {
   if (error instanceof DaytonaAuthenticationError || error instanceof DaytonaForbiddenError) return 'auth'
@@ -184,6 +186,14 @@ export const daytonaProvider: SandboxProvider = {
       const sandbox = await getRunning(credentials, externalId)
       const preview = await sandbox.getPreviewLink(port)
       return { url: preview.url, token: preview.token, tokenHeader: 'x-daytona-preview-token' }
+    }),
+
+  // Signed: the token is in the URL, so a browser needs no header.
+  getBrowserUrl: (credentials, externalId, port) =>
+    call(async () => {
+      const sandbox = await getRunning(credentials, externalId)
+      const signed = await sandbox.getSignedPreviewUrl(port, SIGNED_URL_SECONDS)
+      return { url: signed.url, expiresAt: Date.now() + SIGNED_URL_SECONDS * 1000 }
     }),
 
   // Auto-stop is idle-based, and a long command alone doesn't count as

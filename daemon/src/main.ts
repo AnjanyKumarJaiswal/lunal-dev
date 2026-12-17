@@ -2,6 +2,7 @@ import { CloseCode } from '@lunal/shared'
 import { registerAgents } from './agents/index.ts'
 import { loadConfig, VERSION } from './config.ts'
 import { Connection } from './connection.ts'
+import { serveTerminals } from './direct.ts'
 import { registerExec } from './exec.ts'
 import { registerFiles } from './files.ts'
 import { registerHealth } from './health.ts'
@@ -26,7 +27,9 @@ registerTerminal(rpc)
 registerPorts(rpc)
 registerAgents(rpc)
 
-const connection = new Connection(config, rpc, {
+const terminalPort = serveTerminals(config.token) ?? undefined
+
+const connection = new Connection({ ...config, terminalPort }, rpc, {
   // Rejected for good (bad token, sandbox gone, replaced, too old): exit rather than retry forever.
   onFinal: (code) => process.exit(code === CloseCode.Replaced ? 0 : 1),
 })

@@ -83,6 +83,14 @@ export class TerminalPacer {
     for (const chunk of held) this.push(chunk)
   }
 
+  /** Sends everything held back now, however far behind the browser is (output switching to another path). */
+  drain() {
+    const { held, skipped } = this
+    this.reset()
+    if (skipped) return this.out.resync()
+    for (const chunk of held) this.out.send(chunk)
+  }
+
   private count(bytes: number) {
     this.unacked += bytes
     if (this.unacked > HIGH_WATER_BYTES) this.behind = true

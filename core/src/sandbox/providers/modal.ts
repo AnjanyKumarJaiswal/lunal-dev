@@ -167,6 +167,14 @@ export const modalProvider: SandboxProvider = {
       return { url: tunnel.url }
     }),
 
+  // Only for ports opened when the sandbox was made.
+  getBrowserUrl: (credentials, externalId, port) =>
+    withClient(credentials, async (modal) => {
+      const sandbox = await modal.sandboxes.fromId(externalId)
+      const tunnel = (await sandbox.tunnels(10_000))[port]
+      return tunnel ? { url: tunnel.url } : null
+    }),
+
   destroy: (credentials, externalId) =>
     withClient(credentials, async (modal) => {
       try {
