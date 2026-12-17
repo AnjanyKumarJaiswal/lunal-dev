@@ -139,10 +139,35 @@ export const useTask = (id: string | undefined) => {
   })
 }
 
-/** Fetches the task again now: a run just ended. */
+/**
+ * A run just ended: its reply shows finished at once (from the run as streamed,
+ * even if the chat was left meanwhile), then the task is fetched again for the
+ * saved result.
+ */
 export const useRefreshTask = (taskId: string) => {
   const queryClient = useQueryClient()
-  return useCallback(() => void queryClient.invalidateQueries({ queryKey: taskKey(taskId) }), [queryClient, taskId])
+  return useCallback(
+    (finished?: { messageId: string; run: RunState } | null) => {
+      if (finished && finished.run.status !== 'running') {
+        const failed = finished.run.status === 'failed'
+        queryClient.setQueryData<Task>(taskKey(taskId), (task) => {
+          const reply = task?.messages.find((m) => m.id === finished.messageId)
+          if (!task || !reply || reply.status !== 'RUNNING') return task
+          // A prompt waiting in line starts next: the chat stays running for it.
+          const queued = task.messages.some((m) => m.chatId === reply.chatId && m.status === 'QUEUED')
+          const chats = task.chats.map((c) => (c.id === reply.chatId && !queued ? { ...c, status: (failed ? 'FAILED' : 'IDLE') as TaskStatus } : c))
+          return {
+            ...task,
+            status: chats.some((c) => c.status === 'RUNNING') ? 'RUNNING' : task.status === 'RUNNING' ? (failed ? 'FAILED' : 'IDLE') : task.status,
+            chats,
+            messages: task.messages.map((m) => (m.id === reply.id ? { ...m, status: failed ? 'FAILED' : 'DONE', phase: null, run: finished.run } : m)),
+          }
+        })
+      }
+      void queryClient.invalidateQueries({ queryKey: taskKey(taskId) })
+    },
+    [queryClient, taskId],
+  )
 }
 
 /** Answers what the agent is waiting on in a chat. */

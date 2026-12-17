@@ -12,6 +12,12 @@ import { getAuthToken } from '@/lib/authToken'
  * wait, and the moment the tab is seen again they're folded in one go. If the
  * connection went quiet meanwhile (a frozen or sleeping tab), it's replaced at
  * once, and core starts the new one with the whole run so far.
+ *
+ * Leaving the chat (another chat, task or page) doesn't drop it: the stream
+ * stays connected a few minutes (LINGER_MS) and keeps folding, so coming back
+ * shows the reply as it is now, with no reconnect and no loader. A run that
+ * ends meanwhile still tells onEnd, which writes the finished reply into the
+ * cache, so it shows complete on return.
  */
 
 export interface LiveRun {
@@ -24,6 +30,8 @@ const BASE = import.meta.env.VITE_API_URL || '/api'
 const RETRY_MS = [500, 1000, 2000, 4000, 8000]
 /** Core sends a heartbeat every 15 s: silent longer than this, the connection is gone. */
 const SILENT_MS = 20_000
+/** How long a stream nobody shows stays connected, for coming back to it. */
+const LINGER_MS = 5 * 60_000
 
 class ChatStream {
   value: LiveRun | null = null
@@ -39,7 +47,12 @@ class ChatStream {
   private heardAt = 0
   /** The wait before the next reconnect, to skip when the tab is seen again. */
   private retryTimer: ReturnType<typeof setTimeout> | null = null
-  onEnd: (() => void) | null = null
+  /** Closes the stream once nobody has shown it for LINGER_MS. */
+  private lingerTimer: ReturnType<typeof setTimeout> | null = null
+  /** Connected or connecting (until close). */
+  private openNow = false
+  /** Told when the run ends, with how it ended (null if it had already ended before this connected). */
+  onEnd: ((finished: LiveRun | null) => void) | null = null
 
   private readonly url: string
 
@@ -57,25 +70,45 @@ class ChatStream {
   /** Someone wants the stream: opens it if it isn't. */
   open() {
     this.users++
-    if (this.users === 1) {
+    if (this.lingerTimer) clearTimeout(this.lingerTimer)
+    this.lingerTimer = null
+    // Still connected from before (lingering): it's current already. Else (closed, or that run ended) a new connection.
+    if (!this.openNow || this.ended) {
+      this.close()
+      this.openNow = true
       this.ended = false
       this.retries = 0
       document.addEventListener('visibilitychange', this.onVisible)
+      void this.connect()
+    } else if (this.retryTimer) {
+      // Dropped while nobody showed it, waiting to reconnect: now.
+      clearTimeout(this.retryTimer)
+      this.retryTimer = null
+      this.retries = 0
       void this.connect()
     }
     return () => {
       this.users--
       if (this.users > 0) return
-      document.removeEventListener('visibilitychange', this.onVisible)
-      if (this.retryTimer) clearTimeout(this.retryTimer)
-      this.retryTimer = null
-      this.abort?.abort()
-      this.abort = null
-      this.pending?.()
-      this.pending = null
-      this.queue = []
-      this.set(null)
+      if (this.ended) return this.close()
+      // Kept a while, for coming back.
+      this.lingerTimer = setTimeout(() => this.close(), LINGER_MS)
     }
+  }
+
+  private close() {
+    this.openNow = false
+    if (this.lingerTimer) clearTimeout(this.lingerTimer)
+    this.lingerTimer = null
+    document.removeEventListener('visibilitychange', this.onVisible)
+    if (this.retryTimer) clearTimeout(this.retryTimer)
+    this.retryTimer = null
+    this.abort?.abort()
+    this.abort = null
+    this.pending?.()
+    this.pending = null
+    this.queue = []
+    this.set(null)
   }
 
   private set(value: LiveRun | null) {
@@ -94,7 +127,7 @@ class ChatStream {
 
   /** Back on the tab: show everything that came meanwhile, and get a live connection now. */
   private onVisible = () => {
-    if (document.hidden || this.users === 0) return
+    if (document.hidden || !this.openNow) return
     this.pending?.()
     this.flush()
     if (this.ended) return
@@ -136,11 +169,11 @@ class ChatStream {
     } catch {
       // Dropped or refused: retried below.
     }
-    if (abort.signal.aborted || this.ended || this.users === 0) return
+    if (abort.signal.aborted || this.ended || !this.openNow) return
     // Dropped mid-run: reconnect; the server starts over with the run so far.
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null
-      if (!abort.signal.aborted && this.users > 0 && !this.ended) void this.connect()
+      if (!abort.signal.aborted && this.openNow && !this.ended) void this.connect()
     }, RETRY_MS[Math.min(this.retries++, RETRY_MS.length - 1)])
   }
 
@@ -159,7 +192,7 @@ class ChatStream {
     } else if (event === 'event') {
       const agentEvent = JSON.parse(data) as AgentEvent
       this.queue.push(agentEvent)
-      // Hidden: nothing to draw, so they wait for the tab to be seen (onVisible folds them).
+      // Hidden, or nobody showing it: nothing to draw, so they wait (onVisible or the end folds them).
       if (this.pending || document.hidden) return
       const frame = requestAnimationFrame(this.flush)
       this.pending = () => cancelAnimationFrame(frame)
@@ -167,7 +200,9 @@ class ChatStream {
       this.ended = true
       this.pending?.()
       this.flush()
-      this.onEnd?.()
+      this.onEnd?.(this.value)
+      // Nobody's showing it: done with it (its reply is in the cache now).
+      if (this.users === 0) this.close()
     }
   }
 }
@@ -186,9 +221,10 @@ const NOTHING = () => null
 
 /**
  * The chat's run while `active` (the chat is running), live. `onEnd` is told
- * when it finishes, to fetch the saved result.
+ * when it finishes (even after the chat was left), with the finished run, to
+ * show it complete and fetch the saved result.
  */
-export const useLiveRun = (taskId: string, chatId: string | undefined, active: boolean, onEnd: () => void): LiveRun | null => {
+export const useLiveRun = (taskId: string, chatId: string | undefined, active: boolean, onEnd: (finished: LiveRun | null) => void): LiveRun | null => {
   const stream = chatId && active ? streamFor(taskId, chatId) : null
   useEffect(() => {
     if (!stream) return
