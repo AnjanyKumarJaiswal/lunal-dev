@@ -26,7 +26,7 @@ const mobileIcons: Record<string, JiggName> = {
     <nav class="flex gap-1 max-mobile:hidden" aria-label="Sections">
       {
         nav.map((link) => (
-          <a class="rounded-lg px-3 py-1.5 text-[14px] font-medium text-muted transition-colors duration-150 hover:bg-ink/5 hover:text-ink" href={link.href}>
+          <a class="rounded-md px-3 py-1.5 text-[14px] font-medium text-muted transition-colors duration-150 hover:bg-ink/5 hover:text-ink" href={link.href}>
             {link.label}
           </a>
         ))
@@ -38,15 +38,15 @@ const mobileIcons: Record<string, JiggName> = {
         <Button href={tryUrl} variant="primary" size="small"><Globe />Try on Web</Button>
       </div>
       <details class="mobile-menu mobile:hidden">
-        <summary class="grid size-[2.125rem] cursor-pointer list-none place-items-center rounded-[0.625rem] bg-ink/[0.07] shadow-[inset_0_0_0_1px_var(--border)] text-ink transition-colors duration-150 hover:bg-ink/[0.11]">
+        <summary class="grid size-[2.125rem] cursor-pointer list-none place-items-center rounded-[0.45rem] bg-ink/[0.07] shadow-[inset_0_0_0_1px_var(--border)] text-ink transition-colors duration-150 hover:bg-ink/[0.11]">
           <span class="sr-only">Sections</span>
           <span class="menu-icon"><JiggIcon name="navigation" class="size-4" /></span>
           <span class="close-icon hidden"><JiggIcon name="dismiss" class="size-4" /></span>
         </summary>
-        <nav class="absolute top-[calc(100%-0.25rem)] right-4 w-48 max-w-[calc(100%-2rem)] rounded-xl bg-surface p-1.5 shadow-card" aria-label="Sections">
+        <nav class="absolute top-[calc(100%-0.25rem)] right-4 w-48 max-w-[calc(100%-2rem)] rounded-lg bg-surface p-1.5 shadow-card" aria-label="Sections">
           {
             nav.map((link) => (
-              <a class="flex items-center gap-3 rounded-lg px-3 py-2 text-[14px] font-medium text-ink hover:bg-ink/5" href={link.href}>
+              <a class="flex items-center gap-3 rounded-md px-3 py-2 text-[14px] font-medium text-ink hover:bg-ink/5" href={link.href}>
                 <JiggIcon name={mobileIcons[link.href]} class="size-4 text-muted" />
                 {link.label}
               </a>

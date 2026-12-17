@@ -6,8 +6,11 @@ export const repo = 'rinkitadhana/lunal'
 export const github = `https://github.com/${repo}`
 export const discord = 'https://discord.gg/3jJSy3HWX9'
 export const x = 'https://x.com/uselunal'
-// Where "Try on Web" goes. The GitHub repo until the app has a public URL.
-export const tryUrl = github
+// The web app: app.lunal.cloud in production, localhost:3000 in dev (set by
+// PUBLIC_APP_URL in landing/.env). "Try on Web" goes here, and so does the
+// sign-in and dashboard hand-off for "Buy lifetime".
+export const appUrl = import.meta.env.PUBLIC_APP_URL || 'https://app.lunal.cloud'
+export const tryUrl = appUrl
 
 // The landing page's own path, until it moves to /. Section links include it,
 // so they also work from other pages (the changelog).
@@ -24,7 +27,6 @@ export const api = import.meta.env.PUBLIC_API_URL || 'https://api.lunal.cloud/ap
 // the sign-in is shared across lunal.cloud). Signed out goes to the app's login
 // and back; signed in goes straight to Polar's checkout. The key is public, as
 // in web/.env.production.
-export const appUrl = import.meta.env.PUBLIC_APP_URL || 'https://app.lunal.cloud'
 export const clerkKey = import.meta.env.PUBLIC_CLERK_PUBLISHABLE_KEY || 'pk_live_Y2xlcmsubHVuYWwuY2xvdWQk'
 
 // The Self-host price the page is built with, in cents: the charged price

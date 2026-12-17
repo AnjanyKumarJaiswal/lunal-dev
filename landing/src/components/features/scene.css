@@ -25,13 +25,13 @@
   overflow: hidden;
 }
 .fx-win {
-  border-radius: 14px;
+  border-radius: 10px;
   box-shadow: 0 0 0 0.5px var(--border-strong), 0 1px 2px rgb(0 0 0 / 0.04), 0 24px 56px -28px rgb(0 0 0 / 0.22);
 }
 .fx-card {
   position: absolute;
   z-index: 2;
-  border-radius: 12px;
+  border-radius: 9px;
   box-shadow: var(--fx-float);
 }
 .fx-bar {

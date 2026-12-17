@@ -62,9 +62,20 @@ const release = latest('web')
      at the top and gone by about three quarters of the way down the dots, so
      it melts out together with them and nothing pink lingers around the preview. */
   .hero-tint {
+    /* The wash is a slow, faint fade, so it has few colour steps and shows as
+       horizontal stripes (worst on the dark page, on a sharp screen). Noise laid
+       over the finished colour can't hide that, so the noise goes into the
+       wash's own opacity instead: each pixel gets a slightly different strength
+       before the colour is rounded, which breaks the stripes into fine grain. */
+    --dither: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.3 0 0 0 0.8'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    --fall: linear-gradient(to bottom, #000 15%, transparent 72%);
     background: color-mix(in srgb, var(--dots) 8%, var(--paper));
-    -webkit-mask-image: linear-gradient(to bottom, #000 15%, transparent 72%);
-    mask-image: linear-gradient(to bottom, #000 15%, transparent 72%);
+    -webkit-mask-image: var(--fall), var(--dither);
+    -webkit-mask-size: 100% 100%, 200px 200px;
+    -webkit-mask-composite: source-in;
+    mask-image: var(--fall), var(--dither);
+    mask-size: 100% 100%, 200px 200px;
+    mask-composite: intersect;
   }
   :global(:root[data-theme='dark']) .hero-tint {
     background: color-mix(in srgb, var(--dots) 9%, var(--paper));

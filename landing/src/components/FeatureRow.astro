@@ -16,15 +16,7 @@ const { label, title, text } = Astro.props
   <div class="copy" data-reveal>
     <p class="text-[14px] font-medium text-muted">{label}</p>
     <h3 class="mt-2 text-[clamp(1.375rem,2.3vw,1.875rem)] leading-[1.2] font-semibold tracking-[-0.025em] text-balance">{title}</h3>
-    <div class="comment">
-      <p class="bubble">{text}</p>
-      {import.meta.env.DEV && (
-        <div class="who">
-          <img class="avatar" src="/avatars/gruz.jpg" alt="" width="36" height="36" loading="lazy" decoding="async" />
-          <span>@damnGruz</span>
-        </div>
-      )}
-    </div>
+    <p class="mt-5 max-w-[30rem] text-[16px] leading-[1.6] text-pretty text-body">{text}</p>
   </div>
   <div class="stage" data-reveal style="--delay: 70ms">
     <DotField class="stage-dots absolute inset-0 -z-10 h-full w-full" />
@@ -50,7 +42,7 @@ const { label, title, text } = Astro.props
     width: 100%;
     height: 32rem;
     padding: 2.5rem;
-    border-radius: 1.25rem;
+    border-radius: 0.875rem;
     overflow: hidden;
     background: color-mix(in srgb, var(--dots) 7%, var(--paper));
   }
@@ -81,32 +73,13 @@ const { label, title, text } = Astro.props
     --soft: linear-gradient(rgb(0 0 0 / 0.45), rgb(0 0 0 / 0.45));
   }
   .copy { padding-top: 2.5rem; }
-  .comment { margin-top: clamp(3rem, 5vw, 4.5rem); max-width: 30rem; }
-  .bubble {
-    margin: 0;
-    padding: 0.75rem 1rem;
-    border-radius: 1.375rem 1.375rem 1.375rem 0.25rem;
-    background: var(--surface);
-    box-shadow: 0 0 0 1px var(--border), 0 10px 28px -18px rgb(0 0 0 / 0.18);
-    color: var(--ink);
-    font-size: 17px;
-    line-height: 1.55;
-    text-wrap: pretty;
-  }
-  .who { display: flex; align-items: center; gap: 0.625rem; margin-top: 0.75rem; color: var(--muted); font-size: 18px; font-weight: 500; }
-  .avatar { width: 36px; height: 36px; flex: none; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 0.5px var(--border-strong); }
   @media (min-width: 761px) {
     article:nth-child(even) { grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); }
     article:nth-child(even) .stage { order: -1; }
-    article:nth-child(even) .comment { margin-left: auto; }
-    article:nth-child(even) .bubble { border-radius: 1.375rem 1.375rem 0.25rem 1.375rem; }
-    article:nth-child(even) .who { flex-direction: row-reverse; }
   }
   @media (max-width: 760px) {
     article { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
     .copy { padding-top: 0; }
-    .comment { margin-top: 2rem; }
-    .bubble { padding: 0.625rem 0.875rem; font-size: 16px; }
     .stage { padding: 1.5rem 1rem; }
   }
 </style>
