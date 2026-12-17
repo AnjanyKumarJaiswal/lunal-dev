@@ -318,6 +318,12 @@ function TaskView({ task }: { task: Task }) {
   const [scrolled, setScrolled] = useState(false)
   // Scrolled up away from the latest: a button above the box jumps back down.
   const [farFromBottom, setFarFromBottom] = useState(false)
+  const measureScroll = (el: HTMLElement) => {
+    const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
+    nearBottom.current = fromBottom < 120
+    setFarFromBottom(fromBottom > 300)
+    setScrolled(el.scrollTop > 4)
+  }
   const running = chat?.status === 'RUNNING'
   const [access, setAccess] = useAccessMode()
   const refreshTask = useRefreshTask(task.id)
@@ -372,9 +378,13 @@ function TaskView({ task }: { task: Task }) {
     observer.observe(list)
     return () => observer.disconnect()
   }, [])
+  // Another chat opens at its latest. Measured here too: one too short to scroll fires no scroll
+  // event, and would keep the last chat's jump-down button and faded top.
   useEffect(() => {
     const el = scrollRef.current
-    if (el) el.scrollTop = el.scrollHeight
+    if (!el) return
+    el.scrollTop = el.scrollHeight
+    measureScroll(el)
   }, [chat?.id])
 
   const submit = async () => {
@@ -463,13 +473,7 @@ function TaskView({ task }: { task: Task }) {
             />
             <div
               ref={scrollRef}
-              onScroll={(event) => {
-                const el = event.currentTarget
-                const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
-                nearBottom.current = fromBottom < 120
-                setFarFromBottom(fromBottom > 300)
-                setScrolled(el.scrollTop > 4)
-              }}
+              onScroll={(event) => measureScroll(event.currentTarget)}
               className="min-h-0 flex-1 overflow-y-auto"
             >
               <ol ref={listRef} className="chat-log mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 pt-8 pb-10">
