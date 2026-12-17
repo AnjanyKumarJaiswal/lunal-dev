@@ -53,7 +53,7 @@ export default function NestedMenu({
   return (
     <Menu
       align="start"
-      width="w-60"
+      width="w-72"
       onOpenChange={(open) => !open && setSub(null)}
       trigger={(props) => (
         <button
@@ -77,6 +77,7 @@ export default function NestedMenu({
             value={row.value}
             valueIcon={row.valueIcon}
             width={row.width}
+            valueWidth="max-w-40"
             open={sub === row.key}
             onOpen={() => setSub(row.key)}
             onClose={() => setSub(null)}
@@ -120,6 +121,7 @@ export function SubRow({
   value,
   valueIcon,
   width = 'w-48',
+  valueWidth = 'max-w-28',
   dense = false,
   scrolls = true,
   open,
@@ -137,6 +139,8 @@ export function SubRow({
   value?: string
   valueIcon?: ReactNode
   width?: string
+  /** Max width class of the value, truncated past it. */
+  valueWidth?: string
   open: boolean
   onOpen: () => void
   onClose: () => void
@@ -220,7 +224,7 @@ export function SubRow({
           hint={
             <span className={cx('flex items-center gap-1.5', open && 'text-foreground')}>
               {valueIcon}
-              <span className="max-w-28 truncate">{value}</span>
+              <span className={cx(valueWidth, 'truncate')}>{value}</span>
               <IconChevronRight className="size-3.5" />
             </span>
           }

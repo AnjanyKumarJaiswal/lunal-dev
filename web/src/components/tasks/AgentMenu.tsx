@@ -93,7 +93,7 @@ export default function AgentMenu({
                 hint: <span className="text-[11.5px] text-fg-faint">Add key</span>,
               })),
             ],
-            width: 'w-64',
+            width: 'w-80',
             selected: currentHarness?.disabled ? undefined : currentHarness?.id,
             onPick: (id: string) => {
               const picked = harnesses.find((h) => h.id === id)
