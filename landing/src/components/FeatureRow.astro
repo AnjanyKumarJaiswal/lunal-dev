@@ -12,7 +12,7 @@ const { label, title, text, art } = Astro.props
 ---
 
 <article data-reveal-group>
-  <div data-reveal>
+  <div class="copy" data-reveal>
     <p class="text-[14px] font-medium text-muted">{label}</p>
     <h3 class="mt-2 text-[clamp(1.375rem,2.3vw,1.875rem)] leading-[1.2] font-semibold tracking-[-0.025em] text-balance">{title}</h3>
     <div class="comment">
@@ -55,7 +55,8 @@ const { label, title, text, art } = Astro.props
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     place-items: center;
-    min-height: clamp(24rem, 34vw, 28rem);
+    width: 100%;
+    height: 32rem;
     padding: 2.5rem;
     border-radius: 1.25rem;
     overflow: hidden;
@@ -97,6 +98,7 @@ const { label, title, text, art } = Astro.props
   }
   :global(:root[data-theme='dark']) .stage::before { opacity: 0.5; }
   :global(:root[data-theme='dark']) .stage::after { opacity: 0.4; }
+  .copy { padding-top: 2.5rem; }
   .comment { margin-top: clamp(3rem, 5vw, 4.5rem); max-width: 30rem; }
   .bubble {
     margin: 0;
@@ -120,8 +122,9 @@ const { label, title, text, art } = Astro.props
   }
   @media (max-width: 760px) {
     article { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+    .copy { padding-top: 0; }
     .comment { margin-top: 2rem; }
     .bubble { padding: 0.625rem 0.875rem; font-size: 16px; }
-    .stage { min-height: 0; padding: 1.5rem 1rem; }
+    .stage { padding: 1.5rem 1rem; }
   }
 </style>
