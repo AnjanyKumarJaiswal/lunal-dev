@@ -4,6 +4,7 @@ import { IconClose, IconFile, IconImage } from '@/icons'
 import api from '@/lib/api'
 import { toast } from '@/lib/toast'
 import { cx } from '@/components/ui/cx'
+import ImageViewer from '@/components/ui/ImageViewer'
 
 /** What a prompt can carry: the server's limits. */
 const MAX_ATTACHMENTS = 10
@@ -182,10 +183,20 @@ const useAttachmentUrl = (taskId: string, file: AttachmentInfo) =>
 function SentImage({ taskId, file, small }: { taskId: string; file: AttachmentInfo; small?: boolean }) {
   const fetched = useAttachmentUrl(taskId, file)
   const url = file.preview ?? fetched.data
+  const [zoomed, setZoomed] = useState(false)
   return url ? (
-    <a href={url} target="_blank" rel="noreferrer" title={file.name} className="block overflow-hidden rounded-[12px] ring-1 ring-border">
-      <img src={url} alt={file.name} className={cx('block w-auto object-cover', small ? 'h-16 max-w-32' : 'h-40 max-w-64')} />
-    </a>
+    <>
+      <button
+        type="button"
+        onClick={() => setZoomed(true)}
+        title={file.name}
+        aria-label={`View ${file.name}`}
+        className="block cursor-zoom-in overflow-hidden rounded-[12px] ring-1 ring-border"
+      >
+        <img src={url} alt={file.name} className={cx('block w-auto object-cover', small ? 'h-16 max-w-32' : 'h-40 max-w-64')} />
+      </button>
+      <ImageViewer src={url} alt={file.name} open={zoomed} onClose={() => setZoomed(false)} />
+    </>
   ) : (
     <div aria-label={file.name} className={cx('animate-pulse rounded-[12px] bg-wash ring-1 ring-border', small ? 'size-16' : 'size-40')} />
   )
