@@ -20,7 +20,7 @@ const columns = [
       { label: 'GitHub', href: github },
       { label: 'Discord', href: discord },
       { label: 'X', href: x },
-      { label: 'Try on Web', href: tryUrl },
+      { label: 'Try on Web', href: tryUrl, sameTab: true },
     ],
   },
   {
@@ -66,8 +66,8 @@ const external = (href: string) => /^https?:/.test(href)
                   <a
                     class="text-[14px] text-muted transition-colors duration-150 hover:text-ink"
                     href={link.href}
-                    target={external(link.href) ? '_blank' : undefined}
-                    rel={external(link.href) ? 'noopener' : undefined}
+                    target={external(link.href) && !(link as any).sameTab ? '_blank' : undefined}
+                    rel={external(link.href) && !(link as any).sameTab ? 'noopener' : undefined}
                   >
                     {link.label}
                   </a>

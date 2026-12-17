@@ -47,7 +47,7 @@ const release = latest('web')
       come back to diffs.
     </p>
     <div class="mt-7 flex flex-wrap gap-2.5" data-reveal style="--rise: 12px; --blur: 4px; --dur: 900ms; --delay: 280ms">
-      <Button href={tryUrl} variant="primary"><Globe />Try on Web</Button>
+      <Button href={tryUrl} target="_self" rel={undefined} variant="primary"><Globe />Try on Web</Button>
       <Button href={discord}><Icon name="discord" />Join our Discord</Button>
     </div>
     <ComingTo id="hero-platforms" class="mt-5 text-muted" data-reveal style="--rise: 8px; --blur: 4px; --dur: 900ms; --delay: 340ms" />

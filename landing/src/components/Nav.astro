@@ -33,7 +33,7 @@ const mobileIcons: Record<string, JiggName> = {
     <div class="flex items-center gap-2 justify-self-end max-narrow:gap-1.5">
       <StarButton />
       <div class="contents max-narrow:[&>a]:px-2 max-narrow:[&>a]:text-[13px] max-narrow:[&_svg]:hidden">
-        <Button href={tryUrl} variant="primary" size="small"><Globe />Try on Web</Button>
+        <Button href={tryUrl} target="_self" rel={undefined} variant="primary" size="small"><Globe />Try on Web</Button>
       </div>
       <details class="mobile-menu mobile:hidden">
         <summary class="grid size-[2.125rem] cursor-pointer list-none place-items-center rounded-[0.45rem] bg-ink/[0.07] shadow-[inset_0_0_0_1px_var(--border)] text-ink transition-colors duration-150 hover:bg-ink/[0.11]">

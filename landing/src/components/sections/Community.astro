@@ -22,7 +22,7 @@ import { github, tryUrl } from '../../data/site'
         Connect your agent and sandbox, then start a task from the web app.
       </p>
       <div class="mt-8 flex flex-wrap items-center justify-center gap-2.5" data-reveal style="--rise: 8px; --delay: 160ms">
-        <Button href={tryUrl} variant="primary"><Globe />Try on Web</Button>
+        <Button href={tryUrl} target="_self" rel={undefined} variant="primary"><Globe />Try on Web</Button>
         <Button href={github}><Icon name="github" />Star on GitHub</Button>
       </div>
       <ComingTo id="community-platforms" center class="mt-8 text-muted" data-reveal style="--rise: 0px; --delay: 220ms" />
