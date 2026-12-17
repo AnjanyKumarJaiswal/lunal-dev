@@ -8,6 +8,7 @@ import { callDaemon, followDaemon, notifyDaemon, waitForDaemon } from './daemon-
 import { callSandbox, ensureDaemon } from './daemon-service.js'
 import { sandboxToucher } from './sandbox-service.js'
 import { markSetup, setupKey, type SandboxSetup } from './sandbox-setup.js'
+import { timeEnd, timeMark } from '../lib/timing.js'
 
 /*
  * Agent runs, from core's side. The daemon runs the agent and numbers what
@@ -109,6 +110,8 @@ const abandon = (run: LiveRun, error: string) => {
 
 const apply = (run: LiveRun, event: AgentEvent) => {
   if (run.ended) return
+  if (event.type === 'run.start') timeMark(run.messageId, 'agent-started')
+  else if (event.type === 'step.open' || event.type === 'step.stream' || event.type === 'run.end') timeEnd(run.messageId, `first-output(${event.type})`)
   run.state = foldRun(run.state, event)
   for (const listener of run.listeners) listener(event)
   run.touch()
@@ -310,6 +313,7 @@ export const startAgentRun = async (input: StartAgentInput) => {
   // Failing here is handled where it's awaited, below.
   input.message.catch(() => {})
   const credential = await getCredential(input.userId, input.agentCredentialId, 'AGENT')
+  timeMark(input.messageId, 'key')
   const agent = requireAgent(credential.provider)
   const { runtime } = agent
   await runtime.prepare?.()
@@ -332,6 +336,7 @@ export const startAgentRun = async (input: StartAgentInput) => {
   }
   if (!installedIn.has(installedKey) && !input.setup?.[noted]) void markSetup(input.sandboxId, { [noted]: true })
   installedIn.add(installedKey)
+  timeMark(input.messageId, 'installed')
 
   // A follow-up goes to the agent already running in the chat: no "Starting" for that.
   const phased = input.setPhase(input.sessionId ? 'Thinking' : `Starting ${agent.info.name}`)
@@ -350,12 +355,14 @@ export const startAgentRun = async (input: StartAgentInput) => {
     startedAt,
     onEnd: input.onEnd,
   })
+  timeMark(input.messageId, 'tracked')
   try {
     const [history, message] = await Promise.all([
       input.sessionId && HISTORY_FALLBACK.has(runtime.kind) ? chatHistory(input.chatId, input.messageId) : undefined,
       input.message,
       phased,
     ])
+    timeMark(input.messageId, 'files')
     if (input.cancelled?.()) throw new HttpError(409, 'stopped', 'Stopped.')
     await startWhenFree(() => callSandbox(input.userId, input.sandboxId, 'agent.start', {
       chatId: input.chatId,
@@ -372,6 +379,7 @@ export const startAgentRun = async (input: StartAgentInput) => {
         access: input.access,
       },
     }))
+    timeMark(input.messageId, 'sent')
   } catch (error) {
     run.ended = true
     run.unfollow()

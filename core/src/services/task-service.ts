@@ -4,6 +4,7 @@ import { isProduction } from '../config/env.js'
 import { errorReason } from '../lib/error-reason.js'
 import { badRequest, conflict, HttpError, notFoundError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
+import { timeEnd, timeMark, timeStart } from '../lib/timing.js'
 import { requireLicense } from './billing-service.js'
 import type { MachineSize } from '../sandbox/types.js'
 import { replyToAgent, resumeAgentRun, startAgentRun, stopAgentRun, titleFromAgent } from './agent-run-service.js'
@@ -375,6 +376,7 @@ const settleTask = (taskId: string, ended: TaskStatus) =>
  * prompt waits in line instead, and starts when the run before it ends.
  */
 const startRun = async (userId: string, taskId: string, chatId: string, prompt: string, access: AccessMode, attachments?: PromptAttachment[]) => {
+  const arrived = Date.now()
   const { count } = await prisma.taskChat.updateMany({
     where: { id: chatId, taskId, task: { userId }, status: { not: 'RUNNING' } },
     data: { status: 'RUNNING' },
@@ -389,7 +391,7 @@ const startRun = async (userId: string, taskId: string, chatId: string, prompt: 
   const sent = prisma.taskMessage
     .create({ data: { taskId, chatId, role: 'USER', content: prompt, ...attachmentRows(attachments) }, select: { id: true } })
     .then(({ id }) => ({ id, content: prompt }))
-  await beginRun(userId, taskId, chatId, sent, access)
+  await beginRun(userId, taskId, chatId, sent, access, arrived)
 }
 
 /** For a chat already claimed (RUNNING): the placeholder reply, and the run set up in the background. */
@@ -399,6 +401,7 @@ const beginRun = async (
   chatId: string,
   sending: { id: string; content: string } | Promise<{ id: string; content: string }>,
   access: AccessMode,
+  arrived = Date.now(),
 ) => {
   // The prompt (maybe still being saved), the task marked running, and whether the agent has the
   // chat already, together. A follow-up in a chat the agent has just thinks; a first message starts things.
@@ -410,6 +413,8 @@ const beginRun = async (
   const reply = await prisma.taskMessage.create({
     data: { taskId, chatId, role: 'AGENT', status: 'RUNNING', phase: chat?.agentSessionId ? 'Thinking' : 'Starting' },
   })
+  timeStart(reply.id, arrived)
+  timeMark(reply.id, 'saved')
   void runSetup(userId, taskId, chatId, reply.id, prompt, access)
 }
 
@@ -671,7 +676,9 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
     const reads = Promise.all([findTask(userId, taskId), findChat(taskId, chatId), missedPrompts(chatId, promptMessage.id)])
     reads.catch(() => {})
     const sandbox = await readyTaskSandbox(userId, taskId, (phase) => setPhase(messageId, phase))
+    timeMark(messageId, 'sandbox')
     const [task, chat, missed] = await reads
+    timeMark(messageId, 'reads')
     const agentCredentialId = chat.agentCredentialId ?? task.agentCredentialId
     const model = chat.agentCredentialId ? chat.model : (chat.model ?? task.model)
     // The task's first message: its title is still the prompt's first line, so let the agent name it.
@@ -734,6 +741,7 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
         .finally(() => naming.delete(taskId))
     }
   } catch (error) {
+    timeEnd(messageId, 'failed')
     // Stopped while it was set up: already ended.
     if (stoppedSetups.has(messageId)) return
     if (!(error instanceof HttpError)) console.error('[task]', taskId, error)
