@@ -328,9 +328,25 @@ const main = async () => {
   say(`Signing ${agent.name} in with your ${agent.plan}. This makes a new login just for Lunal: ${agent.name} on this machine stays as it is.\n`)
   const login = await agent.login({ device: values.device })
   const copied = !values['no-copy'] && copy(login)
-  say(`\nYour ${agent.name} login${copied ? ' (copied to your clipboard)' : ''}. Paste it into Lunal, and keep it private: it signs in to your plan.\n`)
-  process.stdout.write(`${login}\n`)
+  // Piped (lunal-cli login claude | …): just the login on stdout, nothing around it.
+  if (!process.stdout.isTTY) {
+    say(`\nYour ${agent.name} login${copied ? ' (copied to your clipboard)' : ''}. Paste it into Lunal, and keep it private: it signs in to your plan.`)
+    process.stdout.write(`${login}\n`)
+    return
+  }
+  say('')
+  say(
+    copied
+      ? `${paint('32;1', '✓')} ${paint('1', `Your ${agent.name} login is copied to your clipboard.`)} Paste it into Lunal.\n  ${paint('2', 'Or copy it from below ↓')}`
+      : `${paint('1', `Copy your ${agent.name} login from below ↓`)} and paste it into Lunal.`,
+  )
+  // On its own, with room above and below, so it's clear what to copy (and nothing else gets selected with it).
+  process.stdout.write(`\n${paint('32', login)}\n\n`)
+  say(paint('2', 'Keep it private: it signs in to your plan.'))
 }
+
+/** Colored text when the terminal shows color (not with NO_COLOR). */
+const paint = (code: string, text: string) => (process.stdout.isTTY && !process.env.NO_COLOR ? `\x1b[${code}m${text}\x1b[0m` : text)
 
 main().catch((error: unknown) => {
   say(`\n${error instanceof Error ? error.message : String(error)}`)
