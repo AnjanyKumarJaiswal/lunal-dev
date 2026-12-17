@@ -6,6 +6,14 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/landing/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.7 - 2026-12-17
+
+- Leaving a chat and coming back shows the reply as it is now: no stuck loader, and a reply that finished while you were away shows complete.
+- One loader from Send to the agent's first output.
+- Clicking a picture you sent zooms it in over the page.
+- Agent usage from a gauge in the task's top bar.
+- File and folder icons show at once.
+
 ## cli 0.1.3 - 2026-12-17
 
 - `lunal-cli login` shows your login on its own line in green, with a clear note that it's copied to your clipboard (or to copy it from below).
