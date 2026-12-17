@@ -81,9 +81,7 @@ export const faq = [
 ]
 
 export const nav = [
-  { label: 'Agents', href: `${home}#agents` },
   { label: 'Features', href: `${home}#features` },
   { label: 'Pricing', href: pricing },
   { label: 'Changelog', href: changelog },
-  { label: 'Community', href: `${home}#community` },
 ]

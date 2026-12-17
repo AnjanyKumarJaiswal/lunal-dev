@@ -1,0 +1,19 @@
+---
+// The home page's changelog: the newest few releases of the web app and the
+// CLI, read from the same CHANGELOG.md as the full changelog page, with a
+// link to the rest.
+import Section from '../Section.astro'
+import Button from '../Button.astro'
+import ReleaseList from '../ReleaseList.astro'
+import { releases } from '../../lib/changelog'
+import { changelog } from '../../data/site'
+---
+
+<Section id="changelog" eyebrow="Changelog" title="What's new" sub="The latest releases of the web app and the CLI.">
+  <div class="mt-14 max-mobile:mt-10">
+    <ReleaseList releases={releases.slice(0, 3)} maxItems={4} />
+  </div>
+  <div class="mt-10" data-reveal>
+    <Button href={changelog}>See the full changelog</Button>
+  </div>
+</Section>
