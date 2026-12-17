@@ -13,8 +13,8 @@ import { faq } from '../../data/site'
     </div>
     <div class="faq border-b border-border" data-reveal style="--rise: 24px; --blur: 6px; --dur: 1000ms; --delay: 100ms">
       {
-        faq.map((item, index) => (
-          <details class="border-t border-border" open={index === 0}>
+        faq.map((item) => (
+          <details class="border-t border-border">
             <summary class="flex cursor-pointer list-none items-center justify-between gap-6 py-6 text-[17px] font-medium tracking-[-0.01em] text-ink [&::-webkit-details-marker]:hidden">
               {item.q}
               <svg class="plus size-4 shrink-0 text-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11" /></svg>

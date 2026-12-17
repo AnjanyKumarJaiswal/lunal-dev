@@ -14,6 +14,9 @@ export const tryUrl = github
 export const home = '/landing'
 export const changelog = `${home}/changelog`
 export const pricing = `${home}/pricing`
+export const terms = `${home}/terms`
+export const privacy = `${home}/privacy`
+export const refund = `${home}/refund`
 // The core API. The pricing page reads the live Self-host price from it.
 export const api = import.meta.env.PUBLIC_API_URL || 'https://api.lunal.cloud/api'
 

@@ -1,0 +1,80 @@
+---
+import LegalPage from '../../components/LegalPage.astro'
+import { discord, github, refund, terms } from '../../data/site'
+---
+
+<LegalPage title="Privacy Policy" description="What Lunal collects, why, who it is shared with, and the choices you have." updated="December 17, 2026">
+  <p>
+    This policy explains what information Lunal collects when you use the website at lunal.cloud and the web app at app.lunal.cloud, how we use it, and the choices you have. We don't sell your information, and we don't show ads.
+  </p>
+
+  <h2>What we collect</h2>
+  <p><strong>Account details.</strong> When you sign up we receive your email address, name and profile picture, and whether your email is verified. If you sign in with Google or GitHub, we receive these from them. During onboarding we also ask where you heard about Lunal.</p>
+  <p><strong>What you create in Lunal.</strong> Tasks, chat messages and the agents' replies, images you attach, your environments (repositories, branches, environment variables and setup scripts), and snapshots of your sandbox work so it can be restored. Any feedback you send us.</p>
+  <p><strong>Accounts you connect.</strong> The keys or logins for your coding agents and sandbox providers, and your GitHub connection. Provider API keys are encrypted when stored. We use them only to run your tasks.</p>
+  <p><strong>Payment details.</strong> Payments are handled by Polar. We receive your order status and the email and customer ID on the order. We never see or store your card number.</p>
+  <p><strong>Technical data.</strong> Basic request and error logs, including IP addresses, used to run the Service, keep it secure and limit abuse.</p>
+
+  <h2>The website</h2>
+  <p>
+    The Lunal website doesn't use advertising or analytics trackers. It remembers your light or dark theme choice in your browser's local storage. If you press "Buy lifetime", the page loads our sign-in provider, Clerk, to check whether you are signed in, and Clerk may use cookies for that. The star count on the page comes from GitHub when the site is built.
+  </p>
+
+  <h2>How we use it</h2>
+  <ul>
+    <li>To run the Service: start sandboxes, run your agents, keep your chats and restore your work.</li>
+    <li>To take payments, and to give you the Self-host plan.</li>
+    <li>To keep Lunal secure, prevent abuse and fix problems.</li>
+    <li>To answer you when you contact us, and to improve Lunal.</li>
+  </ul>
+
+  <h2>Who we share it with</h2>
+  <p>We share information only with the services needed to run Lunal, or the ones you choose to connect:</p>
+  <ul>
+    <li><strong>Clerk</strong>, for sign-in and account management.</li>
+    <li><strong>Polar</strong>, for payments.</li>
+    <li><strong>The sandbox providers you connect.</strong> Your code and tasks run in your account with them, so they process that data under their own terms.</li>
+    <li><strong>The coding agent providers you connect.</strong> Your prompts and code are sent to them to do the work, under their own terms.</li>
+    <li><strong>GitHub</strong>, if you connect it, to read and push the repositories you allow.</li>
+    <li><strong>Hosting and infrastructure providers</strong> that run our servers and database.</li>
+  </ul>
+  <p>We may also share information if the law requires it, or to protect Lunal, our users or others from harm.</p>
+
+  <h2>How long we keep it</h2>
+  <p>
+    We keep your data while your account exists. Paused sandboxes are deleted after the number of days you set in your settings. If you ask us to delete your account, we delete your data, except for what we must keep to follow the law or for payment records.
+  </p>
+
+  <h2>Security</h2>
+  <p>
+    Data is sent over encrypted connections, and the keys you connect are encrypted when stored. No system is perfectly secure, so please use strong sign-in details, and revoke keys you no longer use.
+  </p>
+
+  <h2>Your choices</h2>
+  <p>
+    You can ask us to give you a copy of your information, correct it, or delete it. You can disconnect agents, sandbox providers and GitHub in the app at any time. To make a request, contact us on <a href={discord} target="_blank" rel="noopener">Discord</a>. Depending on where you live, you may have more rights under your local law, and we will respect them.
+  </p>
+
+  <h2>Where your data goes</h2>
+  <p>
+    Lunal and the services above may process your information in countries other than your own.
+  </p>
+
+  <h2>Children</h2>
+  <p>Lunal isn't meant for anyone under 16, and we don't knowingly collect information from them.</p>
+
+  <h2>Open source</h2>
+  <p>
+    Lunal's code is public on <a href={github} target="_blank" rel="noopener">GitHub</a>, so you can see how it works. Our <a href={terms}>Terms of Service</a> and <a href={refund}>Refund Policy</a> also apply.
+  </p>
+
+  <h2>Changes to this policy</h2>
+  <p>
+    If we change this policy, we update the date at the top, and tell you in the app or on Discord about significant changes.
+  </p>
+
+  <h2>Contact</h2>
+  <p>
+    Questions about your privacy? Reach us on <a href={discord} target="_blank" rel="noopener">Discord</a>.
+  </p>
+</LegalPage>

@@ -1,0 +1,39 @@
+---
+import LegalPage from '../../components/LegalPage.astro'
+import { discord, terms } from '../../data/site'
+---
+
+<LegalPage title="Refund Policy" description="Lunal's 7-day refund policy for the Self-host plan." updated="December 17, 2026">
+  <p>
+    The Self-host plan is a single payment. If it isn't right for you, you can get a full refund within 7 days of buying it.
+  </p>
+
+  <h2>The 7-day refund</h2>
+  <ul>
+    <li>Ask within 7 days of your purchase and we refund the full amount you paid.</li>
+    <li>You don't need to give a reason.</li>
+    <li>After 7 days we don't give refunds, unless the law where you live says we must.</li>
+  </ul>
+
+  <h2>How to ask</h2>
+  <p>
+    Message us on <a href={discord} target="_blank" rel="noopener">Discord</a> and include the email address you bought with. We will start the refund through Polar, who handled your payment.
+  </p>
+
+  <h2>What happens after a refund</h2>
+  <ul>
+    <li>The money goes back to the payment method you used. How long it takes to show up depends on your bank or card.</li>
+    <li>Your Self-host plan ends, so you can't start new tasks. Your account stays open, and setting things up is still free.</li>
+    <li>Your data isn't deleted unless you ask us to delete your account.</li>
+  </ul>
+
+  <h2>Other costs</h2>
+  <p>
+    A refund covers only what you paid for the Self-host plan. It doesn't cover what you paid your agent or sandbox providers, which is between you and them.
+  </p>
+
+  <h2>More</h2>
+  <p>
+    See our <a href={terms}>Terms of Service</a> for the rest of the rules. Questions? Reach us on <a href={discord} target="_blank" rel="noopener">Discord</a>.
+  </p>
+</LegalPage>

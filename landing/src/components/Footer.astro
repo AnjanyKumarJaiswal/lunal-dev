@@ -1,7 +1,7 @@
 ---
 import Icon from './Icon.astro'
 import JiggIcon from './JiggIcon.astro'
-import { changelog, discord, github, home, pricing, tagline, tryUrl, x } from '../data/site'
+import { changelog, discord, github, home, pricing, privacy, refund, tagline, terms, tryUrl, x } from '../data/site'
 import type { JiggName } from '../lib/jigg'
 
 const columns = [
@@ -23,6 +23,14 @@ const columns = [
       { label: 'Try on Web', href: tryUrl },
     ],
   },
+  {
+    title: 'Legal',
+    links: [
+      { label: 'Terms of Service', href: terms },
+      { label: 'Privacy Policy', href: privacy },
+      { label: 'Refund Policy', href: refund },
+    ],
+  },
 ]
 
 const themes: { mode: string; label: string; icon: JiggName }[] = [
@@ -35,7 +43,7 @@ const external = (href: string) => /^https?:/.test(href)
 
 <footer class="px-6 max-mobile:px-4">
   <div class="mx-auto mt-28 max-w-[72rem] border-t border-border pt-14 pb-10 max-mobile:mt-20 max-mobile:pt-10">
-    <div class="grid grid-cols-[minmax(0,1.6fr)_repeat(2,minmax(0,1fr))] gap-10 max-mobile:grid-cols-2 max-mobile:gap-y-10">
+    <div class="grid grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))] gap-10 max-mobile:grid-cols-2 max-mobile:gap-y-10">
       <div class="max-mobile:col-span-2">
         <a class="inline-flex items-center gap-2 text-[16px] font-semibold tracking-[-0.01em] text-ink" href={home}>
           <img class="rounded-[0.45rem]" src="/logo-128.png" alt="" width="28" height="28" />

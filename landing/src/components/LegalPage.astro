@@ -1,0 +1,58 @@
+---
+// A legal page: the site shell, a title and "last updated" date, then the
+// document. Write the document with plain h2, p, ul and a; they are styled here.
+import Base from '../layouts/Base.astro'
+
+interface Props {
+  title: string
+  description: string
+  updated: string
+}
+
+const { title, description, updated } = Astro.props
+---
+
+<Base title={`${title} · Lunal`} description={description}>
+  <section class="px-6 pt-24 pb-8 max-mobile:px-4 max-mobile:pt-14" data-reveal-group="load">
+    <div class="mx-auto max-w-[72rem]">
+      <h1 class="text-[clamp(2rem,4.2vw,2.75rem)] leading-[1.1] font-semibold tracking-[-0.03em]" data-reveal style="--rise: 16px; --dur: 700ms">
+        {title}
+      </h1>
+      <p class="mt-4 text-[14px] text-muted" data-reveal style="--rise: 10px; --delay: 110ms">Last updated {updated}</p>
+      <div class="legal mt-14 max-w-[44rem] max-mobile:mt-10" data-reveal style="--rise: 12px; --delay: 160ms">
+        <slot />
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .legal :global(h2) {
+    margin-top: 2.75rem;
+    font-size: 1.25rem;
+    line-height: 1.25;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .legal :global(h2:first-child) { margin-top: 0; }
+  .legal :global(p),
+  .legal :global(li) {
+    font-size: 15.5px;
+    line-height: 1.7;
+    color: var(--text);
+    text-wrap: pretty;
+  }
+  .legal :global(p) { margin-top: 0.875rem; }
+  .legal :global(ul) { margin-top: 0.75rem; padding-left: 1.25rem; list-style: disc; }
+  .legal :global(li) { margin-top: 0.4rem; }
+  .legal :global(li::marker) { color: var(--faint); }
+  .legal :global(strong) { font-weight: 600; color: var(--ink); }
+  .legal :global(a) {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--border-strong);
+    text-underline-offset: 3px;
+  }
+  .legal :global(a:hover) { text-decoration-color: var(--ink); }
+</style>
