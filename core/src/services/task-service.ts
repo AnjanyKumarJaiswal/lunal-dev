@@ -14,7 +14,7 @@ import { callSandbox, ensureDaemon } from './daemon-service.js'
 import { environmentRepos, environmentVars, getEnvironment, repoEnvironmentVars } from './environment-service.js'
 import type { RepoRef } from './github-service.js'
 import { prepareRepos, sandboxRepos, writeRepoEnvFiles } from './repo-service.js'
-import { runEnvironmentScripts } from './script-service.js'
+import { environmentScriptsDone, runEnvironmentScripts } from './script-service.js'
 import { ensureGitLogin } from './git-login.js'
 import { createSandbox, destroySandbox, refreshSandbox, toSandboxDto } from './sandbox-service.js'
 import { deleteTaskSnapshots, restoreSnapshot, snapshotsEnabled } from './snapshot-service.js'
@@ -594,6 +594,18 @@ const missedPrompts = async (chatId: string, before: string) => {
 }
 
 /**
+ * The task's sandbox if it's ready to work in as it is: running, its daemon
+ * connected, its work in place and the environment's scripts run. Database
+ * reads only. Else null, and readyTaskSandbox does what's missing.
+ */
+const readySandbox = async (userId: string, taskId: string) => {
+  const task = await prisma.task.findFirst({ where: { id: taskId, userId }, select: { sandbox: true, environment: true } })
+  const sandbox = task?.sandbox
+  if (!sandbox || sandbox.status !== 'RUNNING' || !daemonStatus(sandbox.id).connected || !sandboxRepos(sandbox).length) return null
+  return environmentScriptsDone(sandbox, task.environment) ? sandbox : null
+}
+
+/**
  * Gets the task's sandbox ready to work in: made (or woken) if needed, its
  * work restored or cloned, git signed in, the environment's scripts run, and
  * what was running brought back. One at a time per task.
@@ -672,13 +684,18 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
   const prompt = promptMessage.content
   const startedAt = Date.now()
   try {
-    // Read meanwhile: the model and effort may have changed with this message.
-    const reads = Promise.all([findTask(userId, taskId), findChat(taskId, chatId), missedPrompts(chatId, promptMessage.id)])
-    reads.catch(() => {})
-    const sandbox = await readyTaskSandbox(userId, taskId, (phase) => setPhase(messageId, phase))
-    timeMark(messageId, 'sandbox')
-    const [task, chat, missed] = await reads
-    timeMark(messageId, 'reads')
+    // Read together: the model and effort may have changed with this message.
+    const [task, chat, missed, ready] = await Promise.all([
+      findTask(userId, taskId),
+      findChat(taskId, chatId),
+      missedPrompts(chatId, promptMessage.id),
+      readySandbox(userId, taskId),
+    ])
+    timeMark(messageId, ready ? 'reads(ready)' : 'reads')
+    // A follow-up in a sandbox that's up and set up goes straight to the agent; anything else
+    // (or that send failing) gets the sandbox ready first, as a first message does.
+    const quick = ready && chat.agentSessionId ? ready : null
+    const setUp = () => readyTaskSandbox(userId, taskId, (phase) => setPhase(messageId, phase))
     const agentCredentialId = chat.agentCredentialId ?? task.agentCredentialId
     const model = chat.agentCredentialId ? chat.model : (chat.model ?? task.model)
     // The task's first message: its title is still the prompt's first line, so let the agent name it.
@@ -694,15 +711,7 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
           .map((message) => `<earlier-message>\n${message.content}\n</earlier-message>`)
           .join('\n\n')}\n\nThe new message:\n\n${prompt}`
       : prompt
-    // Their files are written into the sandbox while the agent is readied.
-    const message = Promise.all([...missed, promptMessage].map((sent) => promptFiles(userId, sandbox.id, sent.id))).then((parts) => {
-      const paths = parts.flatMap((part) => part.paths)
-      return {
-        prompt: paths.length ? `${asked}\n\nAttached files:\n${paths.map((path) => `- ${path}`).join('\n')}` : asked,
-        images: parts.flatMap((part) => part.images),
-      }
-    })
-    await startAgentRun({
+    const send = (sandbox: Sandbox) => startAgentRun({
       userId,
       taskId,
       chatId,
@@ -712,7 +721,14 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
       cwd: sandbox.repoPath ?? '/home/user',
       agentCredentialId,
       sessionId: chat.agentSessionId,
-      message,
+      // Their files are written into the sandbox while the agent is readied.
+      message: Promise.all([...missed, promptMessage].map((sent) => promptFiles(userId, sandbox.id, sent.id))).then((parts) => {
+        const paths = parts.flatMap((part) => part.paths)
+        return {
+          prompt: paths.length ? `${asked}\n\nAttached files:\n${paths.map((path) => `- ${path}`).join('\n')}` : asked,
+          images: parts.flatMap((part) => part.images),
+        }
+      }),
       model,
       effort: chat.agentCredentialId ? chat.effort : (chat.effort ?? task.effort),
       access,
@@ -721,6 +737,22 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
       onEnd: (outcome) =>
         endRun(taskId, chatId, messageId, startedAt, outcome.status === 'DONE' ? { status: 'DONE', content: outcome.content } : { status: 'FAILED', error: outcome.error ?? 'The agent couldn’t finish.', content: outcome.content }),
     })
+    let sandbox: Sandbox
+    if (quick) {
+      sandbox = quick
+      // Git sign-in is no part of the send: noted done, or done now alongside.
+      void ensureGitLogin(userId, quick).catch(() => {})
+      await send(quick).catch(async (error: unknown) => {
+        if (stoppedSetups.has(messageId) || (error instanceof HttpError && error.code === 'agent_install_failed')) throw error
+        console.warn('[task] quick send failed, setting up', taskId, error instanceof Error ? error.message : error)
+        sandbox = await setUp()
+        await send(sandbox)
+      })
+    } else {
+      sandbox = await setUp()
+      timeMark(messageId, 'sandbox')
+      await send(sandbox)
+    }
     if (nameIt) {
       naming.add(taskId)
       const ask = () => titleFromAgent({ userId, sandboxId: sandbox.id, cwd: sandbox.repoPath ?? '/home/user', agentCredentialId, prompt, model })

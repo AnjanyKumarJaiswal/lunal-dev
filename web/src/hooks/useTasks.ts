@@ -296,7 +296,8 @@ export const useSendMessage = (taskId: string) => {
       const { attachmentInfo: _shown, ...body } = input
       return (await api.post(`/tasks/${taskId}/messages`, body, SLOW)).data.data as Task
     },
-    // The prompt and a "Starting" reply show at once; the server's copies replace them.
+    // The prompt and a reply show at once ("Thinking" in a chat the agent already has, else
+    // "Starting"); the server's copies replace them.
     onMutate: async (input) => {
       const saved = await snapshot(queryClient, taskId)
       const now = new Date().toISOString()
@@ -311,6 +312,7 @@ export const useSendMessage = (taskId: string) => {
             messages: [...task.messages, { ...message, id: `pending-prompt-${now}`, role: 'USER', status: 'QUEUED', content: input.prompt, phase: null, attachments: input.attachmentInfo }],
           }
         }
+        const followUp = task.messages.some((m) => m.chatId === chatId && m.role === 'AGENT' && m.run !== null)
         return {
           ...task,
           status: 'RUNNING',
@@ -318,7 +320,7 @@ export const useSendMessage = (taskId: string) => {
           messages: [
             ...task.messages,
             { ...message, id: `pending-prompt-${now}`, role: 'USER', status: 'DONE', content: input.prompt, phase: null, attachments: input.attachmentInfo },
-            { ...message, id: `pending-reply-${now}`, role: 'AGENT', status: 'RUNNING', content: '', phase: 'Starting' },
+            { ...message, id: `pending-reply-${now}`, role: 'AGENT', status: 'RUNNING', content: '', phase: followUp ? 'Thinking' : 'Starting' },
           ],
         }
       })

@@ -135,6 +135,13 @@ const stepsFor = (sandbox: Sandbox, environment: Environment): Step[] => {
 const doneIn = new Map<string, string>()
 
 /** Runs the environment's scripts in the sandbox, unless they've already run there with what they have now. */
+/** Whether the environment's setup scripts are known to have run in the sandbox as they are now (or it has none). */
+export const environmentScriptsDone = (sandbox: Sandbox, environment: Environment | null) => {
+  if (!environment || !stepsFor(sandbox, environment).length) return true
+  const hash = scriptsHash(environment)
+  return doneIn.get(sandbox.id) === hash || setupOf(sandbox).scripts === hash
+}
+
 export const runEnvironmentScripts = async (
   userId: string,
   sandbox: Sandbox,
