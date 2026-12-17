@@ -36,7 +36,13 @@ export default function UsageButton({ className, iconOnly = false, above = false
         {alert && <span className={cx('absolute size-1.5 rounded-full', iconOnly ? '-top-0.5 -right-0.5' : 'top-1 right-1', alert)} aria-hidden />}
       </Link>
       {/* The padding bridges the gap, so moving the pointer onto the card keeps it open. `above`: it opens upward. */}
-      <div className={cx(above ? 'bottom-full pb-2' : 'top-full pt-2', 'pointer-events-none invisible absolute right-0 w-80 opacity-0 transition-[opacity,visibility] duration-150 ease-soft group-focus-within/usage:pointer-events-auto group-focus-within/usage:visible group-focus-within/usage:opacity-100 group-hover/usage:pointer-events-auto group-hover/usage:visible group-hover/usage:opacity-100')}>
+      <div className={cx(
+          // Grows out of the icon's corner: a little lower (or higher, opening upward) and smaller, then into place.
+          above ? 'bottom-full origin-bottom-right translate-y-1.5 pb-2' : 'top-full origin-top-right -translate-y-1.5 pt-2',
+          'pointer-events-none invisible absolute right-0 w-80 scale-95 opacity-0 transition-[opacity,visibility,translate,scale] duration-200 ease-soft motion-reduce:translate-y-0 motion-reduce:scale-100',
+          'group-focus-within/usage:pointer-events-auto group-focus-within/usage:visible group-focus-within/usage:translate-y-0 group-focus-within/usage:scale-100 group-focus-within/usage:opacity-100',
+          'group-hover/usage:pointer-events-auto group-hover/usage:visible group-hover/usage:translate-y-0 group-hover/usage:scale-100 group-hover/usage:opacity-100',
+        )}>
         <div role="tooltip" className="rounded-[14px] bg-tray/60 p-1 shadow-popover backdrop-blur-xl">
           <div className="flex flex-col gap-1 rounded-[11px] bg-surface/50 p-1 shadow-card">
             {connected.map((h) => {
