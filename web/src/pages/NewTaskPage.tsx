@@ -175,7 +175,7 @@ export default function NewTaskPage() {
           <DotColorPicker color={background.color} className="absolute right-4 bottom-4" />
         </>
       )}
-      <UsageButton className="absolute top-4 right-4" />
+      <UsageButton iconOnly className="absolute top-5 right-5" />
       <ConnectProviderDialog provider={connectingProvider} kind="SANDBOX" onClose={() => setConnectingProvider(null)} />
       <PlanDialog open={planOpen} onClose={() => setPlanOpen(false)} />
       <div className="relative z-10 w-full max-w-2xl">
