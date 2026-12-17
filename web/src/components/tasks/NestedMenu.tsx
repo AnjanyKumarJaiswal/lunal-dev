@@ -53,7 +53,7 @@ export default function NestedMenu({
   return (
     <Menu
       align="start"
-      width="w-72"
+      width="w-64"
       onOpenChange={(open) => !open && setSub(null)}
       trigger={(props) => (
         <button
@@ -77,7 +77,7 @@ export default function NestedMenu({
             value={row.value}
             valueIcon={row.valueIcon}
             width={row.width}
-            valueWidth="max-w-40"
+            valueWidth="max-w-36"
             open={sub === row.key}
             onOpen={() => setSub(row.key)}
             onClose={() => setSub(null)}
