@@ -92,6 +92,18 @@ ENV PNPM_HOME=/home/user/.local/share/pnpm \
     NPM_CONFIG_PREFIX=/home/user/.npm-global \
     PATH=/home/user/.local/share/pnpm:/home/user/.npm-global/bin:/home/user/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
+# Debian's /etc/profile sets PATH afresh in every login shell (commands Lunal
+# runs, the daemon it starts), dropping the folders above: an agent installed
+# with npm i -g wasn't found. Put back, for root too (Modal runs as root).
+RUN printf '%s\n' \
+      '# Lunal: where global installs go (see the image'"'"'s ENV), after /etc/profile reset PATH.' \
+      'for dir in /home/user/.local/bin "${NPM_CONFIG_PREFIX:-/home/user/.npm-global}/bin" "${PNPM_HOME:-/home/user/.local/share/pnpm}"; do' \
+      '  case ":$PATH:" in *":$dir:"*) ;; *) PATH="$dir:$PATH" ;; esac' \
+      'done' \
+      'unset dir' \
+      'export PATH' \
+      > /etc/profile.d/lunal-path.sh
+
 # The daemon: core starts it in each sandbox, and it dials back to core. Last,
 # so a new daemon changes only this one small layer.
 COPY --chmod=0755 daemon/dist/lunal-daemon-linux-x64 /usr/local/bin/lunal-daemon
