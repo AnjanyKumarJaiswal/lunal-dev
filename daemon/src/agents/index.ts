@@ -1,4 +1,5 @@
 import type { AccessMode, AgentEvent, AgentEventEnvelope, AgentKind, PromptPart, RequestReply } from '@lunal/shared'
+import { withLoginPath } from '../login-path.ts'
 import { log } from '../log.ts'
 import * as p from '../params.ts'
 import { MethodError, type Rpc } from '../rpc.ts'
@@ -130,6 +131,8 @@ export const registerAgents = (rpc: Rpc) => {
     const model = p.optionalString(prompt, 'model', 200)
     const effort = p.optionalString(prompt, 'effort', 40)
     if (runs.has(runId)) throw new MethodError('exists', 'That run already started.')
+    // Found where it was installed: a login shell's PATH.
+    await withLoginPath()
 
     const envKey = JSON.stringify(Object.entries(env).sort())
     let chat = chats.get(chatId)

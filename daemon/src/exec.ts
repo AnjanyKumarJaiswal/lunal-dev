@@ -1,6 +1,7 @@
 import type { ExecResult } from '@lunal/shared'
 import * as p from './params.ts'
 import type { Rpc } from './rpc.ts'
+import { markPathStale } from './login-path.ts'
 
 /** Most output kept per stream: a noisy command can't blow up memory or the message. */
 const MAX_OUTPUT_BYTES = 1024 * 1024
@@ -32,6 +33,7 @@ export const runCommand = async (input: {
   env?: Record<string, string>
   timeoutMs: number
 }): Promise<ExecResult> => {
+  markPathStale()
   const proc = Bun.spawn(['bash', '-lc', input.command], {
     cwd: input.cwd,
     env: { ...process.env, ...input.env },
