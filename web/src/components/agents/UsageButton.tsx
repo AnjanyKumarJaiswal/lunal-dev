@@ -72,7 +72,7 @@ export default function UsageButton({ className, iconOnly = false, above = false
           </div>
           <Link
             to="/agents"
-            className="flex items-center justify-between px-2.5 pt-2 pb-1.5 text-[12px] font-medium text-fg-subtle opacity-60 transition-[color,opacity] hover:text-foreground hover:opacity-100"
+            className="flex items-center justify-between px-2.5 pt-2 pb-1.5 text-[12px] font-medium text-fg-subtle opacity-40 transition-[color,opacity] hover:text-foreground hover:opacity-100"
           >
             Manage agents
             <LuChevronRight className="size-3.5" />
