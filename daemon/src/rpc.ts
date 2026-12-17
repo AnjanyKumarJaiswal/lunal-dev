@@ -1,11 +1,12 @@
-import type {
-  DaemonError,
-  DaemonEvent,
-  DaemonEvents,
-  DaemonMethod,
-  DaemonMethods,
-  DaemonNotification,
-  DaemonNotifications,
+import {
+  encodeTerminalData,
+  type DaemonError,
+  type DaemonEvent,
+  type DaemonEvents,
+  type DaemonMethod,
+  type DaemonMethods,
+  type DaemonNotification,
+  type DaemonNotifications,
 } from '@lunal/shared'
 
 type Handler<M extends DaemonMethod> = (params: DaemonMethods[M]['params']) => Promise<DaemonMethods[M]['result']>
@@ -31,6 +32,8 @@ export class Rpc {
   private notificationHandlers = new Map<string, (params: unknown) => void>()
   private disconnectListeners = new Set<() => void>()
   private sender: ((event: string, data: unknown) => boolean) | null = null
+  /** How binary frames go out, when core takes them. */
+  private binarySender: ((frame: Uint8Array<ArrayBuffer>) => boolean) | null = null
 
   on<M extends DaemonMethod>(method: M, handler: Handler<M>) {
     this.handlers.set(method, handler as (params: unknown) => Promise<unknown>)
@@ -55,9 +58,16 @@ export class Rpc {
     return this.sender?.(event, data) ?? false
   }
 
-  /** For the connection: how events go out, or null while disconnected. */
-  attach(sender: ((event: string, data: unknown) => boolean) | null) {
+  /** A shell's output: a binary frame where core takes them, else base64 in an event. */
+  emitTerminalData(id: string, data: Uint8Array) {
+    if (this.binarySender) return this.binarySender(encodeTerminalData(id, data))
+    return this.emit('terminal.data', { id, data: Buffer.from(data).toString('base64') })
+  }
+
+  /** For the connection: how events (and binary frames, if core takes them) go out, or null while disconnected. */
+  attach(sender: ((event: string, data: unknown) => boolean) | null, binarySender: ((frame: Uint8Array<ArrayBuffer>) => boolean) | null = null) {
     this.sender = sender
+    this.binarySender = sender ? binarySender : null
     if (!sender) for (const listener of this.disconnectListeners) listener()
   }
 

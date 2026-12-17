@@ -30,6 +30,14 @@ const ORPHAN_TTL_MS = 8 * 60 * 60_000
 const LIST_HISTORY_BYTES = 64 * 1024
 /** How long a `run` waits for its `waitFor` file to go (dependencies installing). */
 const WAIT_FOR_MAX_MS = 20 * 60_000
+/**
+ * Output goes to core at once after a quiet spell (a keystroke's echo waits
+ * for nothing), then at most this often while it streams: one message
+ * instead of hundreds, as VS Code's terminal does.
+ */
+const FLUSH_MS = 5
+/** …or straight away once this much is waiting. */
+const MAX_BATCH_BYTES = 64 * 1024
 
 interface Session {
   proc: Subprocess
@@ -41,6 +49,46 @@ interface Session {
 }
 
 const sessions = new Map<string, Session>()
+
+/** Each shell's output on its way to core. */
+interface Outbox {
+  chunks: Uint8Array[]
+  bytes: number
+  timer: ReturnType<typeof setTimeout> | null
+  sentAt: number
+}
+const outboxes = new Map<string, Outbox>()
+
+const flushOutput = (rpc: Rpc, id: string) => {
+  const box = outboxes.get(id)
+  if (!box) return
+  if (box.timer) clearTimeout(box.timer)
+  box.timer = null
+  if (!box.bytes) return
+  const data = box.chunks.length === 1 ? box.chunks[0]! : Buffer.concat(box.chunks)
+  box.chunks = []
+  box.bytes = 0
+  box.sentAt = Date.now()
+  rpc.emitTerminalData(id, data)
+}
+
+const queueOutput = (rpc: Rpc, id: string, chunk: Uint8Array) => {
+  let box = outboxes.get(id)
+  if (!box) outboxes.set(id, (box = { chunks: [], bytes: 0, timer: null, sentAt: 0 }))
+  box.chunks.push(chunk)
+  box.bytes += chunk.length
+  if (box.bytes >= MAX_BATCH_BYTES) return flushOutput(rpc, id)
+  if (box.timer) return
+  const wait = box.sentAt + FLUSH_MS - Date.now()
+  if (wait <= 0) return flushOutput(rpc, id)
+  box.timer = setTimeout(() => flushOutput(rpc, id), wait)
+}
+
+const dropOutput = (id: string) => {
+  const box = outboxes.get(id)
+  if (box?.timer) clearTimeout(box.timer)
+  outboxes.delete(id)
+}
 /** Every id opened since the daemon started: `once` opens one only the first time. */
 const opened = new Set<string>()
 
@@ -117,6 +165,7 @@ const close = (id: string) => {
   const session = sessions.get(id)
   if (!session) return
   sessions.delete(id)
+  dropOutput(id)
   session.proc.kill('SIGHUP')
   session.terminal.close()
 }
@@ -181,14 +230,14 @@ export const registerTerminal = (rpc: Rpc) => {
         rows,
         name: 'xterm-256color',
         data: (_terminal, data) => {
+          const chunk = new Uint8Array(data)
           const session = sessions.get(id)
           if (session) {
-            const chunk = new Uint8Array(data)
             session.chunks.push(chunk)
             session.bytes += chunk.length
             while (session.bytes > MAX_BUFFER_BYTES && session.chunks.length > 1) session.bytes -= session.chunks.shift()!.length
           }
-          rpc.emit('terminal.data', { id, data: Buffer.from(data).toString('base64') })
+          queueOutput(rpc, id, chunk)
         },
       },
     })
@@ -200,6 +249,9 @@ export const registerTerminal = (rpc: Rpc) => {
       if (sessions.get(id)?.proc !== proc) return
       sessions.delete(id)
       proc.terminal?.close()
+      // Its last words first.
+      flushOutput(rpc, id)
+      dropOutput(id)
       rpc.emit('terminal.exit', { id, code: exitCode })
     })
     return { pid: proc.pid }

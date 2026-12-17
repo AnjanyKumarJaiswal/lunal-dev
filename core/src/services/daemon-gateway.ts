@@ -5,6 +5,7 @@ import type { Duplex } from 'node:stream'
 import {
   CloseCode,
   DAEMON_PATH,
+  decodeTerminalData,
   HEARTBEAT_MS,
   HELLO_TIMEOUT_MS,
   MAX_MESSAGE_BYTES,
@@ -80,7 +81,14 @@ const accept = (socket: WebSocket) => {
   const helloTimer = setTimeout(() => socket.close(CloseCode.HelloTimeout, 'no hello'), HELLO_TIMEOUT_MS)
 
   socket.on('message', (data: RawData, isBinary) => {
-    if (isBinary) return
+    if (isBinary) {
+      // Terminal output, the one stream sent binary (no base64, no JSON).
+      if (!connection) return
+      connection.lastSeenAt = Date.now()
+      const frame = decodeTerminalData(Buffer.isBuffer(data) ? data : Buffer.concat(Array.isArray(data) ? data : [Buffer.from(data)]))
+      if (frame) bus.emit(`event:${connection.sandboxId}`, 'terminal.data', frame)
+      return
+    }
     const message = parseDaemonMessage(data.toString())
     if (!message) return
 
@@ -160,7 +168,7 @@ const greet = async (socket: WebSocket, token: string, protocol: number, version
   }
   connections.set(sandboxId, connection)
   previous?.socket.close(CloseCode.Replaced, 'another daemon connected')
-  send(socket, { type: 'welcome', sandboxId, heartbeatMs: HEARTBEAT_MS })
+  send(socket, { type: 'welcome', sandboxId, heartbeatMs: HEARTBEAT_MS, binaryTerminal: true })
   console.log('[daemon] connected', sandboxId, `v${version}`)
   bus.emit(`connect:${sandboxId}`)
   return connection

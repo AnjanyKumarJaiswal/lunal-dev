@@ -106,7 +106,7 @@ export class Connection {
         case 'welcome':
           if (this.state !== 'connecting') return
           this.clearTimer(helloTimer)
-          this.onWelcome(socket, message.sandboxId, message.heartbeatMs)
+          this.onWelcome(socket, message.sandboxId, message.heartbeatMs, message.binaryTerminal === true)
           return
         case 'pong':
           this.lastPongAt = Date.now()
@@ -141,12 +141,15 @@ export class Connection {
     })
   }
 
-  private onWelcome(socket: WebSocket, sandboxId: string, heartbeatMs: number) {
+  private onWelcome(socket: WebSocket, sandboxId: string, heartbeatMs: number, binaryTerminal: boolean) {
     this.state = 'ready'
     this.sandboxId = sandboxId
     this.lastPongAt = Date.now()
-    log.info('connected', { sandboxId })
-    this.rpc.attach((event, data) => this.socket === socket && this.send({ type: 'event', event, data }))
+    log.info('connected', { sandboxId, binaryTerminal })
+    this.rpc.attach(
+      (event, data) => this.socket === socket && this.send({ type: 'event', event, data }),
+      binaryTerminal ? (frame) => this.socket === socket && this.sendBinary(frame) : null,
+    )
 
     // Only a link that stays up resets the backoff, so a flapping one keeps slowing down.
     this.after(STABLE_MS, () => {
@@ -175,6 +178,12 @@ export class Connection {
   private send(message: DaemonMessage) {
     if (this.socket?.readyState !== WebSocket.OPEN) return false
     this.socket.send(JSON.stringify(message))
+    return true
+  }
+
+  private sendBinary(frame: Uint8Array<ArrayBuffer>) {
+    if (this.socket?.readyState !== WebSocket.OPEN) return false
+    this.socket.send(frame)
     return true
   }
 

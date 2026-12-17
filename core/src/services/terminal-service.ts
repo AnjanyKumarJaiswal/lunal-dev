@@ -65,8 +65,18 @@ const clientMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('close') }),
 ])
 
+/**
+ * A shell's output from the daemon: bytes in a binary frame, or base64 from a
+ * daemon older than those. Checked by hand: it's the busiest stream there is.
+ */
+const outputOf = (data: unknown, id: string): Buffer | null => {
+  if (typeof data !== 'object' || data === null || (data as { id?: unknown }).id !== id) return null
+  const bytes = (data as { data?: unknown }).data
+  if (bytes instanceof Uint8Array) return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  return typeof bytes === 'string' ? Buffer.from(bytes, 'base64') : null
+}
+
 // From the daemon: checked before use.
-const dataEvent = z.object({ id: z.string(), data: z.string() })
 const exitEvent = z.object({ id: z.string(), code: z.number().int().nullable() })
 
 /** A running shell, whether or not a browser is attached to it. */
@@ -194,9 +204,8 @@ const follow = (shell: Shell) => {
   shell.unfollow = followDaemon(shell.sandboxId!, {
     onEvent: (event, data) => {
       if (event === 'terminal.data') {
-        const parsed = dataEvent.safeParse(data)
-        if (!parsed.success || parsed.data.id !== shell.id) return
-        const chunk = Buffer.from(parsed.data.data, 'base64')
+        const chunk = outputOf(data, shell.id)
+        if (!chunk) return
         shell.chunks.push(chunk)
         shell.bytes += chunk.length
         while (shell.bytes > MAX_BUFFER_BYTES && shell.chunks.length > 1) shell.bytes -= shell.chunks.shift()!.length
