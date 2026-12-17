@@ -234,9 +234,11 @@ const claudeToken = (output: string) => {
   const plain = output.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-Z\\-_]/g, '')
   const start = plain.lastIndexOf('sk-ant-oat')
   if (start < 0) return null
-  const end = plain.indexOf('Store this token', start)
-  const joined = plain.slice(start, end < 0 ? undefined : end).replace(/\s+/g, '')
-  return /^sk-ant-oat\d*-[\w-]{20,}/.exec(joined)?.[0] ?? null
+  // Spaces may come as cursor moves (taken out above), so the next line ("Store this token
+  // securely…") can run straight on from the token: cut where its words start, spaced or not.
+  const joined = plain.slice(start).replace(/\s+/g, '')
+  const end = joined.search(/Storethistoken/i)
+  return /^sk-ant-oat\d*-[\w-]{20,}/.exec(end < 0 ? joined : joined.slice(0, end))?.[0] ?? null
 }
 
 const readJson = async (file: string, missing: string) => {
