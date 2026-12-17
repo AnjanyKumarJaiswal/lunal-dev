@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
+import { TerminalPacer } from '@lunal/shared'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import { z } from 'zod'
 import { clerkEnabled, env } from '../config/env.js'
@@ -33,10 +34,12 @@ import { getOrProvisionUser } from './user-service.js'
  * the first message and is verified exactly like an HTTP request's.
  *
  * Client → server (text, JSON):
- *   { type: 'auth', token, terminal, cols, rows, wake? }   first message, within AUTH_TIMEOUT_MS;
+ *   { type: 'auth', token, terminal, cols, rows, wake?, flow? }   first message, within AUTH_TIMEOUT_MS;
  *                                                  wake: the person is active, so a sandbox Lunal saved and
- *                                                  removed may be brought back (else a reconnect leaves it be)
+ *                                                  removed may be brought back (else a reconnect leaves it be);
+ *                                                  flow: it acks what it draws, so output is paced (TerminalPacer)
  *   { type: 'input', data }                         keystrokes / paste
+ *   { type: 'ack', bytes }                          this much more output drawn (with flow)
  *   { type: 'resize', cols, rows }
  *   { type: 'close' }                               kill the shell (closing the socket only detaches)
  * Server → client:
@@ -59,7 +62,8 @@ const DETACHED_TTL_MS = 8 * 60 * 60_000
 
 const size = { cols: z.number().int().min(10).max(500), rows: z.number().int().min(5).max(200) }
 const clientMessage = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('auth'), token: z.string().min(1).max(8192), terminal: z.uuid(), wake: z.boolean().optional(), ...size }),
+  z.object({ type: z.literal('auth'), token: z.string().min(1).max(8192), terminal: z.uuid(), wake: z.boolean().optional(), flow: z.boolean().optional(), ...size }),
+  z.object({ type: z.literal('ack'), bytes: z.number().int().min(0).max(1 << 30) }),
   z.object({ type: z.literal('input'), data: z.string().max(MAX_MESSAGE_BYTES) }),
   z.object({ type: z.literal('resize'), ...size }),
   z.object({ type: z.literal('close') }),
@@ -102,6 +106,8 @@ interface Shell {
   bytes: number
   /** The browser attached to it, if any. */
   socket: WebSocket | null
+  /** Paces output to that browser, when it acks what it draws. */
+  pacer: TerminalPacer | null
   unfollow: (() => void) | null
   /** Typing keeps a sandbox that pauses when idle awake. */
   touch: (() => void) | null
@@ -183,6 +189,7 @@ const destroyShell = (shell: Shell, notice?: string) => {
   else openByUser.delete(shell.userId)
   const socket = shell.socket
   shell.socket = null
+  shell.pacer = null
   if (socket && notice) fail(socket, notice)
   else socket?.close(1000, 'closed')
 }
@@ -192,9 +199,16 @@ const replay = (shell: Shell, data: Buffer, notice = '') => {
   const note = notice ? Buffer.from(`\r\n\x1b[2m${notice}\x1b[0m\r\n`) : null
   shell.chunks = note ? [data, note] : [data]
   shell.bytes = data.length + (note?.length ?? 0)
-  if (shell.socket) {
-    send(shell.socket, { type: 'reset' })
-    for (const chunk of shell.chunks) shell.socket.send(chunk, { binary: true })
+  if (shell.socket) resend(shell, shell.socket)
+}
+
+/** Clears the browser's screen and sends the shell's recent output again. */
+const resend = (shell: Shell, socket: WebSocket) => {
+  send(socket, { type: 'reset' })
+  shell.pacer?.reset()
+  for (const chunk of shell.chunks) {
+    socket.send(chunk, { binary: true })
+    shell.pacer?.replayed(chunk.length)
   }
 }
 
@@ -209,7 +223,10 @@ const follow = (shell: Shell) => {
         shell.chunks.push(chunk)
         shell.bytes += chunk.length
         while (shell.bytes > MAX_BUFFER_BYTES && shell.chunks.length > 1) shell.bytes -= shell.chunks.shift()!.length
-        if (shell.socket?.readyState === shell.socket?.OPEN) shell.socket?.send(chunk, { binary: true })
+        const socket = shell.socket
+        if (socket?.readyState !== socket?.OPEN) return
+        if (shell.pacer) shell.pacer.push(chunk)
+        else socket?.send(chunk, { binary: true })
       } else if (event === 'terminal.exit') {
         const parsed = exitEvent.safeParse(data)
         if (!parsed.success || parsed.data.id !== shell.id) return
@@ -316,6 +333,7 @@ const createShell = (userId: string, taskId: string, id: string, cols: number, r
     chunks: [],
     bytes: 0,
     socket: null,
+    pacer: null,
     unfollow: null,
     touch: null,
     expiry: null,
@@ -360,7 +378,7 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
   keepalive.unref()
 
   /** Hands the shell to this browser: replays what it has missed, then goes live. */
-  const attach = async (shell: Shell, cols: number, rows: number, wake: boolean) => {
+  const attach = async (shell: Shell, cols: number, rows: number, wake: boolean, flow: boolean) => {
     try {
       await shell.ready
       // Its sandbox may have paused or its link dropped since: wake it and pick the shell up again.
@@ -386,7 +404,16 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
     shell.expiry = null
     if (previous && previous !== socket) fail(previous, 'This terminal was opened in another window.')
 
-    for (const chunk of shell.chunks) socket.send(chunk, { binary: true })
+    shell.pacer = flow
+      ? new TerminalPacer({
+          send: (chunk) => socket.readyState === socket.OPEN && socket.send(chunk, { binary: true }),
+          resync: () => socket.readyState === socket.OPEN && resend(shell, socket),
+        })
+      : null
+    for (const chunk of shell.chunks) {
+      socket.send(chunk, { binary: true })
+      shell.pacer?.replayed(chunk.length)
+    }
     shell.cols = cols
     shell.rows = rows
     notifyDaemon(shell.sandboxId!, 'terminal.resize', { id: shell.id, cols, rows })
@@ -394,7 +421,7 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
     send(socket, { type: 'ready' })
   }
 
-  const start = async (token: string, terminal: string, cols: number, rows: number, wake: boolean) => {
+  const start = async (token: string, terminal: string, cols: number, rows: number, wake: boolean, flow: boolean) => {
     starting = true
     const user = await authenticate(token, origin).catch(() => null)
     clearTimeout(authTimer)
@@ -409,7 +436,7 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
         return fail(socket, `You can have up to ${MAX_TERMINALS_PER_USER} terminals running. Kill one to open another.`)
       shell = createShell(user.id, taskId, terminal, cols, rows, wake)
     }
-    await attach(shell, cols, rows, wake)
+    await attach(shell, cols, rows, wake, flow)
   }
 
   socket.on('message', (raw: RawData, isBinary) => {
@@ -424,12 +451,13 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
     const message = parsed.data
 
     if (message.type === 'auth') {
-      if (!starting) void start(message.token, message.terminal, message.cols, message.rows, message.wake ?? false)
+      if (!starting) void start(message.token, message.terminal, message.cols, message.rows, message.wake ?? false, message.flow ?? false)
       return
     }
     const shell = attached
     if (!shell || shell.socket !== socket) return
     if (message.type === 'close') return destroyShell(shell)
+    if (message.type === 'ack') return shell.pacer?.ack(message.bytes)
     if (message.type === 'resize') {
       shell.cols = message.cols
       shell.rows = message.rows
@@ -448,6 +476,7 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
     const shell = attached
     if (shell && shell.socket === socket) {
       shell.socket = null
+      shell.pacer = null
       if (!shell.dead) scheduleExpiry(shell)
     }
   })

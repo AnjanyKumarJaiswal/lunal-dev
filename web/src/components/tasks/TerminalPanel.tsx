@@ -5,6 +5,7 @@ import { Terminal, type ITheme } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useTheme } from 'next-themes'
 import { useEffect, useRef, useState } from 'react'
+import { FLOW_ACK_BYTES } from '@lunal/shared'
 import { IconAdd, IconClose } from '@/icons'
 import { useOpenInBrowser } from '@/components/tasks/openInBrowser'
 import Spinner from '@/components/ui/Spinner'
@@ -413,17 +414,28 @@ function TerminalSession({
 
     socket.onopen = async () => {
       const token = await getAuthToken()
-      sendJson({ type: 'auth', token: token ?? '', terminal: sid, cols: term.cols, rows: term.rows, wake: Date.now() - lastActivity < ACTIVE_MS })
+      // flow: output is acked as it's drawn, so a flood can't bury keystrokes (see TerminalPacer).
+      sendJson({ type: 'auth', token: token ?? '', terminal: sid, cols: term.cols, rows: term.rows, wake: Date.now() - lastActivity < ACTIVE_MS, flow: true })
     }
+    /** Output drawn since the last ack. */
+    let drawn = 0
     socket.onmessage = (event) => {
       if (event.data instanceof ArrayBuffer) {
-        echo.output(new Uint8Array(event.data))
+        const bytes = new Uint8Array(event.data)
+        echo.output(bytes, () => {
+          drawn += bytes.length
+          if (drawn < FLOW_ACK_BYTES) return
+          sendJson({ type: 'ack', bytes: drawn })
+          drawn = 0
+        })
         return
       }
       try {
         const message = JSON.parse(event.data as string) as { type: string; message?: string; code?: number | null }
         if (message.type === 'reset') {
-          // The sandbox's link dropped and came back: what follows is the shell's whole recent output.
+          // The sandbox's link dropped and came back, or a flood skipped ahead: what follows is the shell's
+          // whole recent output.
+          drawn = 0
           echo.reset()
           term.reset()
         } else if (message.type === 'reconnecting') {

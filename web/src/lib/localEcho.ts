@@ -392,6 +392,8 @@ export class LocalEcho {
   private keys: string[] = []
   /** Shell output waiting for the previous chunk to be checked. */
   private incoming: string[] = []
+  /** Told once the output handed in with them is on screen (flow control's acks). */
+  private onDrawn: (() => void)[] = []
   private reconciling = false
   /**
    * The colour changes the shell has sent since its last reset. Replayed after
@@ -424,7 +426,8 @@ export class LocalEcho {
   }
 
   /** Call with each chunk of shell output instead of writing it to the terminal. */
-  output(bytes: Uint8Array) {
+  output(bytes: Uint8Array, drawn?: () => void) {
+    if (drawn) this.onDrawn.push(drawn)
     clearTimeout(this.carryTimer)
     const [text, carry] = splitIncomplete(this.carry + this.decoder.decode(bytes, { stream: true }))
     this.carry = carry
@@ -515,7 +518,10 @@ export class LocalEcho {
     this.drawn = null
     this.trackSgr(text)
     this.reconciling = true
+    const drawn = this.onDrawn
+    this.onDrawn = []
     this.write(restore + text, () => {
+      for (const done of drawn) done()
       this.afterOutput()
       this.reconciling = false
       if (this.incoming.length) this.flushOutput()
