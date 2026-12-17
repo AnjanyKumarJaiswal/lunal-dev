@@ -2,7 +2,6 @@
 import Section from '../Section.astro'
 import FeatureRow from '../FeatureRow.astro'
 import AgentsScene from '../features/AgentsScene.astro'
-import EnvironmentScene from '../features/EnvironmentScene.astro'
 import PreviewScene from '../features/PreviewScene.astro'
 import GitScene from '../features/GitScene.astro'
 ---
@@ -10,28 +9,34 @@ import GitScene from '../features/GitScene.astro'
 <Section id="features" eyebrow="Features" title="Your cloud workspace"
   sub="Run agents, test your changes and push code from the same place.">
   <div class="mt-20 grid gap-20 max-mobile:mt-14 max-mobile:gap-14">
-    <FeatureRow label="Agents & Sandboxes" title="Run several agents on one task"
-      text="Choose a sandbox for your task. Give each agent its own chat so one can fix a bug while another writes tests in the same files."
+    <FeatureRow label="Agents & Sandboxes" title="Run many agents in one sandbox"
+      text="Put several agents in one sandbox, each in its own chat. Or give one agent several sandboxes, such as one per repo."
       art="top-right">
       <AgentsScene />
     </FeatureRow>
 
-    <FeatureRow label="Environments" title="Set up your repos once"
-      text="Save up to 10 repos, their branches, environment variables and setup scripts. Reuse that setup each time you start a task."
+    <FeatureRow label="Browser" title="Preview your localhost app with DevTools"
+      text="Open your running app at localhost inside the sandbox browser. Use DevTools to inspect elements, read console logs and check network requests."
       art="top-left">
-      <EnvironmentScene />
-    </FeatureRow>
-
-    <FeatureRow label="Editor, terminal & browser" title="See your changes in action"
-      text="Edit files, run tests and preview your app in the built-in browser. Open DevTools or use the remote desktop to take a closer look."
-      art="bottom-right">
       <PreviewScene />
     </FeatureRow>
 
-    <FeatureRow label="Git & recovery" title="Pick up where you left off"
-      text="With snapshots enabled, restore uncommitted changes and agent sessions. Review the diff, stage files and push your commit."
+    <!-- TODO: needs its own scene (editor + full terminal). -->
+    <FeatureRow label="Editor & Terminal" title="Edit code and run terminal commands"
+      text="Open and edit files in the code editor. Use a full terminal to install packages, start dev servers and run your tests."
+      art="bottom-right">
+    </FeatureRow>
+
+    <FeatureRow label="Files, Search & Git" title="Browse files, search code, commit changes"
+      text="Explore the file tree and search text across the whole project. Review the diff, stage files, write a commit message and push."
       art="top-left">
       <GitScene />
+    </FeatureRow>
+
+    <!-- TODO: needs its own scene (desktop screen shared by user and agent). -->
+    <FeatureRow label="Computer Use" title="Watch your agent use a computer"
+      text="The sandbox has a full desktop. Your agent can click, type and open apps, and you can watch the same screen live."
+      art="top-right">
     </FeatureRow>
   </div>
 </Section>
