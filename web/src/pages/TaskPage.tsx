@@ -334,16 +334,22 @@ function TaskView({ task }: { task: Task }) {
     nearBottom.current = true
     showView('chat')
   }
-  // Optimistic: the tab opens at once, under the id it keeps.
+  /** New tabs the server is still making, by id: a prompt sent in one meanwhile waits for it. */
+  const opening = useRef(new Map<string, Promise<unknown>>())
+  // Optimistic: the tab opens at once, under the id it keeps, ready to pick an agent and type in.
   const onNewChat = async () => {
     const id = newChatId()
     const previous = chat?.id
     selectChat(id)
+    const created = createChat.mutateAsync(id)
+    opening.current.set(id, created)
     try {
-      await createChat.mutateAsync(id)
+      await created
     } catch (error) {
       setChatId((current) => (current === id ? previous : current))
       toast.error("Couldn't open a new chat", { description: apiErrorMessage(error) })
+    } finally {
+      opening.current.delete(id)
     }
   }
   const onCloseChat = async (id: string) => {
@@ -399,6 +405,8 @@ function TaskView({ task }: { task: Task }) {
     // An effort the model doesn't take (picked for another model) becomes the model's own default.
     const { efforts, defaultEffort } = effortChoices(agentInfo, model)
     const sentEffort = !effort || efforts.includes(effort) ? effort : defaultEffort
+    // A tab still being made: the prompt goes once it is.
+    if (chat) await opening.current.get(chat.id)
     await send.mutateAsync({ prompt: text, model, effort: sentEffort, chatId: chat?.id, access, agentCredentialId: pick.harness, ...files })
   }
 
@@ -473,11 +481,6 @@ function TaskView({ task }: { task: Task }) {
               className="min-h-0 flex-1 overflow-y-auto"
             >
               <ol ref={listRef} className="chat-log mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 pt-8 pb-10">
-                {messages.length === 0 && !running && (
-                  <li className="pt-[18vh] text-center text-[13.5px] text-fg-subtle">
-                    A new chat with the agent, in the same sandbox. Ask it anything.
-                  </li>
-                )}
                 {messages.filter((message) => message.status !== 'QUEUED').map((message) =>
                   message.role === 'USER' ? (
                     <UserMessage key={message.id} taskId={task.id} message={message} />
@@ -548,7 +551,7 @@ function TaskView({ task }: { task: Task }) {
                     onStop={running ? stopRun : undefined}
                     stopping={stop.isPending}
                     // A tab still being made can't take messages yet. While the agent works, what's sent waits its turn.
-                    disabled={unsaved(chat?.id)}
+                    disabled={isPendingChat(chat?.id)}
                     placeholder={running ? 'The agent is working. Queue a message…' : 'Ask for a follow-up…'}
                     commands={commandsOf(harness)}
                     loadFiles={loadFiles}
@@ -558,7 +561,7 @@ function TaskView({ task }: { task: Task }) {
                         {/* A chat picks its harness before its first message; then only its account, for the same agent. */}
                         <AgentMenu
                           agent={agentInfo}
-                          harnesses={chat && !unsaved(chat.id) && !running ? (messages.length === 0 ? harnesses : accounts) : undefined}
+                          harnesses={chat && !isPendingChat(chat.id) && !running ? (messages.length === 0 ? harnesses : accounts) : undefined}
                           harness={harness}
                           onHarnessChange={(id) => setPick({ harness: id, model: '', effort: '' })}
                           model={model}
