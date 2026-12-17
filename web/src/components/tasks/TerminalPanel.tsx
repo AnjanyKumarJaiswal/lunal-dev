@@ -1,5 +1,6 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
+import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal, type ITheme } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useTheme } from 'next-themes'
@@ -368,6 +369,24 @@ function TerminalSession({
       }),
     )
     term.open(container)
+    // Drawn on the GPU, as VS Code does: heavy output and full-screen apps stay smooth. Without WebGL,
+    // or if the GPU drops it, xterm's own renderer takes over.
+    let webgl: WebglAddon | null = null
+    try {
+      const addon = new WebglAddon()
+      addon.onContextLoss(() => {
+        addon.dispose()
+        webgl = null
+      })
+      term.loadAddon(addon)
+      webgl = addon
+    } catch {
+      // No WebGL2 here.
+    }
+    // The web font may arrive after the terminal opened: its letters are drawn again once it's in.
+    void document.fonts.load('13px "JetBrains Mono"').then(() => {
+      if (termRef.current === term) webgl?.clearTextureAtlas()
+    })
     term.attachCustomKeyEventHandler((event) => {
       const data = shortcutFor(event)
       if (data === null) return true
