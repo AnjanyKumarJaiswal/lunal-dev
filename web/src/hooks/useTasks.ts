@@ -190,8 +190,33 @@ const snapshot = async (queryClient: QueryClient, taskId: string): Promise<Snaps
   return [...queryClient.getQueriesData({ queryKey: TASKS_KEY }), [taskKey(taskId), queryClient.getQueryData(taskKey(taskId))]]
 }
 
-const restore = (queryClient: QueryClient, saved: Snapshot | undefined) =>
+/*
+ * Changes made in a burst (closing four tabs fast, say): each answer is the
+ * whole task as it was when that change was done, so an early one would bring
+ * back tabs closed after it, until their own answers came. While other
+ * changes to the task are on their way, an answer is held back and the
+ * optimistic copy, which has them all, stays. The last one to land is shown,
+ * and the task is read again once it has settled, in case two crossed on the
+ * server.
+ */
+
+/** Tasks with an answer held back while other changes to them were on their way. */
+const heldBack = new Set<string>()
+
+/** Whether changes to the task other than the one finishing (still counted) are on their way. */
+const othersPending = (queryClient: QueryClient, taskId: string) => queryClient.isMutating({ mutationKey: taskMutationKey(taskId) }) > 1
+
+/** The last of a burst landed: the task read again once it has settled (until then, a read gives the cached copy). */
+const settleBurst = (queryClient: QueryClient, taskId: string) => {
+  if (heldBack.delete(taskId)) setTimeout(() => void queryClient.invalidateQueries({ queryKey: taskKey(taskId) }))
+}
+
+/** A change the server refused is undone, unless others are on their way: the earlier copy would undo theirs too. */
+const restore = (queryClient: QueryClient, taskId: string, saved: Snapshot | undefined) => {
+  if (othersPending(queryClient, taskId)) return void heldBack.add(taskId)
   saved?.forEach(([key, data]) => queryClient.setQueryData(key, data))
+  settleBurst(queryClient, taskId)
+}
 
 /** Puts a task where the server would list it: pinned ones first (newest pin last), then most recent. */
 const placeTask = (list: TaskSummary[], task: TaskSummary) => {
@@ -204,8 +229,10 @@ const placeTask = (list: TaskSummary[], task: TaskSummary) => {
 const useStoreTask = () => {
   const queryClient = useQueryClient()
   return (task: Task) => {
+    if (othersPending(queryClient, task.id)) return void heldBack.add(task.id)
     queryClient.setQueryData(taskKey(task.id), task)
     void queryClient.invalidateQueries({ queryKey: TASKS_KEY })
+    settleBurst(queryClient, task.id)
   }
 }
 
@@ -354,7 +381,7 @@ export const useSendMessage = (taskId: string) => {
       )
       return saved
     },
-    onError: (_error, _input, saved) => restore(queryClient, saved),
+    onError: (_error, _input, saved) => restore(queryClient, taskId, saved),
     onSuccess: store,
   })
 }
@@ -394,7 +421,7 @@ export const useCreateChat = (taskId: string) => {
       )
       return saved
     },
-    onError: (_error, _pendingId, saved) => restore(queryClient, saved),
+    onError: (_error, _pendingId, saved) => restore(queryClient, taskId, saved),
     onSuccess: store,
   })
 }
@@ -415,7 +442,7 @@ export const useCloseChat = (taskId: string) => {
       )
       return saved
     },
-    onError: (_error, _chatId, saved) => restore(queryClient, saved),
+    onError: (_error, _chatId, saved) => restore(queryClient, taskId, saved),
     onSuccess: store,
   })
 }
@@ -454,7 +481,7 @@ export const useUpdateTask = (taskId: string) => {
       queryClient.setQueryData<Task>(taskKey(taskId), (task) => (task ? apply(task) : task))
       return saved
     },
-    onError: (_error, _input, saved) => restore(queryClient, saved),
+    onError: (_error, _input, saved) => restore(queryClient, taskId, saved),
     onSuccess: store,
   })
 }
@@ -470,7 +497,7 @@ export const useDeleteTask = () => {
       queryClient.setQueriesData<TaskSummary[]>({ queryKey: TASKS_KEY }, (list) => list?.filter((t) => t.id !== taskId))
       return saved
     },
-    onError: (_error, _taskId, saved) => restore(queryClient, saved),
+    onError: (_error, taskId, saved) => restore(queryClient, taskId, saved),
     onSuccess: (_, taskId) => {
       queryClient.removeQueries({ queryKey: taskKey(taskId) })
       void queryClient.invalidateQueries({ queryKey: TASKS_KEY })
@@ -482,7 +509,9 @@ export const useDeleteTask = () => {
 /** Stops the chat's run. It shows as stopped at once; the server ends it there and then too. */
 export const useStopRun = (taskId: string) => {
   const queryClient = useQueryClient()
+  const store = useStoreTask()
   return useMutation({
+    mutationKey: taskMutationKey(taskId),
     mutationFn: async (chatId: string) => (await api.post(`/tasks/${taskId}/stop`, { chatId })).data.data as Task,
     onMutate: async (chatId) => {
       const saved = await snapshot(queryClient, taskId)
@@ -500,23 +529,25 @@ export const useStopRun = (taskId: string) => {
       })
       return saved
     },
-    onError: (_error, _chatId, saved) => restore(queryClient, saved),
-    onSuccess: (task) => queryClient.setQueryData(taskKey(taskId), task),
+    onError: (_error, _chatId, saved) => restore(queryClient, taskId, saved),
+    onSuccess: store,
   })
 }
 
 /** Takes a queued prompt out of line; it goes at once. */
 export const useRemoveQueuedMessage = (taskId: string) => {
   const queryClient = useQueryClient()
+  const store = useStoreTask()
   return useMutation({
+    mutationKey: taskMutationKey(taskId),
     mutationFn: async (messageId: string) => (await api.delete(`/tasks/${taskId}/messages/${messageId}`)).data.data as Task,
     onMutate: async (messageId) => {
       const saved = await snapshot(queryClient, taskId)
       queryClient.setQueryData<Task>(taskKey(taskId), (task) => (task ? { ...task, messages: task.messages.filter((m) => m.id !== messageId) } : task))
       return saved
     },
-    onError: (_error, _messageId, saved) => restore(queryClient, saved),
-    onSuccess: (task) => queryClient.setQueryData(taskKey(taskId), task),
+    onError: (_error, _messageId, saved) => restore(queryClient, taskId, saved),
+    onSuccess: store,
   })
 }
 
