@@ -1,0 +1,72 @@
+---
+// Feature 3. The code editor with a file open, and a full terminal under it
+// where the dev server is running and the tests have just passed.
+import './scene.css'
+import Glyph from './Glyph.astro'
+
+// Each line is a list of [text, token] pairs, so the code can be coloured.
+type Token = 'kw' | 'fn' | 'str' | 'ty' | 'num' | undefined
+const code: [string, Token][][] = [
+  [['import', 'kw'], [' { validDiscount } ', undefined], ['from', 'kw'], [" './coupon'", 'str']],
+  [],
+  [['export function', 'kw'], [' total', 'fn'], ['(cart: ', undefined], ['Cart', 'ty'], [') {', undefined]],
+  [['  const', 'kw'], [' off = ', undefined], ['validDiscount', 'fn'], ['(cart.coupon)', undefined]],
+  [['  return', 'kw'], [' cart.subtotal - off', undefined]],
+  [['}', undefined]],
+]
+const active = 3
+---
+
+<div class="fx-scene et" role="img"
+  aria-label="The code editor with cart.ts open, and a terminal below it where pnpm dev is running on localhost:3000 and pnpm test shows all tests passing.">
+  <div class="fx-win">
+    <div class="fx-bar">
+      <span class="fx-tab on"><Glyph name="file" size={12} class="ts" />cart.ts</span>
+      <span class="fx-tab"><Glyph name="file" size={12} class="ts" />coupon.ts</span>
+      <span class="fx-grow" />
+      <span class="fx-faint"><Glyph name="plus" size={14} /></span>
+    </div>
+
+    <pre class="editor">{code.map((line, i) => (
+      <code class:list={{ on: i === active }}><span class="n">{i + 1}</span>{line.map(([text, token]) => <span class={token}>{text}</span>)}</code>
+    ))}</pre>
+
+    <div class="term">
+      <div class="fx-bar">
+        <Glyph name="terminal" size={13} class="fx-muted" />
+        <span class="fx-ink">Terminal</span>
+        <span class="fx-grow" />
+        <span class="fx-tab on">dev</span><span class="fx-tab">test</span>
+      </div>
+      <pre><code><span class="fx-faint">$</span> pnpm install</code><code class="fx-muted">Done in 2.1s</code><code><span class="fx-faint">$</span> pnpm dev</code><code><span class="fx-add">ready</span> <span class="fx-muted">on</span> localhost:3000</code><code><span class="fx-faint">$</span> pnpm test<span class="caret" /></code></pre>
+    </div>
+  </div>
+</div>
+
+<style>
+  .et { width: min(100%, 30rem); }
+  pre { margin: 0; font-family: var(--fx-mono); font-size: 0.9em; line-height: 1.8; }
+  pre code { display: block; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+  .ts { color: #3178c6; }
+  .fx-bar :global(.fx-tab) { height: 26px; }
+
+  .editor { padding: 8px 0 10px; color: var(--ink); }
+  .editor code { padding-right: 12px; }
+  .editor code.on { background: var(--fx-wash); }
+  .n { display: inline-block; width: 2.6em; padding-right: 1em; text-align: right; color: var(--faint); }
+  .kw { color: light-dark(#a626a4, #c792ea); }
+  .fn { color: light-dark(#2f6fe0, #82aaff); }
+  .str { color: light-dark(#18794a, #a5d6a7); }
+  .ty { color: light-dark(#b06a00, #e8b453); }
+
+  .term { background: light-dark(#ffffff, #121214); box-shadow: inset 0 0.5px 0 var(--border-strong); }
+  .term .fx-bar { min-height: 34px; }
+  .term pre { padding: 6px 14px 11px; color: var(--ink); }
+  .caret { display: inline-block; width: 0.55em; height: 1.05em; margin-left: 0.3em; vertical-align: text-bottom; background: var(--ink); animation: et-blink 1.1s steps(1) infinite; }
+  @keyframes et-blink { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
+
+  @container stage (max-width: 30rem) {
+    .fx-bar :global(.fx-tab:nth-child(2)) { display: none; }
+  }
+</style>

@@ -14,6 +14,7 @@ const release = latest('web')
 ---
 
 <section class="relative px-6 pt-24 max-mobile:px-4 max-mobile:pt-10" data-reveal-group="load">
+  <div class="hero-tint pointer-events-none absolute inset-x-0 -top-16 h-[calc(85%+4rem)]" aria-hidden="true"></div>
   <DotField class="hero-dots absolute inset-x-0 -top-16 h-[calc(85%+4rem)] w-full" fade={0.45} data-reveal style="--rise: 0px; --dur: 1800ms; --delay: 300ms" />
   <div class="relative mx-auto max-w-[72rem]">
     {
@@ -57,6 +58,17 @@ const release = latest('web')
 </section>
 
 <style>
+  /* A faint pink wash behind the dots, like the feature boxes have: strongest
+     at the top and gone by about three quarters of the way down the dots, so
+     it melts out together with them and nothing pink lingers around the preview. */
+  .hero-tint {
+    background: color-mix(in srgb, var(--dots) 8%, var(--paper));
+    -webkit-mask-image: linear-gradient(to bottom, #000 15%, transparent 72%);
+    mask-image: linear-gradient(to bottom, #000 15%, transparent 72%);
+  }
+  :global(:root[data-theme='dark']) .hero-tint {
+    background: color-mix(in srgb, var(--dots) 9%, var(--paper));
+  }
   /* The dots run from the top of the page, faintly behind the nav, down 85% of
      the hero, so the bottom of the preview has none. Their lower half melts
      into the page twice over: the field thins its dots (fade={0.45}) and the
@@ -68,9 +80,12 @@ const release = latest('web')
     --fade: linear-gradient(to bottom, rgb(0 0 0 / 0.2), #000 10rem, #000 50%, transparent 100%);
     --clear: radial-gradient(ellipse 34rem 13rem at 30% 18rem, transparent 30%, #000 100%);
     --preview: linear-gradient(#000, #000);
-    -webkit-mask-image: var(--fade), var(--clear), var(--preview);
-    -webkit-mask-composite: source-in;
-    mask-image: var(--fade), var(--clear), var(--preview);
+    /* One more layer that just lowers the whole field's strength, so the text
+       stays the focus. Raise the 0.6 for more dots, lower it for fewer. */
+    --soft: linear-gradient(rgb(0 0 0 / 0.6), rgb(0 0 0 / 0.6));
+    -webkit-mask-image: var(--fade), var(--clear), var(--preview), var(--soft);
+    -webkit-mask-composite: source-in, source-in, source-in;
+    mask-image: var(--fade), var(--clear), var(--preview), var(--soft);
     mask-composite: intersect;
   }
   /* On phones the headline and paragraph sit flush left, one block from 1rem to

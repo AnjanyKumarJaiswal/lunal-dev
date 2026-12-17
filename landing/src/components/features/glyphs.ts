@@ -22,5 +22,7 @@ export const glyphs = {
   minus: jigg('subtract'),
   folder: jigg('folder'),
   lock: jigg('lock'),
+  search: jigg('search'),
+  people: jigg('people'),
 }
 export type GlyphName = keyof typeof glyphs

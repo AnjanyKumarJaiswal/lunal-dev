@@ -1,0 +1,83 @@
+---
+// Feature 1. Three agents sharing one sandbox, and one agent working in three
+// sandboxes. Small on purpose: the stage it sits on is only about 30rem wide.
+import './scene.css'
+import Glyph from './Glyph.astro'
+import AgentMark from '../AgentMark.astro'
+import ProviderMark from '../ProviderMark.astro'
+import { agents } from '../../lib/marks'
+
+const mark = (name: string) => agents.find((agent) => agent.name === name)!
+
+const lanes = [
+  { agent: 'Claude Code', verb: 'Editing', file: 'src/cart.ts', running: true },
+  { agent: 'Codex', verb: 'Writing', file: 'tests/coupon.spec.ts', running: true },
+  { agent: 'Gemini', verb: 'Reviewed', file: 'src/checkout.ts', running: false },
+]
+const boxes = [
+  { provider: 'Daytona', repo: 'api' },
+  { provider: 'Modal', repo: 'web' },
+  { provider: 'Vercel', repo: 'docs' },
+]
+---
+
+<div class="fx-scene sa" role="img"
+  aria-label="Top: Claude Code, Codex and Gemini each working in its own chat inside one Daytona sandbox. Bottom: Claude Code working in three sandboxes, one per repo.">
+  <div class="fx-win">
+    <div class="fx-bar">
+      <ProviderMark name="Daytona" size={15} uid="sa" />
+      <span class="fx-ink fx-grow">Daytona sandbox</span>
+      <span class="fx-dot" /><span class="fx-muted">Running</span>
+    </div>
+
+    <ul class="lanes">
+      {lanes.map((lane, i) => (
+        <li class:list={['lane', { on: i === 0 }]}>
+          <span class="mark"><AgentMark mark={mark(lane.agent)} size={14} /></span>
+          <span class="name fx-ink">{lane.agent}</span>
+          <span class="doing fx-grow fx-trunc"><span class="fx-muted">{lane.verb}</span> <span class="fx-mono">{lane.file}</span></span>
+          {lane.running ? <span class="fx-spin" /> : <Glyph name="check" size={13} class="fx-add" />}
+        </li>
+      ))}
+    </ul>
+
+    <p class="split fx-faint"><span>or one agent, many sandboxes</span></p>
+
+    <div class="multi">
+      <span class="mark"><AgentMark mark={mark('Claude Code')} size={14} /></span>
+      <span class="fx-ink">Claude Code</span>
+      <span class="arrow fx-faint"><Glyph name="right" size={13} /></span>
+      <ul class="boxes">
+        {boxes.map((box) => (
+          <li class="box">
+            <ProviderMark name={box.provider} size={13} uid="sa-multi" />
+            <span class="fx-mono">{box.repo}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </div>
+</div>
+
+<style>
+  .sa { width: min(100%, 30rem); }
+  .lanes { display: grid; gap: 2px; padding: 8px; }
+  .lane { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 7px 8px; border-radius: 9px; }
+  .lane.on { background: var(--fx-wash-strong); }
+  .mark { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 7px; background: var(--surface); box-shadow: 0 0 0 0.5px var(--border-strong); }
+  .name { flex: none; width: 7.2em; white-space: nowrap; }
+  .doing { font-size: 0.96em; }
+
+  .split { display: flex; align-items: center; gap: 10px; margin: 6px 14px 0; font-size: 0.92em; text-align: center; }
+  .split::before, .split::after { content: ''; flex: 1; height: 0.5px; background: var(--border-strong); }
+  .multi { display: flex; align-items: center; gap: 8px; padding: 12px 14px 14px; }
+  .arrow { display: grid; place-items: center; }
+  .boxes { display: flex; gap: 6px; min-width: 0; }
+  .box { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border-radius: 8px; box-shadow: 0 0 0 0.5px var(--border-strong); }
+
+  @container stage (max-width: 30rem) {
+    .name { width: auto; }
+    .doing { display: none; }
+    .multi { flex-wrap: wrap; }
+  }
+</style>
