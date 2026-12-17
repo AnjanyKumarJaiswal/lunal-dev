@@ -8,7 +8,7 @@ import { IconArrowRight, IconGauge } from '@/icons'
 /**
  * A quiet pill that shows, on hover or focus, how much of each connected agent
  * account's limits is used. Hidden until an agent key is connected. `iconOnly`:
- * just the gauge, in a round button (a task's chat).
+ * just the gauge icon, nothing around it (a task's chat).
  */
 export default function UsageButton({ className, iconOnly = false, above = false }: { className?: string; iconOnly?: boolean; above?: boolean }) {
   const { harnesses } = useHarnesses()
@@ -26,13 +26,13 @@ export default function UsageButton({ className, iconOnly = false, above = false
         aria-label="Agent usage"
         className={
           iconOnly
-            ? 'relative grid size-8 place-items-center rounded-full border border-border bg-surface/90 text-fg-muted shadow-card backdrop-blur transition-colors hover:text-foreground group-focus-within/usage:text-foreground'
+            ? 'relative block text-fg-muted transition-colors hover:text-foreground group-focus-within/usage:text-foreground'
             : 'relative flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface/90 px-3 text-[12.5px] font-medium text-fg-muted shadow-card backdrop-blur transition-colors hover:text-foreground group-focus-within/usage:text-foreground'
         }
       >
-        <IconGauge className="size-3.5" />
+        <IconGauge className={iconOnly ? 'size-4' : 'size-3.5'} />
         {!iconOnly && 'Usage'}
-        {alert && <span className={cx('absolute top-1 right-1 size-1.5 rounded-full', alert)} aria-hidden />}
+        {alert && <span className={cx('absolute size-1.5 rounded-full', iconOnly ? '-top-0.5 -right-0.5' : 'top-1 right-1', alert)} aria-hidden />}
       </Link>
       {/* The padding bridges the gap, so moving the pointer onto the card keeps it open. `above`: it opens upward. */}
       <div className={cx(above ? 'bottom-full pb-2' : 'top-full pt-2', 'pointer-events-none invisible absolute right-0 w-80 opacity-0 transition-[opacity,visibility] duration-150 ease-soft group-focus-within/usage:pointer-events-auto group-focus-within/usage:visible group-focus-within/usage:opacity-100 group-hover/usage:pointer-events-auto group-hover/usage:visible group-hover/usage:opacity-100')}>

@@ -562,7 +562,7 @@ function TaskView({ task }: { task: Task }) {
               )}
             </div>
             {/* Each agent account's limits, bottom right beside the composer (when there's room beside it). */}
-            <UsageButton iconOnly above className="absolute right-4 bottom-4 hidden @min-[900px]:block" />
+            <UsageButton iconOnly above className="absolute right-5 bottom-6 hidden @min-[900px]:block" />
           </div>
         </div>
       </div>
