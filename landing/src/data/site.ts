@@ -43,6 +43,38 @@ export const selfHostPerks = [
   'Priority support',
 ]
 
+// The home page's FAQ. Every answer is shown, nothing opens or closes.
+export const faq = [
+  {
+    q: 'What is Lunal?',
+    a: 'Lunal runs your coding agents in cloud sandboxes, on your own subscriptions and keys. Start a few tasks, close your laptop, and come back to diffs.',
+  },
+  {
+    q: 'Which agents and sandboxes can I use?',
+    a: '21 sandbox providers and 13+ coding agents, including Claude Code, Codex and Gemini. Nearly every other agent works too, through the ACP Registry.',
+  },
+  {
+    q: 'Do I pay Lunal for my agents and sandboxes?',
+    a: 'No. Lunal charges nothing extra for them. Log in with the subscriptions you already have, even several at once, and your agents run on those. Your API keys are stored encrypted.',
+  },
+  {
+    q: 'What happens to my work when a sandbox stops?',
+    a: 'With snapshots enabled, your uncommitted changes and agent sessions are restored. You can pick up where you left off, review the diff and push your commit.',
+  },
+  {
+    q: 'Can I run more than one agent at a time?',
+    a: 'Yes. Put several agents in one sandbox, each in its own chat, so one can fix a bug while another writes tests. Or give one agent several sandboxes, such as one per repo.',
+  },
+  {
+    q: 'Can I preview my app in a browser?',
+    a: 'Yes. Open your running app at localhost inside the sandbox browser, and use DevTools to inspect elements, read console logs and check network requests.',
+  },
+  {
+    q: 'Can my agent use a desktop to test my app?',
+    a: 'Yes. The sandbox has a full desktop. Your agent can click, type and open apps to try your app out, and you can watch the same screen live.',
+  },
+]
+
 export const nav = [
   { label: 'Agents', href: `${home}#agents` },
   { label: 'Features', href: `${home}#features` },
