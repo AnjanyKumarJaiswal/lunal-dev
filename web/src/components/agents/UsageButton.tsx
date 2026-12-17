@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom'
 import AgentLogo from '@/components/agents/AgentLogo'
 import { WindowRow, limitsAge, planName } from '@/components/agents/AgentLimits'
-import { buttonClass } from '@/components/ui/classes'
 import { cx } from '@/components/ui/cx'
 import { useHarnesses } from '@/hooks/useHarnesses'
 import { IconArrowRight, IconGauge } from '@/icons'
@@ -9,7 +8,7 @@ import { IconArrowRight, IconGauge } from '@/icons'
 /**
  * A quiet pill that shows, on hover or focus, how much of each connected agent
  * account's limits is used. Hidden until an agent key is connected. `iconOnly`:
- * just the gauge, as an icon button (a task's top bar).
+ * just the gauge, in a round button (a task's chat).
  */
 export default function UsageButton({ className, iconOnly = false, above = false }: { className?: string; iconOnly?: boolean; above?: boolean }) {
   const { harnesses } = useHarnesses()
@@ -27,11 +26,11 @@ export default function UsageButton({ className, iconOnly = false, above = false
         aria-label="Agent usage"
         className={
           iconOnly
-            ? buttonClass({ variant: 'ghost', size: 'sm', iconOnly: true, className: 'relative group-focus-within/usage:text-foreground' })
+            ? 'relative grid size-8 place-items-center rounded-full border border-border bg-surface/90 text-fg-muted shadow-card backdrop-blur transition-colors hover:text-foreground group-focus-within/usage:text-foreground'
             : 'relative flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface/90 px-3 text-[12.5px] font-medium text-fg-muted shadow-card backdrop-blur transition-colors hover:text-foreground group-focus-within/usage:text-foreground'
         }
       >
-        <IconGauge className={iconOnly ? 'size-4' : 'size-3.5'} />
+        <IconGauge className="size-3.5" />
         {!iconOnly && 'Usage'}
         {alert && <span className={cx('absolute top-1 right-1 size-1.5 rounded-full', alert)} aria-hidden />}
       </Link>
