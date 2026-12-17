@@ -3,7 +3,8 @@ import AgentLogo from '@/components/agents/AgentLogo'
 import { WindowRow, limitsAge, planName } from '@/components/agents/AgentLimits'
 import { cx } from '@/components/ui/cx'
 import { useHarnesses } from '@/hooks/useHarnesses'
-import { IconArrowRight, IconGauge } from '@/icons'
+import { LuChevronRight } from 'react-icons/lu'
+import { IconGauge } from '@/icons'
 
 /**
  * A quiet pill that shows, on hover or focus, how much of each connected agent
@@ -71,10 +72,10 @@ export default function UsageButton({ className, iconOnly = false, above = false
           </div>
           <Link
             to="/agents"
-            className="flex items-center justify-between px-2.5 pt-2 pb-1.5 text-[12px] font-medium text-fg-subtle transition-colors hover:text-foreground"
+            className="flex items-center justify-between px-2.5 pt-2 pb-1.5 text-[12px] font-medium text-fg-subtle opacity-60 transition-[color,opacity] hover:text-foreground hover:opacity-100"
           >
             Manage agents
-            <IconArrowRight className="size-3.5" />
+            <LuChevronRight className="size-3.5" />
           </Link>
         </div>
       </div>
