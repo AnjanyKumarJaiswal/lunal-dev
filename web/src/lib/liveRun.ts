@@ -4,9 +4,13 @@ import { getAuthToken } from '@/lib/authToken'
 
 /*
  * A chat's run as it happens. Core streams it as server-sent events: the run
- * so far, then each agent event. Events can come by the hundred a second
- * while the agent writes, so they queue up and are folded in once per frame:
- * React hears about one change per frame, not one per token.
+ * so far, then each agent event. It's opened as soon as the reply exists,
+ * while the sandbox and agent are still readied: core holds it until the run
+ * starts, so nothing waits on the task's polling, which stops in a hidden tab.
+ *
+ * Events can come by the hundred a second while the agent writes, so they
+ * queue up and are folded in once per frame: React hears about one change per
+ * frame, not one per token.
  *
  * A hidden tab does no folding at all (Chrome holds its timers back): events
  * wait, and the moment the tab is seen again they're folded in one go. If the

@@ -9,10 +9,11 @@ import { openPreview } from '../services/preview-service.js'
 import { listTaskTerminals } from '../services/terminal-service.js'
 import { BRANCH_PATTERN, REPO_PATTERN } from '../services/github-service.js'
 import { MACHINE_SIZES } from '../sandbox/types.js'
-import { watchAgentRun } from '../services/agent-run-service.js'
+import { watchChat } from '../services/agent-run-service.js'
 import {
   getAttachment,
   answerAgent,
+  chatStatus,
   closeChat,
   createChat,
   createTask,
@@ -148,36 +149,45 @@ tasksRouter.post('/:id/chats/:chatId/reply', async (req, res) => {
 
 /**
  * The chat's run as it happens, as server-sent events: `run` with the run so
- * far and its message, then an `event` for each agent event, then `end`.
- * Just `end` when nothing runs in the chat.
+ * far and its message, then an `event` for each agent event, then `end`. A
+ * reply still being readied (sandbox, agent) has no run yet: the stream waits
+ * for it, so a page that opens it right after sending misses nothing, even in
+ * a background tab. Just `end` when the chat isn't running.
  */
 tasksRouter.get('/:id/chats/:chatId/live', async (req, res) => {
   const { id, chatId } = chatParams.parse(req.params)
-  await getTask(req.user!.id, id)
+  await chatStatus(req.user!.id, id, chatId)
   res.writeHead(200, {
     'content-type': 'text/event-stream',
     'cache-control': 'no-cache, no-transform',
     connection: 'keep-alive',
     'x-accel-buffering': 'no',
   })
-  const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
-  const watching = watchAgentRun(chatId, (event) => {
-    if (event.type === 'closed') {
-      send('end', null)
-      res.end()
-    } else send('event', event)
-  })
-  if (!watching) {
+  let open = true
+  let stop = () => {}
+  const send = (event: string, data: unknown) => open && res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+  // Comments keep proxies from closing a quiet stream (a long setup is quiet too).
+  const heartbeat = setInterval(() => open && res.write(': \n\n'), 15_000)
+  const end = () => {
+    if (!open) return
     send('end', null)
-    return void res.end()
-  }
-  send('run', { messageId: watching.messageId, run: watching.state })
-  // Comments keep proxies from closing a quiet stream.
-  const heartbeat = setInterval(() => res.write(': \n\n'), 15_000)
-  req.on('close', () => {
+    open = false
     clearInterval(heartbeat)
-    watching.stop()
+    stop()
+    res.end()
+  }
+  req.on('close', () => {
+    open = false
+    clearInterval(heartbeat)
+    stop()
   })
+  stop = watchChat(chatId, (event) => {
+    if (event.type === 'closed') end()
+    else if (event.type === 'started') send('run', { messageId: event.messageId, run: event.state })
+    else send('event', event)
+  })
+  // Asked after listening, so a reply that ends meanwhile can't slip by unheard.
+  if (open && (await chatStatus(req.user!.id, id, chatId).catch(() => null)) !== 'RUNNING') end()
 })
 
 /** Opens a new chat (tab): a fresh agent session in the task's sandbox. */

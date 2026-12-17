@@ -31,7 +31,8 @@ const INSTALL_TIMEOUT_MS = 5 * 60_000
  */
 const HEARTBEAT_MS = 30_000
 
-export type RunListener = (event: AgentEvent | { type: 'closed' }) => void
+/** What a chat's watchers hear: `started` with the run so far, then each event, then `closed`. */
+export type RunListener = (event: AgentEvent | { type: 'started'; messageId: string; state: RunState } | { type: 'closed' }) => void
 
 interface LiveRun {
   runId: string
@@ -60,6 +61,23 @@ interface LiveRun {
 
 const runs = new Map<string, LiveRun>()
 const byChat = new Map<string, string>()
+/**
+ * Watchers of chats whose reply has no run yet (its sandbox and agent are
+ * still being readied), by chat: they join the run when it starts.
+ */
+const awaiting = new Map<string, Set<RunListener>>()
+
+const awaitRun = (chatId: string, listener: RunListener) => {
+  let waiting = awaiting.get(chatId)
+  if (!waiting) awaiting.set(chatId, (waiting = new Set()))
+  waiting.add(listener)
+}
+
+const stopAwaiting = (chatId: string, listener: RunListener) => {
+  const waiting = awaiting.get(chatId)
+  waiting?.delete(listener)
+  if (waiting && !waiting.size) awaiting.delete(chatId)
+}
 
 export const liveRunForChat = (chatId: string) => {
   const runId = byChat.get(chatId)
@@ -234,6 +252,13 @@ const track = async (
   }
   runs.set(run.runId, run)
   byChat.set(run.chatId, run.runId)
+  // Whoever waited on the chat's reply to start: this is it.
+  const waiting = awaiting.get(run.chatId)
+  awaiting.delete(run.chatId)
+  for (const listener of waiting ?? []) {
+    run.listeners.add(listener)
+    listener({ type: 'started', messageId: run.messageId, state: run.state })
+  }
   follow(run)
   return run
 }
@@ -383,8 +408,13 @@ export const startAgentRun = async (input: StartAgentInput) => {
   } catch (error) {
     run.ended = true
     run.unfollow()
+    clearInterval(run.heartbeat)
+    if (run.saveTimer) clearTimeout(run.saveTimer)
     runs.delete(runId)
     if (byChat.get(input.chatId) === runId) byChat.delete(input.chatId)
+    // Its watchers wait on: the reply may yet start another way, else its end tells them (closeAwaiting).
+    for (const listener of run.listeners) awaitRun(input.chatId, listener)
+    run.listeners.clear()
     throw error
   }
   // Stopped while it was starting: the agent stops too, now that it has a run to stop.
@@ -517,10 +547,26 @@ export const replyToAgent = (chatId: string, requestId: string, reply: RequestRe
   return notifyDaemon(run.sandboxId, 'agent.input', { chatId, input: { type: 'reply', runId: run.runId, requestId, reply } })
 }
 
-/** Watches the chat's run: its state now, then each event. Null when nothing runs there. */
-export const watchAgentRun = (chatId: string, listener: RunListener) => {
+/**
+ * Watches the chat's run: `started` with the run so far, then each event,
+ * then `closed`. A reply still being readied has no run yet: `started` comes
+ * when it starts, or `closed` if the reply ends first. Gives back how to stop.
+ */
+export const watchChat = (chatId: string, listener: RunListener) => {
   const run = liveRunForChat(chatId)
-  if (!run) return null
-  run.listeners.add(listener)
-  return { messageId: run.messageId, state: run.state, stop: () => run.listeners.delete(listener) }
+  if (run) {
+    run.listeners.add(listener)
+    listener({ type: 'started', messageId: run.messageId, state: run.state })
+  } else awaitRun(chatId, listener)
+  return () => {
+    liveRunForChat(chatId)?.listeners.delete(listener)
+    stopAwaiting(chatId, listener)
+  }
+}
+
+/** The chat's reply ended before it had a run (its setup failed, or it was stopped): whoever waited on one hears it's over. */
+export const closeAwaiting = (chatId: string) => {
+  const waiting = awaiting.get(chatId)
+  awaiting.delete(chatId)
+  for (const listener of waiting ?? []) listener({ type: 'closed' })
 }

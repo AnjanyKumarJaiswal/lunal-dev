@@ -7,7 +7,7 @@ import { prisma } from '../lib/prisma.js'
 import { timeEnd, timeMark, timeStart } from '../lib/timing.js'
 import { requireLicense } from './billing-service.js'
 import type { MachineSize } from '../sandbox/types.js'
-import { replyToAgent, resumeAgentRun, startAgentRun, stopAgentRun, titleFromAgent } from './agent-run-service.js'
+import { closeAwaiting, replyToAgent, resumeAgentRun, startAgentRun, stopAgentRun, titleFromAgent } from './agent-run-service.js'
 import { getCredential } from './credential-service.js'
 import { callDaemon, daemonStatus } from './daemon-gateway.js'
 import { callSandbox, ensureDaemon } from './daemon-service.js'
@@ -288,6 +288,13 @@ export const createTask = async (userId: string, input: CreateTaskRequest, user?
 
 /** A fresh row id, like Prisma's cuid(): a letter, then lowercase letters and digits. */
 const newId = () => `c${crypto.randomUUID().replaceAll('-', '').slice(0, 24)}`
+
+/** The chat's status, if it's the user's: RUNNING while its agent works, is being readied, or has prompts waiting. */
+export const chatStatus = async (userId: string, taskId: string, chatId: string) => {
+  const chat = await prisma.taskChat.findFirst({ where: { id: chatId, taskId, task: { userId } }, select: { status: true } })
+  if (!chat) throw notFoundError('Chat not found.')
+  return chat.status
+}
 
 const findChat = async (taskId: string, chatId?: string) => {
   const chat = await prisma.taskChat.findFirst({
@@ -805,6 +812,8 @@ const endRun = (
       }),
       prisma.taskChat.update({ where: { id: chatId }, data: { status: outcome.status === 'DONE' ? 'IDLE' : 'FAILED' } }),
     ])
+    // Anyone still waiting for the reply's run to start: it won't now.
+    .finally(() => closeAwaiting(chatId))
     .then(() => settleTask(taskId, outcome.status === 'DONE' ? 'IDLE' : 'FAILED'))
     // The next queued prompt, if any.
     .then(() => drainQueue(taskId, chatId))

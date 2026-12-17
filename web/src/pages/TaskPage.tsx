@@ -311,8 +311,9 @@ function TaskView({ task }: { task: Task }) {
   const refreshTask = useRefreshTask(task.id)
   const replyToAgent = useReplyToAgent(task.id)
   const lastReply = messages.findLast((m) => m.role === 'AGENT')
-  // Live once the agent has started (before that the sandbox is getting ready, and the task polls).
-  const live = useLiveRun(task.id, chat?.id, running && lastReply?.status === 'RUNNING' && !!lastReply.run, refreshTask)
+  // Live as soon as the server has the reply, while its sandbox and agent are still readied too: the
+  // stream waits for the run to start, so a background tab (where polling stops) doesn't miss it.
+  const live = useLiveRun(task.id, chat?.id, running && lastReply?.status === 'RUNNING' && !lastReply.id.startsWith('pending-'), refreshTask)
   const activeRun = live?.run ?? (lastReply?.status === 'RUNNING' ? lastReply.run : null)
   const waiting = activeRun?.status === 'running' ? activeRun.waiting : []
 
