@@ -29,6 +29,7 @@ import AgentSteps from '@/components/tasks/AgentSteps'
 import AccessChip from '@/components/tasks/AccessChip'
 import RequestCard from '@/components/tasks/run/RequestCard'
 import { preloadFileIcons } from '@/lib/fileIcons'
+import UsageButton from '@/components/agents/UsageButton'
 import Skeleton from '@/components/ui/Skeleton'
 import RunView from '@/components/tasks/run/RunView'
 import type { RunState } from '@lunal/shared'
@@ -710,6 +711,8 @@ function TaskHeader({
       </div>
 
       <div className="flex shrink-0 items-center justify-end gap-2">
+        {/* Each agent account's limits, on hover (as on the new task page). */}
+        <UsageButton iconOnly className="relative" />
         <Segmented<View>
           label="View"
           role="tablist"
