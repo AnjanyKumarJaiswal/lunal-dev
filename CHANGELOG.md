@@ -6,6 +6,18 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.9 - 2026-12-18
+
+- The terminal is smoother: drawn on the GPU, output sent in batches, and a flood of output can't hold up what you type.
+- On Daytona and E2B (and new Modal and Vercel sandboxes) the terminal connects straight to the sandbox, so typing feels quicker.
+- A reply keeps streaming while you're on another browser tab.
+- Switch to another account for the same agent mid-chat; the chat carries on.
+- New chat tabs open at once, ready to use, and a prompt sent right away shows straight off.
+- Opening and closing chat tabs quickly no longer brings closed ones back.
+- The agent menu is wider, so account names fit.
+- The jump-to-bottom button no longer follows you into a short chat.
+- The "Last used" label sits on the corner of the sign-in button.
+
 ## web 0.1.0-beta.8 - 2026-12-17
 
 - Agent usage is a quiet gauge icon: bottom right of a task's chat, top right of the new task page, with a see-through card that grows out of it on hover.
