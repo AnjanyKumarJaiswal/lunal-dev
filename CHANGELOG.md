@@ -6,6 +6,10 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.10 - 2026-12-18
+
+- Codex (and other agents) start where some sandboxes failed with "Executable not found in $PATH".
+
 ## web 0.1.0-beta.9 - 2026-12-18
 
 - The terminal is smoother: drawn on the GPU, output sent in batches, and a flood of output can't hold up what you type.
