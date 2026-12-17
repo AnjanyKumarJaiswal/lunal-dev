@@ -37,8 +37,8 @@ export default function UsageButton({ className, iconOnly = false, above = false
       </Link>
       {/* The padding bridges the gap, so moving the pointer onto the card keeps it open. `above`: it opens upward. */}
       <div className={cx(above ? 'bottom-full pb-2' : 'top-full pt-2', 'pointer-events-none invisible absolute right-0 w-80 opacity-0 transition-[opacity,visibility] duration-150 ease-soft group-focus-within/usage:pointer-events-auto group-focus-within/usage:visible group-focus-within/usage:opacity-100 group-hover/usage:pointer-events-auto group-hover/usage:visible group-hover/usage:opacity-100')}>
-        <div role="tooltip" className="rounded-[14px] bg-tray/20 p-1 shadow-popover backdrop-blur-xl">
-          <div className="flex flex-col gap-1 rounded-[11px] bg-surface/15 p-1 shadow-card">
+        <div role="tooltip" className="rounded-[14px] bg-tray/35 p-1 shadow-popover backdrop-blur-xl">
+          <div className="flex flex-col gap-1 rounded-[11px] bg-surface/25 p-1 shadow-card">
             {connected.map((h) => {
               const limits = h.limits
               return (
