@@ -6,6 +6,7 @@ import Globe from '../Globe.astro'
 import Icon from '../Icon.astro'
 import JiggIcon from '../JiggIcon.astro'
 import AgentConfetti from '../AgentConfetti.astro'
+import ComingTo from '../ComingTo.astro'
 import { changelog, discord, tryUrl } from '../../data/site'
 import { latest } from '../../lib/changelog'
 
@@ -48,6 +49,7 @@ const release = latest('web')
       <Button href={tryUrl} variant="primary"><Globe />Try on Web</Button>
       <Button href={discord}><Icon name="discord" />Join our Discord</Button>
     </div>
+    <ComingTo id="hero-platforms" class="mt-5 text-muted" data-reveal style="--rise: 8px; --blur: 4px; --dur: 900ms; --delay: 340ms" />
   </div>
   <div class="relative mx-auto mt-16 max-w-[72rem] max-mobile:mt-12" data-reveal style="--rise: 56px; --scale: 0.96; --blur: 10px; --dur: 1400ms; --delay: 400ms">
     <AppMock />

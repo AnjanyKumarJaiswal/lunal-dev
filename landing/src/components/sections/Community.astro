@@ -5,8 +5,7 @@
 import Button from '../Button.astro'
 import Globe from '../Globe.astro'
 import Icon from '../Icon.astro'
-import PlatformIcon from '../PlatformIcon.astro'
-import { platforms } from '../../data/platforms'
+import ComingTo from '../ComingTo.astro'
 import { discord, github, tryUrl } from '../../data/site'
 ---
 
@@ -26,19 +25,7 @@ import { discord, github, tryUrl } from '../../data/site'
         <Button href={discord} variant="glass"><Icon name="discord" />Join our Discord</Button>
         <Button href={github} variant="glass"><Icon name="github" />Star on GitHub</Button>
       </div>
-      <div class="mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[13.5px] text-white/70" data-reveal style="--rise: 0px; --delay: 220ms">
-        <p id="community-platforms">Coming to</p>
-        <ul class="flex flex-wrap justify-center gap-x-4 gap-y-2" aria-labelledby="community-platforms">
-          {
-            platforms.map((platform) => (
-              <li class="inline-flex items-center gap-1.5">
-                <PlatformIcon platform={platform} class="size-3.5" />
-                {platform.name}
-              </li>
-            ))
-          }
-        </ul>
-      </div>
+      <ComingTo id="community-platforms" center class="mt-8 text-white/70" data-reveal style="--rise: 0px; --delay: 220ms" />
     </div>
   </div>
 </section>
