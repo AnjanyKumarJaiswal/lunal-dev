@@ -6,6 +6,11 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/landing/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.6 - 2026-12-17
+
+- A follow-up message goes straight to the agent when its sandbox is already up, and shows "Thinking" right away; setup only runs if that fails.
+- The note about providers that can't pause is gone from sandbox settings.
+
 ## web 0.1.0-beta.5 - 2026-12-17
 
 - Messages reach the agent faster: a follow-up skips checks already done in its sandbox and gets ready side by side.
