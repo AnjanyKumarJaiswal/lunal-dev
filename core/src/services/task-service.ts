@@ -901,11 +901,28 @@ export const answerAgent = async (userId: string, taskId: string, chatId: string
 }
 
 /** Opens a new chat (tab) in the task: a fresh agent session in the same sandbox. */
-export const createChat = async (userId: string, taskId: string) => {
+export const createChat = async (userId: string, taskId: string, chatId?: string) => {
   const task = await findTask(userId, taskId)
   if (task.archivedAt) throw conflict('task_archived', 'Unarchive this task to continue it.')
-  const last = await prisma.taskChat.findFirst({ where: { taskId }, orderBy: { number: 'desc' } })
-  await prisma.taskChat.create({ data: { taskId, number: (last?.number ?? -1) + 1 } })
+  // The app names its new tabs (so a tab keeps its id from the start). Asked again, it's there already.
+  const made = async () => {
+    if (!chatId) return false
+    const existing = await prisma.taskChat.findUnique({ where: { id: chatId }, select: { taskId: true } })
+    if (existing && existing.taskId !== taskId) throw conflict('chat_exists', 'That chat already exists.')
+    return !!existing
+  }
+  if (await made()) return getTask(userId, taskId)
+  // Tabs opened together race for the next number: one that loses takes the one after.
+  for (let attempt = 1; ; attempt++) {
+    const last = await prisma.taskChat.findFirst({ where: { taskId }, orderBy: { number: 'desc' } })
+    try {
+      await prisma.taskChat.create({ data: { ...(chatId && { id: chatId }), taskId, number: (last?.number ?? -1) + 1 } })
+      break
+    } catch (error) {
+      if ((error as { code?: string })?.code !== 'P2002' || attempt >= 5) throw error
+      if (await made()) break
+    }
+  }
   return getTask(userId, taskId)
 }
 

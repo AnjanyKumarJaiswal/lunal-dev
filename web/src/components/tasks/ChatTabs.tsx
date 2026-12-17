@@ -3,7 +3,7 @@ import AgentLogo from '@/components/agents/AgentLogo'
 import { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import Spinner from '@/components/ui/Spinner'
-import { isPendingChat, type TaskChat } from '@/hooks/useTasks'
+import type { TaskChat } from '@/hooks/useTasks'
 
 /** Its title (its first message's first line, then the agent's own title); a chat not yet used shows its agent's name. */
 const chatLabel = (chat: TaskChat, agentName: string) =>
@@ -22,6 +22,7 @@ export default function ChatTabs({
   onNew,
   onClose,
   creating,
+  unsaved,
   disabled,
 }: {
   chats: TaskChat[]
@@ -32,6 +33,8 @@ export default function ChatTabs({
   onNew: () => void
   onClose: (chatId: string) => void
   creating: boolean
+  /** A tab the server hasn't made yet: it can't close. */
+  unsaved: (chatId: string) => boolean
   /** Archived tasks can't open chats. */
   disabled?: boolean
 }) {
@@ -42,7 +45,7 @@ export default function ChatTabs({
           const active = chat.id === activeId
           const agent = agentOf(chat)
           const label = chatLabel(chat, agent.name)
-          const closable = chats.length > 1 && chat.status !== 'RUNNING' && !isPendingChat(chat.id)
+          const closable = chats.length > 1 && chat.status !== 'RUNNING' && !unsaved(chat.id)
           return (
             <div
               key={chat.id}

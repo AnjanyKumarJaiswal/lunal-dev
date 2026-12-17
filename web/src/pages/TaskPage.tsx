@@ -67,6 +67,8 @@ import {
   type TaskChat,
   type TaskMessage,
   isPendingChat,
+  newChatId,
+  useNewChats,
 } from '@/hooks/useTasks'
 import { useHarnesses } from '@/hooks/useHarnesses'
 import { effortChoices } from '@/hooks/useProviders'
@@ -275,7 +277,14 @@ function TaskView({ task }: { task: Task }) {
   const createChat = useCreateChat(task.id)
   const closeChat = useCloseChat(task.id)
   const [chatId, setChatId] = useState(task.chats[0]?.id)
-  const chat = task.chats.find((c) => c.id === chatId) ?? task.chats[0]
+  // The tab shown last: kept for the moment a picked one isn't in the task yet (a new tab, a frame
+  // before it's added), instead of jumping to the first tab and back.
+  const [shownId, setShownId] = useState(chatId)
+  const chat = task.chats.find((c) => c.id === chatId) ?? task.chats.find((c) => c.id === shownId) ?? task.chats[0]
+  if (chat && chat.id !== shownId) setShownId(chat.id)
+  const newChats = useNewChats(task.id)
+  /** A tab the server hasn't made yet: it takes no messages and can't close. */
+  const unsaved = (id: string | undefined) => isPendingChat(id) || (!!id && newChats.includes(id))
   const messages = task.messages.filter((m) => m.chatId === chat?.id)
   /** Prompts sent while the agent worked, waiting their turn: shown above the composer, not in the conversation. */
   const queued = messages.filter((m) => m.status === 'QUEUED')
@@ -325,17 +334,15 @@ function TaskView({ task }: { task: Task }) {
     nearBottom.current = true
     showView('chat')
   }
-  // Optimistic: the tab opens at once under a pending id, then becomes the real chat.
+  // Optimistic: the tab opens at once, under the id it keeps.
   const onNewChat = async () => {
-    const pendingId = `pending-${Date.now()}`
+    const id = newChatId()
     const previous = chat?.id
-    selectChat(pendingId)
+    selectChat(id)
     try {
-      const updated = await createChat.mutateAsync(pendingId)
-      const added = updated.chats.at(-1)
-      if (added) setChatId((current) => (current === pendingId ? added.id : current))
+      await createChat.mutateAsync(id)
     } catch (error) {
-      setChatId((current) => (current === pendingId ? previous : current))
+      setChatId((current) => (current === id ? previous : current))
       toast.error("Couldn't open a new chat", { description: apiErrorMessage(error) })
     }
   }
@@ -407,6 +414,7 @@ function TaskView({ task }: { task: Task }) {
           onCloseChat={onCloseChat}
           chatAgent={(c) => agentOf(harnessOf(c))}
           creatingChat={createChat.isPending}
+          unsavedChat={unsaved}
           indent={sidebarCollapsed}
           view={view}
           onViewChange={showView}
@@ -540,7 +548,7 @@ function TaskView({ task }: { task: Task }) {
                     onStop={running ? stopRun : undefined}
                     stopping={stop.isPending}
                     // A tab still being made can't take messages yet. While the agent works, what's sent waits its turn.
-                    disabled={isPendingChat(chat?.id)}
+                    disabled={unsaved(chat?.id)}
                     placeholder={running ? 'The agent is working. Queue a message…' : 'Ask for a follow-up…'}
                     commands={commandsOf(harness)}
                     loadFiles={loadFiles}
@@ -550,7 +558,7 @@ function TaskView({ task }: { task: Task }) {
                         {/* A chat picks its harness before its first message; then only its account, for the same agent. */}
                         <AgentMenu
                           agent={agentInfo}
-                          harnesses={chat && !isPendingChat(chat.id) && !running ? (messages.length === 0 ? harnesses : accounts) : undefined}
+                          harnesses={chat && !unsaved(chat.id) && !running ? (messages.length === 0 ? harnesses : accounts) : undefined}
                           harness={harness}
                           onHarnessChange={(id) => setPick({ harness: id, model: '', effort: '' })}
                           model={model}
@@ -638,6 +646,7 @@ function TaskHeader({
   onCloseChat,
   chatAgent,
   creatingChat,
+  unsavedChat,
   indent,
   view,
   onViewChange,
@@ -657,6 +666,7 @@ function TaskHeader({
   onCloseChat: (chatId: string) => void
   chatAgent: (chat: TaskChat) => { id: string | undefined; name: string }
   creatingChat: boolean
+  unsavedChat: (chatId: string) => boolean
   indent: boolean
   view: View
   onViewChange: (view: View) => void
@@ -691,6 +701,7 @@ function TaskHeader({
             onNew={onNewChat}
             onClose={onCloseChat}
             creating={creatingChat}
+            unsaved={unsavedChat}
             disabled={task.archived}
           />
         )}

@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useMutationState, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import type { AccessMode, RequestReply, RunState } from '@lunal/shared'
 import { retryWhileWaking, wakingRetryDelay } from '@/lib/waking'
@@ -239,6 +239,9 @@ const useStoreTask = () => {
 /** A task id made here, like the server's: the page can open before the task is saved. */
 export const newTaskId = () => `c${crypto.randomUUID().replaceAll('-', '').slice(0, 24)}`
 
+/** A chat id made here, the same way: a new tab has its id for good from the start. */
+export const newChatId = newTaskId
+
 const CREATE_KEY = ['task-create'] as const
 
 /** Whether the task is still being created: its page shows the optimistic copy until then. */
@@ -386,18 +389,26 @@ export const useSendMessage = (taskId: string) => {
   })
 }
 
-/** Opens a new chat (tab) in the task. */
-/** A tab shown before the server has made the chat; it can't take messages yet. */
+/** A new task's first tab, before the server has made the task; it can't take messages yet. */
 export const isPendingChat = (chatId: string | undefined) => !!chatId?.startsWith('pending-')
 
-/** Opens a new chat (tab) in the task. Pass a `pending-…` id: the tab shows under it until the real one arrives. */
+const newChatKey = (taskId: string) => [...taskMutationKey(taskId), 'new-chat'] as const
+
+/** Tabs opened in the task that the server hasn't made yet: they can't take messages or close yet. */
+export const useNewChats = (taskId: string) =>
+  useMutationState({ filters: { mutationKey: newChatKey(taskId), status: 'pending' }, select: (mutation) => mutation.state.variables as string })
+
+/**
+ * Opens a new chat (tab) in the task, under an id from newChatId: the tab
+ * shows at once and keeps that id, so nothing moves when the server answers.
+ */
 export const useCreateChat = (taskId: string) => {
   const queryClient = useQueryClient()
   const store = useStoreTask()
   return useMutation({
-    mutationKey: taskMutationKey(taskId),
-    mutationFn: async (_pendingId: string) => (await api.post(`/tasks/${taskId}/chats`)).data.data as Task,
-    onMutate: async (pendingId) => {
+    mutationKey: newChatKey(taskId),
+    mutationFn: async (chatId: string) => (await api.post(`/tasks/${taskId}/chats`, { id: chatId })).data.data as Task,
+    onMutate: async (chatId) => {
       const saved = await snapshot(queryClient, taskId)
       queryClient.setQueryData<Task>(taskKey(taskId), (task) =>
         task
@@ -406,7 +417,7 @@ export const useCreateChat = (taskId: string) => {
               chats: [
                 ...task.chats,
                 {
-                  id: pendingId,
+                  id: chatId,
                   number: Math.max(-1, ...task.chats.map((c) => c.number)) + 1,
                   title: null,
                   status: 'IDLE',
@@ -421,7 +432,7 @@ export const useCreateChat = (taskId: string) => {
       )
       return saved
     },
-    onError: (_error, _pendingId, saved) => restore(queryClient, taskId, saved),
+    onError: (_error, _chatId, saved) => restore(queryClient, taskId, saved),
     onSuccess: store,
   })
 }

@@ -193,7 +193,9 @@ tasksRouter.get('/:id/chats/:chatId/live', async (req, res) => {
 /** Opens a new chat (tab): a fresh agent session in the task's sandbox. */
 tasksRouter.post('/:id/chats', async (req, res) => {
   const { id } = idParam.parse(req.params)
-  res.status(201).json({ data: toTaskDto(await createChat(req.user!.id, id)) })
+  // The id the app made for it, like a new task's.
+  const body = z.object({ id: z.string().regex(/^c[a-z0-9]{20,31}$/).optional() }).parse(req.body ?? {})
+  res.status(201).json({ data: toTaskDto(await createChat(req.user!.id, id, body.id)) })
 })
 
 /** Closes a chat and deletes its messages. */
