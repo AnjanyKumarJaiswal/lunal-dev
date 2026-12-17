@@ -441,7 +441,7 @@ function TaskView({ task }: { task: Task }) {
               </Suspense>
             </div>
           )}
-          <div className={`relative min-w-0 flex-1 flex-col ${view === 'chat' ? 'flex' : 'hidden'}`}>
+          <div className={`@container relative min-w-0 flex-1 flex-col ${view === 'chat' ? 'flex' : 'hidden'}`}>
             <div
               aria-hidden
               className={cx(
@@ -561,6 +561,8 @@ function TaskView({ task }: { task: Task }) {
                 </>
               )}
             </div>
+            {/* Each agent account's limits, bottom right beside the composer (when there's room beside it). */}
+            <UsageButton above className="absolute right-4 bottom-4 hidden @min-[1020px]:block" />
           </div>
         </div>
       </div>
@@ -711,8 +713,6 @@ function TaskHeader({
       </div>
 
       <div className="flex shrink-0 items-center justify-end gap-2">
-        {/* Each agent account's limits, on hover (as on the new task page). */}
-        <UsageButton iconOnly className="relative" />
         <Segmented<View>
           label="View"
           role="tablist"

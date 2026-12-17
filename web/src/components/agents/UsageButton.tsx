@@ -11,7 +11,7 @@ import { IconArrowRight, IconGauge } from '@/icons'
  * account's limits is used. Hidden until an agent key is connected. `iconOnly`:
  * just the gauge, as an icon button (a task's top bar).
  */
-export default function UsageButton({ className, iconOnly = false }: { className?: string; iconOnly?: boolean }) {
+export default function UsageButton({ className, iconOnly = false, above = false }: { className?: string; iconOnly?: boolean; above?: boolean }) {
   const { harnesses } = useHarnesses()
   const connected = harnesses.filter((h) => !h.disabled)
   if (!connected.length) return null
@@ -35,8 +35,8 @@ export default function UsageButton({ className, iconOnly = false }: { className
         {!iconOnly && 'Usage'}
         {alert && <span className={cx('absolute top-1 right-1 size-1.5 rounded-full', alert)} aria-hidden />}
       </Link>
-      {/* The top padding bridges the gap, so moving the pointer down keeps it open. */}
-      <div className="pointer-events-none invisible absolute top-full right-0 w-80 pt-2 opacity-0 transition-[opacity,visibility] duration-150 ease-soft group-focus-within/usage:pointer-events-auto group-focus-within/usage:visible group-focus-within/usage:opacity-100 group-hover/usage:pointer-events-auto group-hover/usage:visible group-hover/usage:opacity-100">
+      {/* The padding bridges the gap, so moving the pointer onto the card keeps it open. `above`: it opens upward. */}
+      <div className={cx(above ? 'bottom-full pb-2' : 'top-full pt-2', 'pointer-events-none invisible absolute right-0 w-80 opacity-0 transition-[opacity,visibility] duration-150 ease-soft group-focus-within/usage:pointer-events-auto group-focus-within/usage:visible group-focus-within/usage:opacity-100 group-hover/usage:pointer-events-auto group-hover/usage:visible group-hover/usage:opacity-100')}>
         <div role="tooltip" className="rounded-[14px] bg-tray p-1 shadow-popover">
           <div className="flex flex-col gap-1 rounded-[11px] bg-surface p-1 shadow-card">
             {connected.map((h) => {
