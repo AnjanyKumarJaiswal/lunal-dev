@@ -41,7 +41,7 @@ What the app actually does. Where these differ from the general notes below, **t
 - While the app is in beta, a small **Beta** pill (`components/shared/BetaTag.tsx`: `bg-wash-strong`, 11px, muted, like Last used) sits right after the Lunal name wherever it's shown: the sidebar, the sign-in page and onboarding's header.
 
 **Sign-in**
-- The sign-in page tags the method this browser used last time (Google, GitHub or email) with a small **Last used** pill: `bg-wash-strong`, 11px, muted, at the right edge inside the button, or beside the Email label. Only on Sign in, not Sign up. A method counts once its sign-in succeeds (kept in the browser).
+- The sign-in page tags the method this browser used last time (Google, GitHub or email) with a small **Last used** pill: `bg-wash-strong`, 11px, muted, straddling the button's top border at its right corner (opaque: the wash over `bg-surface`), or beside the Email label. Only on Sign in, not Sign up. A method counts once its sign-in succeeds (kept in the browser).
 
 **Onboarding** (`components/onboarding/OnboardingScreen.tsx`)
 - New accounts get onboarding over the whole screen before anything else (every signed-in page except GitHub's callback). The background is the dot field in the user's dot color, with the same dot color picker as the new task page bottom right (`components/ui/DotColorPicker.tsx`, one setting: a color picked here is the new task page's too, until changed); the Lunal mark top left and a **Sign out** button top right (secondary: filled surface, hairline, card shadow, so it reads over the dots).

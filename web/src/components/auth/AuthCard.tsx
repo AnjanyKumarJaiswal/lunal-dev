@@ -593,11 +593,14 @@ const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
   );
 };
 
-/** Tags the sign-in method this browser used last time: inside a button's right edge, or inline beside a label. */
+/** Tags the sign-in method this browser used last time: on a button's top-right corner, or inline beside a label. */
 const LastUsed = ({ inline = false }: { inline?: boolean }) => (
   <span
-    className={`pointer-events-none rounded-full bg-wash-strong px-2 py-0.5 text-[11px] font-medium text-fg-muted ${
-      inline ? "" : "absolute top-1/2 right-2.5 -translate-y-1/2"
+    className={`pointer-events-none rounded-full px-2 py-0.5 text-[11px] font-medium text-fg-muted ${
+      inline
+        ? "bg-wash-strong"
+        : // Sits on the border, so it needs to be opaque: the wash over the card's surface.
+          "absolute top-0 right-3 -translate-y-1/2 bg-surface bg-[linear-gradient(var(--wash-strong),var(--wash-strong))]"
     }`}
   >
     Last used
