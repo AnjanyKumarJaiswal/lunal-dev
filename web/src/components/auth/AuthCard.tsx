@@ -600,7 +600,7 @@ const LastUsed = ({ inline = false }: { inline?: boolean }) => (
       inline
         ? "bg-wash-strong"
         : // Sits on the border, so it needs to be opaque: the wash over the card's surface.
-          "absolute top-0 right-3 -translate-y-1/2 bg-surface bg-[linear-gradient(var(--wash-strong),var(--wash-strong))]"
+          "absolute -top-2 -right-2 bg-surface bg-[linear-gradient(var(--wash-strong),var(--wash-strong))]"
     }`}
   >
     Last used
