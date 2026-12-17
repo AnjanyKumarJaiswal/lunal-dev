@@ -28,6 +28,7 @@ import { Loading } from '@/components/ui/Spinner'
 import AgentSteps from '@/components/tasks/AgentSteps'
 import AccessChip from '@/components/tasks/AccessChip'
 import RequestCard from '@/components/tasks/run/RequestCard'
+import { preloadFileIcons } from '@/lib/fileIcons'
 import Skeleton from '@/components/ui/Skeleton'
 import RunView from '@/components/tasks/run/RunView'
 import type { RunState } from '@lunal/shared'
@@ -79,6 +80,8 @@ import { confirm } from '@/components/ui/ConfirmDialog'
 export default function TaskPage() {
   const { taskId } = useParams()
   const task = useTask(taskId)
+  // The file tree's icon map, loading before the tree opens.
+  useEffect(preloadFileIcons, [])
 
   if (task.isLoading) {
     return <Loading className="h-full" />

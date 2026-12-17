@@ -1,10 +1,12 @@
 import { IconChevronRight } from '@/icons'
-import { useFileIcons } from '@/lib/fileIcons'
+import { fetchIcon, useFileIcons } from '@/lib/fileIcons'
 
 /** A file's or folder's Material icon; an empty space of the same size until the icons load. */
 export function EntryIcon({ name, folder, open = false }: { name: string; folder?: boolean; open?: boolean }) {
   const icons = useFileIcons()
   if (!icons) return <span className="size-4 shrink-0" />
+  // A shut folder's open icon too, so opening it doesn't blink.
+  if (folder && !open) fetchIcon(icons.folder(name, true))
   return (
     <img
       src={folder ? icons.folder(name, open) : icons.file(name)}

@@ -1,0 +1,9 @@
+# Cloudflare static assets: response headers by path.
+
+# File icons: their URLs carry the icon theme's version (src/lib/fileIcons.ts), so they never change.
+/file-icons/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Vite's build output: file names carry a hash of their content.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

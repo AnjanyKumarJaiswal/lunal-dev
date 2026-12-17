@@ -8,6 +8,8 @@ import { defineConfig, type Plugin } from 'vite'
 // compares its own against /version.json, written beside it, to know a newer one is live.
 const version = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version
 const build = `${version}+${Date.now().toString(36)}`
+// The file icons' version: in their URLs, so browsers can keep them for good (public/_headers).
+const iconsVersion = (JSON.parse(readFileSync(new URL('./node_modules/material-icon-theme/package.json', import.meta.url), 'utf8')) as { version: string }).version
 
 const versionFile = (): Plugin => ({
   name: 'lunal-version-file',
@@ -22,6 +24,7 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(version),
     __APP_BUILD__: JSON.stringify(build),
+    __ICONS_VERSION__: JSON.stringify(iconsVersion),
   },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
