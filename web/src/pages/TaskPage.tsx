@@ -334,22 +334,16 @@ function TaskView({ task }: { task: Task }) {
     nearBottom.current = true
     showView('chat')
   }
-  /** New tabs the server is still making, by id: a prompt sent in one meanwhile waits for it. */
-  const opening = useRef(new Map<string, Promise<unknown>>())
   // Optimistic: the tab opens at once, under the id it keeps, ready to pick an agent and type in.
   const onNewChat = async () => {
     const id = newChatId()
     const previous = chat?.id
     selectChat(id)
-    const created = createChat.mutateAsync(id)
-    opening.current.set(id, created)
     try {
-      await created
+      await createChat.mutateAsync(id)
     } catch (error) {
       setChatId((current) => (current === id ? previous : current))
       toast.error("Couldn't open a new chat", { description: apiErrorMessage(error) })
-    } finally {
-      opening.current.delete(id)
     }
   }
   const onCloseChat = async (id: string) => {
@@ -405,8 +399,6 @@ function TaskView({ task }: { task: Task }) {
     // An effort the model doesn't take (picked for another model) becomes the model's own default.
     const { efforts, defaultEffort } = effortChoices(agentInfo, model)
     const sentEffort = !effort || efforts.includes(effort) ? effort : defaultEffort
-    // A tab still being made: the prompt goes once it is.
-    if (chat) await opening.current.get(chat.id)
     await send.mutateAsync({ prompt: text, model, effort: sentEffort, chatId: chat?.id, access, agentCredentialId: pick.harness, ...files })
   }
 

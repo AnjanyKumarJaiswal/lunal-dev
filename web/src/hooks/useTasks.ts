@@ -349,6 +349,8 @@ export const useSendMessage = (taskId: string) => {
       attachmentInfo?: AttachmentInfo[]
     }) => {
       const { attachmentInfo: _shown, ...body } = input
+      // Sent in a tab the server is still making: it goes once the tab is there.
+      if (input.chatId) await opening.get(input.chatId)
       return (await api.post(`/tasks/${taskId}/messages`, body, SLOW)).data.data as Task
     },
     // The prompt and a reply show at once ("Thinking" in a chat the agent already has, else
@@ -394,6 +396,9 @@ export const isPendingChat = (chatId: string | undefined) => !!chatId?.startsWit
 
 const newChatKey = (taskId: string) => [...taskMutationKey(taskId), 'new-chat'] as const
 
+/** New tabs the server is still making, by id: a prompt sent in one shows at once, and goes once it's made. */
+const opening = new Map<string, Promise<unknown>>()
+
 /** Tabs opened in the task that the server hasn't made yet: they can't take messages or close yet. */
 export const useNewChats = (taskId: string) =>
   useMutationState({ filters: { mutationKey: newChatKey(taskId), status: 'pending' }, select: (mutation) => mutation.state.variables as string })
@@ -407,7 +412,11 @@ export const useCreateChat = (taskId: string) => {
   const store = useStoreTask()
   return useMutation({
     mutationKey: newChatKey(taskId),
-    mutationFn: async (chatId: string) => (await api.post(`/tasks/${taskId}/chats`, { id: chatId })).data.data as Task,
+    mutationFn: (chatId: string) => {
+      const made = api.post(`/tasks/${taskId}/chats`, { id: chatId }).then((response) => response.data.data as Task)
+      opening.set(chatId, made)
+      return made.finally(() => opening.delete(chatId))
+    },
     onMutate: async (chatId) => {
       const saved = await snapshot(queryClient, taskId)
       queryClient.setQueryData<Task>(taskKey(taskId), (task) =>
