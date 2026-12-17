@@ -7,8 +7,8 @@ import { prisma } from '../lib/prisma.js'
 import { timeEnd, timeMark, timeStart } from '../lib/timing.js'
 import { requireLicense } from './billing-service.js'
 import type { MachineSize } from '../sandbox/types.js'
-import { closeAwaiting, replyToAgent, resumeAgentRun, startAgentRun, stopAgentRun, titleFromAgent } from './agent-run-service.js'
-import { getCredential } from './credential-service.js'
+import { chatHistory, closeAwaiting, replyToAgent, resumeAgentRun, startAgentRun, stopAgentRun, titleFromAgent } from './agent-run-service.js'
+import { agentSetup, getCredential } from './credential-service.js'
 import { callDaemon, daemonStatus } from './daemon-gateway.js'
 import { callSandbox, ensureDaemon } from './daemon-service.js'
 import { environmentRepos, environmentVars, getEnvironment, repoEnvironmentVars } from './environment-service.js'
@@ -325,12 +325,23 @@ export const sendMessage = async (
   if (task.archivedAt) throw conflict('task_archived', 'Unarchive this task to continue it.')
   // Without a chat, the task's first one.
   const chat = await findChat(taskId, input.chatId)
-  // A chat picks its harness with its first message; after that it's fixed.
+  // A chat picks its harness with its first message. After that only its key (account) can change, for the same agent.
   let agentCredentialId = chat.agentCredentialId
-  if (input.agentCredentialId && input.agentCredentialId !== (chat.agentCredentialId ?? task.agentCredentialId)) {
-    const started = await prisma.taskMessage.count({ where: { chatId: chat.id } })
-    if (started) throw conflict('harness_fixed', 'This chat already runs with another agent. Open a new chat to switch.')
-    await getCredential(userId, input.agentCredentialId, 'AGENT')
+  let keepSession = true
+  const currentId = chat.agentCredentialId ?? task.agentCredentialId
+  if (input.agentCredentialId && input.agentCredentialId !== currentId) {
+    const [next, current, started] = await Promise.all([
+      getCredential(userId, input.agentCredentialId, 'AGENT'),
+      prisma.providerCredential.findFirst({ where: { id: currentId, userId } }),
+      prisma.taskMessage.count({ where: { chatId: chat.id } }),
+    ])
+    if (started) {
+      if (current && current.provider !== next.provider) throw conflict('harness_fixed', 'This chat already runs with another agent. Open a new chat to switch.')
+      if (chat.status === 'RUNNING') throw conflict('chat_running', 'Wait for the agent to finish before switching accounts.')
+      // A key that's a login keeps the agent's sessions in its own folder, out of the other key's sight: the
+      // agent starts a new session then, and gets the conversation so far with the prompt (runSetup).
+      keepSession = !!current && !agentSetup(current).login && !agentSetup(next).login
+    }
     agentCredentialId = input.agentCredentialId
   }
   // The model and effort are the chat's; the task's follow its own harness, as the default for new chats.
@@ -339,6 +350,7 @@ export const sendMessage = async (
     where: { id: chat.id },
     data: {
       agentCredentialId: ownHarness ? null : agentCredentialId,
+      ...(!keepSession && { agentSessionId: null }),
       ...(input.model !== undefined && { model: input.model || null }),
       ...(input.effort !== undefined && { effort: input.effort || null }),
     },
@@ -699,6 +711,9 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
       readySandbox(userId, taskId),
     ])
     timeMark(messageId, ready ? 'reads(ready)' : 'reads')
+    // No session for a chat that has talked before (its account changed, or its work was cloned afresh):
+    // the agent starts a new one, with the conversation so far as text.
+    const earlier = chat.agentSessionId ? undefined : await chatHistory(chatId, [messageId, promptMessage.id, ...missed.map((message) => message.id)])
     // A follow-up in a sandbox that's up and set up goes straight to the agent; anything else
     // (or that send failing) gets the sandbox ready first, as a first message does.
     const quick = ready && chat.agentSessionId ? ready : null
@@ -713,11 +728,16 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
     if (!chat.title) void prisma.taskChat.update({ where: { id: chatId }, data: { title: autoTitle } }).catch(() => {})
     const nameIt = nameTask || nameChat
     // Earlier messages that never reached the agent (missed) go with this one, so "try again" knows what to try.
+    const conversation = earlier
+      ? `This chat continues a conversation whose earlier session couldn't come along (the account changed, or the sandbox was replaced). Here it is, for context; carry on from it.\n\n<conversation>\n${earlier}\n</conversation>\n\n`
+      : ''
     const asked = missed.length
-      ? `Earlier messages in this chat didn't reach you (the sandbox failed to start), oldest first:\n\n${missed
+      ? `${conversation}Earlier messages in this chat didn't reach you (the sandbox failed to start), oldest first:\n\n${missed
           .map((message) => `<earlier-message>\n${message.content}\n</earlier-message>`)
           .join('\n\n')}\n\nThe new message:\n\n${prompt}`
-      : prompt
+      : conversation
+        ? `${conversation}The new message:\n\n${prompt}`
+        : prompt
     const send = (sandbox: Sandbox) => startAgentRun({
       userId,
       taskId,

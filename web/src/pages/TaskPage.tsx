@@ -298,6 +298,9 @@ function TaskView({ task }: { task: Task }) {
   const setPick = (patch: { harness?: string; model?: string; effort?: string }) =>
     chat && setPicks((all) => ({ ...all, [chat.id]: { ...all[chat.id], ...patch } }))
   const agentInfo = agentOf(harness).info
+  /** The other accounts (keys) for the chat's agent, to switch to mid-chat: none to show with just the one. */
+  const sameAgent = harnesses.filter((h) => !h.disabled && h.agent === agentOf(harness).id)
+  const accounts = sameAgent.length > 1 ? sameAgent : undefined
   const scrollRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLOListElement>(null)
   /** Follow the conversation as it grows, unless the user scrolled up to read. */
@@ -544,10 +547,10 @@ function TaskView({ task }: { task: Task }) {
                     attachments={attachments}
                     footer={
                       <>
-                        {/* A chat picks its harness before its first message; then it's fixed. */}
+                        {/* A chat picks its harness before its first message; then only its account, for the same agent. */}
                         <AgentMenu
                           agent={agentInfo}
-                          harnesses={chat && !isPendingChat(chat.id) && messages.length === 0 && !running ? harnesses : undefined}
+                          harnesses={chat && !isPendingChat(chat.id) && !running ? (messages.length === 0 ? harnesses : accounts) : undefined}
                           harness={harness}
                           onHarnessChange={(id) => setPick({ harness: id, model: '', effort: '' })}
                           model={model}

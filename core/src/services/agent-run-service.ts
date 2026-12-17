@@ -313,10 +313,10 @@ const HISTORY_FALLBACK = new Set<string>(['acp', 'gemini', 'goose', 'kimi', 'kir
 const HISTORY_MESSAGES = 40
 const HISTORY_CHARS = 40_000
 
-/** The chat's conversation before this message, newest kept when it's long. */
-const chatHistory = async (chatId: string, messageId: string) => {
+/** The chat's conversation as text, but for the messages left out (this one's), newest kept when it's long. */
+export const chatHistory = async (chatId: string, leaveOut: string[]) => {
   const messages = await prisma.taskMessage.findMany({
-    where: { chatId, id: { not: messageId }, content: { not: '' }, status: { not: 'QUEUED' } },
+    where: { chatId, id: { notIn: leaveOut }, content: { not: '' }, status: { not: 'QUEUED' } },
     orderBy: { createdAt: 'desc' },
     take: HISTORY_MESSAGES,
     select: { role: true, content: true },
@@ -383,7 +383,7 @@ export const startAgentRun = async (input: StartAgentInput) => {
   timeMark(input.messageId, 'tracked')
   try {
     const [history, message] = await Promise.all([
-      input.sessionId && HISTORY_FALLBACK.has(runtime.kind) ? chatHistory(input.chatId, input.messageId) : undefined,
+      input.sessionId && HISTORY_FALLBACK.has(runtime.kind) ? chatHistory(input.chatId, [input.messageId]) : undefined,
       input.message,
       phased,
     ])
