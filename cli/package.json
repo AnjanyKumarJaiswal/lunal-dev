@@ -1,6 +1,6 @@
 {
   "name": "lunal-cli",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Sign your coding agents in to Lunal with your own plans.",
   "type": "module",
   "license": "FSL-1.1-MIT",

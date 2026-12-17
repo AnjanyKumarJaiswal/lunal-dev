@@ -6,6 +6,11 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/landing/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## cli 0.1.3 - 2026-12-17
+
+- `lunal-cli login` shows your login on its own line in green, with a clear note that it's copied to your clipboard (or to copy it from below).
+- Claude Code logins no longer end with stray text ("Storethistokensecurely").
+
 ## web 0.1.0-beta.6 - 2026-12-17
 
 - A follow-up message goes straight to the agent when its sandbox is already up, and shows "Thinking" right away; setup only runs if that fails.
