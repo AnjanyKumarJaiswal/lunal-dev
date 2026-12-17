@@ -2,16 +2,21 @@
 // A link styled as a button. External links open in a new tab.
 import JiggIcon from './JiggIcon.astro'
 interface Props {
-  href: string
+  // Without an href it renders a <button>.
+  href?: string
   // light and glass sit on a coloured surface, such as the Community card.
   variant?: 'primary' | 'secondary' | 'light' | 'glass'
   size?: 'default' | 'small'
   // Trailing arrow that nudges right on hover.
   arrow?: boolean
+  class?: string
+  // Anything else (data-*, aria-*) goes onto the element.
+  [attr: string]: unknown
 }
 
-const { href, variant = 'secondary', size = 'default', arrow = false } = Astro.props
-const external = /^https?:/.test(href)
+const { href, variant = 'secondary', size = 'default', arrow = false, class: className, ...rest } = Astro.props
+const Tag = href ? 'a' : 'button'
+const external = !!href && /^https?:/.test(href)
 
 const variants = {
   primary: 'btn-primary text-white',
@@ -41,18 +46,21 @@ const sizes = {
   }
 </style>
 
-<a
+<Tag
   href={href}
+  type={href ? undefined : 'button'}
   target={external ? '_blank' : undefined}
   rel={external ? 'noopener' : undefined}
+  {...rest}
   class:list={[
     'group inline-flex items-center justify-center gap-2 font-semibold whitespace-nowrap',
     'transition-[background-color,transform,filter,box-shadow] duration-150 ease-smooth active:scale-[0.97]',
     '[&_svg]:size-[1.125rem]',
     variants[variant],
     sizes[size],
+    className,
   ]}
 >
   <slot />
   {arrow && <JiggIcon name="arrowRight" class="transition-transform duration-200 ease-smooth group-hover:translate-x-0.5" />}
-</a>
+</Tag>

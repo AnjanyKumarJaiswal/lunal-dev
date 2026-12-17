@@ -1,12 +1,10 @@
 ---
-// The plan cards: Self-host (its price read live from the API, as the app's
-// plan dialog shows it) and a coming-soon card. Used on the home page's
-// pricing section and on the pricing page.
+// The Self-host plan card (its price read live from the API, as the app's
+// plan dialog shows it). Used on the home page's pricing section and on the
+// pricing page.
 import Button from './Button.astro'
-import Globe from './Globe.astro'
-import Icon from './Icon.astro'
 import JiggIcon from './JiggIcon.astro'
-import { api, discord, selfHostPerks, selfHostPrice, tryUrl } from '../data/site'
+import { api, appUrl, clerkKey, selfHostPerks, selfHostPrice } from '../data/site'
 
 const { class: className } = Astro.props
 const off = selfHostPrice.original > selfHostPrice.amount ? Math.round((1 - selfHostPrice.amount / selfHostPrice.original) * 100) : 0
@@ -14,7 +12,7 @@ const money = (cents: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: selfHostPrice.currency.toUpperCase(), maximumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100)
 ---
 
-<div class:list={["grid grid-cols-[repeat(2,minmax(0,21.25rem))] justify-center gap-4 max-tablet:grid-cols-[minmax(0,21.25rem)] ", className]} data-reveal style="--rise: 24px; --blur: 6px; --dur: 1000ms; --delay: 200ms">
+<div class:list={["grid grid-cols-[minmax(0,21.25rem)] justify-center ", className]} data-reveal style="--rise: 24px; --blur: 6px; --dur: 1000ms; --delay: 200ms">
   <!-- The Self-host plan, as the app's plan dialog shows it. Its price is read live from the API. -->
   <article class="plan plan-featured flex flex-col rounded-2xl p-6 max-mobile:p-5">
     <div class="flex items-center justify-between gap-2">
@@ -37,42 +35,14 @@ const money = (cents: number) =>
         ))
       }
     </ul>
-    <div class="mt-auto [&>a]:w-full">
-      <Button href={tryUrl} variant="primary"><Globe />Get Self-host</Button>
-    </div>
-  </article>
-
-  <!-- A plan still in the works: the same shape as the Self-host card, with
-       its price and perks held back behind placeholders. -->
-  <article class="plan plan-soon flex flex-col rounded-2xl p-6 max-mobile:p-5">
-    <div class="flex items-center justify-between gap-2">
-      <h3 class="text-[17px] font-semibold tracking-[-0.01em]">More plans</h3>
-      <span class="rounded-full bg-ink/[0.06] px-2.5 py-0.5 text-[12px] font-medium text-muted">Coming soon</span>
-    </div>
-    <div class="mt-3 flex min-h-10 items-baseline gap-x-2">
-      <span class="soon-price">$??</span>
-    </div>
-    <p class="mt-2 text-[14px] leading-6 text-muted">
-      New plans are on the way. Hear first on Discord.
-    </p>
-    <!-- Stand-in rows, blurred past reading: they only give the card its shape. -->
-    <ul class="soon-perks mt-6 mb-8 grid gap-y-3" aria-hidden="true">
-      {
-        ['Everything in Self-host', 'Shared environments', 'Seats for your whole team', 'Usage across members', 'One bill for everyone', 'Admin controls', 'Priority onboarding', 'Dedicated support', 'Custom limits'].map((text) => (
-          <li class="flex items-start gap-2.5 text-[14px] leading-5 text-body">
-            <JiggIcon name="checkmark" class="mt-px size-4 shrink-0 text-faint" />
-            <span class="soon-text">{text}</span>
-          </li>
-        ))
-      }
-    </ul>
-    <div class="mt-auto [&>a]:w-full">
-      <Button href={discord}><Icon name="discord" />Get notified on Discord</Button>
+    <div class="mt-auto">
+      <Button variant="primary" class="w-full" data-buy aria-live="polite"><span class="buy-spinner" aria-hidden="true"></span><JiggIcon name="cart" class="buy-cart" />Buy lifetime</Button>
+      <p class="mt-2.5 text-center text-[13px] text-[#c4320a]" data-buy-error role="alert" hidden></p>
     </div>
   </article>
 </div>
 
-<script define:vars={{ api }}>
+<script define:vars={{ api, appUrl, clerkKey }}>
   // The live Self-host price, as the app shows it: the current price, the
   // crossed-out one, and how much is off. With no answer it keeps the built-in price.
   const boxes = document.querySelectorAll('[data-price]')
@@ -94,32 +64,93 @@ const money = (cents: number) =>
       )
     })
     .catch(() => {}) // Keeps the price the page was built with.
+
+  // Buy lifetime. Clerk loads on first hover or click, not for every visitor.
+  // Signed out: the app's login, then back here. Signed in: straight to Polar.
+  const buy = document.querySelector('[data-buy]')
+  const buyError = document.querySelector('[data-buy-error]')
+  let clerkLoading
+  const loadClerk = () =>
+    (clerkLoading ??= new Promise((resolve, reject) => {
+      const script = document.createElement('script')
+      script.async = true
+      script.crossOrigin = 'anonymous'
+      script.setAttribute('data-clerk-publishable-key', clerkKey)
+      // The key holds the Clerk domain: base64 of "<domain>$".
+      script.src = `https://${atob(clerkKey.split('_')[2]).slice(0, -1)}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`
+      script.onload = () => window.Clerk.load().then(() => resolve(window.Clerk), reject)
+      script.onerror = () => reject(new Error('Clerk did not load'))
+      document.head.append(script)
+    })).catch((error) => {
+      clerkLoading = undefined // Lets the next click try again.
+      throw error
+    })
+  const busy = (on) => {
+    buy.setAttribute('aria-busy', String(on))
+    buy.toggleAttribute('data-busy', on)
+  }
+  const fail = (message) => {
+    busy(false)
+    buyError.textContent = message
+    buyError.hidden = false
+  }
+  buy?.addEventListener('pointerenter', () => loadClerk().catch(() => {}), { once: true })
+  buy?.addEventListener('focus', () => loadClerk().catch(() => {}), { once: true })
+  buy?.addEventListener('click', async () => {
+    if (buy.hasAttribute('data-busy')) return
+    buyError.hidden = true
+    busy(true)
+    try {
+      const clerk = await loadClerk()
+      if (!clerk.session) {
+        // Back to this page's pricing section once they've signed in.
+        const back = new URL(location.href)
+        back.hash = 'pricing'
+        location.assign(`${appUrl}/auth?redirect_url=${encodeURIComponent(back.href)}`)
+        return // The button keeps loading while the page changes.
+      }
+      const token = await clerk.session.getToken()
+      const res = await fetch(`${api}/billing/checkout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      })
+      const body = await res.json().catch(() => ({}))
+      if (res.ok && body.data?.url) {
+        location.assign(body.data.url)
+        return
+      }
+      // Already has it: the app is where it lives.
+      if (body.error?.code === 'already_licensed') {
+        location.assign(`${appUrl}/dashboard`)
+        return
+      }
+      fail(body.error?.message || "Couldn't start checkout. Try again.")
+    } catch {
+      fail("Couldn't start checkout. Try again.")
+    }
+  })
 </script>
 
 <style>
+  /* Shown while the button works: a ring spinner beside the label. */
+  .buy-spinner {
+    display: none;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    border: 2px solid rgb(255 255 255 / 0.4);
+    border-top-color: #fff;
+    animation: buy-spin 0.7s linear infinite;
+  }
+  /* The spinner takes the cart's place while it works. */
+  :global([data-busy]) .buy-spinner { display: block; }
+  :global([data-busy]) .buy-cart { display: none; }
+  :global([data-busy]) { cursor: progress; opacity: 0.9; }
+  @keyframes buy-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .buy-spinner { animation-duration: 1.6s; } }
   .plan-featured {
     background: color-mix(in srgb, var(--brand) 5%, var(--surface));
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 40%, transparent);
-  }
-  .plan-soon {
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--border);
-  }
-  .soon-price {
-    font-size: 34px;
-    font-weight: 600;
-    letter-spacing: -0.03em;
-    color: var(--muted);
-  }
-  .soon-text {
-    filter: blur(4.5px);
-    opacity: 0.7;
-    user-select: none;
-  }
-  /* The rows fade out toward the button. */
-  .soon-perks {
-    -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent);
-    mask-image: linear-gradient(to bottom, #000 30%, transparent);
   }
   [data-price] :global(.price-now) { font-size: 34px; font-weight: 600; letter-spacing: -0.03em; color: var(--ink); }
   [data-price] :global(.price-was) { font-size: 21px; font-weight: 500; color: var(--muted); text-decoration: line-through; }

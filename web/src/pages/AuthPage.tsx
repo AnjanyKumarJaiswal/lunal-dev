@@ -1,10 +1,12 @@
 import { useAuth } from '@clerk/react'
+import { useEffect } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { FaDiscord, FaGithub } from 'react-icons/fa'
 import { SiGithubsponsors } from 'react-icons/si'
 import AuthCard, { type AuthMode } from '@/components/auth/AuthCard'
 import AppLoader from '@/components/shared/AppLoader'
 import BetaTag from '@/components/shared/BetaTag'
+import { peekAuthReturnTo, rememberAuthReturnTo, takeAuthReturnTo } from '@/lib/authReturn'
 
 const LINKS = [
   { label: 'Sponsor on GitHub', href: 'https://github.com/sponsors/rinkitadhana', Icon: SiGithubsponsors },
@@ -17,8 +19,18 @@ export default function AuthPage() {
   const [params, setParams] = useSearchParams()
   const mode: AuthMode = params.get('mode') === 'signup' ? 'signup' : 'signin'
 
+  // The website's pricing sends people here to sign in, then expects them back.
+  rememberAuthReturnTo(params.get('redirect_url'))
+  const returnTo = peekAuthReturnTo()
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || !returnTo) return
+    takeAuthReturnTo()
+    window.location.replace(returnTo)
+  }, [isLoaded, isSignedIn, returnTo])
+
   if (!isLoaded) return <AppLoader />
-  if (isSignedIn) return <Navigate to="/dashboard" replace />
+  if (isSignedIn) return returnTo ? <AppLoader /> : <Navigate to="/dashboard" replace />
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4">

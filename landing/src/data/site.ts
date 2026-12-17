@@ -15,7 +15,14 @@ export const home = '/landing'
 export const changelog = `${home}/changelog`
 export const pricing = `${home}/pricing`
 // The core API. The pricing page reads the live Self-host price from it.
-export const api = 'https://api.lunal.cloud/api'
+export const api = import.meta.env.PUBLIC_API_URL || 'https://api.lunal.cloud/api'
+
+// Buying: the button checks Clerk's session (the same instance as the app, so
+// the sign-in is shared across lunal.cloud). Signed out goes to the app's login
+// and back; signed in goes straight to Polar's checkout. The key is public, as
+// in web/.env.production.
+export const appUrl = import.meta.env.PUBLIC_APP_URL || 'https://app.lunal.cloud'
+export const clerkKey = import.meta.env.PUBLIC_CLERK_PUBLISHABLE_KEY || 'pk_live_Y2xlcmsubHVuYWwuY2xvdWQk'
 
 // The Self-host price the page is built with, in cents: the charged price
 // (Polar's) and the crossed-out one (the database's selfhost.originalCents).

@@ -8,6 +8,7 @@ import { useNavigate } from "react-router-dom";
 
 import { GET_ME_QUERY_KEY, type MeUser } from "@/hooks/useMe";
 import api from "@/lib/api";
+import { takeAuthReturnTo } from "@/lib/authReturn";
 
 type EmailAuthResult =
   | { ok: true; status: "signed_in" }
@@ -78,6 +79,12 @@ export function useAuth() {
   const secondFactorRef = useRef<SecondFactorStrategy | null>(null);
 
   const goToDashboard = () => {
+    // Sent here from the website's pricing: back to it, not the dashboard.
+    const back = takeAuthReturnTo();
+    if (back) {
+      window.location.replace(back);
+      return;
+    }
     navigate("/dashboard", { replace: true });
   };
 
@@ -92,7 +99,9 @@ export function useAuth() {
     await signIn.authenticateWithRedirect({
       strategy,
       redirectUrl: `${window.location.origin}/sso-callback`,
-      redirectUrlComplete: `${window.location.origin}/dashboard`,
+      // /auth sends a signed-in visitor on: to the website if they came from
+      // its pricing, otherwise to the dashboard.
+      redirectUrlComplete: `${window.location.origin}/auth`,
     });
   };
 

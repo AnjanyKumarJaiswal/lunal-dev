@@ -5,6 +5,7 @@ export { default as arrowUp } from './arrow-up';
 export { default as bot } from './bot';
 export { default as box } from './box';
 export { default as branch } from './branch';
+export { default as cart } from './cart';
 export { default as chatEmpty } from './chat-empty';
 export { default as checkmark } from './checkmark';
 export { default as chevronDown } from './chevron-down';
