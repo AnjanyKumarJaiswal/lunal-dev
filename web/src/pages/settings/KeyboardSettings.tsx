@@ -218,7 +218,10 @@ export default function KeyboardSettings() {
           const ids = shown.filter((id) => sectionOf(id) === section)
           // The terminal has no commands of its own: its filter lists the ones that work there.
           if (section === 'terminal' && area === 'terminal') {
-            const here = shown.filter((id) => commandInfo(id).areas.includes('terminal'))
+            // Only keys with ⌘/Ctrl/Alt reach Lunal from the terminal: plain ones ("g c") are typed into the shell.
+            const here = shown.filter(
+              (id) => commandInfo(id).areas.includes('terminal') && keysFor(id).some((key) => !parseSequence(key)?.some(typesText)),
+            )
             return here.length ? (
               <SettingsSection key={section} title={SECTION_TITLES[section]} description={SECTION_NOTES[section]} className="first:mt-8">
                 <div className={`${cardClass} divide-y divide-border`}>{here.map(row)}</div>
