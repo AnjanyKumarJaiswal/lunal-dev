@@ -6,6 +6,13 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.13 - 2026-12-19
+
+- A new onboarding for first-time accounts, over the new task page: where you heard about Lunal, connect GitHub, add a coding agent, choose a sandbox provider, add an environment, and star the repo. Close it any time; a card in the sidebar shows what's left and reopens it.
+- Connecting GitHub takes one click: after signing in, it goes straight on to choosing repos, and comes back to Lunal once they're picked. Change repos later from onboarding or settings.
+- With setup unfinished, the new task box works as usual; sending opens onboarding, and your prompt is kept.
+- The sidebar's Search field sits closer to the nav, and threads fade out softly under the sticky heading.
+
 ## web 0.1.0-beta.12 - 2026-12-19
 
 - Messages you send while the agent works steer it: it takes them in at its next step, in the same reply. Claude Code, Codex, OpenCode, Copilot, Cursor, Pi, Muse, Qwen, Goose and Kiro steer mid-turn; an agent that can't (Gemini, Kimi…) stops its turn and starts again with your message.
