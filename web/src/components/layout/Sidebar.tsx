@@ -340,7 +340,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
           </span>
           {/* Below: where it runs on the left; its sandbox and agents at the far right. */}
           {(meta.place || meta.sandboxName || meta.agents.length > 0) && (
-            <span className="flex h-4 min-w-0 items-center gap-2">
+            <span className="-mt-0.5 flex h-4 min-w-0 items-center gap-2">
               {meta.place && (
                 <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[13.5px] leading-none font-medium text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
                   {meta.placeIsEnvironment ? <IconLayers className="size-4 shrink-0" /> : <FaGithub className="size-4 shrink-0" />}
