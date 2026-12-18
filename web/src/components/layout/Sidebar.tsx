@@ -325,7 +325,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
         </div>
       ) : (
         <Link to={`/tasks/${task.id}`} title={meta.tooltip} className={cx(itemClass, 'min-h-8 py-1.5 pr-9')}>
-          {/* Three lines, each with its icon in one 16px column: where it runs, the title (with its agent), the sandbox. */}
+          {/* Three lines, icons in one 16px column: where it runs, the title, then the sandbox and the agent. */}
           <span className="grid min-w-0 flex-1 grid-cols-[16px_minmax(0,1fr)] items-center gap-x-2">
             {meta.place && (
               <>
@@ -337,24 +337,27 @@ function TaskRow({ task }: { task: TaskSummary }) {
                 </span>
               </>
             )}
-            {running ? (
-              <StatusIcon status={task.status} />
-            ) : (
-              <span className="flex justify-center">
-                <AgentLogo agent={meta.agentId} name={meta.agentName} className="size-3.5" />
-              </span>
-            )}
+            {/* A spinner while it runs. */}
+            {running ? <StatusIcon status={task.status} /> : <span />}
             <span className="truncate leading-5">{task.title}</span>
-            {meta.sandboxName && (
+            {(meta.sandboxName || meta.agentName) && (
               <>
-                <span className="flex justify-center">
+                <span className="flex justify-center" title={meta.sandboxName}>
                   {meta.sandboxId && hasSandboxLogo(meta.sandboxId) ? (
                     <SandboxLogo provider={meta.sandboxId} className="size-3.5" />
                   ) : (
                     <IconCube className="size-3.5 text-fg-faint" />
                   )}
                 </span>
-                <span className="truncate text-[12.5px] leading-[18px] text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">{meta.sandboxName}</span>
+                {/* The agent, right of the sandbox's logo. */}
+                <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] leading-[18px] text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
+                  {meta.agentName && (
+                    <>
+                      <AgentLogo agent={meta.agentId} name={meta.agentName} className="size-3.5" />
+                      <span className="truncate">{meta.agentName}</span>
+                    </>
+                  )}
+                </span>
               </>
             )}
           </span>
