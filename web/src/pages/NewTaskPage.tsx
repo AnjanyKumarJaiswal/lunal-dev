@@ -250,20 +250,23 @@ export default function NewTaskPage() {
           <>
             {/* Above the box, on the page (not on its tray), at the left: which environment (repos) the task runs in. */}
             <div className="mb-1.5 flex px-1">
-              <ChipSelect
-                label="Environment"
-                icon={<IconLayers />}
-                value={environment?.id ?? ''}
-                placeholder="Environment"
-                onChange={setEnvironmentId}
-                searchable={(environments.data?.length ?? 0) > 6}
-                menuWidth="w-80"
-                options={(environments.data ?? []).map((e) => {
-                  const repos = e.repos.map((repo) => repo.fullName).join(', ')
-                  return { value: e.id, label: e.name, hint: e.name === repos ? undefined : repos }
-                })}
-                actions={environmentActions}
-              />
+              {/* Blurred behind it, so it reads over the dots or a picture. */}
+              <span className="rounded-lg bg-background/40 backdrop-blur-md">
+                <ChipSelect
+                  label="Environment"
+                  icon={<IconLayers />}
+                  value={environment?.id ?? ''}
+                  placeholder="Environment"
+                  onChange={setEnvironmentId}
+                  searchable={(environments.data?.length ?? 0) > 6}
+                  menuWidth="w-80"
+                  options={(environments.data ?? []).map((e) => {
+                    const repos = e.repos.map((repo) => repo.fullName).join(', ')
+                    return { value: e.id, label: e.name, hint: e.name === repos ? undefined : repos }
+                  })}
+                  actions={environmentActions}
+                />
+              </span>
             </div>
             <Composer
               value={prompt}
