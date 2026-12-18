@@ -1,4 +1,3 @@
-import { useClerk } from '@clerk/react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useState } from 'react'
 import type { IconType } from 'react-icons'
@@ -11,19 +10,15 @@ import { useQuery } from '@tanstack/react-query'
 import { useLocation } from 'react-router-dom'
 import GithubConnect from '@/components/onboarding/GithubConnect'
 import ConnectorSelect from '@/components/onboarding/ConnectorSelect'
-import DotColorPicker from '@/components/ui/DotColorPicker'
-import DotField from '@/components/ui/DotField'
 import { Loading } from '@/components/ui/Spinner'
 import { cx } from '@/components/ui/cx'
-import { IconCheck, IconSignOut } from '@/icons'
+import { IconCheck } from '@/icons'
 import { useGithubStatus } from '@/hooks/useGithub'
 import { useSaveOnboarding, type MeUser } from '@/hooks/useMe'
 import { useAgentCatalog, useCredentials, useProviderCatalog } from '@/hooks/useProviders'
 import { apiErrorMessage } from '@/lib/apiError'
-import { useBackground } from '@/lib/background'
 import { onboardingProgress } from '@/lib/onboarding'
 import { toast } from '@/lib/toast'
-import BetaTag from '@/components/shared/BetaTag'
 
 const REPO = 'rinkitadhana/lunal'
 const REPO_URL = `https://github.com/${REPO}`
@@ -63,7 +58,7 @@ const COPY: Record<StepId, { title: string; subtitle: string }> = {
 }
 
 /**
- * New accounts go through this before anything else, over the whole screen:
+ * New accounts go through this before anything else, as a page in the app:
  * where they heard of us, GitHub, a coding agent, a sandbox provider, then a
  * star on the repo. It reopens where it was left (GitHub sends you away and
  * back) until it's finished.
@@ -73,12 +68,10 @@ export default function OnboardingScreen({
   onFinished,
 }: {
   me: MeUser
-  /** After the last step. Unset where finishing simply reveals the app (the gate for new accounts). */
-  onFinished?: () => void
+  /** After the last step. */
+  onFinished: () => void
 }) {
   const location = useLocation()
-  const clerk = useClerk()
-  const background = useBackground()
   const credentials = useCredentials()
   const github = useGithubStatus()
   const agents = useAgentCatalog()
@@ -117,7 +110,7 @@ export default function OnboardingScreen({
         if (heardFrom !== me.heardFrom) await save.mutateAsync({ heardFrom })
       } else if (current === 'star') {
         await save.mutateAsync({ complete: true })
-        onFinished?.()
+        onFinished()
         return
       }
       go(STEPS[index + 1]!)
@@ -130,26 +123,8 @@ export default function OnboardingScreen({
   const copy = current ? COPY[current] : null
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-background">
-      <DotField color={background.color} className="pointer-events-none fixed inset-0 size-full opacity-70 dark:opacity-50" />
-      <DotColorPicker color={background.color} className="fixed right-4 bottom-4" />
-
-      <header className="relative flex items-center justify-between px-5 pt-5">
-        <div className="flex items-center gap-2">
-          <img src="/logo-48.webp" srcSet="/logo-48.webp 2x, /logo-72.webp 3x" alt="" width={24} height={24} className="size-6 rounded-sm" />
-          <span className="text-[15px] font-semibold tracking-[-0.01em]">Lunal</span>
-          <BetaTag />
-        </div>
-        <button
-          type="button"
-          onClick={() => void clerk.signOut({ redirectUrl: '/auth' })}
-          className="btn btn-secondary btn-sm shadow-card"
-        >
-          <IconSignOut /> Sign out
-        </button>
-      </header>
-
-      <main className="relative mx-auto flex min-h-[calc(100%-64px)] w-full max-w-xl flex-col justify-center px-4 py-10">
+    <div className="flex min-h-full flex-col items-center justify-center px-4 py-12">
+      <div className="w-full max-w-xl">
         <div className="rounded-2xl bg-surface shadow-popover">
           {/* Progress: one segment per step. */}
           <div className="flex items-center gap-3 px-6 pt-6">
@@ -223,7 +198,7 @@ export default function OnboardingScreen({
             </button>
           </footer>
         </div>
-      </main>
+      </div>
     </div>
   )
 }

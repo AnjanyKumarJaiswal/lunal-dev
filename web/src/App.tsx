@@ -49,14 +49,6 @@ export default function App() {
           </ProtectedRoute>
         }
       />
-      <Route
-        path="/onboarding"
-        element={
-          <ProtectedRoute>
-            <OnboardingPage />
-          </ProtectedRoute>
-        }
-      />
       {/* The old setup page's links. */}
       <Route path="/setup" element={<Navigate to="/onboarding" replace />} />
       <Route
@@ -74,6 +66,7 @@ export default function App() {
           </ProtectedRoute>
         }
       >
+        <Route path="/onboarding" element={<OnboardingPage />} />
         <Route path="/tasks/new" element={<NewTaskPage />} />
         <Route path="/tasks/:taskId" element={<TaskPage />} />
         <Route path="/environments" element={<EnvironmentsPage />} />

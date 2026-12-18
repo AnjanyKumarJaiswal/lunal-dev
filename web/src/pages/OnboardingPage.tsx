@@ -3,8 +3,9 @@ import OnboardingScreen from '@/components/onboarding/OnboardingScreen'
 import { useGetMe } from '@/hooks/useMe'
 
 /**
- * Onboarding on demand: for accounts that finished it but are missing
- * something since (no agent, sandbox or GitHub). Finishing goes to a new task.
+ * Onboarding, inside the app: new accounts are sent here first, and accounts
+ * missing something since (no agent, sandbox or GitHub) come back. Finishing
+ * goes to a new task.
  */
 export default function OnboardingPage() {
   const { data: me } = useGetMe()

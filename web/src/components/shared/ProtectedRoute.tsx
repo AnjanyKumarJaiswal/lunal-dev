@@ -1,5 +1,4 @@
 import AppLoader from "@/components/shared/AppLoader"
-import OnboardingScreen from "@/components/onboarding/OnboardingScreen"
 import Button from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/Card"
 import { useGetMe } from "@/hooks/useMe"
@@ -8,7 +7,7 @@ import { confirmSignIn } from "@/lib/lastSignIn"
 import { useAuth, useClerk } from "@clerk/react"
 import { useEffect } from "react"
 import { IconOffline } from "@/icons"
-import { useNavigate } from "react-router-dom"
+import { Navigate, useLocation, useNavigate } from "react-router-dom"
 
 export default function ProtectedRoute({
   children,
@@ -22,6 +21,7 @@ export default function ProtectedRoute({
   const { isLoaded, isSignedIn } = useAuth()
   const clerk = useClerk()
   const navigate = useNavigate()
+  const location = useLocation()
 
   // Right after sign-in the live Clerk client already has an active session,
   // but the React auth state (isSignedIn) can lag a render or two behind.
@@ -76,8 +76,10 @@ export default function ProtectedRoute({
     return null
   }
 
-  // New accounts finish onboarding before anything else.
-  if (!user.onboardedAt && !skipOnboarding) return <OnboardingScreen me={user} />
+  // New accounts finish onboarding (a page in the app) before anything else.
+  if (!user.onboardedAt && !skipOnboarding && location.pathname !== "/onboarding") {
+    return <Navigate to="/onboarding" replace />
+  }
 
   return <>{children}</>
 }
