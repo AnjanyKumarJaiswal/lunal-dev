@@ -1,5 +1,6 @@
-import { AnimatePresence, motion } from 'framer-motion'
-import { useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { IconType } from 'react-icons'
 import { FaGithub, FaReddit, FaStar, FaYoutube } from 'react-icons/fa'
 import { FaXTwitter } from 'react-icons/fa6'
@@ -13,13 +14,15 @@ import ConnectorSelect from '@/components/onboarding/ConnectorSelect'
 import { Loading } from '@/components/ui/Spinner'
 import { cx } from '@/components/ui/cx'
 import { IconCheck, IconClose } from '@/icons'
-import { IconButton } from '@/components/ui/Button'
+import Button, { IconButton } from '@/components/ui/Button'
 import { useGithubStatus } from '@/hooks/useGithub'
 import { useSaveOnboarding, type MeUser } from '@/hooks/useMe'
 import { useAgentCatalog, useCredentials, useProviderCatalog } from '@/hooks/useProviders'
 import { ONBOARDING_STEPS as STEPS, useOnboardingSteps, type OnboardingStep as StepId } from '@/hooks/useOnboarding'
 import { apiErrorMessage } from '@/lib/apiError'
 import { toast } from '@/lib/toast'
+
+const EASE = [0.22, 1, 0.36, 1] as const
 
 const REPO = 'rinkitadhana/lunal'
 const REPO_URL = `https://github.com/${REPO}`
@@ -118,6 +121,8 @@ export default function OnboardingScreen({
 
   // A press outside the card closes it. A native listener on the backdrop itself, so presses in
   // dialogs and menus the steps open (portaled to the body) never count as outside.
+  const titleId = useId()
+  const reduceMotion = useReducedMotion()
   const backdropRef = useRef<HTMLDivElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
@@ -128,55 +133,84 @@ export default function OnboardingScreen({
     const onPointerDown = (event: PointerEvent) => {
       if (!cardRef.current?.contains(event.target as Node)) closeRef.current()
     }
+    // Escape closes it too, unless a dialog a step opened is on top (that one closes first).
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || document.querySelectorAll('[aria-modal="true"]').length > 1) return
+      closeRef.current()
+    }
+    cardRef.current?.focus()
     backdrop.addEventListener('pointerdown', onPointerDown)
-    return () => backdrop.removeEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      backdrop.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [])
 
-  return (
-    // Over the new task page (its box and background), filling the app's main panel.
-    <div ref={backdropRef} className="absolute inset-0 z-20 overflow-y-auto bg-black/15 backdrop-blur-[2px] dark:bg-black/30">
-      <div className="mx-auto flex min-h-full w-full max-w-xl flex-col justify-center px-4 py-12">
-        <div ref={cardRef} className="rounded-2xl bg-surface shadow-popover">
-          {/* Progress: one segment per step, then the count and the ×. */}
-          <div className="flex items-center gap-3 pt-5 pr-4 pl-6">
-            <div className="flex flex-1 gap-1.5" aria-hidden>
+  // Like the app's dialogs: over the whole page on the light scrim, centered, under any dialog a step opens.
+  return createPortal(
+    <motion.div
+      ref={backdropRef}
+      className="fixed inset-0 z-40 overflow-y-auto bg-[var(--scrim)]"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.2, ease: 'easeOut' }}
+    >
+      <div className="flex min-h-full items-center justify-center p-4">
+        <motion.div
+          ref={cardRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          className="flex w-full max-w-[560px] flex-col rounded-2xl bg-surface shadow-popover outline-none"
+          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.26, ease: EASE }}
+        >
+          {/* Progress: one segment per step, the count, then the ×. */}
+          <div className="flex items-center gap-3 pt-3 pr-3 pl-5">
+            <div className="flex flex-1 gap-1" aria-hidden>
               {STEPS.map((id, i) => (
                 <span key={id} className="h-1 flex-1 overflow-hidden rounded-full bg-wash-strong">
                   <motion.span
                     className="block h-full rounded-full bg-foreground"
                     initial={false}
                     animate={{ width: i < index || (i === index && current && done[current]) ? '100%' : '0%' }}
-                    transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+                    transition={{ duration: 0.26, ease: EASE }}
                   />
                 </span>
               ))}
             </div>
-            <span className="shrink-0 text-[12.5px] text-fg-subtle tabular-nums">
+            <span className="shrink-0 text-[12px] leading-4 text-fg-subtle tabular-nums">
               {index + 1} of {STEPS.length}
             </span>
-            <IconButton label="Close" onClick={onClose} className="-my-1 shrink-0">
+            <IconButton label="Close" size="sm" onClick={onClose} className="shrink-0">
               <IconClose />
             </IconButton>
           </div>
 
           {/* One height for every step, so the card never changes size; a longer step scrolls inside it. */}
-          <div className="h-[min(300px,calc(100dvh-220px))] overflow-y-auto">
+          <div className="h-[min(300px,calc(100dvh-200px))] overflow-y-auto">
             {!current || !copy ? (
               <Loading className="h-full" />
             ) : (
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={current}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                  className="px-6 pt-5 pb-6"
+                  // Blur-in swap between steps.
+                  initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6, filter: 'blur(3px)' }}
+                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                  exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, filter: 'blur(3px)' }}
+                  transition={{ duration: 0.2, ease: EASE }}
+                  className="px-5 pt-3 pb-5"
                 >
-                  <h1 className="text-xl leading-7 font-semibold tracking-[-0.015em]">{copy.title}</h1>
-                  <p className="mt-1 text-[13.5px] leading-5 text-fg-muted">{copy.subtitle}</p>
+                  <h2 id={titleId} className="text-base leading-[22px] font-semibold tracking-[-0.01em]">
+                    {copy.title}
+                  </h2>
+                  <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">{copy.subtitle}</p>
 
-                  <div className="mt-5">
+                  <div className="mt-4">
                     {current === 'heard' && (
                       <HeardFrom choice={choice} onChoice={setChoice} other={other} onOther={setOther} onSubmit={() => void next()} />
                     )}
@@ -194,26 +228,22 @@ export default function OnboardingScreen({
             )}
           </div>
 
-          <footer className="flex items-center justify-between gap-3 border-t border-border px-6 py-4">
+          <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-5 py-3">
             {index > 0 ? (
-              <button type="button" onClick={() => go(STEPS[index - 1]!)} className="btn btn-secondary btn-sm">
+              <Button variant="secondary" size="sm" onClick={() => go(STEPS[index - 1]!)}>
                 Back
-              </button>
+              </Button>
             ) : (
               <span />
             )}
-            <button
-              type="button"
-              onClick={() => void next()}
-              disabled={!canContinue || save.isPending}
-              className="btn btn-primary btn-sm"
-            >
+            <Button variant="primary" size="sm" onClick={() => void next()} disabled={!canContinue || save.isPending}>
               {current === 'star' ? 'Start using Lunal' : 'Continue'}
-            </button>
+            </Button>
           </footer>
-        </div>
+        </motion.div>
       </div>
-    </div>
+    </motion.div>,
+    document.body,
   )
 }
 
@@ -246,7 +276,7 @@ function HeardFrom({
               className={cx(
                 'flex h-10 items-center gap-2.5 rounded-[9px] px-3.5 text-left text-[13.5px] transition-[box-shadow,background-color] duration-150',
                 // The chosen one's ring is its focus mark too: no second ring around it.
-                active ? 'bg-wash shadow-[0_0_0_1px_var(--brand)] focus-visible:outline-none' : 'bg-surface shadow-card hover:shadow-card-hover',
+                active ? 'bg-wash shadow-[0_0_0_1.5px_var(--brand)] focus-visible:outline-none' : 'bg-surface shadow-card hover:shadow-card-hover',
               )}
             >
               <Icon className={cx('size-4 shrink-0', className)} aria-hidden />
