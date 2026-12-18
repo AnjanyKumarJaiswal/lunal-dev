@@ -226,7 +226,7 @@ const THREADS_PAGE = 20
 function TaskGroup({ label, action, lead, tasks, empty }: { label: string; action?: ReactNode; lead?: ReactNode; tasks: TaskSummary[]; empty?: string }) {
   return (
     <section className="mb-4">
-      <h2 className="sticky top-0 z-10 flex items-center bg-sidebar px-2.5 pt-2 pb-1.5 text-[12.5px] font-semibold text-fg-muted">
+      <h2 className="sticky top-0 z-10 flex items-center bg-sidebar px-2.5 pt-2 pb-1.5 text-[12.5px] font-semibold text-fg-muted after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-linear-to-b after:from-sidebar after:to-transparent after:content-['']">
         {label}
         {action}
       </h2>
