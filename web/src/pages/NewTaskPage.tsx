@@ -191,7 +191,6 @@ export default function NewTaskPage() {
           <DotColorPicker color={background.color} className="absolute right-4 bottom-4" />
         </>
       )}
-      <UsageButton iconOnly className="absolute top-5 right-5" />
       <ConnectProviderDialog provider={connectingProvider} kind="SANDBOX" onClose={() => setConnectingProvider(null)} />
       <PlanDialog open={planOpen} onClose={() => setPlanOpen(false)} />
       <div className="relative z-10 w-full max-w-2xl">
@@ -352,8 +351,10 @@ export default function NewTaskPage() {
                   })}
                   actions={environmentActions}
                 />
-                <div className="ml-auto">
+                {/* At the right, as in a task: what the agent may do, then each agent account's limits. */}
+                <div className="ml-auto flex items-center gap-1">
                   <AccessChip value={access} onChange={setAccess} />
+                  <UsageButton iconOnly above className="relative mr-1.5 flex h-7 items-center" />
                 </div>
               </>
             }
