@@ -334,13 +334,13 @@ function TaskRow({ task }: { task: TaskSummary }) {
       ) : (
         <Link to={`/tasks/${task.id}`} title={meta.tooltip} className={cx(itemClass, 'min-h-8 flex-col items-stretch gap-0 py-1.5')}>
           {/* The title (room on the right for the age); a spinner before it while it runs. */}
-          <span className="flex min-w-0 items-center gap-2 pr-8 leading-5">
+          <span className="flex min-w-0 items-center gap-2 pr-8 leading-[18px]">
             {running && <StatusIcon status={task.status} />}
             <span className="truncate">{task.title}</span>
           </span>
           {/* Below: where it runs on the left; its sandbox and agents at the far right. */}
           {(meta.place || meta.sandboxName || meta.agents.length > 0) && (
-            <span className="flex h-5 min-w-0 items-center gap-2">
+            <span className="flex h-4 min-w-0 items-center gap-2">
               {meta.place && (
                 <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[13.5px] leading-none font-medium text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
                   {meta.placeIsEnvironment ? <IconLayers className="size-4 shrink-0" /> : <FaGithub className="size-4 shrink-0" />}
@@ -390,7 +390,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
           <span
             className={cx(
               // On the title's line.
-              'pointer-events-none absolute top-1.5 right-2.5 flex h-5 items-center text-[12px] text-fg-faint tabular-nums transition-opacity duration-150',
+              'pointer-events-none absolute top-1.5 right-2.5 flex h-[18px] items-center text-[12px] text-fg-faint tabular-nums transition-opacity duration-150',
               'group-focus-within:opacity-0 group-hover:opacity-0 [@media(hover:none)]:opacity-0',
               menuOpen && 'opacity-0',
             )}
