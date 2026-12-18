@@ -21,6 +21,7 @@ import {
   useKeybindingsVersion,
   type KeybindingOverrides,
 } from '@/lib/shortcuts/store'
+import { usePreviewKeys } from '@/lib/shortcuts/dispatcher'
 import { toast } from '@/lib/toast'
 
 /** Which key is being recorded: one of a command's keys, or a new one (index null). */
@@ -53,12 +54,6 @@ const whenText = (id: CommandId) => {
   return [commandInfo(id).note, typing].filter(Boolean).join(' · ')
 }
 
-/** Keys of commands that don't work in an area: there, the area keeps them (the editor's ⌘K …). Only keys with ⌘/Ctrl/Alt: others type. */
-const keysLeftTo = (area: Area) =>
-  COMMAND_IDS.filter((id) => !commandInfo(id).areas.includes(area)).flatMap((id) =>
-    keysFor(id).filter((key) => !parseSequence(key)?.some(typesText)),
-  )
-
 const same = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((key, index) => normalizeShortcut(key) === normalizeShortcut(b[index]!))
 
@@ -71,6 +66,16 @@ export default function KeyboardSettings() {
   const [shared, setShared] = useState(false)
   const [editing, setEditing] = useState<Editing | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
+  /** The shortcuts just pressed ("command key"), lit up for a moment. Pressing one here shows it, and runs nothing. */
+  const [lit, setLit] = useState<ReadonlySet<string>>(new Set())
+  const litTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  usePreviewKeys((hits) => {
+    setLit(new Set(hits.map((hit) => `${hit.command} ${hit.key}`)))
+    clearTimeout(litTimer.current)
+    litTimer.current = setTimeout(() => setLit(new Set()), 1200)
+    document.querySelector(`[data-command="${hits[0]!.command}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  })
+  useEffect(() => () => clearTimeout(litTimer.current), [])
 
   /** Saves the user's changes: here at once, then to their settings (put back if that fails). */
   const save = (next: KeybindingOverrides) => {
@@ -133,13 +138,14 @@ export default function KeyboardSettings() {
   const shown = COMMAND_IDS.filter(matches)
   const sections = area === 'all' ? SECTIONS : [area]
   /** Shortcuts from other sections that also work in the chosen area. */
-  const alsoHere = area !== 'all' && shared ? shown.filter((id) => sectionOf(id) !== area && commandInfo(id).areas.includes(area)) : []
+  const alsoHere = area !== 'all' && area !== 'terminal' && shared ? shown.filter((id) => sectionOf(id) !== area && commandInfo(id).areas.includes(area)) : []
 
   const row = (id: CommandId) => (
     <CommandRow
       key={id}
       id={id}
       editing={editing?.id === id ? editing.index : undefined}
+      lit={lit}
       pending={pending?.id === id ? pending : null}
       onEdit={(index) => {
         setPending(null)
@@ -159,40 +165,18 @@ export default function KeyboardSettings() {
     />
   )
 
-  /** What a section says about the keys its area keeps for itself. */
-  const sectionNote = (section: Section) => {
-    if (section === 'editor') {
-      const kept = keysLeftTo('editor')
-      return kept.length ? <KeyList lead="In the editor these keys stay the editor's:" keys={kept} /> : null
-    }
-    if (section === 'terminal') {
-      const here = COMMAND_IDS.filter((id) => commandInfo(id).areas.includes('terminal')).flatMap(keysFor)
-      return (
-        <>
-          The terminal keeps its keys for the shell (Ctrl+C, Ctrl+R, Esc …).{' '}
-          {here.length ? <KeyList lead="Only these work while it has focus:" keys={here} /> : 'No shortcuts work while it has focus.'}
-        </>
-      )
-    }
-    return section === 'app' ? 'Work wherever focus is, unless a row says otherwise.' : 'For the agent chat and the message box.'
+  /** A line under each section's title. */
+  const SECTION_NOTES: Record<Section, string> = {
+    app: 'Work wherever focus is, unless a row says otherwise.',
+    chat: 'For the agent chat and the message box.',
+    editor: 'The editor keeps its own keys. Only shortcuts marked Editor or Everywhere work in it.',
+    terminal: 'The terminal keeps its keys for the shell. Only these shortcuts work while it has focus.',
   }
 
   return (
     <SettingsFrame
       title="Keyboard shortcuts"
-      description={
-        <>
-          Click a shortcut to change it, and press the keys you want: one key with {isMac ? '⌘, Ctrl or Option' : 'Ctrl or Alt'}, or two keys in a row like G
-          then C. Single keys work when you're not typing; Esc leaves the message box. A shortcut works in the parts of the app it
-          lists, so the same keys can do one thing in the chat and another in the editor. Your shortcuts follow your account to
-          every browser.{' '}
-          {keysFor('commandPalette.open')[0] && (
-            <>
-              Press <Kbd shortcut={keysFor('commandPalette.open')[0]!} className="align-middle" /> to find any command by name.
-            </>
-          )}
-        </>
-      }
+      description="Click a shortcut to change it."
     >
       <div className="mt-8 flex items-center gap-2">
         <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg bg-surface px-3 text-fg-subtle shadow-card focus-within:shadow-control-focus">
@@ -221,7 +205,7 @@ export default function KeyboardSettings() {
           onChange={setArea}
           options={[{ value: 'all', label: 'All' }, ...SECTIONS.map((value) => ({ value, label: SECTION_TITLES[value] }))]}
         />
-        {area !== 'all' && (
+        {area !== 'all' && area !== 'terminal' && (
           <Button size="sm" variant="ghost" aria-pressed={shared} onClick={() => setShared(!shared)}>
             {shared ? 'Hide shared shortcuts' : 'Show shared shortcuts'}
           </Button>
@@ -232,11 +216,19 @@ export default function KeyboardSettings() {
       {shown.length > 0 &&
         sections.map((section) => {
           const ids = shown.filter((id) => sectionOf(id) === section)
-          // The terminal has no commands of its own: its section is just the note, shown when not searching.
-          if (!ids.length && (section !== 'terminal' || words.length)) return null
+          // The terminal has no commands of its own: its filter lists the ones that work there.
+          if (section === 'terminal' && area === 'terminal') {
+            const here = shown.filter((id) => commandInfo(id).areas.includes('terminal'))
+            return here.length ? (
+              <SettingsSection key={section} title={SECTION_TITLES[section]} description={SECTION_NOTES[section]} className="first:mt-8">
+                <div className={`${cardClass} divide-y divide-border`}>{here.map(row)}</div>
+              </SettingsSection>
+            ) : null
+          }
+          if (!ids.length) return null
           return (
-            <SettingsSection key={section} title={SECTION_TITLES[section]} description={sectionNote(section)} className="first:mt-8">
-              {ids.length > 0 && <div className={`${cardClass} divide-y divide-border`}>{ids.map(row)}</div>}
+            <SettingsSection key={section} title={SECTION_TITLES[section]} description={SECTION_NOTES[section]} className="first:mt-8">
+              <div className={`${cardClass} divide-y divide-border`}>{ids.map(row)}</div>
             </SettingsSection>
           )
         })}
@@ -252,6 +244,7 @@ export default function KeyboardSettings() {
 function CommandRow({
   id,
   editing,
+  lit,
   pending,
   onEdit,
   onRecorded,
@@ -265,6 +258,8 @@ function CommandRow({
   id: CommandId
   /** The key being recorded: its index, null for a new one, undefined when none is. */
   editing: number | null | undefined
+  /** Shortcuts just pressed, as "command key". */
+  lit: ReadonlySet<string>
   pending: Pending | null
   onEdit: (index: number | null) => void
   onRecorded: (key: string) => void
@@ -280,7 +275,7 @@ function CommandRow({
   const custom = isCustomized(id)
 
   return (
-    <div className="px-4">
+    <div className="px-4" data-command={id}>
       <div className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
         <div className="min-w-0 flex-1 basis-48">
           <h3 className="flex items-center gap-2 text-sm font-medium tracking-[-0.01em]">
@@ -307,7 +302,7 @@ function CommandRow({
                 aria-label={`${info.label}: ${formatShortcut(key)}. Change`}
                 className="rounded-[7px] p-0.5 transition-colors hover:bg-wash focus-visible:shadow-control-focus focus-visible:outline-none"
               >
-                <Kbd shortcut={key} />
+                <Kbd shortcut={key} active={lit.has(`${id} ${key}`)} />
               </button>
             ),
           )}
@@ -433,17 +428,3 @@ function Recorder({ onRecorded, onCancel }: { onRecorded: (key: string) => void;
   )
 }
 
-/** A few shortcuts inline, after a lead-in. */
-function KeyList({ lead, keys }: { lead: string; keys: string[] }) {
-  return (
-    <>
-      {lead}{' '}
-      {[...new Set(keys.map((key) => normalizeShortcut(key) ?? key))].map((key, index, all) => (
-        <span key={key}>
-          <Kbd shortcut={key} className="align-middle" />
-          {index < all.length - 1 && ' '}
-        </span>
-      ))}
-    </>
-  )
-}

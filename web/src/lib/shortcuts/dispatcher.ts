@@ -36,6 +36,8 @@ interface Registry {
   /** This file's newest `dispatch`, which the one listener calls. */
   dispatch: (event: KeyboardEvent, phase: 'capture' | 'bubble') => void
   listening: boolean
+  /** Set while the shortcuts page is open: keys are shown there, not run. */
+  preview?: ((hits: readonly Binding[]) => void) | null
 }
 const registry: Registry = ((globalThis as { __lunalShortcuts?: Registry }).__lunalShortcuts ??= {
   scopes: [],
@@ -108,6 +110,8 @@ const dispatch = (event: KeyboardEvent, phase: 'capture' | 'bubble') => {
   if (phase === 'bubble' && event.defaultPrevented) return
   if (keysBelongElsewhere(event.target) || keysBelongElsewhere(document.activeElement)) return
 
+  if (registry.preview) return previewKey(event, registry.preview)
+
   let context: ShortcutContext | undefined
   /** The command's handler, if it can run on this key here. */
   const ready = (binding: Binding, chord: Shortcut) => {
@@ -147,6 +151,30 @@ const dispatch = (event: KeyboardEvent, phase: 'capture' | 'bubble') => {
   }
 }
 
+/** On the shortcuts page: a key shows which shortcuts it is, whatever the area, and runs nothing. */
+const previewKey = (event: KeyboardEvent, show: (hits: readonly Binding[]) => void) => {
+  const context = readContext(event.target)
+  // Typing in the search box is typing.
+  const usable = (chord: Shortcut) => !(context.editableFocus && typesText(chord))
+  const consume = () => {
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  const waiting = pending && Date.now() < pending.until ? pending.bindings : null
+  pending = null
+  const finished = waiting?.filter((binding) => matchesShortcut(binding.chords[1]!, event)) ?? []
+  if (finished.length) return (consume(), show(finished))
+
+  const bindings = allBindings()
+  const hits = bindings.filter((binding) => binding.chords.length === 1 && matchesShortcut(binding.chords[0]!, event) && usable(binding.chords[0]!))
+  if (hits.length) return (consume(), show(hits))
+  const starts = bindings.filter((binding) => binding.chords.length === 2 && matchesShortcut(binding.chords[0]!, event) && usable(binding.chords[0]!))
+  if (starts.length) {
+    pending = { bindings: starts, until: Date.now() + SEQUENCE_MS }
+    consume()
+  }
+}
+
 registry.dispatch = dispatch
 
 const listen = () => {
@@ -169,6 +197,22 @@ export const useCommands = (handlers: CommandHandlers) => {
     return () => {
       const index = scopes.lastIndexOf(scope)
       if (index !== -1) scopes.splice(index, 1)
+    }
+  }, [])
+}
+
+/** While mounted, pressed shortcuts are passed to `show` instead of run (the shortcuts page). */
+export const usePreviewKeys = (show: (hits: readonly Binding[]) => void) => {
+  const ref = useRef(show)
+  useEffect(() => {
+    ref.current = show
+  })
+  useEffect(() => {
+    listen()
+    const preview = (hits: readonly Binding[]) => ref.current(hits)
+    registry.preview = preview
+    return () => {
+      if (registry.preview === preview) registry.preview = null
     }
   }, [])
 }

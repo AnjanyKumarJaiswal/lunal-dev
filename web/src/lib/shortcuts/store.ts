@@ -59,6 +59,8 @@ export const isCustomized = (id: CommandId) => overrides[id] !== undefined
 
 export interface Binding {
   command: CommandId
+  /** As written: "mod+k", "g c". */
+  key: string
   /** The key, or the two keys of a sequence. */
   chords: Shortcut[]
   /** Set by the user: wins over a default on the same keys. */
@@ -74,7 +76,7 @@ export const allBindings = (): readonly Binding[] => {
   for (const command of COMMAND_IDS) {
     for (const key of keysFor(command)) {
       const chords = parseSequence(key)
-      if (chords) list.push({ command, chords, custom: isCustomized(command) })
+      if (chords) list.push({ command, key, chords, custom: isCustomized(command) })
     }
   }
   bindings = list.sort(
