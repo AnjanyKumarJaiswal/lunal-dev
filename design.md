@@ -130,7 +130,7 @@ What the app actually does. Where these differ from the general notes below, **t
 - The Harness (agent) and Sandbox pickers list **every** option with its logo. First comes "Connected" (your keys), then "Connect an agent" / "Connect a provider", where every other one is shown faded with a faint "Add key". Picking one of those opens its connect dialog instead of selecting it.
 - A key shows as just the agent's name. The key's label is added ("Claude Code · Work") only when that agent has two or more keys and the label isn't the agent's name again.
 - The Harness / Model / Effort menu is 256px wide (values truncate past 144px), and its Harness list 288px, so key labels like "Claude Code · Work" fit.
-- In a chat that has started, the Harness picker lists only the other keys (accounts) for the same agent, and only when there are two or more. It's hidden while the agent works. Switching keeps the same chat going.
+- In a chat that has started, the Harness picker lists only the other keys (accounts) for the same agent, and only when there are two or more. While the agent works or the sandbox is starting (or the tab is still being made) the Harness row stays in the menu, grayed out, and its list doesn't open. Switching keeps the same chat going.
 
 **Selecting text**
 - Only content is selectable: chat, code, files, and what you type. Controls (buttons, radios, tabs, menu items, options, labels, summaries), both sidebars and the new task page are `select-none`, so a double-click on the background or a control highlights nothing. Text fields stay selectable.

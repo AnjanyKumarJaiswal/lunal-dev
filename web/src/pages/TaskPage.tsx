@@ -598,10 +598,12 @@ function TaskView({ task }: { task: Task }) {
                     attachments={attachments}
                     footer={
                       <>
-                        {/* A chat picks its harness before its first message; then only its account, for the same agent. */}
+                        {/* A chat picks its harness before its first message; then only its account, for the same agent.
+                            While its tab is still being made or the agent works, it shows but can't change. */}
                         <AgentMenu
                           agent={agentInfo}
-                          harnesses={chat && !isPendingChat(chat.id) && !running ? (messages.length === 0 ? harnesses : accounts) : undefined}
+                          harnesses={chat ? (messages.length === 0 ? harnesses : accounts) : undefined}
+                          harnessLocked={isPendingChat(chat?.id) || running}
                           harness={harness}
                           onHarnessChange={(id) => setPick({ harness: id, model: '', effort: '' })}
                           model={model}

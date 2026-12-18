@@ -29,6 +29,8 @@ export interface NestedRow {
   hintWhenSelected?: boolean
   /** Width class of the choices panel; w-48 by default. */
   width?: string
+  /** Shown grayed out, its choices shut: it can't change right now. */
+  disabled?: boolean
 }
 
 /**
@@ -78,6 +80,7 @@ export default function NestedMenu({
             valueIcon={row.valueIcon}
             width={row.width}
             valueWidth="max-w-36"
+            disabled={row.disabled}
             open={sub === row.key}
             onOpen={() => setSub(row.key)}
             onClose={() => setSub(null)}
@@ -124,6 +127,7 @@ export function SubRow({
   valueWidth = 'max-w-28',
   dense = false,
   scrolls = true,
+  disabled = false,
   open,
   onOpen,
   onClose,
@@ -133,6 +137,8 @@ export function SubRow({
   dense?: boolean
   /** A long list scrolls. Off for a short one holding SubRows of its own, whose panels would be clipped. */
   scrolls?: boolean
+  /** Grayed out, and its choices never open. */
+  disabled?: boolean
   label: string
   /** Before the label, like a MenuItem's. */
   icon?: ReactNode
@@ -212,10 +218,11 @@ export function SubRow({
   }
 
   return (
-    <div ref={rowRef} className="relative" onMouseEnter={onOpen}>
-      <div onKeyDown={onRowKey}>
+    <div ref={rowRef} className="relative" onMouseEnter={disabled ? onClose : onOpen}>
+      <div onKeyDown={disabled ? undefined : onRowKey}>
         <MenuItem
           keepOpen
+          disabled={disabled}
           icon={icon}
           onSelect={() => {
             onOpen()
@@ -233,7 +240,7 @@ export function SubRow({
         </MenuItem>
       </div>
       <AnimatePresence>
-        {open && (
+        {open && !disabled && (
           <motion.div
             ref={sideRef}
             role="group"

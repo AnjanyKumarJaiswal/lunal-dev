@@ -41,6 +41,7 @@ export default function AgentMenu({
   harnesses,
   harness,
   onHarnessChange,
+  harnessLocked = false,
   model,
   onModelChange,
   effort,
@@ -51,6 +52,8 @@ export default function AgentMenu({
   harnesses?: Harness[]
   harness?: string
   onHarnessChange?: (id: string) => void
+  /** The harness shows, grayed out, but can't change (the sandbox is starting, or the agent is working). */
+  harnessLocked?: boolean
   /** '' = the agent's first model. */
   model: string
   onModelChange: (model: string) => void
@@ -94,6 +97,7 @@ export default function AgentMenu({
               })),
             ],
             width: 'w-72',
+            disabled: harnessLocked,
             selected: currentHarness?.disabled ? undefined : currentHarness?.id,
             onPick: (id: string) => {
               const picked = harnesses.find((h) => h.id === id)
