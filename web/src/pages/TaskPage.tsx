@@ -639,15 +639,17 @@ function TaskView({ task }: { task: Task }) {
                           effort={effort}
                           onEffortChange={(value) => setPick({ effort: value })}
                         />
-                        <AccessChip value={access} onChange={setAccess} />
                       </>
                     }
                     // In the box's dark tray, under it on the left: the branch the sandbox is on, to switch.
                     tray={
                       <>
                         {task.sandbox?.workPath && <BranchPicker task={task} locked={running} />}
-                        {/* Each agent account's limits, at the tray's right. */}
-                        <UsageButton iconOnly above className="relative mr-1.5 ml-auto flex h-7 items-center" />
+                        {/* At the tray's right: what the agent may do, then each agent account's limits. */}
+                        <span className="ml-auto flex items-center gap-1">
+                          <AccessChip value={access} onChange={setAccess} />
+                          <UsageButton iconOnly above className="relative mr-1.5 flex h-7 items-center" />
+                        </span>
                       </>
                     }
                   />
