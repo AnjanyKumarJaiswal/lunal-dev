@@ -330,7 +330,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
             {meta.place && (
               <>
                 <span className="flex justify-center text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
-                  {meta.placeIsEnvironment ? <IconLayers className="size-3.5 text-info" /> : <FaGithub className="size-3.5" />}
+                  {meta.placeIsEnvironment ? <IconLayers className="size-3.5" /> : <FaGithub className="size-3.5" />}
                 </span>
                 <span className="truncate text-[12.5px] leading-[18px] font-medium text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
                   {meta.place}
