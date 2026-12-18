@@ -102,7 +102,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
       </nav>
 
       <div
-        className="mt-5 min-h-0 flex-1 overflow-y-auto px-2 pb-4 [mask-image:linear-gradient(to_bottom,transparent,#000_12px,#000_calc(100%-20px),transparent)]"
+        className="mt-5 min-h-0 flex-1 overflow-y-auto px-2 pb-4 [mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)]"
         onClick={onNavigate}
       >
         {tasks.isLoading ? (
@@ -226,7 +226,7 @@ const THREADS_PAGE = 20
 function TaskGroup({ label, action, lead, tasks, empty }: { label: string; action?: ReactNode; lead?: ReactNode; tasks: TaskSummary[]; empty?: string }) {
   return (
     <section className="mb-4">
-      <h2 className="flex items-center px-2.5 pt-2 pb-1.5 text-[12.5px] font-semibold text-fg-muted">
+      <h2 className="sticky top-0 z-10 flex items-center bg-sidebar px-2.5 pt-2 pb-1.5 text-[12.5px] font-semibold text-fg-muted">
         {label}
         {action}
       </h2>
