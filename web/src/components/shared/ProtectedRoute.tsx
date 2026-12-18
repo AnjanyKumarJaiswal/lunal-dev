@@ -78,7 +78,9 @@ export default function ProtectedRoute({
   }
 
   // New accounts are sent to onboarding (a page in the app) until they finish it or close it.
-  if (!user.onboardedAt && !skipOnboarding && location.pathname !== "/onboarding" && !isOnboardingDismissed(user.id)) {
+  // Pages onboarding sends you to (the environment form) are let through, and come back to it.
+  const fromOnboarding = new URLSearchParams(location.search).get("from") === "onboarding"
+  if (!user.onboardedAt && !skipOnboarding && !fromOnboarding && location.pathname !== "/onboarding" && !isOnboardingDismissed(user.id)) {
     return <Navigate to="/onboarding" replace />
   }
 
