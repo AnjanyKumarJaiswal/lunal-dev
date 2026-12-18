@@ -12,7 +12,8 @@ import { getObject, presignGet, r2Enabled } from '../lib/r2.js'
  * baked into their image, as before.
  */
 
-export const DAEMON_TARGETS = ['linux-x64', 'linux-arm64'] as const
+/** The -musl ones are for Alpine images, where the glibc builds can't start. */
+export const DAEMON_TARGETS = ['linux-x64', 'linux-arm64', 'linux-x64-musl', 'linux-arm64-musl'] as const
 export type DaemonTarget = (typeof DAEMON_TARGETS)[number]
 
 const PREFIX = 'daemon'

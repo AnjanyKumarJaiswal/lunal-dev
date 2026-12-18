@@ -1,6 +1,7 @@
 /**
- * Compiles the daemon into one binary: `bun scripts/compile.ts [bun-linux-x64 | bun-linux-arm64]`
- * (no target: this machine's).
+ * Compiles the daemon into one binary: `bun scripts/compile.ts [bun-linux-x64 | bun-linux-arm64 |
+ * bun-linux-x64-musl | bun-linux-arm64-musl]` (no target: this machine's). The musl ones are for
+ * Alpine images (Blaxel's base image), where a glibc binary can't even start.
  *
  * The Copilot SDK imports koffi, a native library it only needs to run
  * Copilot's runtime in-process, which the daemon never does (it runs the CLI).

@@ -35,10 +35,15 @@ const CONNECT_TIMEOUT_MS = 20_000
  */
 const START_SCRIPT = `
 case "$(uname -m)" in
-  x86_64|amd64) TARGET=linux-x64; WANT="$LUNAL_SHA_LINUX_X64" ;;
-  aarch64|arm64) TARGET=linux-arm64; WANT="$LUNAL_SHA_LINUX_ARM64" ;;
+  x86_64|amd64) TARGET=linux-x64; WANT="$LUNAL_SHA_LINUX_X64"; WANT_MUSL="$LUNAL_SHA_LINUX_X64_MUSL" ;;
+  aarch64|arm64) TARGET=linux-arm64; WANT="$LUNAL_SHA_LINUX_ARM64"; WANT_MUSL="$LUNAL_SHA_LINUX_ARM64_MUSL" ;;
   *) echo "Lunal's daemon doesn't run on $(uname -m) machines." >&2; exit 126 ;;
 esac
+# Alpine and other musl systems can't start a glibc binary ("No such file or directory"): they get the musl build.
+if ls /lib/ld-musl-* >/dev/null 2>&1; then
+  if [ -n "$LUNAL_DOWNLOAD" ] && [ -z "$WANT_MUSL" ]; then echo "This sandbox's image uses musl (Alpine), and no daemon for it is published yet." >&2; exit 126; fi
+  TARGET="$TARGET-musl"; WANT="$WANT_MUSL"
+fi
 DIR="${INSTALL_DIR}"
 BIN=""
 if [ -x "$DIR/${BINARY}" ]; then BIN="$DIR/${BINARY}"; elif command -v ${BINARY} >/dev/null 2>&1; then BIN="$(command -v ${BINARY})"; fi
@@ -107,6 +112,8 @@ const start = async (userId: string, sandboxId: string, restart: boolean) => {
         LUNAL_DOWNLOAD: downloadBase(),
         LUNAL_SHA_LINUX_X64: manifest.sha256['linux-x64'] ?? '',
         LUNAL_SHA_LINUX_ARM64: manifest.sha256['linux-arm64'] ?? '',
+        LUNAL_SHA_LINUX_X64_MUSL: manifest.sha256['linux-x64-musl'] ?? '',
+        LUNAL_SHA_LINUX_ARM64_MUSL: manifest.sha256['linux-arm64-musl'] ?? '',
       }),
     },
     // Room for a download on a slow link.

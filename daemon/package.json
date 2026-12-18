@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "compile": "bun scripts/compile.ts",
     "compile:linux-x64": "bun scripts/compile.ts bun-linux-x64",
-    "compile:linux-arm64": "bun scripts/compile.ts bun-linux-arm64"
+    "compile:linux-arm64": "bun scripts/compile.ts bun-linux-arm64",
+    "compile:linux-x64-musl": "bun scripts/compile.ts bun-linux-x64-musl",
+    "compile:linux-arm64-musl": "bun scripts/compile.ts bun-linux-arm64-musl"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.341",
