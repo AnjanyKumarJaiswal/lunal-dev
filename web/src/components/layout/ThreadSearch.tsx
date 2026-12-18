@@ -67,7 +67,7 @@ export function Highlighted({ text, words }: { text: string; words: string[] }) 
   for (const [start, end] of wordRanges(text, words)) {
     if (start > at) parts.push(text.slice(at, start))
     parts.push(
-      <mark key={start} className="bg-transparent font-semibold text-inherit">
+      <mark key={start} className="bg-transparent font-semibold text-foreground">
         {text.slice(start, end)}
       </mark>,
     )
@@ -108,7 +108,15 @@ export default function ThreadSearchHost({ onOpen }: { onOpen?: () => void }) {
     window.addEventListener(OPEN_EVENT, show)
     return () => window.removeEventListener(OPEN_EVENT, show)
   }, [onOpen])
-  return open ? createPortal(<SearchBox onClose={() => setOpen(false)} />, document.body) : null
+  return open
+    ? createPortal(
+        <>
+          <div aria-hidden className="fixed inset-0 z-[59] bg-[var(--scrim)]" />
+          <SearchBox onClose={() => setOpen(false)} />
+        </>,
+        document.body,
+      )
+    : null
 }
 
 type Row = { kind: 'recent'; term: string } | { kind: 'thread'; result: ThreadSearchResult }
@@ -227,10 +235,10 @@ function SearchBox({ onClose }: { onClose: () => void }) {
       role="dialog"
       aria-modal="true"
       aria-label="Search threads"
-      className="fixed top-[18vh] left-1/2 z-[60] w-[min(640px,calc(100vw-2rem))] -translate-x-1/2 rounded-lg border border-border bg-surface p-2 text-[13px] shadow-popover"
+      className="fixed top-[18vh] left-1/2 z-[60] w-[min(600px,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-[14px] bg-surface text-[13.5px] shadow-popover"
     >
-      <div className="relative">
-        <IconSearch className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-subtle" />
+      <div className="relative border-b border-border">
+        <IconSearch className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-fg-subtle" />
         <input
           autoFocus
           type="text"
@@ -247,18 +255,18 @@ function SearchBox({ onClose }: { onClose: () => void }) {
           placeholder="Search threads by title or message"
           onChange={(event) => change(event.target.value)}
           onKeyDown={onKeyDown}
-          className="h-10 w-full rounded-md border border-[#0078d4] bg-wash pr-3 pl-9 text-[15px] text-foreground outline-none placeholder:text-fg-faint"
+          className="h-12 w-full bg-transparent pr-4 pl-10 text-[14.5px] text-foreground outline-none placeholder:text-fg-subtle focus-visible:outline-none"
         />
       </div>
 
-      <ul id={listId} role="listbox" aria-label="Thread search results" className="mt-1 max-h-[min(24rem,55vh)] scroll-py-1 overflow-auto">
+      <ul id={listId} role="listbox" aria-label="Thread search results" className="max-h-[min(24rem,55vh)] scroll-py-1.5 overflow-auto p-[5px]">
         {rows.map((row, index) => {
           const section = sectionOf(row)
           const selected = index === lit
           return (
             <Fragment key={row.kind === 'recent' ? `recent:${row.term}` : row.result.task.id}>
               {(index === 0 || sectionOf(rows[index - 1]!) !== section) && (
-                <li role="presentation" className={cx('flex items-center px-3 pb-1 text-[12px] font-medium text-fg-subtle', index > 0 ? 'pt-3' : 'pt-1.5')}>
+                <li role="presentation" className={cx('flex items-center px-2.5 pb-1 text-[12px] font-medium text-fg-subtle', index > 0 ? 'pt-3' : 'pt-1.5')}>
                   {section}
                   {row.kind === 'recent' && (
                     <button
@@ -290,28 +298,32 @@ function SearchBox({ onClose }: { onClose: () => void }) {
                   event.preventDefault()
                   choose(row)
                 }}
-                className={cx('flex cursor-pointer flex-col justify-center gap-0.5 rounded-md px-3 text-[14px]', row.kind === 'thread' && row.result.match ? 'py-2' : 'h-9', selected && 'bg-[#0078d4] text-white')}
+                className={cx(
+                  'flex cursor-pointer flex-col justify-center gap-0.5 rounded-[6px] px-2.5 font-medium text-text',
+                  row.kind === 'thread' && row.result.match ? 'py-1.5' : 'h-8',
+                  selected && 'bg-wash',
+                )}
               >
                 {row.kind === 'recent' ? (
                   <span className="flex min-w-0 items-center gap-2.5">
-                    <IconSearch className={cx('size-3.5 shrink-0', selected ? 'text-white/75' : 'text-fg-faint')} />
+                    <IconSearch className="size-3.5 shrink-0 text-fg-subtle" />
                     <span className="min-w-0 truncate">{row.term}</span>
                   </span>
                 ) : (
-                  <ThreadRow result={row.result} words={words} selected={selected} />
+                  <ThreadRow result={row.result} words={words} />
                 )}
               </li>
             </Fragment>
           )
         })}
         {status && (
-          <li role="status" className="px-3 py-2 text-fg-subtle">
+          <li role="status" className="px-2.5 py-2 text-[13px] text-fg-subtle">
             {status}
           </li>
         )}
       </ul>
 
-      <div className="mt-1.5 flex items-center gap-4 border-t border-border px-3 pt-2 pb-1 text-[12px] text-fg-subtle">
+      <div className="flex items-center gap-4 border-t border-border px-4 py-2 text-[12px] text-fg-subtle">
         <span className="flex items-center gap-1.5">
           <Kbd shortcut="arrowup" />
           <Kbd shortcut="arrowdown" />
@@ -330,9 +342,9 @@ function SearchBox({ onClose }: { onClose: () => void }) {
   )
 }
 
-function ThreadRow({ result, words, selected }: { result: ThreadSearchResult; words: string[]; selected: boolean }) {
+function ThreadRow({ result, words }: { result: ThreadSearchResult; words: string[] }) {
   const { task, match } = result
-  const faint = selected ? 'text-white/75' : 'text-fg-subtle'
+  const faint = 'font-normal text-fg-subtle'
   return (
     <>
       <span className="flex min-w-0 items-center gap-2.5">
@@ -340,14 +352,14 @@ function ThreadRow({ result, words, selected }: { result: ThreadSearchResult; wo
         <span className="min-w-0 truncate">
           <Highlighted text={task.title} words={words} />
         </span>
-        <span className={cx('min-w-0 flex-1 truncate text-[13px]', faint)}>{task.repoFullName}</span>
-        <span className={cx('shrink-0 text-[12.5px] tabular-nums', faint)}>
+        <span className={cx('min-w-0 flex-1 truncate text-[12.5px]', faint)}>{task.repoFullName}</span>
+        <span className={cx('shrink-0 text-[12px] tabular-nums', faint)}>
           {task.archived ? <IconArchive className="size-3.5" aria-label="Archived" /> : shortAge(task.updatedAt)}
         </span>
       </span>
       {match && (
-        <span className={cx('truncate pl-[26px] text-[13px]', faint)}>
-          <span className={selected ? 'text-white' : match.source === 'user' ? 'text-info' : 'text-success'}>{match.source === 'user' ? 'You:' : 'Agent:'}</span>{' '}
+        <span className={cx('truncate pl-[26px] text-[12.5px]', faint)}>
+          <span className={match.source === 'user' ? 'text-info' : 'text-success'}>{match.source === 'user' ? 'You:' : 'Agent:'}</span>{' '}
           <Highlighted text={match.snippet} words={words} />
         </span>
       )}
