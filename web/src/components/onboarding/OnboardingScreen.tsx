@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { IconType } from 'react-icons'
-import { FaReddit, FaStar, FaYoutube } from 'react-icons/fa'
+import { FaGithub, FaReddit, FaStar, FaYoutube } from 'react-icons/fa'
 import { FaXTwitter } from 'react-icons/fa6'
 import { FcGoogle } from 'react-icons/fc'
 import { LuEllipsis, LuSparkles, LuUsers } from 'react-icons/lu'
@@ -338,22 +338,35 @@ function StarRepo() {
   const stars = useStarCount()
   const [starred, setStarred] = useState(false)
   return (
-    <a
-      href={REPO_URL}
-      target="_blank"
-      rel="noreferrer"
-      onClick={() => setStarred(true)}
-      className="flex h-10 w-full items-stretch overflow-hidden rounded-lg bg-surface text-[13.5px] font-medium shadow-control transition-shadow hover:shadow-control-hover"
-    >
-      <span className="flex flex-1 items-center justify-center gap-2">
-        <FaStar className={cx('size-3.5 transition-colors', starred ? 'text-[#e3b341]' : 'text-fg-muted')} />
-        {starred ? 'Thanks for the star!' : 'Star on GitHub'}
-      </span>
-      {stars.data != null && (
-        <span className="flex items-center border-l border-border bg-wash px-3.5 text-fg-muted tabular-nums">
-          {compact.format(stars.data + (starred ? 1 : 0))}
+    <div className="flex flex-col items-center pt-1 text-center">
+      <span className="relative grid size-14 place-items-center rounded-2xl bg-surface shadow-card">
+        <img src="/logo-80.webp" srcSet="/logo-80.webp 2x, /logo-120.webp 3x" alt="" width={32} height={32} className="size-8 rounded-md" />
+        <span className="absolute -right-1.5 -bottom-1.5 grid size-6 place-items-center rounded-full bg-surface shadow-card">
+          <FaStar className="size-3.5 text-[#e3b341]" />
         </span>
-      )}
-    </a>
+      </span>
+      <p className="mt-3 text-[14px] font-medium">{REPO}</p>
+      <p className="mt-0.5 text-[12.5px] text-fg-muted">Run your coding agents in the cloud.</p>
+
+      {/* Star | count, neutral, like GitHub's own. */}
+      <a
+        href={REPO_URL}
+        target="_blank"
+        rel="noreferrer"
+        onClick={() => setStarred(true)}
+        className="mt-5 inline-flex h-9 items-stretch overflow-hidden rounded-lg bg-surface text-[13px] font-medium shadow-control transition-shadow hover:shadow-control-hover"
+      >
+        <span className="flex items-center gap-2 px-4">
+          <FaGithub className="size-4" />
+          {starred ? 'Thanks for the star!' : 'Star on GitHub'}
+        </span>
+        {stars.data != null && (
+          <span className="flex items-center gap-1.5 border-l border-border bg-wash px-3 text-fg-muted tabular-nums">
+            <FaStar className={cx('size-3 transition-colors', starred ? 'text-[#e3b341]' : '')} />
+            {compact.format(stars.data + (starred ? 1 : 0))}
+          </span>
+        )}
+      </a>
+    </div>
   )
 }
