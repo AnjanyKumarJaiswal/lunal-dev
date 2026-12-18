@@ -276,7 +276,7 @@ export function BranchSettings({ settings }: { settings: Settings }) {
   }
 
   return (
-    <SettingsSection id="branches" title="Branches" description="Each task works on its own branch, named from your first message.">
+    <SettingsSection id="branches" title="Branches" description="For environments set to give each task its own branch, named from its first message. Otherwise tasks work on the base branch.">
       <div className={rowsClass}>
         <div className="flex items-center gap-4 py-4">
           <div className="min-w-0 flex-1">

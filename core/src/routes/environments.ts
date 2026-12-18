@@ -36,6 +36,7 @@ const fields = {
   setupScript: script,
   updateScript: script,
   startScript: script,
+  newBranchPerTask: z.boolean(),
   /** Each repo's own scripts: "owner/name" at its root, "owner/name#core" in that folder. */
   repoScripts: z.record(
     z.string().refine((key) => splitRepoFolderKey(key) !== null, 'Use owner/name, or owner/name#folder inside it.'),
@@ -66,6 +67,7 @@ environmentsRouter.post('/', async (req, res) => {
       setupScript: fields.setupScript.optional(),
       updateScript: fields.updateScript.optional(),
       startScript: fields.startScript.optional(),
+      newBranchPerTask: fields.newBranchPerTask.optional(),
       repoScripts: fields.repoScripts.optional(),
       envVars: fields.envVars.optional(),
       repoEnvVars: fields.repoEnvVars.optional(),
@@ -96,6 +98,7 @@ environmentsRouter.patch('/:id', async (req, res) => {
       setupScript: fields.setupScript.optional(),
       updateScript: fields.updateScript.optional(),
       startScript: fields.startScript.optional(),
+      newBranchPerTask: fields.newBranchPerTask.optional(),
       repoScripts: fields.repoScripts.optional(),
       envVars: fields.envVars.optional(),
       repoEnvVars: fields.repoEnvVars.optional(),

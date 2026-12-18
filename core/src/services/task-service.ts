@@ -606,9 +606,13 @@ const getWorkReady = async (userId: string, task: Task, sandbox: Sandbox, phase:
   await prisma.taskChat.updateMany({ where: { taskId: task.id }, data: { agentSessionId: null } })
   const repos = taskRepos(task)
   await phase(repos.length === 1 ? `Cloning ${repos[0]!.fullName}` : `Cloning ${repos.length} repositories`)
-  // The work branch is named from what the task was first asked.
+  // On the base branch itself, unless its environment gives each task a branch (named from what it was first asked).
+  const environment = task.environmentId
+    ? await prisma.environment.findUnique({ where: { id: task.environmentId }, select: { newBranchPerTask: true } })
+    : null
+  if (!environment?.newBranchPerTask) return prepareRepos(userId, sandbox.id, repos, { onBase: true })
   const first = await prisma.taskMessage.findFirst({ where: { taskId: task.id, role: 'USER' }, orderBy: { createdAt: 'asc' }, select: { content: true } })
-  return prepareRepos(userId, sandbox.id, repos, first?.content)
+  return prepareRepos(userId, sandbox.id, repos, { firstMessage: first?.content })
 }
 
 /**

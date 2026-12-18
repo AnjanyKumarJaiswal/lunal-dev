@@ -371,6 +371,9 @@ model Environment {
   /// Env vars for one repo each, written to a .env file in its folder: encrypted JSON
   /// object of { "owner/name": { NAME: value } }.
   repoEnvVars  String?
+  /// Each task works on a branch of its own (named with the user's branch prefix). Off: the agent
+  /// works on the base branch itself and pushes straight to it.
+  newBranchPerTask Boolean @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

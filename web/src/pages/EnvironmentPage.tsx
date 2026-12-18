@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useEnvironmentsBase } from '@/hooks/useEnvironmentsBase'
 import { IconAdd, IconBranch, IconChevronRight, IconClose, IconLayers, IconDelete, IconEye, IconEyeOff, IconFile, IconFolder, IconGlobe, IconMore, IconSearch } from '@/icons'
 import ChipSelect from '@/components/tasks/ChipSelect'
+import Segmented from '@/components/ui/Segmented'
 import Button, { IconButton } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/Card'
 import { cardClass, rowsClass, SettingRow, SettingsSection } from '@/components/settings/SettingsFrame'
@@ -76,6 +77,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   const [setupScript, setSetupScript] = useState(environment?.setupScript ?? '')
   const [updateScript, setUpdateScript] = useState(environment?.updateScript ?? '')
   const [startScript, setStartScript] = useState(environment?.startScript ?? '')
+  const [newBranchPerTask, setNewBranchPerTask] = useState(environment?.newBranchPerTask ?? false)
   // Each repo's own scripts, run in its folder; and which scripts the boxes show ('' the environment's).
   const [repoScripts, setRepoScripts] = useState<Record<string, RepoScripts>>(environment?.repoScripts ?? {})
   const [scriptFor, setScriptFor] = useState('')
@@ -251,6 +253,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
       setupScript,
       updateScript,
       startScript,
+      newBranchPerTask,
       // Only repos still in the environment (their roots and folders).
       repoScripts: Object.fromEntries(
         Object.entries(repoScripts).filter(([key]) => repoNames.includes(key.split('#')[0]!)),
@@ -372,6 +375,30 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
               )}
             </div>
           ))}
+        </div>
+      </SettingsSection>
+
+      <SettingsSection title="Branches" description="Where the agent commits and pushes.">
+        <div className={rowsClass}>
+          <SettingRow
+            title="Work on"
+            description={
+              newBranchPerTask
+                ? 'Each task gets its own branch off the base, named from its first message (prefix in Settings → General). Open a pull request to merge it.'
+                : 'The base branch itself: the agent commits there and pushes straight to it.'
+            }
+          >
+            <Segmented<'base' | 'own'>
+              label="Where tasks work"
+              size="sm"
+              value={newBranchPerTask ? 'own' : 'base'}
+              onChange={(value) => setNewBranchPerTask(value === 'own')}
+              options={[
+                { value: 'base', label: 'Base branch' },
+                { value: 'own', label: 'Own branch' },
+              ]}
+            />
+          </SettingRow>
         </div>
       </SettingsSection>
 

@@ -38,6 +38,8 @@ export interface Environment {
   updateScript: string
   /** Runs in a terminal each time a sandbox starts (dev servers). */
   startScript: string
+  /** Each task gets a branch of its own; otherwise the agent works on the base branch and pushes straight to it. */
+  newBranchPerTask: boolean
   /** Each repo's own scripts, run in its folder: { "owner/name": { setup, update, start } }. */
   repoScripts: Record<string, RepoScripts>
   /** Variable names; values come from /environments/:id/env-vars, when shown. */
@@ -55,6 +57,7 @@ export interface EnvironmentInput {
   setupScript?: string
   updateScript?: string
   startScript?: string
+  newBranchPerTask?: boolean
   /** Replaces each repo's own scripts. */
   repoScripts?: Record<string, RepoScripts>
   /** Replaces the variables; null keeps a saved value. */

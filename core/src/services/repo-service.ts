@@ -99,10 +99,16 @@ export const workBranchName = (prefix: string | null, message: string | undefine
  * clone, or where one is there already, the latest base checked out over it.
  * Records the repos on the sandbox.
  */
-export const prepareRepos = async (userId: string, sandboxId: string, repos: RepoRef[], firstMessage?: string) => {
+export const prepareRepos = async (
+  userId: string,
+  sandboxId: string,
+  repos: RepoRef[],
+  /** onBase: the agent works on each repo's base branch itself (pushes go straight to it); else a branch named from the first message. */
+  options: { onBase?: boolean; firstMessage?: string } = {},
+) => {
   const sandbox = await getSandbox(userId, sandboxId)
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { branchPrefix: true } })
-  const workBranch = workBranchName(user?.branchPrefix ?? null, firstMessage, sandbox.id)
+  const user = options.onBase ? null : await prisma.user.findUnique({ where: { id: userId }, select: { branchPrefix: true } })
+  const newBranch = options.onBase ? null : workBranchName(user?.branchPrefix ?? null, options.firstMessage, sandbox.id)
   const folders = repoFolders(repos.map((repo) => repo.fullName))
   const prepared: SandboxRepo[] = []
 
@@ -110,6 +116,7 @@ export const prepareRepos = async (userId: string, sandboxId: string, repos: Rep
     if (repo.baseBranch && !BRANCH_PATTERN.test(repo.baseBranch)) throw badRequest('invalid_branch', 'Invalid branch name.')
     const access = await getRepoAccess(userId, repo.fullName, 'pull')
     const base = repo.baseBranch || access.defaultBranch
+    const workBranch = newBranch ?? base
     const folder = quote(folders[i]!)
     const script = [
       'set -e',
@@ -122,7 +129,7 @@ export const prepareRepos = async (userId: string, sandboxId: string, repos: Rep
       'else',
       `  ${GIT_AUTH} clone --quiet --branch ${quote(base)} ${quote(`https://github.com/${access.fullName}.git`)} ${folder}`,
       `  cd ${folder}`,
-      `  git checkout --quiet -b ${quote(workBranch)}`,
+      ...(newBranch ? [`  git checkout --quiet -b ${quote(workBranch)}`] : []),
       'fi',
       `git config user.name ${quote(access.author.name)}`,
       `git config user.email ${quote(access.author.email)}`,

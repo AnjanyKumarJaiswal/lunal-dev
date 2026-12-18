@@ -133,6 +133,8 @@ export const toEnvironmentDto = (environment: WithSnapshots) => {
     setupScript: environment.setupScript,
     updateScript: environment.updateScript,
     startScript: environment.startScript,
+    /** Tasks get a branch of their own; otherwise they work on the base branch itself. */
+    newBranchPerTask: environment.newBranchPerTask,
     /** Each repo's own scripts, run in its folder: { "owner/name": { setup, update, start } }. */
     repoScripts: environmentRepoScripts(environment),
     /** Values stay on the server: they may be secrets. */
@@ -170,6 +172,7 @@ export interface EnvironmentInput {
   setupScript?: string
   updateScript?: string
   startScript?: string
+  newBranchPerTask?: boolean
   /** Replaces the env vars. A null value keeps that variable's saved value. */
   envVars?: Record<string, string | null>
   /** Replaces each repo's own scripts, by repo ("owner/name"). */
@@ -250,6 +253,7 @@ export const createEnvironment = async (userId: string, input: EnvironmentInput 
         setupScript: input.setupScript ?? '',
         updateScript: input.updateScript ?? '',
         startScript: input.startScript ?? '',
+        newBranchPerTask: input.newBranchPerTask ?? false,
         repoScripts: cleanRepoScripts(repos, input.repoScripts ?? {}),
         envVars: encodeVars(userId, input.envVars ?? {}, {}),
         repoEnvVars: encodeRepoVars(userId, repos, input.repoEnvVars ?? {}, {}),
@@ -274,6 +278,7 @@ export const updateEnvironment = async (userId: string, id: string, input: Envir
         ...(input.setupScript !== undefined && { setupScript: input.setupScript }),
         ...(input.updateScript !== undefined && { updateScript: input.updateScript }),
         ...(input.startScript !== undefined && { startScript: input.startScript }),
+        ...(input.newBranchPerTask !== undefined && { newBranchPerTask: input.newBranchPerTask }),
         ...((input.repoScripts !== undefined || repos) && {
           repoScripts: cleanRepoScripts(repos ?? environmentRepos(environment), input.repoScripts ?? environmentRepoScripts(environment)),
         }),
