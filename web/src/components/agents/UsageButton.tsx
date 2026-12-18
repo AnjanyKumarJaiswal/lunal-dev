@@ -76,7 +76,7 @@ export default function UsageButton({
       >
         <div
           role="tooltip"
-          className="rounded-[14px] bg-tray/60 p-1 shadow-popover backdrop-blur-xl"
+          className="rounded-[14px] bg-tray p-1 shadow-popover"
         >
           <div className="flex flex-col gap-1 rounded-[11px] bg-surface/50 p-1 shadow-card">
             {connected.map((h) => {
