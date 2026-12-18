@@ -347,7 +347,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
                   <span className="truncate pb-px">{meta.place}</span>
                 </span>
               )}
-              <span className="ml-auto flex shrink-0 items-center gap-4">
+              <span className="ml-auto flex shrink-0 items-center gap-2.5">
                 {meta.sandboxName && (
                   <span className="flex" title={meta.sandboxName}>
                     {meta.sandboxId && hasSandboxLogo(meta.sandboxId) ? (
