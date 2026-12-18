@@ -6,10 +6,12 @@ import { HttpError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
 import { pricing, setPrices } from '../services/billing-service.js'
 import { auditLog, requireAdminKey } from './auth.js'
+import { changeUser, deleteUserCompletely, disconnectUserGitHub, type UserChange } from './users.js'
 
 /**
  * Admin API, mounted at /admin/v1 and consumed only by the admin dashboard's
- * server. Accounts, usage counts, the feedback and bug reports people send
+ * server. Accounts (and managing them: license, role, block, onboarding,
+ * GitHub, delete), usage counts, the feedback and bug reports people send
  * from the app, and the Self-host plan's prices. Agent runs and sandboxes are
  * anonymous: each person is a stable pseudonym (never an email or name),
  * errors are a fixed category (never their text, which can quote repos, paths
@@ -175,6 +177,8 @@ adminRoutes.get('/users', async (req, res) => {
         createdAt: true,
         onboardedAt: true,
         selfHostLicensedAt: true,
+        selfHostOrderId: true,
+        polarCustomerId: true,
         github: { select: { login: true } },
         _count: { select: { tasks: true, credentials: true, sandboxes: true } },
       },
@@ -183,8 +187,10 @@ adminRoutes.get('/users', async (req, res) => {
   ])
   const page = rows.slice(0, limit)
   res.json({
-    users: page.map(({ github, _count, ...u }) => ({
+    users: page.map(({ github, _count, selfHostOrderId, ...u }) => ({
       ...u,
+      /** Bought through Polar (else granted here, or none). */
+      licensePaid: selfHostOrderId !== null,
       githubLogin: github?.login ?? null,
       tasks: _count.tasks,
       credentials: _count.credentials,
@@ -193,6 +199,57 @@ adminRoutes.get('/users', async (req, res) => {
     total,
     nextCursor: rows.length > limit ? page[page.length - 1]!.id : null,
   })
+})
+
+/** Sends an HttpError as { error }; anything else goes on to the error handler. */
+const send = (res: Response, error: unknown) => {
+  if (error instanceof HttpError) return void res.status(error.status).json({ error: error.message })
+  throw error
+}
+
+/** { license?: boolean, role?: 'USER' | 'ADMIN', blocked?: boolean, resetOnboarding?: true } */
+adminRoutes.patch('/users/:id', async (req, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>
+  const change: UserChange = {}
+  if (body.license !== undefined) {
+    if (typeof body.license !== 'boolean') return void res.status(400).json({ error: 'license must be a boolean' })
+    change.license = body.license
+  }
+  if (body.role !== undefined) {
+    if (body.role !== 'USER' && body.role !== 'ADMIN') return void res.status(400).json({ error: 'role must be USER or ADMIN' })
+    change.role = body.role
+  }
+  if (body.blocked !== undefined) {
+    if (typeof body.blocked !== 'boolean') return void res.status(400).json({ error: 'blocked must be a boolean' })
+    change.blocked = body.blocked
+  }
+  if (body.resetOnboarding === true) change.resetOnboarding = true
+  if (!Object.keys(change).length) return void res.status(400).json({ error: 'Nothing to change' })
+  try {
+    await changeUser(String(req.params.id), change)
+    res.json({ ok: true })
+  } catch (error) {
+    send(res, error)
+  }
+})
+
+/** Unlinks their GitHub account and revokes Lunal's access to it. */
+adminRoutes.delete('/users/:id/github', async (req, res) => {
+  try {
+    await disconnectUserGitHub(String(req.params.id))
+    res.json({ ok: true })
+  } catch (error) {
+    send(res, error)
+  }
+})
+
+/** Deletes the account and everything it has, its sign-in included. */
+adminRoutes.delete('/users/:id', async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await deleteUserCompletely(String(req.params.id))) })
+  } catch (error) {
+    send(res, error)
+  }
 })
 
 /** ?q=&status=new|reviewed|all&type=feedback|bug&limit=&cursor= : newest first. */
