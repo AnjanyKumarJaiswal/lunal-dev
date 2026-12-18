@@ -332,55 +332,55 @@ function TaskRow({ task }: { task: TaskSummary }) {
           />
         </div>
       ) : (
-        <Link to={`/tasks/${task.id}`} title={meta.tooltip} className={cx(itemClass, 'min-h-8 py-1.5 pr-9')}>
-          {/* Three lines, icons in one 16px column: where it runs, the title, then the sandbox and the agent. */}
-          <span className="grid min-w-0 flex-1 grid-cols-[16px_minmax(0,1fr)] items-center gap-x-2">
-            {meta.place && (
-              <>
-                <span className="flex justify-center text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
-                  {meta.placeIsEnvironment ? <IconLayers className="size-3.5" /> : <FaGithub className="size-3.5" />}
-                </span>
-                <span className="truncate text-[12.5px] leading-[18px] font-medium text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
-                  {meta.place}
-                </span>
-              </>
-            )}
-            {/* The title starts at the row's edge (no icon column); a spinner before it while it runs. */}
-            <span className="col-span-2 flex min-w-0 items-center gap-2 leading-5">
-              {running && <StatusIcon status={task.status} />}
-              <span className="truncate">{task.title}</span>
-            </span>
-            {(meta.sandboxName || meta.agents.length > 0) && (
-              <>
-                <span className="flex justify-center" title={meta.sandboxName}>
-                  {meta.sandboxId && hasSandboxLogo(meta.sandboxId) ? (
-                    <SandboxLogo provider={meta.sandboxId} className="size-3.5" />
-                  ) : (
-                    <IconCube className="size-3.5 text-fg-faint" />
-                  )}
-                </span>
-                {/* Its agents, right of the sandbox's logo: overlapping round tiles when there are several. */}
-                <span className="flex min-w-0 items-center" title={meta.agents.map((a) => a.name).join(', ')}>
-                  {meta.agents.length === 1 ? (
-                    <AgentLogo agent={meta.agents[0]!.id} name={meta.agents[0]!.name} className="size-3.5" />
-                  ) : (
-                    meta.agents.map((agent, index) => (
-                      <span
-                        key={agent.id}
-                        style={{ zIndex: meta.agents.length - index }}
-                        className={cx(
-                          'relative grid size-[18px] shrink-0 place-items-center rounded-full bg-surface shadow-[0_0_0_1.5px_var(--sidebar)]',
-                          index > 0 && '-ml-1.5',
-                        )}
-                      >
-                        <AgentLogo agent={agent.id} name={agent.name} className="size-3" />
-                      </span>
-                    ))
-                  )}
-                </span>
-              </>
-            )}
+        <Link to={`/tasks/${task.id}`} title={meta.tooltip} className={cx(itemClass, 'min-h-8 flex-col items-stretch gap-0.5 py-1.5')}>
+          {/* The title (room on the right for the age); a spinner before it while it runs. */}
+          <span className="flex min-w-0 items-center gap-2 pr-8 leading-5">
+            {running && <StatusIcon status={task.status} />}
+            <span className="truncate">{task.title}</span>
           </span>
+          {/* Below: where it runs on the left; its sandbox and agents at the far right. */}
+          {(meta.place || meta.sandboxName || meta.agents.length > 0) && (
+            <span className="flex min-w-0 items-center gap-2">
+              {meta.place && (
+                <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[12.5px] leading-[18px] font-medium text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
+                  {meta.placeIsEnvironment ? <IconLayers className="size-3.5 shrink-0" /> : <FaGithub className="size-3.5 shrink-0" />}
+                  <span className="truncate">{meta.place}</span>
+                </span>
+              )}
+              <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                {meta.sandboxName && (
+                  <span className="flex" title={meta.sandboxName}>
+                    {meta.sandboxId && hasSandboxLogo(meta.sandboxId) ? (
+                      <SandboxLogo provider={meta.sandboxId} className="size-3.5" />
+                    ) : (
+                      <IconCube className="size-3.5 text-fg-faint" />
+                    )}
+                  </span>
+                )}
+                {/* Its agents: overlapping round tiles when there are several. */}
+                {meta.agents.length > 0 && (
+                  <span className="flex items-center" title={meta.agents.map((a) => a.name).join(', ')}>
+                    {meta.agents.length === 1 ? (
+                      <AgentLogo agent={meta.agents[0]!.id} name={meta.agents[0]!.name} className="size-3.5" />
+                    ) : (
+                      meta.agents.map((agent, index) => (
+                        <span
+                          key={agent.id}
+                          style={{ zIndex: meta.agents.length - index }}
+                          className={cx(
+                            'relative grid size-[18px] shrink-0 place-items-center rounded-full bg-surface shadow-[0_0_0_1.5px_var(--sidebar)]',
+                            index > 0 && '-ml-1.5',
+                          )}
+                        >
+                          <AgentLogo agent={agent.id} name={agent.name} className="size-3" />
+                        </span>
+                      ))
+                    )}
+                  </span>
+                )}
+              </span>
+            </span>
+          )}
         </Link>
       )}
 
@@ -389,7 +389,8 @@ function TaskRow({ task }: { task: TaskSummary }) {
           {/* The age makes way for the options button on hover. */}
           <span
             className={cx(
-              'pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[12px] text-fg-faint tabular-nums transition-opacity duration-150',
+              // On the title's line.
+              'pointer-events-none absolute top-1.5 right-2.5 flex h-5 items-center text-[12px] text-fg-faint tabular-nums transition-opacity duration-150',
               'group-focus-within:opacity-0 group-hover:opacity-0 [@media(hover:none)]:opacity-0',
               menuOpen && 'opacity-0',
             )}
@@ -397,7 +398,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
             {task.pinned ? <IconPin className="size-3.5" /> : shortAge(task.updatedAt)}
           </span>
           <Menu
-            className="absolute top-1/2 right-1 flex -translate-y-1/2"
+            className="absolute top-1 right-1 flex"
             align="start"
             width="w-48"
             onOpenChange={setMenuOpen}
