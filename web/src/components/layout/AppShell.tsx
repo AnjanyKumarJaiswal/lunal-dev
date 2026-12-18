@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -84,9 +85,10 @@ export default function AppShell() {
   }, [keybindings])
 
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const sidebarHint = useShortcutHint('sidebar.toggle')
   useCommands({
-    'commandPalette.open': () => void openCommandPalette(),
+    'commandPalette.open': () => void openCommandPalette({ navigate, queryClient }),
     'shortcuts.open': () => void navigate('/settings/keyboard'),
     'settings.open': () => void navigate('/settings'),
     'task.new': () => void navigate('/tasks/new'),

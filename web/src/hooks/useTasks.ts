@@ -85,7 +85,7 @@ export interface PullRequestResult {
   commits: number
 }
 
-const TASKS_KEY = ['tasks'] as const
+export const TASKS_KEY = ['tasks'] as const
 const taskKey = (id: string) => ['task', id] as const
 /** Changes to a task in flight: polls wait for them, so they don't undo the optimistic state. */
 const taskMutationKey = (id: string) => ['task-change', id] as const
