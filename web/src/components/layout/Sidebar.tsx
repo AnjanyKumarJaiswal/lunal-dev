@@ -342,8 +342,8 @@ function TaskRow({ task }: { task: TaskSummary }) {
           {(meta.place || meta.sandboxName || meta.agents.length > 0) && (
             <span className="-mt-0.5 flex h-4 min-w-0 items-center gap-2">
               {meta.place && (
-                <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[13.5px] leading-none font-medium text-fg-subtle">
-                  {meta.placeIsEnvironment ? <IconLayers className="size-4 shrink-0" /> : <FaGithub className="size-4 shrink-0" />}
+                <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[14px] leading-none font-semibold text-fg-subtle">
+                  {meta.placeIsEnvironment ? <IconLayers className="size-[17px] shrink-0" /> : <FaGithub className="size-[17px] shrink-0" />}
                   <span className="truncate pb-px">{meta.place}</span>
                 </span>
               )}
