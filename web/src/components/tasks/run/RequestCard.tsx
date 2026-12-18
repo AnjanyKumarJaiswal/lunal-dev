@@ -18,7 +18,7 @@ const typing = (event: KeyboardEvent) => {
 }
 
 const Kbd = ({ children }: { children: string }) => (
-  <kbd className="ml-1.5 rounded bg-wash px-1 font-sans text-[10.5px] text-current opacity-70">{children}</kbd>
+  <kbd className="ml-1.5 font-sans text-[12px] font-normal tracking-[0.02em] text-current opacity-55">{children}</kbd>
 )
 
 export default function RequestCard({

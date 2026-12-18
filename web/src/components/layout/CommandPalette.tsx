@@ -32,7 +32,7 @@ import {
   IconUpload,
 } from '@/icons'
 import { IconButton } from '@/components/ui/Button'
-import Kbd from '@/components/ui/Kbd'
+import Shortcut from '@/components/ui/Shortcut'
 import { cx } from '@/components/ui/cx'
 import StatusIcon from '@/components/layout/StatusIcon'
 import { ThreadMetaLine, useThreadMeta } from '@/components/layout/ThreadMeta'
@@ -510,7 +510,7 @@ function Palette({ initialScope, onClose }: { initialScope: Scope; onClose: () =
                       <Highlighted text={row.label} words={words} />
                     </span>
                     {row.description && <span className="min-w-0 flex-1 truncate text-[12.5px] font-normal text-fg-subtle">{row.description}</span>}
-                    {row.shortcut && <Kbd shortcut={row.shortcut} className="ml-auto shrink-0 pl-3" />}
+                    {row.shortcut && <Shortcut keys={row.shortcut} className="ml-auto pl-3" />}
                   </span>
                 ) : (
                   <ThreadRow result={row.result} words={words} />
@@ -528,21 +528,21 @@ function Palette({ initialScope, onClose }: { initialScope: Scope; onClose: () =
 
       <div className="flex items-center gap-4 border-t border-border px-4 py-2 text-[12px] text-fg-subtle">
         <span className="flex items-center gap-1.5">
-          <Kbd shortcut="arrowup" />
-          <Kbd shortcut="arrowdown" />
+          <Shortcut keys="arrowup" />
+          <Shortcut keys="arrowdown" />
           to move
         </span>
         <span className="flex items-center gap-1.5">
-          <Kbd shortcut="enter" />
+          <Shortcut keys="enter" />
           to open
         </span>
         <span className="flex items-center gap-1.5">
-          <Kbd shortcut="escape" />
+          <Shortcut keys="escape" />
           to close
         </span>
         {scope === 'threads' && (
           <span className="ml-auto flex items-center gap-1.5">
-            <Kbd shortcut="backspace" />
+            <Shortcut keys="backspace" />
             for everything
           </span>
         )}

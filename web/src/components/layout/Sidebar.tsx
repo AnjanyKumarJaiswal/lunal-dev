@@ -21,7 +21,8 @@ import { useDeleteTask, useTasks, useUpdateTask, type TaskSummary } from '@/hook
 import { apiErrorMessage } from '@/lib/apiError'
 import { useCommands } from '@/lib/shortcuts/dispatcher'
 import { discardNewTaskDraft, useNewTaskDraft, type NewTaskDraft } from '@/lib/newTaskDraft'
-import { useShortcutHint } from '@/lib/shortcuts/store'
+import { useKeys, useShortcutHint } from '@/lib/shortcuts/store'
+import Shortcut from '@/components/ui/Shortcut'
 import { shortAge } from '@/lib/time'
 import { toast } from '@/lib/toast'
 import BetaTag from '@/components/shared/BetaTag'
@@ -61,7 +62,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
   }
   useCommands({ 'task.previous': () => step(-1), 'task.next': () => step(1) })
   const sidebarHint = useShortcutHint('sidebar.toggle')
-  const newTaskKey = useShortcutHint('task.new')
+  const newTaskKey = useKeys('task.new')[0]
 
   return (
     <div className="flex h-full flex-col">
@@ -87,7 +88,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
         <SearchEverything />
         <NavLink to="/tasks/new" className={navClass}>
           <IconCompose /> New task
-          {newTaskKey && <span className={cx('ml-auto', SHORTCUT_TEXT)}>{newTaskKey}</span>}
+          {newTaskKey && <Shortcut keys={newTaskKey} className="ml-auto" />}
         </NavLink>
         <NavLink to="/environments" className={navClass}>
           <IconLayers /> Environments
@@ -188,12 +189,9 @@ function DraftRow({ draft }: { draft: NewTaskDraft }) {
   )
 }
 
-/** A shortcut on a sidebar row: plain faint text ("⌘⇧O"), no keycaps. */
-const SHORTCUT_TEXT = 'shrink-0 text-[12px] font-normal tracking-[0.02em] text-fg-faint'
-
 /** Under the pages: a search field that opens the command palette (it searches everything). */
 function SearchEverything() {
-  const keys = useShortcutHint('commandPalette.open')
+  const keys = useKeys('commandPalette.open')[0]
   return (
     <button
       type="button"
@@ -206,7 +204,7 @@ function SearchEverything() {
     >
       <IconSearch className="size-4 shrink-0" />
       <span className="flex-1 text-left">Search</span>
-      {keys && <span className={SHORTCUT_TEXT}>{keys}</span>}
+      {keys && <Shortcut keys={keys} />}
     </button>
   )
 }

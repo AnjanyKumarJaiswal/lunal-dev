@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import Kbd from '@/components/ui/Kbd'
+import Shortcut from '@/components/ui/Shortcut'
 import { cx } from '@/components/ui/cx'
 import { answerQuickInput, fuzzyScore, useQuickInput, type QuickAsk } from '@/lib/quickInput'
 
@@ -146,16 +146,16 @@ function QuickBox({ ask }: { ask: QuickAsk }) {
       {large && ask.items && (
         <div className="mt-1.5 flex items-center gap-4 border-t border-border px-3 pt-2 pb-1 text-[12px] text-fg-subtle">
           <span className="flex items-center gap-1.5">
-            <Kbd shortcut="arrowup" />
-            <Kbd shortcut="arrowdown" />
+            <Shortcut keys="arrowup" />
+            <Shortcut keys="arrowdown" />
             to move
           </span>
           <span className="flex items-center gap-1.5">
-            <Kbd shortcut="enter" />
+            <Shortcut keys="enter" />
             to open
           </span>
           <span className="flex items-center gap-1.5">
-            <Kbd shortcut="escape" />
+            <Shortcut keys="escape" />
             to close
           </span>
         </div>
