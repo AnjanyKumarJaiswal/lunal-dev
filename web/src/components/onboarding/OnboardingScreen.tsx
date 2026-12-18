@@ -338,35 +338,38 @@ function StarRepo() {
   const stars = useStarCount()
   const [starred, setStarred] = useState(false)
   return (
-    <div className="flex flex-col items-center pt-1 text-center">
-      <span className="relative grid size-14 place-items-center rounded-2xl bg-surface shadow-card">
-        <img src="/logo-80.webp" srcSet="/logo-80.webp 2x, /logo-120.webp 3x" alt="" width={32} height={32} className="size-8 rounded-md" />
-        <span className="absolute -right-1.5 -bottom-1.5 grid size-6 place-items-center rounded-full bg-surface shadow-card">
-          <FaStar className="size-3.5 text-[#e3b341]" />
+    <div className="flex flex-col gap-3">
+      {/* The repo, like GitHub's own header: mark, name, line, then Star | count on the right. */}
+      <div className="flex items-center gap-3 rounded-xl bg-surface p-4 shadow-card">
+        <span className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-wash">
+          <img src="/logo-48.webp" srcSet="/logo-48.webp 2x, /logo-72.webp 3x" alt="" width={24} height={24} className="size-6 rounded-[5px]" />
         </span>
-      </span>
-      <p className="mt-3 text-[14px] font-medium">{REPO}</p>
-      <p className="mt-0.5 text-[12.5px] text-fg-muted">Free and open source. Run your coding agents in the cloud.</p>
-
-      <a
-        href={REPO_URL}
-        target="_blank"
-        rel="noreferrer"
-        onClick={() => setStarred(true)}
-        className="mt-5 inline-flex h-9 items-stretch overflow-hidden rounded-[9px] bg-brand text-[13px] font-medium text-on-brand shadow-card transition-[filter] hover:brightness-105"
-      >
-        <span className="flex items-center gap-2 px-4">
-          <FaGithub className="size-4 text-[#111]" />
-          {starred ? 'Thanks for the star!' : 'Star on GitHub'}
-        </span>
-        {/* The count, split off like GitHub's own button; hidden if GitHub doesn't answer. */}
-        {stars.data != null && (
-          <span className="flex items-center gap-1.5 border-l border-black/15 bg-black/5 px-3 text-[#111] tabular-nums">
-            <FaStar className={cx('size-3', starred ? 'text-[#b8860b]' : 'text-[#111]')} />
-            {compact.format(stars.data)}
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5 text-[13.5px] font-medium">
+            <FaGithub className="size-3.5 shrink-0 text-fg-muted" />
+            <span className="truncate">{REPO}</span>
           </span>
-        )}
-      </a>
+          <span className="mt-0.5 block truncate text-[12.5px] text-fg-muted">Free and open source. Run your coding agents in the cloud.</span>
+        </span>
+        <a
+          href={REPO_URL}
+          target="_blank"
+          rel="noreferrer"
+          onClick={() => setStarred(true)}
+          className="inline-flex h-8 shrink-0 items-stretch overflow-hidden rounded-lg bg-surface text-[13px] font-medium shadow-control transition-shadow hover:shadow-control-hover"
+        >
+          <span className="flex items-center gap-1.5 px-3">
+            <FaStar className={cx('size-3.5 transition-colors', starred ? 'text-[#e3b341]' : 'text-fg-muted')} />
+            {starred ? 'Starred' : 'Star'}
+          </span>
+          {stars.data != null && (
+            <span className="flex items-center border-l border-border bg-wash px-2.5 text-fg-muted tabular-nums">
+              {compact.format(stars.data + (starred ? 1 : 0))}
+            </span>
+          )}
+        </a>
+      </div>
+      <p className="text-center text-[12.5px] text-fg-subtle">{starred ? 'Thanks for the star!' : 'Takes a second, and means a lot.'}</p>
     </div>
   )
 }
