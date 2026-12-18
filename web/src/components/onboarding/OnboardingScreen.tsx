@@ -334,55 +334,26 @@ const useStarCount = () =>
 
 const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
 
-const STAR_POINTS = ['Free and source available', 'Your own agents and sandbox accounts', 'Self-host it wherever you like']
-
 function StarRepo() {
   const stars = useStarCount()
   const [starred, setStarred] = useState(false)
   return (
-    <div className="rounded-xl bg-surface shadow-card">
-      {/* The repo: mark, name and line. */}
-      <div className="flex items-center gap-3 p-4">
-        <span className="grid size-11 shrink-0 place-items-center rounded-[10px] bg-wash">
-          <img src="/logo-48.webp" srcSet="/logo-48.webp 2x, /logo-72.webp 3x" alt="" width={28} height={28} className="size-7 rounded-md" />
+    <a
+      href={REPO_URL}
+      target="_blank"
+      rel="noreferrer"
+      onClick={() => setStarred(true)}
+      className="flex h-10 w-full items-stretch overflow-hidden rounded-lg bg-surface text-[13.5px] font-medium shadow-control transition-shadow hover:shadow-control-hover"
+    >
+      <span className="flex flex-1 items-center justify-center gap-2">
+        <FaStar className={cx('size-3.5 transition-colors', starred ? 'text-[#e3b341]' : 'text-fg-muted')} />
+        {starred ? 'Thanks for the star!' : 'Star on GitHub'}
+      </span>
+      {stars.data != null && (
+        <span className="flex items-center border-l border-border bg-wash px-3.5 text-fg-muted tabular-nums">
+          {compact.format(stars.data + (starred ? 1 : 0))}
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5 text-[14px] font-medium">
-            <FaGithub className="size-3.5 shrink-0 text-fg-muted" />
-            <span className="truncate">{REPO}</span>
-          </span>
-          <span className="mt-0.5 block text-[12.5px] text-fg-muted">Run your coding agents in the cloud.</span>
-        </span>
-      </div>
-      {/* Why it's worth a star. */}
-      <ul className="flex flex-col gap-2 border-t border-border px-4 py-3.5">
-        {STAR_POINTS.map((point) => (
-          <li key={point} className="flex items-center gap-2.5 text-[13px] text-fg-muted">
-            <IconCheck className="size-3.5 shrink-0 text-success" />
-            {point}
-          </li>
-        ))}
-      </ul>
-      {/* Star | count, full width, like GitHub's. */}
-      <div className="border-t border-border p-3">
-        <a
-          href={REPO_URL}
-          target="_blank"
-          rel="noreferrer"
-          onClick={() => setStarred(true)}
-          className="flex h-9 w-full items-stretch overflow-hidden rounded-lg bg-surface text-[13px] font-medium shadow-control transition-shadow hover:shadow-control-hover"
-        >
-          <span className="flex flex-1 items-center justify-center gap-2">
-            <FaStar className={cx('size-3.5 transition-colors', starred ? 'text-[#e3b341]' : 'text-fg-muted')} />
-            {starred ? 'Thanks for the star!' : 'Star on GitHub'}
-          </span>
-          {stars.data != null && (
-            <span className="flex items-center border-l border-border bg-wash px-3 text-fg-muted tabular-nums">
-              {compact.format(stars.data + (starred ? 1 : 0))}
-            </span>
-          )}
-        </a>
-      </div>
-    </div>
+      )}
+    </a>
   )
 }
