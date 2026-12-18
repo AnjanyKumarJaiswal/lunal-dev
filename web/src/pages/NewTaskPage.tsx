@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
+import { useRepoBranches } from '@/hooks/useGithub'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { IconAdd, IconCheck, IconLayers, IconLock, IconPlug, IconSettings } from '@/icons'
+import { IconAdd, IconBranch, IconCheck, IconLayers, IconLock, IconPlug, IconSettings } from '@/icons'
 import AgentMenu from '@/components/tasks/AgentMenu'
 import ConnectProviderDialog from '@/components/providers/ConnectProviderDialog'
 import SandboxLogo from '@/components/providers/SandboxLogo'
@@ -100,6 +101,12 @@ export default function NewTaskPage() {
   const names = new Map([...(providers.data ?? []), ...(agents.data ?? [])].map((c) => [c.id, c.name]))
 
   const environment = environments.data?.find((e) => e.id === environmentId) ?? environments.data?.[0]
+  // The branch the task starts from (its first repo's): the environment's, or its repo's default, unless another is picked.
+  const repoBranches = useRepoBranches(environment?.repos[0]?.fullName ?? null)
+  const environmentBranch = environment?.repos[0]?.baseBranch ?? repoBranches.data?.defaultBranch ?? ''
+  const [branch, setBranch] = useState('')
+  useEffect(() => setBranch(''), [environment?.id])
+  const shownBranch = branch || environmentBranch
   // A pick only counts while its key still exists (it may have been removed since).
   const chosenSandboxKey =
     sandboxKeys.find((k) => k.id === sandboxKey)?.id ||
@@ -148,6 +155,8 @@ export default function NewTaskPage() {
       repoFullName: environment.repos[0]?.fullName,
       attachmentInfo: files.info.length ? files.info : undefined,
       environmentId: environment.id,
+      // Only when another branch than the environment's was picked.
+      branch: branch && branch !== environmentBranch ? branch : undefined,
       prompt: text,
       attachments: files.payload.length ? files.payload : undefined,
       sandboxCredentialId: chosenSandboxKey,
@@ -238,127 +247,150 @@ export default function NewTaskPage() {
             </EmptyState>
           </Card>
         ) : (
-          <Composer
-            value={prompt}
-            onChange={setPrompt}
-            onSubmit={submit}
-            autoFocus
-            minRows={3}
-            attachments={attachments}
-            placeholder="Describe a change, a bug to fix, or a question about the code…"
-            commands={chosenKey?.commands?.length ? chosenKey.commands : agent?.commands}
-            footer={
-              <>
-                <NestedMenu
-                  title="Sandbox and machine size"
-                  icon={provider && <SandboxLogo provider={provider.id} className="size-3.5 shrink-0" />}
-                  summary={
-                    <>
-                      <span className="truncate">{provider?.name ?? 'Sandbox'}</span>
-                      {sizeLabel && <span className="text-fg-subtle">{sizeLabel}</span>}
-                    </>
-                  }
-                  rows={[
-                    {
-                      key: 'sandbox',
-                      label: 'Sandbox',
-                      value: provider?.name,
-                      valueIcon: provider && <SandboxLogo provider={provider.id} className="size-3.5" />,
-                      width: 'w-64',
-                      // Like the agent menu: your keys, then every other provider to connect.
-                      choices: [
-                        ...sandboxKeys.map((k, index) => ({
-                          id: k.id,
-                          label: names.get(k.provider) ?? k.provider,
-                          section: index === 0 ? 'Connected' : undefined,
-                          icon: <SandboxLogo provider={k.provider} />,
-                          hint: sandboxKeys.length > 1 ? k.label : undefined,
-                        })),
-                        ...(providers.data ?? [])
-                          .filter((p) => !sandboxKeys.some((k) => k.provider === p.id))
-                          .map((p, index) => ({
-                            id: `none:${p.id}`,
-                            label: p.name,
-                            section: index === 0 ? 'Connect a provider' : undefined,
-                            icon: <SandboxLogo provider={p.id} className="opacity-60" />,
-                            hint: <span className="text-[11.5px] text-fg-faint">Add key</span>,
+          <>
+            {/* Above the box, on the page (not on its tray), at the left: which environment (repos) the task runs in. */}
+            <div className="mb-1.5 flex px-1">
+              <ChipSelect
+                label="Environment"
+                icon={<IconLayers />}
+                value={environment?.id ?? ''}
+                placeholder="Environment"
+                onChange={setEnvironmentId}
+                searchable={(environments.data?.length ?? 0) > 6}
+                menuWidth="w-80"
+                options={(environments.data ?? []).map((e) => {
+                  const repos = e.repos.map((repo) => repo.fullName).join(', ')
+                  return { value: e.id, label: e.name, hint: e.name === repos ? undefined : repos }
+                })}
+                actions={environmentActions}
+              />
+            </div>
+            <Composer
+              value={prompt}
+              onChange={setPrompt}
+              onSubmit={submit}
+              autoFocus
+              minRows={3}
+              attachments={attachments}
+              placeholder="Describe a change, a bug to fix, or a question about the code…"
+              commands={chosenKey?.commands?.length ? chosenKey.commands : agent?.commands}
+              footer={
+                <>
+                  <NestedMenu
+                    title="Sandbox and machine size"
+                    icon={provider && <SandboxLogo provider={provider.id} className="size-3.5 shrink-0" />}
+                    summary={
+                      <>
+                        <span className="truncate">{provider?.name ?? 'Sandbox'}</span>
+                        {sizeLabel && <span className="text-fg-subtle">{sizeLabel}</span>}
+                      </>
+                    }
+                    rows={[
+                      {
+                        key: 'sandbox',
+                        label: 'Sandbox',
+                        value: provider?.name,
+                        valueIcon: provider && <SandboxLogo provider={provider.id} className="size-3.5" />,
+                        width: 'w-64',
+                        // Like the agent menu: your keys, then every other provider to connect.
+                        choices: [
+                          ...sandboxKeys.map((k, index) => ({
+                            id: k.id,
+                            label: names.get(k.provider) ?? k.provider,
+                            section: index === 0 ? 'Connected' : undefined,
+                            icon: <SandboxLogo provider={k.provider} />,
+                            hint: sandboxKeys.length > 1 ? k.label : undefined,
                           })),
-                      ],
-                      selected: chosenSandboxKey,
-                      onPick: (id: string) => {
-                        if (!id.startsWith('none:')) return setSandboxKey(id)
-                        const info = providers.data?.find((p) => `none:${p.id}` === id)
-                        if (info) setConnectingProvider(info)
+                          ...(providers.data ?? [])
+                            .filter((p) => !sandboxKeys.some((k) => k.provider === p.id))
+                            .map((p, index) => ({
+                              id: `none:${p.id}`,
+                              label: p.name,
+                              section: index === 0 ? 'Connect a provider' : undefined,
+                              icon: <SandboxLogo provider={p.id} className="opacity-60" />,
+                              hint: <span className="text-[11.5px] text-fg-faint">Add key</span>,
+                            })),
+                        ],
+                        selected: chosenSandboxKey,
+                        onPick: (id: string) => {
+                          if (!id.startsWith('none:')) return setSandboxKey(id)
+                          const info = providers.data?.find((p) => `none:${p.id}` === id)
+                          if (info) setConnectingProvider(info)
+                        },
                       },
-                    },
-                    ...(sizes.length || fixedSize
-                      ? [
-                          {
-                            key: 'size',
-                            label: 'Size',
-                            value: sizeLabel,
-                            width: sizes.length ? 'w-80' : 'w-[26rem]',
-                            hintWhenSelected: true,
-                            choices: sizes.length
-                              ? sizes.map((s) => ({
-                                  id: s.id,
-                                  label: machineLabel(s),
-                                  disabled: !!s.unavailable,
-                                  hint: s.unavailable ? <LockHint reason={s.unavailable} /> : undefined,
-                                }))
-                              : // The provider's template fixes the size: that one machine, then every other size, locked.
-                                [
-                                  { id: 'fixed', label: machineLabel(fixedSize!) },
-                                  ...ALL_SIZES.filter((s) => s.cpus !== fixedSize!.cpus || s.memoryGB !== fixedSize!.memoryGB).map((s) => ({
-                                    id: `locked:${s.cpus}-${s.memoryGB}`,
+                      ...(sizes.length || fixedSize
+                        ? [
+                            {
+                              key: 'size',
+                              label: 'Size',
+                              value: sizeLabel,
+                              width: sizes.length ? 'w-80' : 'w-[26rem]',
+                              hintWhenSelected: true,
+                              choices: sizes.length
+                                ? sizes.map((s) => ({
+                                    id: s.id,
                                     label: machineLabel(s),
-                                    disabled: true,
-                                    hint: <LockHint reason={`${provider?.name ?? 'It'}: needs a template at this size`} />,
-                                  })),
-                                ],
-                            selected: sizes.length ? chosenSize : 'fixed',
-                            onPick: (id: string) => sizes.length && setSize(id),
-                          },
-                        ]
-                      : []),
-                  ]}
-                />
-                <AgentMenu
-                  agent={agent}
-                  harnesses={harnesses}
-                  harness={chosenAgentKey}
-                  onHarnessChange={setAgentKey}
-                  model={chosenModel}
-                  onModelChange={setModel}
-                  effort={chosenEffort}
-                  onEffortChange={setEffort}
-                />
-              </>
-            }
-            tray={
-              <>
-                <ChipSelect
-                  label="Environment"
-                  icon={<IconLayers />}
-                  value={environment?.id ?? ''}
-                  placeholder="Environment"
-                  onChange={setEnvironmentId}
-                  searchable={(environments.data?.length ?? 0) > 6}
-                  menuWidth="w-80"
-                  options={(environments.data ?? []).map((e) => {
-                    const repos = e.repos.map((repo) => repo.fullName).join(', ')
-                    return { value: e.id, label: e.name, hint: e.name === repos ? undefined : repos }
-                  })}
-                  actions={environmentActions}
-                />
-                {/* At the right, as in a task: what the agent may do, then each agent account's limits. */}
-                <div className="ml-auto flex items-center gap-1">
-                  <AccessChip value={access} onChange={setAccess} />
-                  <UsageButton iconOnly above className="relative mr-1.5 flex h-7 items-center" />
-                </div>
-              </>
-            }
-          />
+                                    disabled: !!s.unavailable,
+                                    hint: s.unavailable ? <LockHint reason={s.unavailable} /> : undefined,
+                                  }))
+                                : // The provider's template fixes the size: that one machine, then every other size, locked.
+                                  [
+                                    { id: 'fixed', label: machineLabel(fixedSize!) },
+                                    ...ALL_SIZES.filter((s) => s.cpus !== fixedSize!.cpus || s.memoryGB !== fixedSize!.memoryGB).map((s) => ({
+                                      id: `locked:${s.cpus}-${s.memoryGB}`,
+                                      label: machineLabel(s),
+                                      disabled: true,
+                                      hint: <LockHint reason={`${provider?.name ?? 'It'}: needs a template at this size`} />,
+                                    })),
+                                  ],
+                              selected: sizes.length ? chosenSize : 'fixed',
+                              onPick: (id: string) => sizes.length && setSize(id),
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                  <AgentMenu
+                    agent={agent}
+                    harnesses={harnesses}
+                    harness={chosenAgentKey}
+                    onHarnessChange={setAgentKey}
+                    model={chosenModel}
+                    onModelChange={setModel}
+                    effort={chosenEffort}
+                    onEffortChange={setEffort}
+                  />
+                </>
+              }
+              tray={
+                <>
+                  {/* The branch the task starts from (its first repo's): the environment's, unless another is picked. */}
+                  {environment?.repos[0] && (
+                    <ChipSelect
+                      label="Branch"
+                      icon={<IconBranch />}
+                      mono
+                      value={shownBranch}
+                      placeholder="Branch"
+                      onChange={setBranch}
+                      searchable={(repoBranches.data?.branches.length ?? 0) > 8}
+                      menuWidth="w-72"
+                      options={(repoBranches.data?.branches ?? (shownBranch ? [shownBranch] : [])).map((name) => ({
+                        value: name,
+                        label: name,
+                        hint: name === repoBranches.data?.defaultBranch ? 'default' : undefined,
+                      }))}
+                    />
+                  )}
+                  {/* At the right, as in a task: what the agent may do, then each agent account's limits. */}
+                  <div className="ml-auto flex items-center gap-1">
+                    <AccessChip value={access} onChange={setAccess} />
+                    <UsageButton iconOnly above className="relative mr-1.5 flex h-7 items-center" />
+                  </div>
+                </>
+              }
+            />
+          </>
         )}
       </div>
     </div>
