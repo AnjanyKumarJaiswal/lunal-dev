@@ -334,7 +334,7 @@ const useStarCount = () =>
 
 const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
 
-const STAR_POINTS = ['Free and open source, MIT licensed', 'Your own agents and sandbox accounts', 'Self-host it wherever you like']
+const STAR_POINTS = ['Free and source available', 'Your own agents and sandbox accounts', 'Self-host it wherever you like']
 
 function StarRepo() {
   const stars = useStarCount()
