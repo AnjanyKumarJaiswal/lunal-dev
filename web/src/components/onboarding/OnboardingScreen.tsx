@@ -218,6 +218,18 @@ export default function OnboardingScreen({
             ) : (
               <span />
             )}
+            {/* Which step this is: a dot each, the current one wider. */}
+            <span className="flex items-center gap-1.5" aria-label={`Step ${index + 1} of ${STEPS.length}`}>
+              {STEPS.map((id, i) => (
+                <motion.span
+                  key={id}
+                  className={cx('h-1.5 rounded-full', i === index ? 'bg-foreground' : i < index ? 'bg-fg-subtle' : 'bg-wash-strong')}
+                  initial={false}
+                  animate={{ width: i === index ? 16 : 6 }}
+                  transition={{ duration: 0.26, ease: EASE }}
+                />
+              ))}
+            </span>
             <Button variant="primary" size="sm" onClick={() => void next()} disabled={!canContinue || save.isPending}>
               {current === 'environment' ? 'Start using Lunal' : 'Continue'}
             </Button>
