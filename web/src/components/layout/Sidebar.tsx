@@ -163,7 +163,7 @@ function SearchEverything() {
         event.stopPropagation()
         openCommandPalette()
       }}
-      className="mb-[26px] flex h-8 items-center gap-2 rounded-[6px] bg-wash px-2.5 text-[13.5px] text-fg-subtle shadow-[inset_0_0_0_var(--hairline)_var(--border)] transition-colors duration-150 hover:bg-wash-strong hover:text-fg-muted"
+      className="flex h-8 items-center gap-2 rounded-[6px] bg-wash px-2.5 text-[13.5px] text-fg-subtle shadow-[inset_0_0_0_var(--hairline)_var(--border)] transition-colors duration-150 hover:bg-wash-strong hover:text-fg-muted"
     >
       <IconSearch className="size-4 shrink-0" />
       <span className="flex-1 text-left">Search</span>
