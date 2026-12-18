@@ -90,7 +90,7 @@ export function SearchThreadsButton() {
         event.stopPropagation()
         openThreadSearch()
       }}
-      className="-my-1 -mr-1.5 ml-auto size-6! rounded-[6px]! text-fg-subtle hover:text-foreground"
+      className="size-6! rounded-[6px]! text-fg-subtle hover:text-foreground"
     >
       <IconSearch className="size-3.5" />
     </IconButton>

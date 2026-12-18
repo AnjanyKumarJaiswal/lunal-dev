@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { IconArchive, IconBot, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
+import { IconAdd, IconArchive, IconBot, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
 import Button, { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import Dialog from '@/components/ui/Dialog'
@@ -108,7 +108,17 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
         ) : (
           <>
             {pinned.length > 0 && <TaskGroup label="Pinned" tasks={pinned} />}
-            <TaskGroup label="Threads" action={<SearchThreadsButton />} tasks={rest} empty="No threads yet. Start one above." />
+            <TaskGroup
+              label="Threads"
+              action={
+                <span className="-my-1 -mr-1.5 ml-auto flex items-center gap-0.5">
+                  <SearchThreadsButton />
+                  <NewTaskButton />
+                </span>
+              }
+              tasks={rest}
+              empty="No threads yet. Start one above."
+            />
             {hasMore && (
               <button
                 type="button"
@@ -130,6 +140,17 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
       <PlanButton />
       <UserRow />
     </div>
+  )
+}
+
+/** The + on the Threads heading: the new task page. (Its click goes on to the list's, which shuts the phone drawer.) */
+function NewTaskButton() {
+  const navigate = useNavigate()
+  const hint = useShortcutHint('task.new')
+  return (
+    <IconButton label="New task" shortcut={hint} size="xs" onClick={() => void navigate('/tasks/new')} className="size-6! rounded-[6px]! text-fg-subtle hover:text-foreground">
+      <IconAdd className="size-3.5" />
+    </IconButton>
   )
 }
 
