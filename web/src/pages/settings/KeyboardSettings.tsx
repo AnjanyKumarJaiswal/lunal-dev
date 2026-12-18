@@ -10,7 +10,7 @@ import Segmented from '@/components/ui/Segmented'
 import { useUpdateSettings } from '@/hooks/useSettings'
 import { apiErrorMessage } from '@/lib/apiError'
 import { AREA_LABELS, AREAS, COMMAND_IDS, COMMANDS, commandInfo, type Area, type CommandId } from '@/lib/shortcuts/commands'
-import { formatShortcut, isBrowserReserved, isMac, normalizeShortcut, parseSequence, parseShortcut, shortcutFromEvent, typesText } from '@/lib/shortcuts/keys'
+import { formatShortcut, isBrowserReserved, keyNames, NOTHING_HELD, type HeldKeys, isMac, normalizeShortcut, parseSequence, parseShortcut, shortcutFromEvent, typesText } from '@/lib/shortcuts/keys'
 import {
   commandsUsing,
   getKeybindingOverrides,
@@ -21,7 +21,7 @@ import {
   useKeybindingsVersion,
   type KeybindingOverrides,
 } from '@/lib/shortcuts/store'
-import { usePreviewKeys } from '@/lib/shortcuts/dispatcher'
+import { readContext, usePreviewKeys } from '@/lib/shortcuts/dispatcher'
 import { toast } from '@/lib/toast'
 
 /** Which key is being recorded: one of a command's keys, or a new one (index null). */
@@ -76,6 +76,7 @@ export default function KeyboardSettings() {
     document.querySelector(`[data-command="${hits[0]!.command}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   })
   useEffect(() => () => clearTimeout(litTimer.current), [])
+  const held = useHeldKeys()
 
   /** Saves the user's changes: here at once, then to their settings (put back if that fails). */
   const save = (next: KeybindingOverrides) => {
@@ -146,6 +147,7 @@ export default function KeyboardSettings() {
       id={id}
       editing={editing?.id === id ? editing.index : undefined}
       lit={lit}
+      held={held}
       pending={pending?.id === id ? pending : null}
       onEdit={(index) => {
         setPending(null)
@@ -248,6 +250,7 @@ function CommandRow({
   id,
   editing,
   lit,
+  held,
   pending,
   onEdit,
   onRecorded,
@@ -263,6 +266,7 @@ function CommandRow({
   editing: number | null | undefined
   /** Shortcuts just pressed, as "command key". */
   lit: ReadonlySet<string>
+  held: HeldKeys
   pending: Pending | null
   onEdit: (index: number | null) => void
   onRecorded: (key: string) => void
@@ -305,7 +309,7 @@ function CommandRow({
                 aria-label={`${info.label}: ${formatShortcut(key)}. Change`}
                 className="rounded-[7px] p-0.5 transition-colors hover:bg-wash focus-visible:shadow-control-focus focus-visible:outline-none"
               >
-                <Kbd shortcut={key} active={lit.has(`${id} ${key}`)} />
+                <Kbd shortcut={key} active={lit.has(`${id} ${key}`)} held={held} />
               </button>
             ),
           )}
@@ -366,6 +370,40 @@ function CommandRow({
       )}
     </div>
   )
+}
+
+const MODIFIER_KEYS = new Set(['Meta', 'Control', 'Alt', 'Shift'])
+
+/** The keys held down now, so the list's keycaps can look pressed. Not while typing or recording a shortcut. */
+function useHeldKeys() {
+  const [held, setHeld] = useState<HeldKeys>(NOTHING_HELD)
+  useEffect(() => {
+    let keys = new Set<string>()
+    const reset = () => {
+      keys = new Set()
+      setHeld(NOTHING_HELD)
+    }
+    const update = (event: KeyboardEvent, down: boolean) => {
+      const modified = event.metaKey || event.ctrlKey || event.altKey
+      const recording = event.target instanceof Element && !!event.target.closest('[data-keybinding-capture]')
+      if (recording || (!modified && readContext(event.target).editableFocus)) return reset()
+      if (!MODIFIER_KEYS.has(event.key)) for (const name of keyNames(event)) keys[down ? 'add' : 'delete'](name)
+      // On a Mac a key let go while ⌘ is held sends no keyup: forget them all with ⌘.
+      if (!down && event.key === 'Meta') keys = new Set()
+      setHeld({ meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, keys: new Set(keys) })
+    }
+    const onDown = (event: KeyboardEvent) => !event.repeat && update(event, true)
+    const onUp = (event: KeyboardEvent) => update(event, false)
+    window.addEventListener('keydown', onDown, true)
+    window.addEventListener('keyup', onUp, true)
+    window.addEventListener('blur', reset)
+    return () => {
+      window.removeEventListener('keydown', onDown, true)
+      window.removeEventListener('keyup', onUp, true)
+      window.removeEventListener('blur', reset)
+    }
+  }, [])
+  return held
 }
 
 /** How long, after a key that types something, a second key may follow to make a sequence ("g c"). */

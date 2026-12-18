@@ -154,23 +154,72 @@ const keyLabel = (key: string) => KEY_LABELS[key] ?? (key.length === 1 ? key.toU
 /** Symbols typed with Shift, shown as typed: Shift+/ is "?". */
 const SHIFTED: Record<string, string> = { '/': '?', '1': '!', '2': '@', '3': '#', '4': '$', '5': '%', '6': '^', '7': '&', '8': '*', '9': '(', '0': ')', '-': '_', '=': '+', '[': '{', ']': '}', ';': ':', "'": '"', ',': '<', '.': '>', '`': '~', '\\': '|' }
 
-/** One key's caps: ["⌘", "⇧", "K"] on a Mac, ["Ctrl", "Shift", "K"] elsewhere. */
-const chordParts = (shortcut: Shortcut, mac: boolean): string[] => {
-  if (shortcut.shift && !shortcut.meta && !shortcut.ctrl && !shortcut.alt && SHIFTED[shortcut.key]) return [SHIFTED[shortcut.key]!]
-  const parts: string[] = []
+/** Which key a cap stands for: a modifier, or the key itself. */
+export type CapPart = 'ctrl' | 'alt' | 'shift' | 'meta' | 'key'
+export interface Cap {
+  label: string
+  part: CapPart
+}
+
+/** One key's caps: ⌘ ⇧ K on a Mac, Ctrl Shift K elsewhere. */
+const chordCaps = (shortcut: Shortcut, mac: boolean): Cap[] => {
+  if (shortcut.shift && !shortcut.meta && !shortcut.ctrl && !shortcut.alt && SHIFTED[shortcut.key]) return [{ label: SHIFTED[shortcut.key]!, part: 'key' }]
+  const caps: Cap[] = []
+  const add = (on: boolean, label: string, part: CapPart) => on && caps.push({ label, part })
   // Each platform's own order.
   if (mac) {
-    if (shortcut.ctrl) parts.push('⌃')
-    if (shortcut.alt) parts.push('⌥')
-    if (shortcut.shift) parts.push('⇧')
-    if (shortcut.meta) parts.push('⌘')
+    add(shortcut.ctrl, '⌃', 'ctrl')
+    add(shortcut.alt, '⌥', 'alt')
+    add(shortcut.shift, '⇧', 'shift')
+    add(shortcut.meta, '⌘', 'meta')
   } else {
-    if (shortcut.ctrl) parts.push('Ctrl')
-    if (shortcut.meta) parts.push('Win')
-    if (shortcut.alt) parts.push('Alt')
-    if (shortcut.shift) parts.push('Shift')
+    add(shortcut.ctrl, 'Ctrl', 'ctrl')
+    add(shortcut.meta, 'Win', 'meta')
+    add(shortcut.alt, 'Alt', 'alt')
+    add(shortcut.shift, 'Shift', 'shift')
   }
-  parts.push(keyLabel(shortcut.key))
+  caps.push({ label: keyLabel(shortcut.key), part: 'key' })
+  return caps
+}
+
+const chordParts = (shortcut: Shortcut, mac: boolean) => chordCaps(shortcut, mac).map((cap) => cap.label)
+
+/** Each step's key and caps: one for ⌘K, two for "g c". */
+export const shortcutCaps = (value: string, mac = isMac): { chord: Shortcut | null; caps: Cap[] }[] => {
+  const chords = parseSequence(value, mac)
+  return chords ? chords.map((chord) => ({ chord, caps: chordCaps(chord, mac) })) : [{ chord: null, caps: [{ label: value, part: 'key' }] }]
+}
+
+/** The keys held down right now: modifiers, and other keys by name ("k", "arrowup", "/"). */
+export interface HeldKeys {
+  meta: boolean
+  ctrl: boolean
+  alt: boolean
+  shift: boolean
+  keys: ReadonlySet<string>
+}
+
+export const NOTHING_HELD: HeldKeys = { meta: false, ctrl: false, alt: false, shift: false, keys: new Set() }
+
+/** The names a keydown's key goes by, to match a held key against a shortcut's. */
+export const keyNames = (event: KeyboardEvent) => eventKeys(event)
+
+/**
+ * The caps of a key that are held down, while it could still be what's being pressed: nothing
+ * held that it lacks (holding ⌘⇧ leaves ⌘K out), and no other key held.
+ */
+export const heldParts = (chord: Shortcut, held: HeldKeys): ReadonlySet<CapPart> => {
+  const parts = new Set<CapPart>()
+  if ((held.meta && !chord.meta) || (held.ctrl && !chord.ctrl) || (held.alt && !chord.alt)) return parts
+  // Shift is part of the key for "?" (Shift+/).
+  const shiftInKey = chord.shift && !chord.meta && !chord.ctrl && !chord.alt && !!SHIFTED[chord.key]
+  if (held.shift && !chord.shift) return parts
+  if (held.keys.size && !held.keys.has(chord.key)) return parts
+  if (held.meta) parts.add('meta')
+  if (held.ctrl) parts.add('ctrl')
+  if (held.alt) parts.add('alt')
+  if (held.shift && !shiftInKey) parts.add('shift')
+  if (held.keys.has(chord.key)) parts.add('key')
   return parts
 }
 
