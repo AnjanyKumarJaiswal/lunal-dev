@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { IconAdd, IconArchive, IconClose, IconSearch, IconBot, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
+import { IconAdd, IconArchive, IconSearch, IconBot, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
 import Button, { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import Dialog from '@/components/ui/Dialog'
@@ -20,7 +20,6 @@ import { useGetMe } from '@/hooks/useMe'
 import { useDeleteTask, useTasks, useUpdateTask, type TaskSummary } from '@/hooks/useTasks'
 import { apiErrorMessage } from '@/lib/apiError'
 import { useCommands } from '@/lib/shortcuts/dispatcher'
-import { discardNewTaskDraft, useNewTaskDraft, type NewTaskDraft } from '@/lib/newTaskDraft'
 import { useKeys, useShortcutHint } from '@/lib/shortcuts/store'
 import Shortcut from '@/components/ui/Shortcut'
 import { shortAge } from '@/lib/time'
@@ -41,8 +40,6 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
   // Threads load a page at a time; pinned and running ones always come back.
   const [shown, setShown] = useState(THREADS_PAGE)
   const tasks = useTasks(false, shown + 1)
-  // The new task page's unsent message, listed first in Threads until it's sent or discarded.
-  const draft = useNewTaskDraft()
   const pinned = (tasks.data ?? []).filter((t) => t.pinned)
   // Running threads sit in the list like any other (their spinner marks them), always shown, newest first.
   const running = (tasks.data ?? []).filter((t) => !t.pinned && t.status === 'RUNNING')
@@ -126,7 +123,6 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
                   <NewTaskButton />
                 </span>
               }
-              lead={draft && <DraftRow draft={draft} />}
               tasks={rest}
               empty="No threads yet. Start one above."
             />
@@ -151,43 +147,6 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
       <PlanButton />
       <UserRow />
     </div>
-  )
-}
-
-/** The unsent new task: its first line, "Draft", and (on hover) a button to throw it away. Opens the new task page with it. */
-function DraftRow({ draft }: { draft: NewTaskDraft }) {
-  const location = useLocation()
-  const active = location.pathname === '/tasks/new'
-  const line = draft.text.trim().split('\n')[0]!
-  return (
-    <li className="group relative">
-      <Link
-        to="/tasks/new"
-        title={draft.text.trim().slice(0, 300)}
-        className={cx(
-          'flex h-8 items-center gap-2 rounded-[6px] px-2.5 pr-9 text-[13.5px] transition-colors duration-150',
-          active ? 'bg-wash-strong text-foreground' : 'text-fg-muted group-hover:bg-wash group-hover:text-foreground',
-        )}
-      >
-        <IconCompose className="size-3.5 shrink-0 text-fg-subtle" />
-        <span className="min-w-0 flex-1 truncate">{line}</span>
-      </Link>
-      <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[12px] text-fg-faint transition-opacity duration-150 group-focus-within:opacity-0 group-hover:opacity-0 [@media(hover:none)]:opacity-0">
-        Draft
-      </span>
-      <IconButton
-        label="Discard draft"
-        size="xs"
-        onClick={(event) => {
-          // Not a click on the list (which closes the phone drawer).
-          event.stopPropagation()
-          discardNewTaskDraft()
-        }}
-        className="absolute top-1/2 right-1 size-6! -translate-y-1/2 rounded-[6px]! opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
-      >
-        <IconClose className="size-3.5" />
-      </IconButton>
-    </li>
   )
 }
 
@@ -225,18 +184,17 @@ function NewTaskButton() {
 /** Threads shown at first, and added by each Show more. */
 const THREADS_PAGE = 20
 
-function TaskGroup({ label, action, lead, tasks, empty }: { label: string; action?: ReactNode; lead?: ReactNode; tasks: TaskSummary[]; empty?: string }) {
+function TaskGroup({ label, action, tasks, empty }: { label: string; action?: ReactNode; tasks: TaskSummary[]; empty?: string }) {
   return (
     <section className="mb-4">
       <h2 className="sticky top-0 z-10 flex items-center bg-sidebar px-2.5 pt-2 pb-1.5 text-[12.5px] font-semibold text-fg-muted after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-linear-to-b after:from-sidebar after:to-transparent after:opacity-0 after:transition-opacity after:duration-150 after:content-[''] group-data-[scrolled=true]/list:after:opacity-100">
         {label}
         {action}
       </h2>
-      {tasks.length === 0 && !lead ? (
+      {tasks.length === 0 ? (
         empty && <p className="px-2.5 py-1 text-[12.5px] text-fg-faint">{empty}</p>
       ) : (
         <ul className="flex flex-col gap-0.5">
-          {lead}
           {tasks.map((task) => (
             <TaskRow key={task.id} task={task} />
           ))}

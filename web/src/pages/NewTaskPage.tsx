@@ -28,7 +28,7 @@ import {
 } from '@/hooks/useProviders'
 import { newTaskId, useCreateTask } from '@/hooks/useTasks'
 import { useTabState } from '@/hooks/useTabState'
-import { newTaskDraft, saveNewTaskDraft, useDraftDiscards } from '@/lib/newTaskDraft'
+import { newTaskDraft, saveNewTaskDraft } from '@/lib/newTaskDraft'
 import { apiErrorCode, apiErrorMessage } from '@/lib/apiError'
 import PlanDialog from '@/components/billing/PlanDialog'
 import { useBilling } from '@/hooks/useBilling'
@@ -71,7 +71,7 @@ export default function NewTaskPage() {
     if (checkedOut && billing.data?.licensed) toast.success('You’re on the Self-host plan', { description: 'Start your first task.' })
   }, [checkedOut, billing.data?.licensed])
 
-  // The unsent message comes back (Unsent draft in the sidebar), with the environment it was for.
+  // The unsent message comes back, with the environment it was for.
   const [prompt, setPrompt] = useState(() => returned?.prompt ?? newTaskDraft()?.text ?? '')
   const attachments = useAttachments()
   const [environmentId, setEnvironmentId] = useState(() => newTaskDraft()?.environmentId ?? '')
@@ -80,13 +80,6 @@ export default function NewTaskPage() {
     const timer = setTimeout(() => saveNewTaskDraft({ text: prompt, environmentId: environmentId || undefined, updatedAt: new Date().toISOString() }), 300)
     return () => clearTimeout(timer)
   }, [prompt, environmentId])
-  // Discarded from the sidebar: the box empties.
-  const discards = useDraftDiscards()
-  const [seenDiscards, setSeenDiscards] = useState(discards)
-  if (discards !== seenDiscards) {
-    setSeenDiscards(discards)
-    setPrompt('')
-  }
   // The task box's picks last for this browser tab; a new tab starts from the saved defaults (Settings → General).
   const [sandboxKey, setSandboxKey] = useTabState('new-task.sandbox', '')
   // A sandbox provider picked from the menu that has no key yet: its connect dialog.
