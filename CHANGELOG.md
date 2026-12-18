@@ -6,6 +6,11 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.15 - 2026-12-19
+
+- Onboarding's New environment opens the environment form, instead of coming straight back to onboarding.
+- Back from onboarding, the task box keeps your prompt with the cursor at its end.
+
 ## web 0.1.0-beta.14 - 2026-12-19
 
 - Support can now manage accounts: grant or remove the Self-host license, block, reset onboarding, or disconnect GitHub. Deleting an account removes everything in it, including its sandboxes and snapshots on the providers, saved work, and Lunal's access to GitHub.
