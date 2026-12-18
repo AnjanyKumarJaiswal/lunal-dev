@@ -348,7 +348,7 @@ function ThreadRow({ result, words }: { result: ThreadSearchResult; words: strin
   return (
     <>
       <span className="flex min-w-0 items-center gap-2.5">
-        <StatusIcon status={task.status} />
+        {task.status === 'RUNNING' && <StatusIcon status={task.status} />}
         <span className="min-w-0 truncate">
           <Highlighted text={task.title} words={words} />
         </span>
@@ -358,7 +358,7 @@ function ThreadRow({ result, words }: { result: ThreadSearchResult; words: strin
         </span>
       </span>
       {match && (
-        <span className={cx('truncate pl-[26px] text-[12.5px]', faint)}>
+        <span className={cx('truncate text-[12.5px]', faint)}>
           <span className={match.source === 'user' ? 'text-info' : 'text-success'}>{match.source === 'user' ? 'You:' : 'Agent:'}</span>{' '}
           <Highlighted text={match.snippet} words={words} />
         </span>
