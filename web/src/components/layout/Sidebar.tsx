@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { IconAdd, IconArchive, IconClose, IconBot, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
+import { IconAdd, IconArchive, IconClose, IconSearch, IconBot, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
 import Button, { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import Dialog from '@/components/ui/Dialog'
@@ -14,14 +14,15 @@ import { useTheme } from 'next-themes'
 import { COLOR_THEMES, setColorTheme, useColorTheme } from '@/lib/colorTheme'
 import StatusIcon from '@/components/layout/StatusIcon'
 import { ThreadMetaLine, useThreadMeta } from '@/components/layout/ThreadMeta'
-import { SearchThreadsButton } from '@/components/layout/CommandPalette'
+import { openCommandPalette, SearchThreadsButton } from '@/components/layout/CommandPalette'
+import Kbd from '@/components/ui/Kbd'
 import { useAuth } from '@/hooks/useAuth'
 import { useGetMe } from '@/hooks/useMe'
 import { useDeleteTask, useTasks, useUpdateTask, type TaskSummary } from '@/hooks/useTasks'
 import { apiErrorMessage } from '@/lib/apiError'
 import { useCommands } from '@/lib/shortcuts/dispatcher'
 import { discardNewTaskDraft, useNewTaskDraft, type NewTaskDraft } from '@/lib/newTaskDraft'
-import { useShortcutHint } from '@/lib/shortcuts/store'
+import { useKeys, useShortcutHint } from '@/lib/shortcuts/store'
 import { shortAge } from '@/lib/time'
 import { toast } from '@/lib/toast'
 import BetaTag from '@/components/shared/BetaTag'
@@ -95,6 +96,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
         <NavLink to="/sandboxes" className={navClass}>
           <IconCube /> Sandboxes
         </NavLink>
+        <SearchEverything />
       </nav>
 
       <div
@@ -182,6 +184,26 @@ function DraftRow({ draft }: { draft: NewTaskDraft }) {
         <IconClose className="size-3.5" />
       </IconButton>
     </li>
+  )
+}
+
+/** Under the pages: a search field that opens the command palette (it searches everything). */
+function SearchEverything() {
+  const keys = useKeys('commandPalette.open')[0]
+  return (
+    <button
+      type="button"
+      onClick={(event) => {
+        // Not a click on the list (which closes the phone drawer): the drawer closes as the palette opens.
+        event.stopPropagation()
+        openCommandPalette()
+      }}
+      className="mt-2 flex h-8 items-center gap-2 rounded-[6px] bg-wash px-2.5 text-[13.5px] text-fg-subtle shadow-[inset_0_0_0_var(--hairline)_var(--border)] transition-colors duration-150 hover:bg-wash-strong hover:text-fg-muted"
+    >
+      <IconSearch className="size-4 shrink-0" />
+      <span className="flex-1 text-left">Search</span>
+      {keys && <Kbd shortcut={keys} className="[&>span]:h-[18px] [&>span]:min-w-[18px] [&>span]:text-[11px]" />}
+    </button>
   )
 }
 
