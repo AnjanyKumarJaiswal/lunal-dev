@@ -18,6 +18,9 @@ export interface TaskSummary {
   agentCredentialId?: string
   /** Every agent key its chats use, each once. */
   agentCredentialIds?: string[]
+  /** Its sandbox's work branch and folder, once cloned. */
+  branch?: string | null
+  workPath?: string | null
   sandboxCredentialId?: string
   model?: string | null
   archived: boolean

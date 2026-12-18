@@ -56,7 +56,15 @@ const agentKeysOf = (task: Task & { chats?: { agentCredentialId: string | null }
   ...new Set([task.agentCredentialId, ...(task.chats ?? []).map((chat) => chat.agentCredentialId ?? task.agentCredentialId)]),
 ]
 
-export const toTaskSummary = (task: Task & { chats?: { agentCredentialId: string | null }[] }) => ({
+type SummarySandbox = { repos: unknown; repoPath: string | null } | null
+
+/** The work branch of a task's sandbox (its first repo's), for the sidebar's hover card. */
+const workBranchOf = (sandbox: SummarySandbox | undefined) => {
+  const repos = Array.isArray(sandbox?.repos) ? (sandbox.repos as { branch?: unknown }[]) : []
+  return typeof repos[0]?.branch === 'string' ? repos[0].branch : null
+}
+
+export const toTaskSummary = (task: Task & { chats?: { agentCredentialId: string | null }[]; sandbox?: SummarySandbox }) => ({
   id: task.id,
   title: task.title,
   naming: naming.has(task.id),
@@ -67,6 +75,9 @@ export const toTaskSummary = (task: Task & { chats?: { agentCredentialId: string
   agentCredentialId: task.agentCredentialId,
   /** All the agents its chats use: the sidebar shows each one's logo. */
   agentCredentialIds: agentKeysOf(task),
+  /** Its sandbox's work branch and folder, once cloned (the sidebar's hover card). */
+  branch: workBranchOf(task.sandbox),
+  workPath: task.sandbox?.repoPath ?? null,
   sandboxCredentialId: task.sandboxCredentialId,
   model: task.model,
   archived: task.archivedAt !== null,
@@ -132,7 +143,7 @@ export const toTaskDto = (task: TaskWithSandbox & { chats: TaskChat[]; messages:
 export const listTasks = async (userId: string, options: { archived: boolean; limit?: number }) => {
   const where = { userId, archivedAt: options.archived ? { not: null } : null }
   const orderBy = [{ pinnedAt: { sort: 'asc' as const, nulls: 'last' as const } }, { updatedAt: 'desc' as const }]
-  const include = { chats: { select: { agentCredentialId: true } } }
+  const include = { chats: { select: { agentCredentialId: true } }, sandbox: { select: { repos: true, repoPath: true } } }
   if (!options.limit) return prisma.task.findMany({ where, orderBy, include, take: 200 })
   const always = { OR: [{ pinnedAt: { not: null } }, { status: 'RUNNING' as const }] }
   const [kept, rest] = await Promise.all([

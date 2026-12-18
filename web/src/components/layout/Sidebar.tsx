@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { IconAdd, IconArchive, IconClose, IconSearch, IconBot, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
 import Button, { IconButton } from '@/components/ui/Button'
@@ -13,7 +13,7 @@ import { FaXTwitter } from 'react-icons/fa6'
 import { useTheme } from 'next-themes'
 import { COLOR_THEMES, setColorTheme, useColorTheme } from '@/lib/colorTheme'
 import StatusIcon from '@/components/layout/StatusIcon'
-import { ThreadMetaLine, useThreadMeta } from '@/components/layout/ThreadMeta'
+import { ThreadHoverCard, ThreadMetaLine, useThreadMeta } from '@/components/layout/ThreadMeta'
 import { openCommandPalette, SearchThreadsButton } from '@/components/layout/CommandPalette'
 import { useAuth } from '@/hooks/useAuth'
 import { useGetMe } from '@/hooks/useMe'
@@ -102,7 +102,9 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
       </nav>
 
       <div
-        className="mt-5 min-h-0 flex-1 overflow-y-auto px-2 pb-4 [mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)]"
+        // Marked once scrolled, so the fade under the sticky headings shows only when there's something above.
+        onScroll={(event) => (event.currentTarget.dataset.scrolled = String(event.currentTarget.scrollTop > 0))}
+        className="group/list mt-5 min-h-0 flex-1 overflow-y-auto px-2 pb-4 [mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)]"
         onClick={onNavigate}
       >
         {tasks.isLoading ? (
@@ -226,7 +228,7 @@ const THREADS_PAGE = 20
 function TaskGroup({ label, action, lead, tasks, empty }: { label: string; action?: ReactNode; lead?: ReactNode; tasks: TaskSummary[]; empty?: string }) {
   return (
     <section className="mb-4">
-      <h2 className="sticky top-0 z-10 flex items-center bg-sidebar px-2.5 pt-2 pb-1.5 text-[12.5px] font-semibold text-fg-muted after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-linear-to-b after:from-sidebar after:to-transparent after:content-['']">
+      <h2 className="sticky top-0 z-10 flex items-center bg-sidebar px-2.5 pt-2 pb-1.5 text-[12.5px] font-semibold text-fg-muted after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-linear-to-b after:from-sidebar after:to-transparent after:opacity-0 after:transition-opacity after:duration-150 after:content-[''] group-data-[scrolled=true]/list:after:opacity-100">
         {label}
         {action}
       </h2>
@@ -254,6 +256,9 @@ function TaskRow({ task }: { task: TaskSummary }) {
   const [renaming, setRenaming] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const meta = useThreadMeta(task)
+  const [hovered, setHovered] = useState<DOMRect | null>(null)
+  const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(hoverTimer.current), [])
   const running = task.status === 'RUNNING'
 
   const change = async (input: { title?: string; archived?: boolean; pinned?: boolean }, done?: string) => {
@@ -290,7 +295,24 @@ function TaskRow({ task }: { task: TaskSummary }) {
   )
 
   return (
-    <li className="group relative">
+    <li
+      className="group relative"
+      // Its details beside it, a moment after the pointer stays on it (not on touch screens, nor while its menu is open or it's renamed).
+      onMouseEnter={(event) => {
+        const row = event.currentTarget
+        clearTimeout(hoverTimer.current)
+        if (!window.matchMedia('(hover: hover)').matches) return
+        hoverTimer.current = setTimeout(() => setHovered(row.getBoundingClientRect()), 450)
+      }}
+      onMouseLeave={() => {
+        clearTimeout(hoverTimer.current)
+        setHovered(null)
+      }}
+      onMouseDown={() => {
+        clearTimeout(hoverTimer.current)
+        setHovered(null)
+      }}
+    >
       {renaming ? (
         <div className={cx(itemClass, 'h-8')}>
           <input
@@ -309,7 +331,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
           />
         </div>
       ) : (
-        <Link to={`/tasks/${task.id}`} title={meta.tooltip} className={cx(itemClass, 'min-h-8 flex-col items-stretch gap-0 py-1.5')}>
+        <Link to={`/tasks/${task.id}`} className={cx(itemClass, 'min-h-8 flex-col items-stretch gap-0 py-1.5')}>
           {/* The title (room on the right for the age); a spinner before it while it runs. */}
           <span className="flex min-w-0 items-center gap-2 pr-8 leading-[18px]">
             {running && <StatusIcon status={task.status} />}
@@ -372,6 +394,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
         </>
       )}
 
+      {hovered && !menuOpen && !renaming && <ThreadHoverCard task={task} meta={meta} anchor={hovered} />}
       <Dialog
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}

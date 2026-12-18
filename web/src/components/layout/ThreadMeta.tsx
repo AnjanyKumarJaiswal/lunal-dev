@@ -1,6 +1,7 @@
-import type { CSSProperties } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { FaGithub } from 'react-icons/fa'
-import { IconCube, IconLayers } from '@/icons'
+import { IconBranch, IconCube, IconFolder, IconLayers } from '@/icons'
 import AgentLogo from '@/components/agents/AgentLogo'
 import SandboxLogo, { hasSandboxLogo } from '@/components/providers/SandboxLogo'
 import { cx } from '@/components/ui/cx'
@@ -53,6 +54,7 @@ export function useThreadMeta(task: TaskSummary) {
     // Above the title: its environment, else its repo.
     place: environment?.name ?? (task.repoFullName || undefined),
     placeIsEnvironment: !!environment,
+    model,
     tooltip,
   }
 }
@@ -103,5 +105,52 @@ export function ThreadMetaLine({ meta, className, ringColor = 'var(--sidebar)' }
         )}
       </span>
     </span>
+  )
+}
+
+/**
+ * A thread's details, beside its row while it's hovered: the title, then where
+ * it runs (environment or repo), its sandbox, work branch and folder, and its
+ * agents with the model. In the app's popover look.
+ */
+export function ThreadHoverCard({ task, meta, anchor }: { task: TaskSummary; meta: ThreadMeta; anchor: DOMRect }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [top, setTop] = useState(anchor.top)
+  // Level with the row, kept on screen.
+  useLayoutEffect(() => {
+    const height = ref.current?.offsetHeight ?? 0
+    setTop(Math.max(8, Math.min(anchor.top - 6, window.innerHeight - height - 8)))
+  }, [anchor])
+  const line = (key: string, icon: ReactNode, text: ReactNode, mono = false) => (
+    <div key={key} className="flex min-w-0 items-center gap-2.5">
+      <span className="flex size-4 shrink-0 items-center justify-center text-fg-subtle">{icon}</span>
+      <span className={cx('min-w-0 truncate', mono && 'font-mono text-[12px]')}>{text}</span>
+    </div>
+  )
+  const lines = [
+    meta.place && line('place', meta.placeIsEnvironment ? <IconLayers className="size-3.5" /> : <FaGithub className="size-3.5" />, meta.place),
+    meta.sandboxName &&
+      line(
+        'sandbox',
+        meta.sandboxId && hasSandboxLogo(meta.sandboxId) ? <SandboxLogo provider={meta.sandboxId} className="size-3.5" /> : <IconCube className="size-3.5" />,
+        meta.sandboxName,
+      ),
+    task.branch && line('branch', <IconBranch className="size-3.5" />, task.branch, true),
+    task.workPath && line('folder', <IconFolder className="size-3.5" />, task.workPath, true),
+    ...meta.agents.map((agent, index) =>
+      line(`agent:${agent.id}`, <AgentLogo agent={agent.id} name={agent.name} className="size-3.5" />, index === 0 && meta.model ? `${agent.name} · ${meta.model}` : agent.name),
+    ),
+  ].filter(Boolean)
+  return createPortal(
+    <div
+      ref={ref}
+      role="tooltip"
+      style={{ top, left: anchor.right + 8 }}
+      className="pointer-events-none fixed z-[70] w-max max-w-80 rounded-[12px] bg-surface p-3 text-[13px] text-fg-muted shadow-popover"
+    >
+      <p className="mb-2 line-clamp-2 text-[13.5px] leading-5 font-medium text-foreground">{task.title}</p>
+      <div className="flex flex-col gap-1.5">{lines}</div>
+    </div>,
+    document.body,
   )
 }
