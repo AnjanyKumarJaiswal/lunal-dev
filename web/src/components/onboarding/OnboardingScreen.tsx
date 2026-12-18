@@ -162,14 +162,18 @@ export default function OnboardingScreen({
           aria-modal="true"
           aria-labelledby={titleId}
           // Like the task box: the white card in a dark tray, everything on the card.
-          className="w-full max-w-[560px] rounded-[16px] bg-tray p-1 shadow-popover outline-none"
+          className="relative w-full max-w-[560px] rounded-[16px] bg-tray p-1 shadow-popover outline-none"
           initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.97 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.26, ease: EASE }}
         >
+          {/* Close, just above the card's top right corner. */}
+          <IconButton label="Close" size="sm" onClick={onClose} className="absolute right-0 bottom-full mb-2 bg-surface shadow-card">
+            <IconClose />
+          </IconButton>
           <div className="flex flex-col rounded-2xl bg-surface shadow-card">
-          {/* Progress: one segment per step, then the ×. */}
-          <div className="flex items-center gap-3 pt-3 pr-3 pl-5">
+          {/* Progress: one segment per step. */}
+          <div className="flex items-center px-5 pt-5">
             <div className="flex flex-1 gap-1" aria-hidden>
               {STEPS.map((id, i) => (
                 <span key={id} className="h-1 flex-1 overflow-hidden rounded-full bg-wash-strong">
@@ -182,9 +186,6 @@ export default function OnboardingScreen({
                 </span>
               ))}
             </div>
-            <IconButton label="Close" size="sm" onClick={onClose} className="shrink-0">
-              <IconClose />
-            </IconButton>
           </div>
 
           {/* One height for every step, so the card never changes size; a longer step scrolls inside it. */}
