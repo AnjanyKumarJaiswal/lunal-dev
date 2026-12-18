@@ -114,6 +114,15 @@ export default function Composer({
 
   const syncCaret = () => setCaret(ref.current?.selectionStart ?? 0)
 
+  // Focused on arrival with the caret after any text already there (a kept draft), not before it.
+  useEffect(() => {
+    const box = ref.current
+    if (!autoFocus || !box) return
+    box.focus()
+    box.setSelectionRange(box.value.length, box.value.length)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it arrives or becomes usable
+  }, [autoFocus])
+
   const pickFiles = (input: HTMLInputElement) => {
     if (input.files?.length) attachments?.add([...input.files])
     input.value = ''
@@ -173,7 +182,6 @@ export default function Composer({
         ref={ref}
         rows={minRows}
         value={value}
-        autoFocus={autoFocus}
         disabled={disabled}
         placeholder={shownPlaceholder}
         aria-label="Message"
