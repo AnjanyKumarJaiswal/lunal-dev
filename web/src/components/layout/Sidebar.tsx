@@ -337,9 +337,11 @@ function TaskRow({ task }: { task: TaskSummary }) {
                 </span>
               </>
             )}
-            {/* A spinner while it runs. */}
-            {running ? <StatusIcon status={task.status} /> : <span />}
-            <span className="truncate leading-5">{task.title}</span>
+            {/* The title starts at the row's edge (no icon column); a spinner before it while it runs. */}
+            <span className="col-span-2 flex min-w-0 items-center gap-2 leading-5">
+              {running && <StatusIcon status={task.status} />}
+              <span className="truncate">{task.title}</span>
+            </span>
             {(meta.sandboxName || meta.agentName) && (
               <>
                 <span className="flex justify-center" title={meta.sandboxName}>
@@ -351,12 +353,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
                 </span>
                 {/* The agent, right of the sandbox's logo. */}
                 <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] leading-[18px] text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
-                  {meta.agentName && (
-                    <>
-                      <AgentLogo agent={meta.agentId} name={meta.agentName} className="size-3.5" />
-                      <span className="truncate">{meta.agentName}</span>
-                    </>
-                  )}
+                  {meta.agentName && <AgentLogo agent={meta.agentId} name={meta.agentName} className="size-3.5" />}
                 </span>
               </>
             )}
