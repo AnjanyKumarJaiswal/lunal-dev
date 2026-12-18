@@ -332,7 +332,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
           />
         </div>
       ) : (
-        <Link to={`/tasks/${task.id}`} title={meta.tooltip} className={cx(itemClass, 'min-h-8 flex-col items-stretch gap-0.5 py-1.5')}>
+        <Link to={`/tasks/${task.id}`} title={meta.tooltip} className={cx(itemClass, 'min-h-8 flex-col items-stretch gap-0 py-1.5')}>
           {/* The title (room on the right for the age); a spinner before it while it runs. */}
           <span className="flex min-w-0 items-center gap-2 pr-8 leading-5">
             {running && <StatusIcon status={task.status} />}
@@ -342,8 +342,8 @@ function TaskRow({ task }: { task: TaskSummary }) {
           {(meta.place || meta.sandboxName || meta.agents.length > 0) && (
             <span className="flex min-w-0 items-center gap-2">
               {meta.place && (
-                <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[12.5px] leading-[18px] font-medium text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
-                  {meta.placeIsEnvironment ? <IconLayers className="size-3.5 shrink-0" /> : <FaGithub className="size-3.5 shrink-0" />}
+                <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px] leading-[18px] font-medium text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
+                  {meta.placeIsEnvironment ? <IconLayers className="size-[15px] shrink-0" /> : <FaGithub className="size-[15px] shrink-0" />}
                   <span className="truncate">{meta.place}</span>
                 </span>
               )}
