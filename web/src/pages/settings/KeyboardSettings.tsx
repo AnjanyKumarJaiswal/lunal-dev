@@ -295,19 +295,17 @@ function CommandRow({
     <div className="px-4" data-command={id}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4">
         <div className="min-w-0 flex-1 basis-48">
-          <h3 className="flex items-center gap-2 text-sm font-medium tracking-[-0.01em]">
-            {info.label}
-            {custom && <span className="inline-flex h-5 items-center rounded-full bg-brand/10 px-2 text-[11px] font-medium text-brand">Changed</span>}
-          </h3>
-          {/* Where its keys work (soft chips, no tray), then when, in muted words. */}
-          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[13px] leading-5 text-fg-muted">
+          {/* The name, then where its keys work as soft chips beside it (no tray); when, in muted words, below. */}
+          <h3 className="flex flex-wrap items-center gap-1.5 text-sm font-medium tracking-[-0.01em]">
+            <span className="mr-0.5">{info.label}</span>
             {areaBadges(id).map((label) => (
-              <span key={label} className="inline-flex h-5 items-center rounded-full bg-wash px-2 text-[11px] font-medium text-fg-muted">
+              <span key={label} className="inline-flex h-5 items-center rounded-full bg-wash px-2 text-[11px] font-medium tracking-normal text-fg-muted">
                 {label}
               </span>
             ))}
-            {whenText(id) && <span>{whenText(id)}</span>}
-          </p>
+            {custom && <span className="inline-flex h-5 items-center rounded-full bg-brand/10 px-2 text-[11px] font-medium tracking-normal text-brand">Changed</span>}
+          </h3>
+          {whenText(id) && <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">{whenText(id)}</p>}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           {keys.map((key, index) =>
