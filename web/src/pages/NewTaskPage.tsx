@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useRepoBranches } from '@/hooks/useGithub'
 import { FaApple, FaLinux, FaWindows } from 'react-icons/fa'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { IconAdd, IconBranch, IconCheck, IconLayers, IconLock, IconPlug, IconSettings } from '@/icons'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { IconAdd, IconBranch, IconLayers, IconLock, IconSettings } from '@/icons'
 import AgentMenu from '@/components/tasks/AgentMenu'
 import ConnectProviderDialog from '@/components/providers/ConnectProviderDialog'
 import SandboxLogo from '@/components/providers/SandboxLogo'
@@ -11,8 +11,6 @@ import UsageButton from '@/components/agents/UsageButton'
 import NestedMenu from '@/components/tasks/NestedMenu'
 import Composer from '@/components/tasks/Composer'
 import { useAttachments } from '@/components/tasks/Attachments'
-import { EmptyState } from '@/components/ui/Card'
-import { buttonClass } from '@/components/ui/classes'
 import { useEnvironments } from '@/hooks/useEnvironments'
 import { useBackgroundImage, useSettings } from '@/hooks/useSettings'
 import { useGithubStatus } from '@/hooks/useGithub'
@@ -39,8 +37,9 @@ import DotField from '@/components/ui/DotField'
 import { useBackground } from '@/lib/background'
 import { useAccessMode } from '@/lib/accessMode'
 import { useHarnesses } from '@/hooks/useHarnesses'
+import { useGetMe } from '@/hooks/useMe'
 
-/** `backdrop`: shown behind onboarding: always the box (never the setup cards), and nothing in it can be used. */
+/** `backdrop`: shown behind onboarding, where nothing in it can be used. */
 export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }) {
   const navigate = useNavigate()
   // Back from a task that couldn't be started: its prompt, to try again.
@@ -137,8 +136,18 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
     { label: 'Add a sandbox provider', done: sandboxKeys.length > 0 },
   ]
   const missing = setup.filter((item) => !item.done)
+  // Onboarding not finished, or something it sets up missing since: typing (or sending) opens it, over this page.
+  const { data: me } = useGetMe()
+  const needsOnboarding = !backdrop && !loading && (!me?.onboardedAt || missing.length > 0 || !environments.data?.length)
+  const changePrompt = (text: string) => {
+    setPrompt(text)
+    if (!needsOnboarding) return
+    saveNewTaskDraft({ text, environmentId: environmentId || undefined, updatedAt: new Date().toISOString() })
+    navigate('/onboarding')
+  }
 
   const submit = async () => {
+    if (needsOnboarding) return navigate('/onboarding')
     if (!environment) return
     if (needsPlan) return setPlanOpen(true)
     const files = await attachments.take()
@@ -201,50 +210,9 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
       <PlanDialog open={planOpen} onClose={() => setPlanOpen(false)} />
       <div className="relative z-10 w-full max-w-2xl" inert={backdrop} aria-hidden={backdrop || undefined}>
         <h1 className="sr-only">New task</h1>
-        {/* No loader: the box shows at once and its menus fill in as the data arrives. The setup
-            cards below replace it only once the data says something is missing. */}
-        {!backdrop && !loading && missing.length > 0 ? (
-          <Card>
-            <div className="flex flex-col items-center rounded-2xl bg-surface px-6 py-9 text-center shadow-card">
-              <span className="grid size-11 place-items-center rounded-xl bg-wash text-fg-muted [&>svg]:size-5">
-                <IconPlug />
-              </span>
-              <h2 className="mt-4 text-[15px] font-semibold tracking-[-0.01em]">Almost ready</h2>
-              <p className="mt-1 text-[13px] text-fg-muted">A few things to connect before your first task.</p>
-              <ul className="mt-5 flex w-full max-w-64 flex-col gap-2.5 text-left">
-                {setup.map((item) => (
-                  <li key={item.label} className="flex items-center gap-2.5 text-[13.5px]">
-                    {item.done ? (
-                      <span className="grid size-5 shrink-0 place-items-center rounded-full bg-success-soft text-success">
-                        <IconCheck className="size-3" />
-                      </span>
-                    ) : (
-                      <span className="size-5 shrink-0 rounded-full shadow-[inset_0_0_0_1.5px_var(--border-strong)]" />
-                    )}
-                    <span className={item.done ? 'text-fg-subtle' : 'font-medium'}>{item.label}</span>
-                  </li>
-                ))}
-              </ul>
-              <Link to="/onboarding" className={buttonClass({ variant: 'primary', size: 'sm', className: 'mt-6' })}>
-                Finish setup
-              </Link>
-            </div>
-          </Card>
-        ) : !backdrop && !loading && !environment ? (
-          <Card>
-            <EmptyState
-              className="rounded-2xl bg-surface py-10 shadow-card"
-              icon={<IconLayers />}
-              title="Set up an environment"
-              description="Pick a repo and, if it needs one, a setup script. Tasks start from it with everything installed."
-            >
-              <Link to="/environments/new" className={buttonClass({ variant: 'primary', size: 'sm' })}>
-                <IconAdd /> New environment
-              </Link>
-            </EmptyState>
-          </Card>
-        ) : (
-          <>
+        {/* No loader: the box shows at once and its menus fill in as the data arrives. It's always
+            the box: with setup missing, typing in it opens onboarding. */}
+        <>
             {/* Above the box, on the page (not on its tray), at the left: which environment (repos) the task runs in. */}
             <div className="mb-1.5 flex items-center gap-1 px-1">
               {/* Blurred behind it, so it reads over the dots or a picture. */}
@@ -282,7 +250,7 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
             </div>
             <Composer
               value={prompt}
-              onChange={setPrompt}
+              onChange={changePrompt}
               onSubmit={submit}
               autoFocus={!backdrop}
               minRows={3}
@@ -405,15 +373,10 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
                 </>
               }
             />
-          </>
-        )}
+        </>
       </div>
     </div>
   )
-}
-
-function Card({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-[16px] bg-tray p-1">{children}</div>
 }
 
 
