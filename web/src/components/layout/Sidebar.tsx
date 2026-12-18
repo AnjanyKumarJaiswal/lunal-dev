@@ -246,7 +246,16 @@ function useThreadMeta(task: TaskSummary) {
   ]
     .filter(Boolean)
     .join('\n')
-  return { agentId: agentKey?.provider, agentName, sandboxId: sandboxKey?.provider, tooltip }
+  return {
+    agentId: agentKey?.provider,
+    agentName,
+    sandboxId: sandboxKey?.provider,
+    sandboxName,
+    sandboxAccount: sandboxKey?.label,
+    // Above the title: its environment, else its repo.
+    place: environment?.name ?? (task.repoFullName || undefined),
+    tooltip,
+  }
 }
 
 function TaskRow({ task }: { task: TaskSummary }) {
@@ -289,7 +298,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
   }
 
   const itemClass = cx(
-    'flex h-8 items-center gap-2 rounded-[6px] px-2.5 text-[13.5px] transition-colors duration-150',
+    'flex items-center gap-2 rounded-[6px] px-2.5 text-[13.5px] transition-colors duration-150',
     // Active shows in the color only: a bolder title would be wider and shift.
     active || menuOpen ? 'bg-wash-strong text-foreground' : 'text-fg-muted group-hover:bg-wash group-hover:text-foreground',
   )
@@ -297,7 +306,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
   return (
     <li className="group relative">
       {renaming ? (
-        <div className={itemClass}>
+        <div className={cx(itemClass, 'h-8')}>
           <input
             autoFocus
             defaultValue={task.title}
@@ -314,7 +323,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
           />
         </div>
       ) : (
-        <Link to={`/tasks/${task.id}`} title={meta.tooltip} className={cx(itemClass, 'pr-9')}>
+        <Link to={`/tasks/${task.id}`} title={meta.tooltip} className={cx(itemClass, 'min-h-8 py-1.5 pr-9')}>
           {/* The agent it runs with; a spinner instead while it runs. */}
           {running ? (
             <StatusIcon status={task.status} />
@@ -323,13 +332,24 @@ function TaskRow({ task }: { task: TaskSummary }) {
               <AgentLogo agent={meta.agentId} name={meta.agentName} className="size-3.5" />
             </span>
           )}
-          <span className="min-w-0 flex-1 truncate">{task.title}</span>
-          {/* Where it runs: the sandbox provider. */}
-          {meta.sandboxId && hasSandboxLogo(meta.sandboxId) && (
-            <span className="flex shrink-0 opacity-45 grayscale transition-[opacity,filter] duration-150 group-hover:opacity-90 group-hover:grayscale-0">
-              <SandboxLogo provider={meta.sandboxId} className="size-3" />
-            </span>
-          )}
+          {/* Stacked: its environment, its title, then the sandbox it runs in. */}
+          <span className="flex min-w-0 flex-1 flex-col">
+            {meta.place && <span className="truncate text-[11.5px] leading-4 text-fg-faint">{meta.place}</span>}
+            <span className="truncate leading-5">{task.title}</span>
+            {meta.sandboxName && (
+              <span className="flex min-w-0 items-center gap-1 text-[11.5px] leading-4 text-fg-faint">
+                {meta.sandboxId && hasSandboxLogo(meta.sandboxId) && (
+                  <span className="flex shrink-0 opacity-70 grayscale transition-[opacity,filter] duration-150 group-hover:opacity-100 group-hover:grayscale-0">
+                    <SandboxLogo provider={meta.sandboxId} className="size-3" />
+                  </span>
+                )}
+                <span className="truncate">
+                  {meta.sandboxName}
+                  {meta.sandboxAccount && meta.sandboxAccount !== meta.sandboxName && ` · ${meta.sandboxAccount}`}
+                </span>
+              </span>
+            )}
+          </span>
         </Link>
       )}
 
