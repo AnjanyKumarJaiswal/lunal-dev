@@ -53,6 +53,11 @@ model User {
   selfHostLicensedAt         DateTime?
   /// The Polar order that bought it, so a refund of that order takes it back.
   selfHostOrderId            String?   @unique
+  /// Where they last signed in from, as Clerk resolves it from the session's IP (the IP itself isn't kept): country and city names ("India", "Faridabad").
+  country                    String?
+  city                       String?
+  /// When that was last read from Clerk (about once a day as they use the app).
+  locationAt                 DateTime?
   /// Clerk's updated_at of the version stored here. Older writes are dropped.
   clerkUpdatedAt             DateTime
   createdAt                  DateTime  @default(now())

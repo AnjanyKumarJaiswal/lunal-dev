@@ -71,6 +71,7 @@ adminRoutes.get('/stats/overview', async (_req, res) => {
     activeUsers7d,
     keysByProvider,
     liveByProvider,
+    byCountry,
   ] = await Promise.all([
     prisma.user.count(),
     prisma.user.count({ where: since(1) }),
@@ -96,6 +97,7 @@ adminRoutes.get('/stats/overview', async (_req, res) => {
       WHERE m."role" = 'USER' AND m."createdAt" >= ${new Date(now - 7 * DAY)}`,
     prisma.providerCredential.groupBy({ by: ['kind', 'provider'], _count: { _all: true } }),
     prisma.sandbox.groupBy({ by: ['provider'], where: { status: { in: ['STARTING', 'RUNNING'] } }, _count: { _all: true } }),
+    prisma.user.groupBy({ by: ['country'], where: { country: { not: null } }, _count: { _all: true } }),
   ])
   const keys = (kind: 'SANDBOX' | 'AGENT') =>
     keysByProvider
@@ -125,6 +127,8 @@ adminRoutes.get('/stats/overview', async (_req, res) => {
       avgRunMs7d: Math.round(runTime7d._avg.durationMs ?? 0),
     },
     byDay: { users: usersByDay, tasks: tasksByDay, runs: runsByDay },
+    /** Where people sign in from, most first. */
+    countries: byCountry.map((row) => ({ country: row.country!, count: row._count._all })).sort((a, b) => b.count - a.count),
     providers: {
       sandboxKeys: keys('SANDBOX'),
       agentKeys: keys('AGENT'),
@@ -146,6 +150,8 @@ adminRoutes.get('/users', async (req, res) => {
             { email: { contains: q, mode: 'insensitive' } },
             { firstName: { contains: q, mode: 'insensitive' } },
             { lastName: { contains: q, mode: 'insensitive' } },
+            { city: { contains: q, mode: 'insensitive' } },
+            { country: { contains: q, mode: 'insensitive' } },
           ],
         }
       : {}),
@@ -179,6 +185,8 @@ adminRoutes.get('/users', async (req, res) => {
         selfHostLicensedAt: true,
         selfHostOrderId: true,
         polarCustomerId: true,
+        country: true,
+        city: true,
         github: { select: { login: true } },
         _count: { select: { tasks: true, credentials: true, sandboxes: true } },
       },

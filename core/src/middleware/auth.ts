@@ -2,7 +2,7 @@ import { getAuth } from '@clerk/express'
 import type { NextFunction, Request, Response } from 'express'
 import type { Role, User } from '../generated/prisma/client.js'
 import { forbidden, unauthorized } from '../lib/http-error.js'
-import { getOrProvisionUser } from '../services/user-service.js'
+import { getOrProvisionUser, refreshLocation } from '../services/user-service.js'
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -30,6 +30,8 @@ export const requireAuth = async (req: Request, _res: Response, next: NextFuncti
 
   req.user = user
   req.sessionId = auth.sessionId
+  // Where they're signing in from, for the admin dashboard (about once a day).
+  refreshLocation(user, auth.sessionId)
   next()
 }
 

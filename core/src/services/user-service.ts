@@ -82,3 +82,27 @@ export const getOrProvisionUser = async (clerkId: string): Promise<User | null> 
   const user = await prisma.user.findUnique({ where: { clerkId } })
   return user ?? syncUserFromClerk(clerkId)
 }
+
+/** Location reads in flight, by user, and how often one is read again. */
+const locationReads = new Set<string>()
+const LOCATION_FRESH_MS = 24 * 60 * 60_000
+
+/**
+ * Notes where a user is signing in from (country and city, as Clerk resolves
+ * them from the session's IP), about once a day, in the background. For the
+ * admin dashboard. Never throws.
+ */
+export const refreshLocation = (user: User, sessionId: string | null | undefined) => {
+  if (!sessionId || locationReads.has(user.id)) return
+  if (user.locationAt && Date.now() - user.locationAt.getTime() < LOCATION_FRESH_MS) return
+  locationReads.add(user.id)
+  void (async () => {
+    const activity = (await clerk.sessions.getSession(sessionId)).latestActivity
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { country: activity?.country || user.country, city: activity?.city || user.city, locationAt: new Date() },
+    })
+  })()
+    .catch(() => {})
+    .finally(() => locationReads.delete(user.id))
+}
