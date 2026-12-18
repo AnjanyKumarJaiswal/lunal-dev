@@ -57,6 +57,8 @@ export const toTaskSummary = (task: Task) => ({
   naming: naming.has(task.id),
   status: task.status,
   repoFullName: task.repoFullName,
+  /** Where it runs: what "New task here" starts from. */
+  environmentId: task.environmentId,
   archived: task.archivedAt !== null,
   pinned: task.pinnedAt !== null,
   createdAt: task.createdAt,
@@ -582,7 +584,9 @@ const getWorkReady = async (userId: string, task: Task, sandbox: Sandbox, phase:
   await prisma.taskChat.updateMany({ where: { taskId: task.id }, data: { agentSessionId: null } })
   const repos = taskRepos(task)
   await phase(repos.length === 1 ? `Cloning ${repos[0]!.fullName}` : `Cloning ${repos.length} repositories`)
-  return prepareRepos(userId, sandbox.id, repos)
+  // The work branch is named from what the task was first asked.
+  const first = await prisma.taskMessage.findFirst({ where: { taskId: task.id, role: 'USER' }, orderBy: { createdAt: 'asc' }, select: { content: true } })
+  return prepareRepos(userId, sandbox.id, repos, first?.content)
 }
 
 /**

@@ -24,6 +24,8 @@ export interface Settings {
   uploadsEnabled: boolean
   /** Keyboard shortcuts changed from their defaults: command id → its keys (none: an empty list). */
   keybindings: Record<string, string[]>
+  /** What new work branches start with, before words from the task's first message ("" = nothing). */
+  branchPrefix: string
 }
 
 const SETTINGS_KEY = ['settings'] as const
@@ -38,7 +40,7 @@ export const useUpdateSettings = () => {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (
-      input: Partial<Pick<Settings, 'sandboxIdleMinutes' | 'sandboxDeleteDays' | 'keybindings'>> & { defaults?: Partial<Settings['defaults']> },
+      input: Partial<Pick<Settings, 'sandboxIdleMinutes' | 'sandboxDeleteDays' | 'keybindings' | 'branchPrefix'>> & { defaults?: Partial<Settings['defaults']> },
     ) =>
       (await api.patch('/settings', input)).data.data as Settings,
     // Shown at once, put back if the server refuses.

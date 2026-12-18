@@ -26,6 +26,7 @@ import {
 } from '@/hooks/useProviders'
 import { newTaskId, useCreateTask } from '@/hooks/useTasks'
 import { useTabState } from '@/hooks/useTabState'
+import { newTaskDraft, saveNewTaskDraft, useDraftDiscards } from '@/lib/newTaskDraft'
 import { apiErrorCode, apiErrorMessage } from '@/lib/apiError'
 import PlanDialog from '@/components/billing/PlanDialog'
 import { useBilling } from '@/hooks/useBilling'
@@ -68,9 +69,27 @@ export default function NewTaskPage() {
     if (checkedOut && billing.data?.licensed) toast.success('You’re on the Self-host plan', { description: 'Start your first task.' })
   }, [checkedOut, billing.data?.licensed])
 
-  const [prompt, setPrompt] = useState(returned?.prompt ?? '')
+  // The unsent message comes back (Unsent draft in the sidebar), with the environment it was for.
+  const [prompt, setPrompt] = useState(() => returned?.prompt ?? newTaskDraft()?.text ?? '')
   const attachments = useAttachments()
-  const [environmentId, setEnvironmentId] = useState('')
+  const [environmentId, setEnvironmentId] = useState(() => params.get('environment') ?? newTaskDraft()?.environmentId ?? '')
+  // "New task here" from a task's menu, while this page is already open.
+  const askedEnvironment = params.get('environment')
+  useEffect(() => {
+    if (askedEnvironment) setEnvironmentId(askedEnvironment)
+  }, [askedEnvironment])
+  // Kept as it's typed (a moment after), until it's sent.
+  useEffect(() => {
+    const timer = setTimeout(() => saveNewTaskDraft({ text: prompt, environmentId: environmentId || undefined, updatedAt: new Date().toISOString() }), 300)
+    return () => clearTimeout(timer)
+  }, [prompt, environmentId])
+  // Discarded from the sidebar: the box empties.
+  const discards = useDraftDiscards()
+  const [seenDiscards, setSeenDiscards] = useState(discards)
+  if (discards !== seenDiscards) {
+    setSeenDiscards(discards)
+    setPrompt('')
+  }
   // The task box's picks last for this browser tab; a new tab starts from the saved defaults (Settings → General).
   const [sandboxKey, setSandboxKey] = useTabState('new-task.sandbox', '')
   // A sandbox provider picked from the menu that has no key yet: its connect dialog.
@@ -126,6 +145,8 @@ export default function NewTaskPage() {
     const files = await attachments.take()
     const id = newTaskId()
     const text = prompt.trim()
+    // Sent: no longer a draft. (If the server refuses, the page comes back with it, and it's kept again.)
+    saveNewTaskDraft(null)
     // The task's page opens at once with the prompt and a "Starting" reply; the server catches up behind it.
     const saving = create.mutateAsync({
       id,

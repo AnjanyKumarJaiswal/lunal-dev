@@ -1,5 +1,5 @@
 import { SettingsFrame } from '@/components/settings/SettingsFrame'
-import { TaskDefaults } from '@/components/settings/settingsParts'
+import { BranchSettings, TaskDefaults } from '@/components/settings/settingsParts'
 import { EmptyState } from '@/components/ui/Card'
 import { Loading } from '@/components/ui/Spinner'
 import { useSettings } from '@/hooks/useSettings'
@@ -13,7 +13,10 @@ export default function GeneralSettings() {
       ) : settings.isError || !settings.data ? (
         <EmptyState title="Couldn't load settings" description="Refresh the page to try again." />
       ) : (
-        <TaskDefaults settings={settings.data} />
+        <>
+          <TaskDefaults settings={settings.data} />
+          <BranchSettings settings={settings.data} />
+        </>
       )}
     </SettingsFrame>
   )

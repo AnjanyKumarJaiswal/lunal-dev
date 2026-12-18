@@ -253,6 +253,55 @@ export function TaskDefaults({ settings }: { settings: Settings }) {
   )
 }
 
+/** How work branches are named: a prefix, then words from the task's first message. */
+export function BranchSettings({ settings }: { settings: Settings }) {
+  const update = useUpdateSettings()
+  const [prefix, setPrefix] = useState(settings.branchPrefix)
+  useEffect(() => setPrefix(settings.branchPrefix), [settings.branchPrefix])
+  const trimmed = prefix.trim()
+  const shown = trimmed && !/[/_-]$/.test(trimmed) ? `${trimmed}/` : trimmed
+
+  const save = () => {
+    if (trimmed === settings.branchPrefix || update.isPending) return setPrefix(settings.branchPrefix)
+    update.mutate(
+      { branchPrefix: trimmed },
+      {
+        onSuccess: () => toast.success('Branch prefix saved'),
+        onError: (error) => {
+          setPrefix(settings.branchPrefix)
+          toast.error("Couldn't save", { description: apiErrorMessage(error) })
+        },
+      },
+    )
+  }
+
+  return (
+    <SettingsSection id="branches" title="Branches" description="Each task works on its own branch, named from your first message.">
+      <div className={rowsClass}>
+        <div className="flex items-center gap-4 py-4">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-medium tracking-[-0.01em]">Branch prefix</h3>
+            <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">
+              Before the name, as in <code className="font-mono text-[12.5px] text-foreground">{shown}add-search-a1b2c3</code>. Leave it empty for none.
+            </p>
+          </div>
+          <input
+            value={prefix}
+            maxLength={40}
+            spellCheck={false}
+            placeholder="No prefix"
+            aria-label="Branch prefix"
+            onChange={(event) => setPrefix(event.target.value)}
+            onBlur={save}
+            onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
+            className={fieldClass('sm', 'w-36 font-mono text-[12.5px]')}
+          />
+        </div>
+      </div>
+    </SettingsSection>
+  )
+}
+
 export function DurationSetting({ settings, setting, unit, presets, title, description, saved }: DurationSettingProps) {
   const update = useUpdateSettings()
   const current = settings[setting]

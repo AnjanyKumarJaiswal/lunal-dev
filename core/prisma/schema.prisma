@@ -45,6 +45,8 @@ model User {
   backgroundImage            String?
   /// Keyboard shortcuts changed from their defaults: command id → its keys (an empty list = none). Null = all defaults.
   keybindings                Json?
+  /// What new work branches start with, before a name from the task's first message ("lunal/add-search-ab12cd"). Null = "lunal/"; "" = none.
+  branchPrefix               String?
   /// Polar's customer for this user (checkout sets its external id to the user's id).
   polarCustomerId            String?   @unique
   /// When the Self-host license was bought. Null = not bought, or refunded. Starting tasks needs it.

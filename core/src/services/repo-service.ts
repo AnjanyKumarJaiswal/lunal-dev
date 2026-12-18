@@ -66,14 +66,43 @@ const repoFolders = (fullNames: string[]) => {
 /** Where the work happens: the one clone, or the folder holding several. */
 const workPath = (paths: string[]) => (paths.length === 1 ? paths[0]! : posix.dirname(paths[0]!))
 
+/** Work branches start with this when the user hasn't set their own prefix. */
+export const DEFAULT_BRANCH_PREFIX = 'lunal/'
+
+/** A few words of the task's first message, for its branch: "Add search to the sidebar" → "add-search-to-the-sidebar". */
+export const branchWords = (text: string) => {
+  const words = (text.split('\n')[0] ?? '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .match(/[a-z0-9]+/g)
+  let name = ''
+  for (const word of words ?? []) {
+    if ((name + '-' + word).length > 40) break
+    name = name ? `${name}-${word}` : word
+  }
+  return name
+}
+
+/** The work branch: the prefix, words from the first message, and a bit of the sandbox's id (one per sandbox). */
+export const workBranchName = (prefix: string | null, message: string | undefined, sandboxId: string) => {
+  const id = sandboxId.slice(-6).toLowerCase()
+  const words = message ? branchWords(message) : ''
+  // "t3" and "t3/" both give "t3/…"; a prefix ending in "-" or "_" runs on.
+  const start = prefix ?? DEFAULT_BRANCH_PREFIX
+  const named = `${start && !/[/_-]$/.test(start) ? `${start}/` : start}${words ? `${words}-` : ''}${id}`
+  return BRANCH_PATTERN.test(named) ? named : `${DEFAULT_BRANCH_PREFIX}${sandboxId.slice(-10)}`
+}
+
 /**
  * Gets each repo into the sandbox on a fresh work branch from its base: a
  * clone, or where one is there already, the latest base checked out over it.
  * Records the repos on the sandbox.
  */
-export const prepareRepos = async (userId: string, sandboxId: string, repos: RepoRef[]) => {
+export const prepareRepos = async (userId: string, sandboxId: string, repos: RepoRef[], firstMessage?: string) => {
   const sandbox = await getSandbox(userId, sandboxId)
-  const workBranch = `lunal/${sandbox.id.slice(-10)}`
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { branchPrefix: true } })
+  const workBranch = workBranchName(user?.branchPrefix ?? null, firstMessage, sandbox.id)
   const folders = repoFolders(repos.map((repo) => repo.fullName))
   const prepared: SandboxRepo[] = []
 

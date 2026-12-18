@@ -8,6 +8,8 @@ import { deleteObject, getObject, putObject, r2Enabled } from '../lib/r2.js'
 import { requireAuth } from '../middleware/auth.js'
 import { getCredential } from '../services/credential-service.js'
 import { MACHINE_SIZES } from '../sandbox/types.js'
+import { BRANCH_PATTERN } from '../services/github-service.js'
+import { DEFAULT_BRANCH_PREFIX } from '../services/repo-service.js'
 import { SETTING_LIMITS, updateSandboxSettings } from '../services/sandbox-service.js'
 
 export const settingsRouter = Router()
@@ -25,6 +27,7 @@ const toSettingsDto = (
     | 'defaultSize'
     | 'backgroundImage'
     | 'keybindings'
+    | 'branchPrefix'
   >,
 ) => ({
   sandboxIdleMinutes: user.sandboxIdleMinutes,
@@ -47,7 +50,16 @@ const toSettingsDto = (
   snapshotsEnabled: r2Enabled,
   /** Keyboard shortcuts changed from their defaults: command id → its keys. The web app owns the commands. */
   keybindings: readKeybindings(user.keybindings),
+  /** What work branches start with ("lunal/" unless changed; "" = nothing). */
+  branchPrefix: user.branchPrefix ?? DEFAULT_BRANCH_PREFIX,
 })
+
+/** A prefix that still makes a valid branch name in front of "add-search-ab12cd": letters, digits, . _ - /, no "..", "//" or leading - or /. */
+const branchPrefixSchema = z
+  .string()
+  .trim()
+  .max(40)
+  .refine((value) => value === '' || BRANCH_PATTERN.test(`${value}x`), 'Use letters, digits, “-”, “_”, “.” and “/”, as in a branch name.')
 
 // --- Keyboard shortcuts ---
 
@@ -103,9 +115,13 @@ settingsRouter.patch('/', async (req, res) => {
         .optional(),
       /** The whole set of changed shortcuts, replacing what's stored. Null puts every default back. */
       keybindings: keybindingsSchema.nullable().optional(),
+      branchPrefix: branchPrefixSchema.optional(),
     })
     .parse(req.body)
-  const { defaults, keybindings, ...sandbox } = body
+  const { defaults, keybindings, branchPrefix, ...sandbox } = body
+  if (branchPrefix !== undefined) {
+    await prisma.user.update({ where: { id: req.user!.id }, data: { branchPrefix: branchPrefix === DEFAULT_BRANCH_PREFIX ? null : branchPrefix } })
+  }
   if (defaults?.agentCredentialId) await getCredential(req.user!.id, defaults.agentCredentialId, 'AGENT')
   if (defaults?.sandboxCredentialId) await getCredential(req.user!.id, defaults.sandboxCredentialId, 'SANDBOX')
   if (keybindings !== undefined) {
