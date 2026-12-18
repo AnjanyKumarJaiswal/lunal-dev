@@ -330,7 +330,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
             {meta.place && (
               <>
                 <span className="flex justify-center text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
-                  {meta.placeIsEnvironment ? <IconLayers className="size-3" /> : <FaGithub className="size-3" />}
+                  {meta.placeIsEnvironment ? <IconLayers className="size-3 text-info" /> : <FaGithub className="size-3" />}
                 </span>
                 <span className="truncate text-[11.5px] leading-4 font-medium text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
                   {meta.place}
@@ -340,14 +340,14 @@ function TaskRow({ task }: { task: TaskSummary }) {
             {running ? (
               <StatusIcon status={task.status} />
             ) : (
-              <span className="flex justify-center opacity-75 grayscale-[35%] transition-[opacity,filter] duration-150 group-hover:opacity-100 group-hover:grayscale-0">
+              <span className="flex justify-center">
                 <AgentLogo agent={meta.agentId} name={meta.agentName} className="size-3.5" />
               </span>
             )}
             <span className="truncate leading-5">{task.title}</span>
             {meta.sandboxName && (
               <>
-                <span className="flex justify-center opacity-70 grayscale transition-[opacity,filter] duration-150 group-hover:opacity-100 group-hover:grayscale-0">
+                <span className="flex justify-center">
                   {meta.sandboxId && hasSandboxLogo(meta.sandboxId) ? (
                     <SandboxLogo provider={meta.sandboxId} className="size-3" />
                   ) : (
