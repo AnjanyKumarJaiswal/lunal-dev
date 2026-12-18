@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Kbd from '@/components/ui/Kbd'
 import { cx } from '@/components/ui/cx'
@@ -45,11 +45,13 @@ function QuickBox({ ask }: { ask: QuickAsk }) {
         .map(({ item }) => item)
     }
     const words = query.split(/\s+/)
-    return ask.items.filter((item) => words.every((word) => `${item.label} ${item.description ?? ''}`.toLowerCase().includes(word))).slice(0, shown)
+    return ask.items.filter((item) => words.every((word) => `${item.label} ${item.description ?? ''} ${item.section ?? ''}`.toLowerCase().includes(word))).slice(0, shown)
   }, [ask, text])
 
   useEffect(() => {
-    listRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' })
+    // Back at the top, the first heading shows too.
+    if (active === 0) listRef.current?.scrollTo({ top: 0 })
+    else listRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [active])
   useEffect(() => {
     const onDown = (event: MouseEvent) => !boxRef.current?.contains(event.target as Node) && answerQuickInput(null)
@@ -103,31 +105,37 @@ function QuickBox({ ask }: { ask: QuickAsk }) {
       {ask.items && (
         <ul ref={listRef} role="listbox" className={cx('mt-1 overflow-auto', large ? 'max-h-[min(18rem,50vh)] scroll-py-1' : 'max-h-[50vh]')}>
           {items.map((item, index) => (
-            <li
-              key={item.value}
-              data-index={index}
-              role="option"
-              aria-selected={index === active}
-              onMouseMove={() => setActive(index)}
-              onMouseDown={(event) => {
-                event.preventDefault()
-                answerQuickInput(item.value)
-              }}
-              className={cx(
-                'flex cursor-pointer items-center gap-2 rounded-[4px] px-2',
-                large ? 'h-9 rounded-md px-3 text-[14px]' : 'h-[24px]',
-                index === active && 'bg-[#0078d4] text-white',
+            <Fragment key={item.value}>
+              {item.section && item.section !== items[index - 1]?.section && (
+                <li role="presentation" className={cx('px-3 pb-1 text-[12px] font-medium text-fg-subtle', index > 0 ? 'pt-3' : 'pt-1.5')}>
+                  {item.section}
+                </li>
               )}
-            >
-              {item.icon}
-              <span className="shrink-0 truncate">{item.label}</span>
-              {item.description && (
-                <span className={`min-w-0 truncate ${large ? 'text-[13px]' : 'text-[12px]'} ${index === active ? 'text-white/75' : 'text-fg-subtle'}`}>{item.description}</span>
-              )}
-              {item.hint && (
-                <kbd className={`ml-auto shrink-0 pl-3 font-sans ${large ? 'text-[13px]' : 'text-[12px]'} ${index === active ? 'text-white/75' : 'text-fg-subtle'}`}>{item.hint}</kbd>
-              )}
-            </li>
+              <li
+                data-index={index}
+                role="option"
+                aria-selected={index === active}
+                onMouseMove={() => setActive(index)}
+                onMouseDown={(event) => {
+                  event.preventDefault()
+                  answerQuickInput(item.value)
+                }}
+                className={cx(
+                  'flex cursor-pointer items-center gap-2 rounded-[4px] px-2',
+                  large ? 'h-9 rounded-md px-3 text-[14px]' : 'h-[24px]',
+                  index === active && 'bg-[#0078d4] text-white',
+                )}
+              >
+                {item.icon}
+                <span className="shrink-0 truncate">{item.label}</span>
+                {item.description && (
+                  <span className={`min-w-0 truncate ${large ? 'text-[13px]' : 'text-[12px]'} ${index === active ? 'text-white/75' : 'text-fg-subtle'}`}>{item.description}</span>
+                )}
+                {item.hint && (
+                  <kbd className={`ml-auto shrink-0 pl-3 font-sans ${large ? 'text-[13px]' : 'text-[12px]'} ${index === active ? 'text-white/75' : 'text-fg-subtle'}`}>{item.hint}</kbd>
+                )}
+              </li>
+            </Fragment>
           ))}
           {!items.length && !ask.free && <li className="px-2 py-1 text-fg-subtle">No matching results</li>}
           {!items.length && ask.free && text.trim() && (

@@ -11,6 +11,8 @@ export interface QuickItem {
   description?: string
   value: string
   icon?: ReactNode
+  /** A heading shown above the first item of each run with the same section ("Commands", "Tasks"). Typed text matches it too. */
+  section?: string
   /** Shown at the row's end: its keyboard shortcut. */
   hint?: string
 }

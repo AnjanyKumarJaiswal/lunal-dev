@@ -16,10 +16,11 @@ const PAGES = [
   { label: 'Sandboxes', to: '/sandboxes' },
 ]
 const pageItems = (): QuickItem[] => [
-  ...PAGES.map((page) => ({ label: page.label, description: 'Page', value: `go:${page.to}` })),
+  ...PAGES.map((page) => ({ label: page.label, section: 'Pages', value: `go:${page.to}` })),
   ...SETTINGS_PAGES.filter((page) => !PAGES.some((own) => own.label === page.label)).map((page) => ({
     label: page.label,
     description: 'Settings',
+    section: 'Pages',
     value: `go:${page.to}`,
   })),
 ]
@@ -51,24 +52,24 @@ export const openCommandPalette = async ({ navigate, queryClient }: { navigate: 
     .filter((id) => !(COMMANDS[id] as { hidden?: boolean }).hidden)
     .map((id) => {
       const key = keysFor(id)[0]
-      return { label: COMMANDS[id].label, description: COMMANDS[id].group, value: id, hint: key ? formatShortcut(key) : undefined }
+      return { label: COMMANDS[id].label, section: 'Commands', value: id, hint: key ? formatShortcut(key) : undefined }
     })
   const items: QuickItem[] = [
     ...commands,
     ...pageItems(),
-    { label: 'New environment', description: 'Environment', value: 'go:/environments/new' },
+    { label: 'New environment', section: 'Environments', value: 'go:/environments/new' },
     ...(await environments(queryClient)).map((environment) => ({
       label: environment.name,
-      description: 'Environment',
+      section: 'Environments',
       value: `go:/environments/${environment.id}`,
     })),
-    ...tasks(queryClient).map((task) => ({ label: task.title, description: task.repoFullName || 'Task', value: `go:/tasks/${task.id}` })),
+    ...tasks(queryClient).map((task) => ({ label: task.title, description: task.repoFullName, section: 'Tasks', value: `go:/tasks/${task.id}` })),
   ]
   // Before anything is typed: the few commands most used, then the latest tasks.
   const suggested = [
     ...SUGGESTED.flatMap((id) => commands.find((item) => item.value === id) ?? []),
     ...items.filter((item) => item.value.startsWith('go:/tasks/')).slice(0, 3),
-  ]
+  ].map((item) => ({ ...item, section: 'Suggested' }))
   const picked = await quickInput({ placeholder: 'Search commands, pages, environments and tasks', items, suggested, limit: 50, centered: true })
   if (picked?.startsWith('go:')) return void navigate(picked.slice(3))
   // Back where you were, so the command acts there (and Escape returns you).
