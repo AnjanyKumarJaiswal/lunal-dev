@@ -557,7 +557,7 @@ function RowIcon({ icon: Icon, selected }: { icon: Icon; selected: boolean }) {
     <span
       className={cx(
         'grid size-6 shrink-0 place-items-center rounded-[6px] transition-colors duration-100',
-        selected ? 'bg-surface text-foreground shadow-[inset_0_0_0_var(--hairline)_var(--border)]' : 'text-fg-subtle',
+        selected ? 'text-foreground' : 'text-fg-subtle',
       )}
     >
       <Icon className="size-4" />
