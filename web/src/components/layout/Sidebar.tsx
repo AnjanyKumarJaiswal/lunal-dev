@@ -11,6 +11,7 @@ import Menu, { MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/Menu'
 import { SubRow } from '@/components/tasks/NestedMenu'
 import { FaXTwitter } from 'react-icons/fa6'
 import { useTheme } from 'next-themes'
+import { FaGithub } from 'react-icons/fa'
 import { COLOR_THEMES, setColorTheme, useColorTheme } from '@/lib/colorTheme'
 import StatusIcon from '@/components/layout/StatusIcon'
 import AgentLogo from '@/components/agents/AgentLogo'
@@ -253,6 +254,7 @@ function useThreadMeta(task: TaskSummary) {
     sandboxName,
     // Above the title: its environment, else its repo.
     place: environment?.name ?? (task.repoFullName || undefined),
+    placeIsEnvironment: !!environment,
     tooltip,
   }
 }
@@ -323,27 +325,37 @@ function TaskRow({ task }: { task: TaskSummary }) {
         </div>
       ) : (
         <Link to={`/tasks/${task.id}`} title={meta.tooltip} className={cx(itemClass, 'min-h-8 py-1.5 pr-9')}>
-          {/* The agent it runs with; a spinner instead while it runs. */}
-          {running ? (
-            <StatusIcon status={task.status} />
-          ) : (
-            <span className="flex size-4 shrink-0 items-center justify-center opacity-75 grayscale-[35%] transition-[opacity,filter] duration-150 group-hover:opacity-100 group-hover:grayscale-0">
-              <AgentLogo agent={meta.agentId} name={meta.agentName} className="size-3.5" />
-            </span>
-          )}
-          {/* Stacked: its environment, its title, then the sandbox it runs in. */}
-          <span className="flex min-w-0 flex-1 flex-col">
-            {meta.place && <span className="truncate text-[11.5px] leading-4 text-fg-faint">{meta.place}</span>}
+          {/* Three lines, each with its icon in one 16px column: where it runs, the title (with its agent), the sandbox. */}
+          <span className="grid min-w-0 flex-1 grid-cols-[16px_minmax(0,1fr)] items-center gap-x-2">
+            {meta.place && (
+              <>
+                <span className="flex justify-center text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
+                  {meta.placeIsEnvironment ? <IconLayers className="size-3" /> : <FaGithub className="size-3" />}
+                </span>
+                <span className="truncate text-[11.5px] leading-4 font-medium text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
+                  {meta.place}
+                </span>
+              </>
+            )}
+            {running ? (
+              <StatusIcon status={task.status} />
+            ) : (
+              <span className="flex justify-center opacity-75 grayscale-[35%] transition-[opacity,filter] duration-150 group-hover:opacity-100 group-hover:grayscale-0">
+                <AgentLogo agent={meta.agentId} name={meta.agentName} className="size-3.5" />
+              </span>
+            )}
             <span className="truncate leading-5">{task.title}</span>
             {meta.sandboxName && (
-              <span className="flex min-w-0 items-center gap-1 text-[11.5px] leading-4 text-fg-faint">
-                {meta.sandboxId && hasSandboxLogo(meta.sandboxId) && (
-                  <span className="flex shrink-0 opacity-70 grayscale transition-[opacity,filter] duration-150 group-hover:opacity-100 group-hover:grayscale-0">
+              <>
+                <span className="flex justify-center opacity-70 grayscale transition-[opacity,filter] duration-150 group-hover:opacity-100 group-hover:grayscale-0">
+                  {meta.sandboxId && hasSandboxLogo(meta.sandboxId) ? (
                     <SandboxLogo provider={meta.sandboxId} className="size-3" />
-                  </span>
-                )}
-                <span className="truncate">{meta.sandboxName}</span>
-              </span>
+                  ) : (
+                    <IconCube className="size-3 text-fg-faint" />
+                  )}
+                </span>
+                <span className="truncate text-[11.5px] leading-4 text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">{meta.sandboxName}</span>
+              </>
             )}
           </span>
         </Link>
