@@ -28,6 +28,8 @@ export default function GithubConnect({ status, returnTo }: { status: GithubStat
   const signedIn = status.connected && !status.needsReconnect
   const installations = status.connected ? status.installations : []
   const installed = signedIn && installations.length > 0
+  // One account: straight to its repo settings on GitHub. More: GitHub's account picker.
+  const changeUrl = installations.length === 1 ? installations[0]!.settingsUrl : status.installUrl
 
   return (
     <div className="flex flex-col gap-3">
@@ -38,13 +40,20 @@ export default function GithubConnect({ status, returnTo }: { status: GithubStat
           done={installed}
           title={status.connected && status.needsReconnect ? 'Reconnect GitHub' : 'Connect GitHub'}
           description={
-            installed
-              ? `Repos from ${installations.map((installation) => installation.account).join(', ')}`
-              : signedIn
-                ? 'Now pick the repos agents can use.'
-                : status.connected
-                  ? 'Your GitHub access expired.'
-                  : 'So agents can work on your repos as you.'
+            installed ? (
+              <>
+                Repos from {installations.map((installation) => installation.account).join(', ')} ·{' '}
+                <a href={changeUrl} onClick={back} className="font-medium text-foreground hover:underline">
+                  Change repos
+                </a>
+              </>
+            ) : signedIn ? (
+              'Now pick the repos agents can use.'
+            ) : status.connected ? (
+              'Your GitHub access expired.'
+            ) : (
+              'So agents can work on your repos as you.'
+            )
           }
           action={
             installed && status.connected ? (
@@ -125,7 +134,7 @@ function Task({
 }: {
   done: boolean
   title: string
-  description: string
+  description: React.ReactNode
   action: React.ReactNode
 }) {
   return (

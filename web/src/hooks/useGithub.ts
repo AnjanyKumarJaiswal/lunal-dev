@@ -42,6 +42,19 @@ export const useGithubStatus = () =>
     staleTime: 5 * 60_000,
   })
 
+/** Reloads GitHub's status and repos now, after a trip to GitHub. Resolves to the new status. */
+export const useRefreshGithub = () => {
+  const queryClient = useQueryClient()
+  return async () => {
+    void queryClient.invalidateQueries({ queryKey: REPOS_KEY })
+    return queryClient.fetchQuery({
+      queryKey: STATUS_KEY,
+      queryFn: async () => (await api.get('/github')).data.data as GithubStatus,
+      staleTime: 0,
+    })
+  }
+}
+
 export const useGithubRepos = (enabled: boolean) =>
   useQuery({
     queryKey: REPOS_KEY,

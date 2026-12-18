@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import AppLoader from '@/components/shared/AppLoader'
-import { useCompleteGithubConnection } from '@/hooks/useGithub'
+import { useCompleteGithubConnection, useRefreshGithub } from '@/hooks/useGithub'
 import { apiErrorMessage } from '@/lib/apiError'
 import { takeGithubReturnTo } from '@/lib/githubReturn'
 import { toast } from '@/lib/toast'
@@ -14,6 +14,7 @@ export default function GithubCallbackPage() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const complete = useCompleteGithubConnection()
+  const refresh = useRefreshGithub()
   const sent = useRef(false)
 
   useEffect(() => {
@@ -26,10 +27,21 @@ export default function GithubCallbackPage() {
     const done = () => navigate(returnTo, { replace: true })
 
     if (!code || !state) {
-      // Installed with "Request user authorization" off, or the user cancelled.
-      if (params.get('installation_id')) toast.info('GitHub App installed', { description: 'Click Connect GitHub to finish.' })
-      else toast.error('GitHub connection was cancelled.')
-      done()
+      if (!params.get('installation_id')) {
+        toast.error('GitHub connection was cancelled.')
+        done()
+        return
+      }
+      // Installed, or its repos changed, without a new sign-in: reload and say what's left.
+      const updated = params.get('setup_action') === 'update'
+      const label = updated ? 'GitHub repos updated' : 'GitHub App installed'
+      refresh()
+        .then((status) => {
+          if (status.configured && status.connected && !status.needsReconnect) toast.success(label)
+          else toast.info('GitHub App installed', { description: 'Click Connect GitHub to finish.' })
+        })
+        .catch(() => toast.info(label))
+        .finally(done)
       return
     }
 
@@ -38,7 +50,7 @@ export default function GithubCallbackPage() {
       .then(() => toast.success('GitHub connected'))
       .catch((error) => toast.error("Couldn't connect GitHub", { description: apiErrorMessage(error) }))
       .finally(done)
-  }, [params, navigate, complete])
+  }, [params, navigate, complete, refresh])
 
   return <AppLoader message="Connecting GitHub..." />
 }
