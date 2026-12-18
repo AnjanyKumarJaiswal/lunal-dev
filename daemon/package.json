@@ -17,8 +17,7 @@
     "@lunal/shared": "workspace:*",
     "@microsoft/copilot-sdk": "^2.0.11",
     "@muse-code/sdk": "^1.4.28",
-    "@opencode-ai/sdk": "^1.19.6",
-    "@qwen-code/sdk": "^0.1.50"
+    "@opencode-ai/sdk": "^1.19.6"
   },
   "devDependencies": {
     "@cursor/sdk": "^1.5.7",

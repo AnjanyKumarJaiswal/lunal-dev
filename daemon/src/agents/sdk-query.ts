@@ -2,7 +2,7 @@ import { claudePlanLimits, type AccessMode, type AgentCommand, type AgentLimits,
 import { reason, Requests, StderrTail, type Driver, type DriverFactory, type Emit, type RunOutcome, type RunRequest } from './driver.ts'
 
 /*
- * Agents whose SDK works like Claude's Agent SDK (Claude Code, Qwen Code):
+ * Agents whose SDK works like Claude’s Agent SDK (Claude Code):
  * query() on the agent's CLI, kept open for the whole conversation and fed a
  * user message per run; it streams the reply as it's written (stream events),
  * reports tool calls and their results as assistant and user messages, asks

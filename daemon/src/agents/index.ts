@@ -13,7 +13,6 @@ import { piDriver } from './pi.ts'
 import type { Driver, DriverFactory, RunOutcome, StreamEvent } from './driver.ts'
 import { checkLogin, expandHome, parseLogin, placeLogin } from './logins.ts'
 import { opencodeDriver } from './opencode.ts'
-import { qwenDriver } from './qwen.ts'
 
 /*
  * Runs coding agents for core. Each chat is a conversation with one agent,
@@ -33,7 +32,9 @@ export const DRIVERS: Record<AgentKind, DriverFactory> = {
   codex: codexDriver,
   opencode: opencodeDriver,
   gemini: acpDriver(['gemini', '--acp']),
-  qwen: qwenDriver,
+  // Over ACP, not its SDK: only there does it take messages mid-turn. Full access stays in its default mode,
+  // with every ask allowed, so its questions to the user still come to us.
+  qwen: acpDriver(['qwen', '--acp'], { midTurnQueue: true, modes: { full: 'default', confirm: 'default', plan: 'plan' } }),
   copilot: copilotDriver,
   cursor: cursorDriver,
   goose: acpDriver(['goose', 'acp']),

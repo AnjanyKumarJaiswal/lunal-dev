@@ -11,7 +11,9 @@ import { LineRpc, RpcError, spawnAgent } from './line-rpc.ts'
  *
  * ACP itself can't add to a prompt turn while it runs. Agents that advertise
  * the `_session/steering` extension (initialize's `_meta.steering.supported`)
- * take steers through it; the rest get them as the run's next turn.
+ * take steers through it. Qwen Code instead asks its client for queued input
+ * between tool batches (`craft/drainMidTurnQueue`): steers wait for that
+ * ask. Either way, one the turn ends without goes as the run's next turn.
  */
 
 type Json = Record<string, unknown>
@@ -95,9 +97,25 @@ const updateOf = (call: Json, kind: StepKind): (Partial<StepBody> & { kind: Step
 
 const closedState = (status: unknown) => (status === 'completed' ? 'ok' : status === 'failed' ? 'failed' : null)
 
+/** What a run's question tool asks (Qwen's ask_user_question, through a permission request). */
+type Question = { question?: unknown; header?: unknown; multiSelect?: unknown; options?: { label?: unknown; description?: unknown }[] }
+
+/** The agent's ask for queued input between tool batches (Qwen Code's; some ACP libraries put an underscore before extension methods). */
+const DRAIN_METHODS = new Set(['craft/drainMidTurnQueue', '_craft/drainMidTurnQueue'])
+
+export interface AcpOptions {
+  /** It asks for queued input between tool batches (craft/drainMidTurnQueue), from the start. */
+  midTurnQueue?: boolean
+  /** Its mode for each access level, where guessing from the names would pick wrong. */
+  modes?: Record<AccessMode, string>
+}
+
+/** Allow options that change more than this call: a rule saved in the repo, or a switch out of the mode we put it in. */
+const SIDE_EFFECT = /project|switch/i
+
 /** Runs an ACP agent: `command` starts it in ACP mode. */
 export const acpDriver =
-  (command: string[]): DriverFactory =>
+  (command: string[], options: AcpOptions = {}): DriverFactory =>
   (setup) => {
     let rpc: LineRpc | null = null
     let ready: Promise<void> | null = null
@@ -110,6 +128,10 @@ export const acpDriver =
     let takesImages = false
     /** It takes `_session/steering`. */
     let steers = false
+    /** It asks for queued input between tool batches: steers wait for that. */
+    let drains = options.midTurnQueue === true
+    /** Steers waiting for the agent to ask for them: each settles true once handed over, false if the turn ends first. */
+    let midTurn: { blocks: Json[]; settle: (taken: boolean) => void }[] = []
     let authMethods: { id: string; type?: string }[] = []
     let loading = false
 
@@ -205,17 +227,60 @@ export const acpDriver =
       }
     }
 
+    /** Hands the waiting steers to the agent that asked for them, as its queued input. */
+    const drain = (params: Json) => {
+      drains = true
+      const taken = params.sessionId === sessionId && finish ? midTurn.splice(0).filter((item) => item.blocks.length) : []
+      for (const item of taken) item.settle(true)
+      return { items: taken.map((item) => ({ content: item.blocks })), hasQueuedPrompt: false }
+    }
+
+    /** The questions a question tool asks, one at a time; their answers by question number, as Qwen reads them. Null if any goes unanswered. */
+    const askQuestions = async (questions: Question[], stepId: string | undefined) => {
+      const answers: Record<string, string> = {}
+      for (const [index, question] of questions.entries()) {
+        const choices = Array.isArray(question.options) ? question.options : []
+        const reply = await requests.ask({
+          id: `question-${stepId ?? ''}-${++counter}`,
+          stepId,
+          kind: 'choice',
+          question: str(question.question) || str(question.header),
+          multiple: question.multiSelect === true,
+          options: choices.map((option) => ({ id: str(option.label), label: str(option.label), hint: str(option.description) || undefined })),
+        })
+        if (!reply || reply.kind !== 'choice') return null
+        answers[String(index)] = reply.chosen.join(', ')
+      }
+      return answers
+    }
+
     const onRequest = async (method: string, raw: unknown): Promise<unknown> => {
       const params = (raw ?? {}) as Json
+      if (DRAIN_METHODS.has(method)) return drain(params)
       if (method !== 'session/request_permission') throw new RpcError(-32601, `Lunal doesn’t offer ${method}.`)
-      const options = (Array.isArray(params.options) ? params.options : []) as { optionId: string; name: string; kind: string }[]
-      const pick = (kinds: string[]) => options.find((option) => kinds.includes(option.kind))?.optionId
+      const offered = (Array.isArray(params.options) ? params.options : []) as { optionId: string; name: string; kind: string }[]
+      /** The first option of the first kind offered, one without side effects where there's a choice. */
+      const pick = (kinds: string[]) => {
+        for (const kind of kinds) {
+          const fits = offered.filter((option) => option.kind === kind)
+          const plain = fits.find((option) => !SIDE_EFFECT.test(option.optionId) && !SIDE_EFFECT.test(option.name))
+          if (plain ?? fits[0]) return (plain ?? fits[0])!.optionId
+        }
+        return undefined
+      }
+      const call = (params.toolCall ?? {}) as Json
+      // A question for the user (Qwen's, as a permission request carrying it): asked whatever the access.
+      const meta = (call._meta ?? {}) as Json
+      if (meta.qwenInteractionKind === 'user_question' && Array.isArray(meta.qwenQuestions)) {
+        const answers = await askQuestions(meta.qwenQuestions as Question[], str(call.toolCallId) || undefined)
+        const submit = pick(['allow_once', 'allow_always'])
+        return answers && submit ? { outcome: { outcome: 'selected', optionId: submit }, answers } : { outcome: { outcome: 'cancelled' } }
+      }
       // Everything's allowed in full access, even if the agent asks anyway.
       if (access === 'full') {
         const allow = pick(['allow_always', 'allow_once'])
         if (allow) return { outcome: { outcome: 'selected', optionId: allow } }
       }
-      const call = (params.toolCall ?? {}) as Json
       const action = call.kind === 'execute' ? 'shell' : call.kind === 'edit' || call.kind === 'delete' || call.kind === 'move' ? 'edit' : 'other'
       const reply: RequestReply | null = await requests.ask({
         id: `permission-${str(call.toolCallId)}-${++counter}`,
@@ -341,7 +406,8 @@ export const acpDriver =
 
     /** The agent's mode for this run's access level, if it has one that fits. */
     const applyAccess = async (level: AccessMode) => {
-      const mode = modes.find((item) => MODE_HINTS[level].test(item.id) || MODE_HINTS[level].test(item.name))
+      const pinned = options.modes?.[level]
+      const mode = pinned ? modes.find((item) => item.id === pinned) : modes.find((item) => MODE_HINTS[level].test(item.id) || MODE_HINTS[level].test(item.name))
       if (!mode || mode.id === currentMode) return
       await rpc!.request('session/set_mode', { sessionId, modeId: mode.id }).then(
         () => (currentMode = mode.id),
@@ -398,10 +464,14 @@ export const acpDriver =
         } finally {
           finish = null
           requests.drop()
+          // Steers the agent never asked for: the run's next turn.
+          for (const item of midTurn.splice(0)) item.settle(false)
         }
       },
       async steer(parts) {
-        if (!steers || !rpc || !sessionId || !finish) return false
+        if (!rpc || !sessionId || !finish) return false
+        // Qwen's way: it takes them at its next tool boundary, when it asks.
+        if (!steers) return drains ? new Promise<boolean>((settle) => midTurn.push({ blocks: blocksOf(parts), settle })) : false
         try {
           // With "promptRequired", a steer that finds no turn running is left to us (the next turn) instead of starting one.
           const answer = await rpc.request<Json>('_session/steering', { sessionId, prompt: blocksOf(parts), _meta: { steering: { idleBehavior: 'promptRequired' } } })
