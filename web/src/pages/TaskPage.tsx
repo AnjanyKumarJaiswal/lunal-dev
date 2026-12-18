@@ -642,9 +642,9 @@ function TaskView({ task }: { task: Task }) {
                         <AccessChip value={access} onChange={setAccess} />
                       </>
                     }
+                    // In the box's dark tray, under it on the left: the branch the sandbox is on, to switch.
+                    tray={task.sandbox?.workPath ? <BranchPicker task={task} locked={running} /> : undefined}
                   />
-                  {/* Under the box, on the left: the branch the sandbox is on, to switch. */}
-                  <BranchPicker task={task} locked={running} />
                 </>
               )}
             </div>

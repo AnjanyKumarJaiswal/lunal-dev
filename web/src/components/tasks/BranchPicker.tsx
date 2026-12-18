@@ -17,7 +17,7 @@ export default function BranchPicker({ task, locked }: { task: Task; locked: boo
   const repos = git.data?.repos ?? []
   if (!repos.length) return null
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 pt-1.5">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
       {repos.map((repo) => (
         <RepoBranch key={repo.fullName} task={task} repo={repo} named={repos.length > 1} locked={locked} />
       ))}
