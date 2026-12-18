@@ -163,14 +163,15 @@ export default function OnboardingScreen({
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
-          // Like the task box: the white card in a dark tray, with the header above it and the buttons below it on the tray.
-          className="flex w-full max-w-[560px] flex-col rounded-[16px] bg-tray p-1 shadow-popover outline-none"
+          // Like the task box: the white card in a dark tray, everything on the card.
+          className="w-full max-w-[560px] rounded-[16px] bg-tray p-1 shadow-popover outline-none"
           initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.97 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.26, ease: EASE }}
         >
+          <div className="flex flex-col rounded-2xl bg-surface shadow-card">
           {/* Progress: one segment per step, the count, then the ×. */}
-          <div className="flex items-center gap-3 pt-0.5 pr-0.5 pb-1 pl-3">
+          <div className="flex items-center gap-3 pt-3 pr-3 pl-5">
             <div className="flex flex-1 gap-1" aria-hidden>
               {STEPS.map((id, i) => (
                 <span key={id} className="h-1 flex-1 overflow-hidden rounded-full bg-wash-strong">
@@ -192,7 +193,7 @@ export default function OnboardingScreen({
           </div>
 
           {/* One height for every step, so the card never changes size; a longer step scrolls inside it. */}
-          <div className="h-[min(320px,calc(100dvh-200px))] overflow-y-auto rounded-2xl bg-surface shadow-card">
+          <div className="h-[min(300px,calc(100dvh-200px))] overflow-y-auto">
             {!current || !copy ? (
               <Loading className="h-full" />
             ) : (
@@ -204,7 +205,7 @@ export default function OnboardingScreen({
                   animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                   exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, filter: 'blur(3px)' }}
                   transition={{ duration: 0.2, ease: EASE }}
-                  className="p-5"
+                  className="px-5 pt-3 pb-5"
                 >
                   <h2 id={titleId} className="text-base leading-[22px] font-semibold tracking-[-0.01em]">
                     {copy.title}
@@ -229,7 +230,7 @@ export default function OnboardingScreen({
             )}
           </div>
 
-          <footer className="flex shrink-0 items-center justify-between gap-2 px-0.5 pt-1 pb-0.5">
+          <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-5 py-3">
             {index > 0 ? (
               <Button variant="secondary" size="sm" onClick={() => go(STEPS[index - 1]!)}>
                 Back
@@ -241,6 +242,7 @@ export default function OnboardingScreen({
               {current === 'star' ? 'Start using Lunal' : 'Continue'}
             </Button>
           </footer>
+          </div>
         </motion.div>
       </div>
     </motion.div>,
