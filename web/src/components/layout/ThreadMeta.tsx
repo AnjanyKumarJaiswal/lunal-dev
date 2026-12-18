@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { FaGithub } from 'react-icons/fa'
-import { IconBranch, IconCube, IconFolder, IconLayers } from '@/icons'
+import { IconBranch, IconCube, IconLayers } from '@/icons'
+import { shortAge } from '@/lib/time'
 import AgentLogo from '@/components/agents/AgentLogo'
 import SandboxLogo, { hasSandboxLogo } from '@/components/providers/SandboxLogo'
 import { cx } from '@/components/ui/cx'
@@ -127,18 +128,19 @@ export function ThreadHoverCard({ task, meta, anchor }: { task: TaskSummary; met
       <span className={cx('min-w-0 truncate', mono && 'font-mono text-[12px]')}>{text}</span>
     </div>
   )
+  // Only what tells threads apart: where it runs, its branch, and what it runs on and with. A model only when one was picked.
+  const model = meta.model && !/^default\b/i.test(meta.model) ? meta.model.replace(/\s*\(recommended\)$/i, '') : undefined
   const lines = [
     meta.place && line('place', meta.placeIsEnvironment ? <IconLayers className="size-3.5" /> : <FaGithub className="size-3.5" />, meta.place),
+    task.branch && line('branch', <IconBranch className="size-3.5" />, task.branch, true),
     meta.sandboxName &&
       line(
         'sandbox',
         meta.sandboxId && hasSandboxLogo(meta.sandboxId) ? <SandboxLogo provider={meta.sandboxId} className="size-3.5" /> : <IconCube className="size-3.5" />,
         meta.sandboxName,
       ),
-    task.branch && line('branch', <IconBranch className="size-3.5" />, task.branch, true),
-    task.workPath && line('folder', <IconFolder className="size-3.5" />, task.workPath, true),
     ...meta.agents.map((agent, index) =>
-      line(`agent:${agent.id}`, <AgentLogo agent={agent.id} name={agent.name} className="size-3.5" />, index === 0 && meta.model ? `${agent.name} · ${meta.model}` : agent.name),
+      line(`agent:${agent.id}`, <AgentLogo agent={agent.id} name={agent.name} className="size-3.5" />, index === 0 && model ? `${agent.name} · ${model}` : agent.name),
     ),
   ].filter(Boolean)
   return createPortal(
@@ -146,10 +148,13 @@ export function ThreadHoverCard({ task, meta, anchor }: { task: TaskSummary; met
       ref={ref}
       role="tooltip"
       style={{ top, left: anchor.right + 8 }}
-      className="pointer-events-none fixed z-[70] w-max max-w-80 rounded-[12px] bg-surface p-3 text-[13px] text-fg-muted shadow-popover"
+      className="pointer-events-none fixed z-[70] w-max min-w-56 max-w-72 rounded-[12px] bg-surface p-3 text-[13px] text-fg-muted shadow-popover"
     >
-      <p className="mb-2 line-clamp-2 text-[13.5px] leading-5 font-medium text-foreground">{task.title}</p>
-      <div className="flex flex-col gap-1.5">{lines}</div>
+      <p className="line-clamp-2 text-[13.5px] leading-5 font-medium text-foreground">{task.title}</p>
+      <p className="mt-0.5 text-[12px] text-fg-faint">
+        {task.status === 'RUNNING' ? 'Working now' : task.status === 'FAILED' ? 'Last run failed' : `Updated ${shortAge(task.updatedAt)} ago`}
+      </p>
+      {lines.length > 0 && <div className="mt-2.5 flex flex-col gap-1.5 border-t border-border pt-2.5">{lines}</div>}
     </div>,
     document.body,
   )
