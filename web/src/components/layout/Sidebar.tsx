@@ -15,14 +15,13 @@ import { COLOR_THEMES, setColorTheme, useColorTheme } from '@/lib/colorTheme'
 import StatusIcon from '@/components/layout/StatusIcon'
 import { ThreadMetaLine, useThreadMeta } from '@/components/layout/ThreadMeta'
 import { openCommandPalette, SearchThreadsButton } from '@/components/layout/CommandPalette'
-import Kbd from '@/components/ui/Kbd'
 import { useAuth } from '@/hooks/useAuth'
 import { useGetMe } from '@/hooks/useMe'
 import { useDeleteTask, useTasks, useUpdateTask, type TaskSummary } from '@/hooks/useTasks'
 import { apiErrorMessage } from '@/lib/apiError'
 import { useCommands } from '@/lib/shortcuts/dispatcher'
 import { discardNewTaskDraft, useNewTaskDraft, type NewTaskDraft } from '@/lib/newTaskDraft'
-import { useKeys, useShortcutHint } from '@/lib/shortcuts/store'
+import { useShortcutHint } from '@/lib/shortcuts/store'
 import { shortAge } from '@/lib/time'
 import { toast } from '@/lib/toast'
 import BetaTag from '@/components/shared/BetaTag'
@@ -62,7 +61,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
   }
   useCommands({ 'task.previous': () => step(-1), 'task.next': () => step(1) })
   const sidebarHint = useShortcutHint('sidebar.toggle')
-  const newTaskKey = useKeys('task.new')[0]
+  const newTaskKey = useShortcutHint('task.new')
 
   return (
     <div className="flex h-full flex-col">
@@ -87,7 +86,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
       <nav className="flex flex-col gap-0.5 px-2 pt-2" onClick={onNavigate}>
         <NavLink to="/tasks/new" className={navClass}>
           <IconCompose /> New task
-          {newTaskKey && <Kbd shortcut={newTaskKey} className={cx('ml-auto', SMALL_KBD)} />}
+          {newTaskKey && <span className={cx('ml-auto', SHORTCUT_TEXT)}>{newTaskKey}</span>}
         </NavLink>
         <NavLink to="/environments" className={navClass}>
           <IconLayers /> Environments
@@ -189,12 +188,12 @@ function DraftRow({ draft }: { draft: NewTaskDraft }) {
   )
 }
 
-/** Keycaps small enough for a sidebar row. */
-const SMALL_KBD = '[&>span]:h-[18px] [&>span]:min-w-[18px] [&>span]:text-[11px]'
+/** A shortcut on a sidebar row: plain faint text ("⌘⇧O"), no keycaps. */
+const SHORTCUT_TEXT = 'shrink-0 text-[12px] font-normal tracking-[0.02em] text-fg-faint'
 
 /** Under the pages: a search field that opens the command palette (it searches everything). */
 function SearchEverything() {
-  const keys = useKeys('commandPalette.open')[0]
+  const keys = useShortcutHint('commandPalette.open')
   return (
     <button
       type="button"
@@ -207,7 +206,7 @@ function SearchEverything() {
     >
       <IconSearch className="size-4 shrink-0" />
       <span className="flex-1 text-left">Search</span>
-      {keys && <Kbd shortcut={keys} className={SMALL_KBD} />}
+      {keys && <span className={SHORTCUT_TEXT}>{keys}</span>}
     </button>
   )
 }
