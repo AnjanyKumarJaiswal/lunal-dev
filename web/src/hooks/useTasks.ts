@@ -3,6 +3,8 @@ import { useCallback, useMemo } from 'react'
 import type { AccessMode, RequestReply, RunState } from '@lunal/shared'
 import { retryWhileWaking, wakingRetryDelay } from '@/lib/waking'
 import api from '@/lib/api'
+import { apiErrorMessage } from '@/lib/apiError'
+import { toast } from '@/lib/toast'
 import type { Sandbox } from '@/hooks/useProviders'
 import type { AttachmentInfo, AttachmentPayload } from '@/components/tasks/Attachments'
 
@@ -17,6 +19,10 @@ export interface TaskSummary {
   environmentId?: string | null
   archived: boolean
   pinned: boolean
+  /** Done with for now: listed faded. A new message takes it back. */
+  settled?: boolean
+  /** Its run is waiting on you: a permission or a question. */
+  needsYou?: boolean
   /** The agent is still naming the task: its title is about to change. */
   naming?: boolean
   createdAt: string
@@ -105,7 +111,7 @@ export const useTasks = (archived = false, limit?: number) => {
   return useQuery({
     queryKey: [...TASKS_KEY, archived, limit ?? 'all'],
     queryFn: async () => {
-      const list = (await api.get('/tasks', { params: { archived: String(archived), limit } })).data.data as TaskSummary[]
+      const list = ((await api.get('/tasks', { params: { archived: String(archived), limit } })).data.data as TaskSummary[]).filter((t) => !deleting.has(t.id))
       return archived ? list : withCreating(queryClient, list)
     },
     // Showing more keeps the rows already there while the longer list loads.
@@ -492,7 +498,7 @@ export const useUpdateTask = (taskId: string) => {
   const store = useStoreTask()
   return useMutation({
     mutationKey: taskMutationKey(taskId),
-    mutationFn: async (input: { title?: string; archived?: boolean; pinned?: boolean }) =>
+    mutationFn: async (input: { title?: string; archived?: boolean; pinned?: boolean; settled?: boolean }) =>
       (await api.patch(`/tasks/${taskId}`, input)).data.data as Task,
     onMutate: async (input) => {
       const saved = await snapshot(queryClient, taskId)
@@ -501,6 +507,7 @@ export const useUpdateTask = (taskId: string) => {
         ...(input.title !== undefined && { title: input.title }),
         ...(input.pinned !== undefined && { pinned: input.pinned }),
         ...(input.archived !== undefined && { archived: input.archived }),
+        ...(input.settled !== undefined && { settled: input.settled }),
       })
       const before = queryClient
         .getQueriesData<TaskSummary[]>({ queryKey: TASKS_KEY })
@@ -526,21 +533,47 @@ export const useUpdateTask = (taskId: string) => {
   })
 }
 
-export const useDeleteTask = () => {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async (taskId: string) => {
+/** Tasks deleted a moment ago, still undoable: lists fetched meanwhile leave them out. */
+const deleting = new Set<string>()
+/** How long a delete can be undone before it's sent. */
+const UNDO_MS = 6000
+
+/**
+ * Deletes a task after a few seconds unless "Undo" on its toast is used first: it leaves the lists
+ * at once, and comes back on undo or if the server refuses.
+ */
+export const deleteTaskWithUndo = (queryClient: QueryClient, taskId: string) => {
+  const lists = queryClient.getQueriesData<TaskSummary[]>({ queryKey: TASKS_KEY })
+  deleting.add(taskId)
+  queryClient.setQueriesData<TaskSummary[]>({ queryKey: TASKS_KEY }, (list) => list?.filter((t) => t.id !== taskId))
+  const putBack = () => {
+    deleting.delete(taskId)
+    for (const [key, list] of lists) queryClient.setQueryData(key, list)
+    void queryClient.invalidateQueries({ queryKey: TASKS_KEY })
+  }
+  // The toast stays while hovered: an Undo after the delete went out does nothing.
+  let sent = false
+  const timer = setTimeout(async () => {
+    sent = true
+    try {
       await api.delete(`/tasks/${taskId}`, SLOW)
-    },
-    onMutate: async (taskId) => {
-      const saved = await snapshot(queryClient, taskId)
-      queryClient.setQueriesData<TaskSummary[]>({ queryKey: TASKS_KEY }, (list) => list?.filter((t) => t.id !== taskId))
-      return saved
-    },
-    onError: (_error, taskId, saved) => restore(queryClient, taskId, saved),
-    onSuccess: (_, taskId) => {
+      deleting.delete(taskId)
       queryClient.removeQueries({ queryKey: taskKey(taskId) })
       void queryClient.invalidateQueries({ queryKey: TASKS_KEY })
+    } catch (error) {
+      putBack()
+      toast.error("Couldn't delete the task", { description: apiErrorMessage(error) })
+    }
+  }, UNDO_MS)
+  toast.success('Task deleted', {
+    duration: UNDO_MS,
+    action: {
+      label: 'Undo',
+      onClick: () => {
+        if (sent) return
+        clearTimeout(timer)
+        putBack()
+      },
     },
   })
 }

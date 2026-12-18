@@ -7,7 +7,7 @@ import { prisma } from '../lib/prisma.js'
 import { timeEnd, timeMark, timeStart } from '../lib/timing.js'
 import { requireLicense } from './billing-service.js'
 import type { MachineSize } from '../sandbox/types.js'
-import { chatHistory, closeAwaiting, dropHeldSteers, replyToAgent, resumeAgentRun, startAgentRun, steerChat, stopAgentRun, titleFromAgent } from './agent-run-service.js'
+import { chatHistory, closeAwaiting, tasksWaitingOnUser, dropHeldSteers, replyToAgent, resumeAgentRun, startAgentRun, steerChat, stopAgentRun, titleFromAgent } from './agent-run-service.js'
 import { agentSetup, getCredential } from './credential-service.js'
 import { callDaemon, daemonStatus } from './daemon-gateway.js'
 import { callSandbox, ensureDaemon } from './daemon-service.js'
@@ -61,6 +61,10 @@ export const toTaskSummary = (task: Task) => ({
   environmentId: task.environmentId,
   archived: task.archivedAt !== null,
   pinned: task.pinnedAt !== null,
+  /** Done with for now: listed faded. */
+  settled: task.settledAt !== null,
+  /** Its run is waiting on the user: a permission or a question. */
+  needsYou: task.status === 'RUNNING' && tasksWaitingOnUser().has(task.id),
   createdAt: task.createdAt,
   updatedAt: task.updatedAt,
 })
@@ -328,6 +332,8 @@ export const sendMessage = async (
   await requireLicense(userId)
   const task = await findTask(userId, taskId)
   if (task.archivedAt) throw conflict('task_archived', 'Unarchive this task to continue it.')
+  // Back to work: no longer settled.
+  if (task.settledAt) await prisma.task.update({ where: { id: taskId }, data: { settledAt: null } })
   // Without a chat, the task's first one.
   const chat = await findChat(taskId, input.chatId)
   // A chat picks its harness with its first message. After that only its key (account) can change, for the same agent.
@@ -971,7 +977,7 @@ export const closeChat = async (userId: string, taskId: string, chatId: string) 
 export const updateTask = async (
   userId: string,
   id: string,
-  input: { title?: string; archived?: boolean; pinned?: boolean },
+  input: { title?: string; archived?: boolean; pinned?: boolean; settled?: boolean },
 ) => {
   const task = await findTask(userId, id)
   await prisma.task.update({
@@ -982,6 +988,7 @@ export const updateTask = async (
       ...(input.title !== undefined && { title: input.title }),
       ...(input.archived !== undefined && { archivedAt: input.archived ? new Date() : null }),
       ...(input.pinned !== undefined && { pinnedAt: input.pinned ? new Date() : null }),
+      ...(input.settled !== undefined && { settledAt: input.settled ? new Date() : null }),
     },
   })
   return getTask(userId, id)

@@ -15,12 +15,20 @@ export interface ToastItem {
   message: string
   description?: string
   duration: number
+  /** A button on it ("Undo"); using it dismisses the toast. */
+  action?: ToastAction
   /** Bumped when an identical toast is re-fired, restarting its timer. */
   version: number
 }
 
+export interface ToastAction {
+  label: string
+  onClick: () => void
+}
+
 export interface ToastOptions {
   description?: string
+  action?: ToastAction
   /** Milliseconds before auto-dismiss. `Infinity` keeps it until closed. */
   duration?: number
 }
@@ -44,8 +52,8 @@ const dismiss = (id: number) => {
 const push = (variant: ToastVariant, message: string, options: ToastOptions = {}) => {
   const duration = options.duration ?? DEFAULT_DURATION
 
-  // Re-firing the same toast refreshes it instead of stacking duplicates.
-  const existing = items.find(
+  // Re-firing the same toast refreshes it instead of stacking duplicates. (Not one with a button: each undoes its own thing.)
+  const existing = !options.action && items.find(
     (item) => item.variant === variant && item.message === message && item.description === options.description,
   )
   if (existing) {
@@ -57,7 +65,7 @@ const push = (variant: ToastVariant, message: string, options: ToastOptions = {}
   }
 
   const id = nextId++
-  items = [...items, { id, variant, message, description: options.description, duration, version: 0 }].slice(
+  items = [...items, { id, variant, message, description: options.description, action: options.action, duration, version: 0 }].slice(
     -MAX_VISIBLE,
   )
   emit()

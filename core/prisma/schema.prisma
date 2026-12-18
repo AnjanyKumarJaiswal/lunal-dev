@@ -257,6 +257,8 @@ model Task {
   archivedAt          DateTime?
   /// Pinned tasks list first in the sidebar.
   pinnedAt            DateTime?
+  /// Marked done with for now: listed faded. A new message takes it back.
+  settledAt           DateTime?
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
 

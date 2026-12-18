@@ -60,6 +60,19 @@ function ToastCard({ item }: { item: ToastItem }) {
           <p className="text-[12.5px] leading-[18px] [overflow-wrap:anywhere] text-fg-muted">{item.description}</p>
         )}
       </div>
+      {item.action && (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation()
+            item.action!.onClick()
+            toast.dismiss(item.id)
+          }}
+          className="-my-0.5 ml-2 h-6 shrink-0 rounded-md px-2 text-[12.5px] font-medium text-foreground transition-colors hover:bg-wash-strong"
+        >
+          {item.action.label}
+        </button>
+      )}
     </motion.li>
   )
 }

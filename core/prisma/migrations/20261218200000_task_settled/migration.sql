@@ -1,0 +1,1 @@
+ALTER TABLE "Task" ADD COLUMN "settledAt" TIMESTAMP(3);
