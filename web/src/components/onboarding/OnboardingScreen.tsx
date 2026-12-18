@@ -167,27 +167,11 @@ export default function OnboardingScreen({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.26, ease: EASE }}
         >
-          {/* Close, just above the card's top right corner. */}
-          <IconButton label="Close" size="sm" onClick={onClose} className="absolute right-0 bottom-full mb-2 bg-surface shadow-card">
+          <div className="relative flex flex-col rounded-2xl bg-surface shadow-card">
+          {/* Close, alone at the card's top right. */}
+          <IconButton label="Close" size="sm" onClick={onClose} className="absolute top-3 right-3 z-10">
             <IconClose />
           </IconButton>
-          <div className="flex flex-col rounded-2xl bg-surface shadow-card">
-          {/* Progress: one segment per step. */}
-          <div className="flex items-center px-5 pt-5">
-            <div className="flex flex-1 gap-1" aria-hidden>
-              {STEPS.map((id, i) => (
-                <span key={id} className="h-1 flex-1 overflow-hidden rounded-full bg-wash-strong">
-                  <motion.span
-                    className="block h-full rounded-full bg-foreground"
-                    initial={false}
-                    animate={{ width: i < index || (i === index && current && done[current]) ? '100%' : '0%' }}
-                    transition={{ duration: 0.26, ease: EASE }}
-                  />
-                </span>
-              ))}
-            </div>
-          </div>
-
           {/* One height for every step, so the card never changes size; a longer step scrolls inside it. */}
           <div className="h-[min(300px,calc(100dvh-200px))] overflow-y-auto">
             {!current || !copy ? (
@@ -201,9 +185,9 @@ export default function OnboardingScreen({
                   animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                   exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, filter: 'blur(3px)' }}
                   transition={{ duration: 0.2, ease: EASE }}
-                  className="px-5 pt-3 pb-5"
+                  className="px-5 pt-5 pb-5"
                 >
-                  <h2 id={titleId} className="text-base leading-[22px] font-semibold tracking-[-0.01em]">
+                  <h2 id={titleId} className="pr-8 text-base leading-[22px] font-semibold tracking-[-0.01em]">
                     {copy.title}
                   </h2>
                   <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">{copy.subtitle}</p>
