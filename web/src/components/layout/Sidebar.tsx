@@ -242,7 +242,7 @@ function useThreadMeta(task: TaskSummary) {
     task.title,
     environment ? `Environment: ${environment.name}` : task.repoFullName && `Repo: ${task.repoFullName}`,
     agentName && `Agent: ${[agentName, model].filter(Boolean).join(' · ')}`,
-    sandboxName && `Sandbox: ${[sandboxName, sandboxKey?.label].filter(Boolean).join(' · ')}`,
+    sandboxName && `Sandbox: ${sandboxName}`,
   ]
     .filter(Boolean)
     .join('\n')
@@ -251,7 +251,6 @@ function useThreadMeta(task: TaskSummary) {
     agentName,
     sandboxId: sandboxKey?.provider,
     sandboxName,
-    sandboxAccount: sandboxKey?.label,
     // Above the title: its environment, else its repo.
     place: environment?.name ?? (task.repoFullName || undefined),
     tooltip,
@@ -343,10 +342,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
                     <SandboxLogo provider={meta.sandboxId} className="size-3" />
                   </span>
                 )}
-                <span className="truncate">
-                  {meta.sandboxName}
-                  {meta.sandboxAccount && meta.sandboxAccount !== meta.sandboxName && ` · ${meta.sandboxAccount}`}
-                </span>
+                <span className="truncate">{meta.sandboxName}</span>
               </span>
             )}
           </span>
