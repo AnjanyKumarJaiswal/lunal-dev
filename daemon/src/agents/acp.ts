@@ -1,5 +1,5 @@
 import type { AccessMode, AgentCommand, AgentModel, FileChange, PromptPart, RequestReply, StepBody, StepKind, TodoItem } from '@lunal/shared'
-import { historyPreamble, reason, Requests, type Driver, type DriverFactory, type Emit, type RunOutcome, type RunRequest } from './driver.ts'
+import { historyPreamble, promptText, reason, Requests, type Driver, type DriverFactory, type Emit, type RunOutcome, type RunRequest } from './driver.ts'
 import { LineRpc, RpcError, spawnAgent } from './line-rpc.ts'
 
 /*
@@ -13,7 +13,10 @@ import { LineRpc, RpcError, spawnAgent } from './line-rpc.ts'
  * the `_session/steering` extension (initialize's `_meta.steering.supported`)
  * take steers through it. Qwen Code instead asks its client for queued input
  * between tool batches (`craft/drainMidTurnQueue`): steers wait for that
- * ask. Either way, one the turn ends without goes as the run's next turn.
+ * ask. Kiro and Goose have their own methods they don't advertise (Kiro's
+ * `_session/steer`; Goose's `_goose/unstable/session/steer`, for the run it
+ * names in `session_info_update`). Any way, one the turn ends without goes as
+ * the run's next turn.
  */
 
 type Json = Record<string, unknown>
@@ -108,6 +111,8 @@ export interface AcpOptions {
   midTurnQueue?: boolean
   /** Its mode for each access level, where guessing from the names would pick wrong. */
   modes?: Record<AccessMode, string>
+  /** Its own way to steer a running turn, not advertised: Kiro's `_session/steer`, or Goose's `_goose/unstable/session/steer`. */
+  steer?: 'kiro' | 'goose'
 }
 
 /** Allow options that change more than this call: a rule saved in the repo, or a switch out of the mode we put it in. */
@@ -128,6 +133,8 @@ export const acpDriver =
     let takesImages = false
     /** It takes `_session/steering`. */
     let steers = false
+    /** Goose's running turn, from its session_info_update: its steers must name it. */
+    let runId: string | null = null
     /** It asks for queued input between tool batches: steers wait for that. */
     let drains = options.midTurnQueue === true
     /** Steers waiting for the agent to ask for them: each settles true once handed over, false if the turn ends first. */
@@ -218,6 +225,12 @@ export const acpDriver =
         case 'current_mode_update':
           currentMode = str(update.currentModeId) || currentMode
           return
+        case 'session_info_update': {
+          // Goose names its running turn here (null once it ends); other updates leave it out.
+          const goose = (((update._meta ?? {}) as Json).goose ?? {}) as Json
+          if ('activeRunId' in goose) runId = str(goose.activeRunId) || null
+          return
+        }
         case 'usage_update': {
           const used = Number(update.used)
           const size = Number(update.size)
@@ -305,6 +318,7 @@ export const acpDriver =
           rpc = null
           ready = null
           sessionId = null
+          runId = null
           requests.drop()
           finish?.({ result: 'failed', error: `${command[0]} stopped${detail ? `: ${detail}` : '.'}` })
         },
@@ -471,7 +485,28 @@ export const acpDriver =
       async steer(parts) {
         if (!rpc || !sessionId || !finish) return false
         // Qwen's way: it takes them at its next tool boundary, when it asks.
-        if (!steers) return drains ? new Promise<boolean>((settle) => midTurn.push({ blocks: blocksOf(parts), settle })) : false
+        if (!steers && drains) return new Promise<boolean>((settle) => midTurn.push({ blocks: blocksOf(parts), settle }))
+        if (!steers && options.steer === 'kiro') {
+          // Text only: a steer with a picture goes as the next turn, picture and all.
+          const text = promptText(parts)
+          if (!text || parts.some((part) => part.kind === 'image')) return false
+          try {
+            // "queued" means this turn takes it, after the tool call or message it's in.
+            return (await rpc.request<Json>('_session/steer', { sessionId, message: text }))?.queued === true
+          } catch {
+            return false
+          }
+        }
+        if (!steers && options.steer === 'goose') {
+          const prompt = blocksOf(parts)
+          if (!runId || !prompt.length) return false
+          try {
+            return !!str((await rpc.request<Json>('_goose/unstable/session/steer', { sessionId, prompt, expectedRunId: runId }))?.messageId)
+          } catch {
+            return false
+          }
+        }
+        if (!steers) return false
         try {
           // With "promptRequired", a steer that finds no turn running is left to us (the next turn) instead of starting one.
           const answer = await rpc.request<Json>('_session/steering', { sessionId, prompt: blocksOf(parts), _meta: { steering: { idleBehavior: 'promptRequired' } } })

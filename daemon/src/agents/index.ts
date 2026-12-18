@@ -37,7 +37,8 @@ export const DRIVERS: Record<AgentKind, DriverFactory> = {
   qwen: acpDriver(['qwen', '--acp'], { midTurnQueue: true, modes: { full: 'default', confirm: 'default', plan: 'plan' } }),
   copilot: copilotDriver,
   cursor: cursorDriver,
-  goose: acpDriver(['goose', 'acp']),
+  // Goose and Kiro steer through their own methods, which they don't advertise.
+  goose: acpDriver(['goose', 'acp'], { steer: 'goose' }),
   // Kimi Code (the kimi-cli it replaced is retired), over ACP.
   kimi: acpDriver(['kimi', 'acp']),
   pi: piDriver,
@@ -48,7 +49,7 @@ export const DRIVERS: Record<AgentKind, DriverFactory> = {
     if (!command.length) throw new Error('No ACP agent command was given.')
     return acpDriver(command)(setup)
   },
-  kiro: acpDriver(['kiro-cli', 'acp']),
+  kiro: acpDriver(['kiro-cli', 'acp'], { steer: 'kiro' }),
 }
 
 const IDLE_CLOSE_MS = 30 * 60_000
