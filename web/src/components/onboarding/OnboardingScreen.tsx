@@ -210,7 +210,7 @@ export default function OnboardingScreen({
             )}
           </div>
 
-          <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-5 py-3">
+          <footer className="flex shrink-0 items-center justify-between gap-2 px-5 pb-5">
             {index > 0 ? (
               <Button variant="secondary" size="sm" onClick={() => go(STEPS[index - 1]!)}>
                 Back
