@@ -123,8 +123,9 @@ export default function OnboardingScreen({
   const copy = current ? COPY[current] : null
 
   return (
-    <div className="flex min-h-full flex-col items-center justify-center px-4 py-12">
-      <div className="w-full max-w-xl">
+    // Over the new task page (its box and background), filling the app's main panel.
+    <div className="absolute inset-0 z-20 overflow-y-auto bg-black/15 backdrop-blur-[2px] dark:bg-black/30">
+      <div className="mx-auto flex min-h-full w-full max-w-xl flex-col justify-center px-4 py-12">
         <div className="rounded-2xl bg-surface shadow-popover">
           {/* Progress: one segment per step. */}
           <div className="flex items-center gap-3 px-6 pt-6">

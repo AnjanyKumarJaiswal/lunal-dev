@@ -40,7 +40,8 @@ import { useBackground } from '@/lib/background'
 import { useAccessMode } from '@/lib/accessMode'
 import { useHarnesses } from '@/hooks/useHarnesses'
 
-export default function NewTaskPage() {
+/** `backdrop`: shown behind onboarding: always the box (never the setup cards), and nothing in it can be used. */
+export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }) {
   const navigate = useNavigate()
   // Back from a task that couldn't be started: its prompt, to try again.
   const returned = useLocation().state as { prompt?: string; planNeeded?: boolean } | null
@@ -198,11 +199,11 @@ export default function NewTaskPage() {
       )}
       <ConnectProviderDialog provider={connectingProvider} kind="SANDBOX" onClose={() => setConnectingProvider(null)} />
       <PlanDialog open={planOpen} onClose={() => setPlanOpen(false)} />
-      <div className="relative z-10 w-full max-w-2xl">
+      <div className="relative z-10 w-full max-w-2xl" inert={backdrop} aria-hidden={backdrop || undefined}>
         <h1 className="sr-only">New task</h1>
         {/* No loader: the box shows at once and its menus fill in as the data arrives. The setup
             cards below replace it only once the data says something is missing. */}
-        {!loading && missing.length > 0 ? (
+        {!backdrop && !loading && missing.length > 0 ? (
           <Card>
             <div className="flex flex-col items-center rounded-2xl bg-surface px-6 py-9 text-center shadow-card">
               <span className="grid size-11 place-items-center rounded-xl bg-wash text-fg-muted [&>svg]:size-5">
@@ -229,7 +230,7 @@ export default function NewTaskPage() {
               </Link>
             </div>
           </Card>
-        ) : !loading && !environment ? (
+        ) : !backdrop && !loading && !environment ? (
           <Card>
             <EmptyState
               className="rounded-2xl bg-surface py-10 shadow-card"
@@ -283,7 +284,7 @@ export default function NewTaskPage() {
               value={prompt}
               onChange={setPrompt}
               onSubmit={submit}
-              autoFocus
+              autoFocus={!backdrop}
               minRows={3}
               attachments={attachments}
               placeholder="Describe a change, a bug to fix, or a question about the code…"
