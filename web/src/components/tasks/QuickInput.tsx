@@ -105,6 +105,9 @@ function QuickBox({ ask }: { ask: QuickAsk }) {
               {item.description && (
                 <span className={`min-w-0 truncate text-[12px] ${index === active ? 'text-white/75' : 'text-fg-subtle'}`}>{item.description}</span>
               )}
+              {item.hint && (
+                <kbd className={`ml-auto shrink-0 pl-3 font-sans text-[12px] ${index === active ? 'text-white/75' : 'text-fg-subtle'}`}>{item.hint}</kbd>
+              )}
             </li>
           ))}
           {!items.length && !ask.free && <li className="px-2 py-1 text-fg-subtle">No matching results</li>}

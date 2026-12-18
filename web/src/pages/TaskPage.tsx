@@ -43,10 +43,11 @@ import EditorArea from '@/components/tasks/EditorArea'
 import { Favicon, FileTabs, HeaderTab, TabStrip } from '@/components/tasks/WorkTabs'
 import type { EditorTabs } from '@/hooks/useEditorTabs'
 import { EntryIcon } from '@/components/tasks/fileBits'
-import QuickInputHost from '@/components/tasks/QuickInput'
 import { useEditorTabs, type OpenOptions } from '@/hooks/useEditorTabs'
 import { getActiveEditor } from '@/lib/editorState'
 import { quickInput } from '@/lib/quickInput'
+import { useCommands } from '@/lib/shortcuts/dispatcher'
+import { useShortcutHint } from '@/lib/shortcuts/store'
 import { parseTarget } from '@/lib/gitStatus'
 import AgentMenu from '@/components/tasks/AgentMenu'
 import Markdown from '@/components/tasks/Markdown'
@@ -228,35 +229,6 @@ function TaskView({ task }: { task: Task }) {
     if (picked) open(picked)
   }
 
-  // Editor shortcuts, wherever focus is on the page.
-  const shortcuts = useRef({ quickOpen, searchFiles })
-  useEffect(() => {
-    shortcuts.current = { quickOpen, searchFiles }
-  })
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      // ⌘ on a Mac (Ctrl there moves the cursor in the editor), Ctrl elsewhere.
-      const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? event.metaKey : event.ctrlKey
-      if (!mod || event.altKey) return
-      const key = event.key.toLowerCase()
-      if (key === 'p' && !event.shiftKey) {
-        event.preventDefault()
-        void shortcuts.current.quickOpen()
-      } else if (key === 'f' && event.shiftKey) {
-        event.preventDefault()
-        shortcuts.current.searchFiles()
-      } else if (key === 'p' && event.shiftKey) {
-        const editor = getActiveEditor()
-        if (!editor || editor.hasTextFocus()) return
-        event.preventDefault()
-        editor.focus()
-        editor.trigger('keyboard', 'editor.action.quickCommand', null)
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [])
-
   // The agent changes files while it runs: reload them when a run ends. Its account's usage limits change too.
   const [lastStatus, setLastStatus] = useState(task.status)
   if (lastStatus !== task.status) {
@@ -367,6 +339,40 @@ function TaskView({ task }: { task: Task }) {
     }
   }
 
+  // Keyboard shortcuts for this task (their keys: lib/shortcuts/commands).
+  const stepChat = (by: 1 | -1) => {
+    const at = task.chats.findIndex((c) => c.id === chat?.id)
+    const next = task.chats[(at + by + task.chats.length) % task.chats.length]
+    if (next && task.chats.length > 1) selectChat(next.id)
+  }
+  const showPanel = (tab: SidebarTab) =>
+    setSidebar({ open: !(sidebar.open && sidebar.tab === tab), tab: sidebar.open && sidebar.tab === tab ? sidebar.tab : tab })
+  useCommands({
+    'file.quickOpen': () => void quickOpen(),
+    'panel.search': searchFiles,
+    'editor.commandPalette': () => {
+      const editor = getActiveEditor()
+      if (!editor) return false
+      editor.focus()
+      editor.trigger('keyboard', 'editor.action.quickCommand', null)
+    },
+    'view.chat': () => showView('chat'),
+    'view.editor': () => showView('editor'),
+    'view.browser': () => showView('browser'),
+    'view.desktop': () => showView('desktop'),
+    'panel.toggle': () => setSidebar({ ...sidebar, open: !sidebar.open }),
+    'panel.files': () => showPanel('files'),
+    'panel.changes': () => showPanel('changes'),
+    'terminal.toggle': () => showPanel('terminal'),
+    'chat.stop': () => {
+      if (!running) return false
+      stopRun()
+    },
+    'chat.new': () => void onNewChat(),
+    'chat.previous': () => stepChat(-1),
+    'chat.next': () => stepChat(1),
+  })
+
   // Follow the conversation as it grows (however it grows), unless the user scrolled up to read.
   useEffect(() => {
     const list = listRef.current
@@ -439,7 +445,7 @@ function TaskView({ task }: { task: Task }) {
         />
         <div className="flex min-h-0 flex-1">
           {editorOpened && (
-            <div className={`min-h-0 min-w-0 flex-1 ${view === 'editor' ? '' : 'hidden'}`}>
+            <div data-shortcut-area="editor" className={`min-h-0 min-w-0 flex-1 ${view === 'editor' ? '' : 'hidden'}`}>
               <EditorArea task={task} tabs={tabs} onOpenFile={open} onQuickOpen={quickOpen} onSearch={searchFiles} />
             </div>
           )}
@@ -463,7 +469,7 @@ function TaskView({ task }: { task: Task }) {
               </Suspense>
             </div>
           )}
-          <div className={`@container relative min-w-0 flex-1 flex-col ${view === 'chat' ? 'flex' : 'hidden'}`}>
+          <div data-shortcut-area="chat" className={`@container relative min-w-0 flex-1 flex-col ${view === 'chat' ? 'flex' : 'hidden'}`}>
             <div
               aria-hidden
               className={cx(
@@ -632,7 +638,6 @@ function TaskView({ task }: { task: Task }) {
         )}
       </aside>
     </div>
-      <QuickInputHost />
     </OpenInBrowserContext.Provider>
   )
 }
@@ -681,6 +686,13 @@ function TaskHeader({
   const pullRequests = (task.sandbox?.repos ?? []).flatMap((repo) =>
     repo.pullRequestUrl ? [{ repo: repo.fullName, url: repo.pullRequestUrl }] : [],
   )
+  const panelHint = useShortcutHint('panel.toggle')
+  const viewHints = {
+    chat: useShortcutHint('view.chat'),
+    editor: useShortcutHint('view.editor'),
+    browser: useShortcutHint('view.browser'),
+    desktop: useShortcutHint('view.desktop'),
+  }
 
   return (
     <header className={cx('flex h-12 shrink-0 items-center gap-3 pr-2 pl-4', indent && 'md:pl-12')}>
@@ -736,10 +748,10 @@ function TaskHeader({
           value={view}
           onChange={onViewChange}
           options={[
-            { value: 'chat', label: 'Chat', icon: <IconChat />, iconOnly: true },
-            { value: 'editor', label: 'Editor', icon: <IconCode />, iconOnly: true },
-            { value: 'browser', label: 'Browser', icon: <IconGlobe />, iconOnly: true },
-            { value: 'desktop', label: 'Desktop', icon: <IconDesktop />, iconOnly: true },
+            { value: 'chat', label: 'Chat', icon: <IconChat />, iconOnly: true, shortcut: viewHints.chat },
+            { value: 'editor', label: 'Editor', icon: <IconCode />, iconOnly: true, shortcut: viewHints.editor },
+            { value: 'browser', label: 'Browser', icon: <IconGlobe />, iconOnly: true, shortcut: viewHints.browser },
+            { value: 'desktop', label: 'Desktop', icon: <IconDesktop />, iconOnly: true, shortcut: viewHints.desktop },
           ]}
         />
 
@@ -789,6 +801,7 @@ function TaskHeader({
           onClick={onToggleSidebar}
           aria-expanded={sidebarOpen}
           pressed={sidebarOpen}
+          shortcut={panelHint}
         >
           {sidebarOpen ? <IconPanelRightClose /> : <IconPanelRightOpen />}
         </IconButton>

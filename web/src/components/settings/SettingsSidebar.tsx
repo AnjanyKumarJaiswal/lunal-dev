@@ -1,14 +1,18 @@
 import { useMemo, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
+// Not in the Jiggicons this project has (keyboard is in the paid set).
+import { LuKeyboard as IconKeyboard } from 'react-icons/lu'
 import { IconArrowRight, IconBot, IconCube, IconLayers, IconKey, IconPanelLeftClose, IconPlug, IconSearch, IconSettings, IconSun } from '@/icons'
 import { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import { UserRow } from '@/components/layout/Sidebar'
+import { useShortcutHint } from '@/lib/shortcuts/store'
 
 /** The settings pages, in groups, with words a search finds each by. */
 export const SETTINGS_PAGES = [
   { group: null, to: '/settings', label: 'General', icon: IconSettings, keywords: 'defaults new task harness model effort' },
   { group: null, to: '/settings/appearance', label: 'Appearance', icon: IconSun, keywords: 'theme dark light background dots color' },
+  { group: null, to: '/settings/keyboard', label: 'Keyboard shortcuts', icon: IconKeyboard, keywords: 'keys hotkeys keybindings shortcuts command palette' },
   { group: null, to: '/settings/plan', label: 'Plan', icon: IconKey, keywords: 'billing payment license self-host price receipt invoice polar' },
   { group: null, to: '/settings/environments', label: 'Environments', icon: IconLayers, keywords: 'repos setup script env vars machine snapshot' },
   { group: 'Connections', to: '/settings/agents', label: 'Agents', icon: IconBot, keywords: 'keys api subscription login claude codex opencode gemini' },
@@ -28,6 +32,7 @@ const rowClass = ({ isActive }: { isActive: boolean }) =>
 export default function SettingsSidebar({ backTo, onCollapse, onNavigate }: { backTo: string; onCollapse?: () => void; onNavigate?: () => void }) {
   const [query, setQuery] = useState('')
   const navigate = useNavigate()
+  const sidebarHint = useShortcutHint('sidebar.toggle')
   const shown = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
     return SETTINGS_PAGES.filter((page) => words.every((word) => `${page.label} ${page.group ?? ''} ${page.keywords}`.toLowerCase().includes(word)))
@@ -49,7 +54,7 @@ export default function SettingsSidebar({ backTo, onCollapse, onNavigate }: { ba
         <h1 className="ml-2.5 text-[15px] font-semibold tracking-[-0.015em]">Settings</h1>
         <span className="flex-1" />
         {onCollapse && (
-          <IconButton label="Hide sidebar" onClick={onCollapse}>
+          <IconButton label="Hide sidebar" shortcut={sidebarHint} onClick={onCollapse}>
             <IconPanelLeftClose />
           </IconButton>
         )}

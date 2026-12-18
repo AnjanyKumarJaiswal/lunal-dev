@@ -4,6 +4,8 @@ import { IconAdd, IconChevronUp, IconStop, IconUpload } from '@/icons'
 import { IconButton } from '@/components/ui/Button'
 import Menu, { MenuItem } from '@/components/ui/Menu'
 import { cx } from '@/components/ui/cx'
+import { useCommands } from '@/lib/shortcuts/dispatcher'
+import { useShortcutHint } from '@/lib/shortcuts/store'
 import { AttachmentTray, type AttachmentsState } from '@/components/tasks/Attachments'
 import ComposerSuggest, { offeredCommands, PAGE, suggestionsFor, triggerAt, type Suggestion } from '@/components/tasks/ComposerSuggest'
 
@@ -53,6 +55,14 @@ export default function Composer({
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  // ⌘U: attach files (lib/shortcuts).
+  useCommands({
+    'chat.attach': () => {
+      if (!attachments || disabled || !fileInput.current) return false
+      fileInput.current.click()
+    },
+  })
+  const attachHint = useShortcutHint('chat.attach')
   const [dragging, setDragging] = useState(false)
 
   // Grow with the content, up to a cap.
@@ -129,6 +139,7 @@ export default function Composer({
         event.preventDefault()
         if (canSend) onSubmit()
       }}
+      data-composer
       className="relative rounded-[16px] bg-tray p-1"
       onDragOver={(event) => {
         if (!attachments || disabled || !event.dataTransfer.types.includes('Files')) return
@@ -211,6 +222,8 @@ export default function Composer({
             event.preventDefault()
             if (canSend) onSubmit()
           }
+          // Escape leaves the box, so single-key shortcuts ("c", "g c") work; while the agent works it stops it (lib/shortcuts).
+          if (event.key === 'Escape' && !event.shiftKey && !onStop && !event.nativeEvent.isComposing) event.currentTarget.blur()
         }}
         className="block w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-[15px] leading-6 outline-none placeholder:text-fg-faint focus-visible:outline-none disabled:opacity-55"
       />
@@ -234,7 +247,7 @@ export default function Composer({
                 </button>
               )}
             >
-              <MenuItem icon={<IconUpload />} onSelect={() => fileInput.current?.click()}>
+              <MenuItem icon={<IconUpload />} hint={attachHint} onSelect={() => fileInput.current?.click()}>
                 Upload from device
               </MenuItem>
             </Menu>

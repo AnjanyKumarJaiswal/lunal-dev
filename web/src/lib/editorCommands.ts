@@ -42,10 +42,7 @@ export const addCommands = (editor: monaco.editor.IStandaloneCodeEditor) => {
     label: 'View: Toggle Sticky Scroll',
     run: () => updateEditorSettings({ stickyScroll: !editor.getOption(monaco.editor.EditorOption.stickyScroll).enabled }),
   })
-  // ⌘⇧P: the command palette (Monaco only binds F1).
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyP, () =>
-    editor.trigger('keyboard', 'editor.action.quickCommand', null),
-  )
+  // ⌘⇧P (the editor's command palette; Monaco only binds F1) is an app shortcut: see lib/shortcuts.
   const track = () => {
     setActiveEditor(editor)
     publishStatus(editor)

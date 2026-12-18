@@ -11,6 +11,8 @@ export interface QuickItem {
   description?: string
   value: string
   icon?: ReactNode
+  /** Shown at the row's end: its keyboard shortcut. */
+  hint?: string
 }
 
 export interface QuickAsk {

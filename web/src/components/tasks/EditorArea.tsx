@@ -13,6 +13,7 @@ import {
   useEditorStatus,
 } from "@/lib/editorState";
 import { changeStyle, parseTarget } from "@/lib/gitStatus";
+import { useShortcutHint } from "@/lib/shortcuts/store";
 
 /*
  * The editor: the open file under its breadcrumbs, and a
@@ -24,7 +25,13 @@ const isMac =
   typeof navigator !== "undefined" &&
   /Mac|iPhone|iPad/.test(navigator.platform);
 const MOD = isMac ? "⌘" : "Ctrl+";
-const SHIFT = isMac ? "⇧" : "Shift+";
+
+/** The app's own shortcuts shown here, as the user has them (see lib/shortcuts). */
+const useAppHints = () => ({
+  quickOpen: useShortcutHint("file.quickOpen"),
+  search: useShortcutHint("panel.search"),
+  commands: useShortcutHint("editor.commandPalette"),
+});
 
 export default function EditorArea({
   task,
@@ -140,6 +147,7 @@ function EditorMenu({
   onSearch: () => void;
 }) {
   const settings = useEditorSettings();
+  const hints = useAppHints();
   const all = tabs.tabs.map((tab) => tab.target);
   const check = (on: boolean) =>
     on ? <IconCheck className="size-3.5" /> : undefined;
@@ -159,15 +167,15 @@ function EditorMenu({
         </button>
       )}
     >
-      <MenuItem onSelect={onQuickOpen} hint={`${MOD}P`}>
+      <MenuItem onSelect={onQuickOpen} hint={hints.quickOpen}>
         Go to File…
       </MenuItem>
-      <MenuItem onSelect={onSearch} hint={`${MOD}${SHIFT}F`}>
+      <MenuItem onSelect={onSearch} hint={hints.search}>
         Search in Files
       </MenuItem>
       <MenuItem
         onSelect={() => runCommand("editor.action.quickCommand")}
-        hint={`${MOD}${SHIFT}P`}
+        hint={hints.commands}
         disabled={!getActiveEditor()}
       >
         Command Palette…
@@ -327,10 +335,11 @@ function Welcome({
   onQuickOpen: () => void;
   onSearch: () => void;
 }) {
-  const rows: [string, string, (() => void) | undefined][] = [
-    ["Go to File", `${MOD}P`, onQuickOpen],
-    ["Search in Files", `${MOD}${SHIFT}F`, onSearch],
-    ["Show All Commands", `${MOD}${SHIFT}P`, undefined],
+  const hints = useAppHints();
+  const rows: [string, string | undefined, (() => void) | undefined][] = [
+    ["Go to File", hints.quickOpen, onQuickOpen],
+    ["Search in Files", hints.search, onSearch],
+    ["Show All Commands", hints.commands, undefined],
     ["Go to Line", isMac ? "⌃G" : "Ctrl+G", undefined],
     ["Find in File", `${MOD}F`, undefined],
   ];
@@ -338,7 +347,7 @@ function Welcome({
     <div className="flex h-full flex-col items-center justify-center gap-6 text-fg-subtle select-none">
       <p className="text-[13px]">Pick a file in the sidebar, or:</p>
       <dl className="grid grid-cols-[auto_auto] gap-x-6 gap-y-2 text-[13px]">
-        {rows.map(([label, keys, action]) => (
+        {rows.filter(([, keys]) => keys).map(([label, keys, action]) => (
           <div key={label} className="contents">
             <dt className="text-right">
               {action ? (

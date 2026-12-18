@@ -1,11 +1,16 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
-import { Outlet, useLocation } from 'react-router-dom'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { IconMenu, IconPanelLeftOpen } from '@/icons'
 import Sidebar from '@/components/layout/Sidebar'
 import SettingsSidebar from '@/components/settings/SettingsSidebar'
 import { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
+import QuickInputHost from '@/components/tasks/QuickInput'
+import { useSettings } from '@/hooks/useSettings'
+import { useCommands } from '@/lib/shortcuts/dispatcher'
+import { openCommandPalette } from '@/lib/shortcuts/palette'
+import { setKeybindingOverrides, useShortcutHint } from '@/lib/shortcuts/store'
 
 const COLLAPSED_KEY = 'sidebar-collapsed'
 
@@ -71,6 +76,33 @@ export default function AppShell() {
     setDrawerOpen(false)
   }
 
+  // The user's own keyboard shortcuts, from their settings.
+  const settings = useSettings()
+  const keybindings = settings.data?.keybindings
+  useEffect(() => {
+    if (keybindings) setKeybindingOverrides(keybindings)
+  }, [keybindings])
+
+  const navigate = useNavigate()
+  const sidebarHint = useShortcutHint('sidebar.toggle')
+  useCommands({
+    'commandPalette.open': () => void openCommandPalette(),
+    'shortcuts.open': () => void navigate('/settings/keyboard'),
+    'settings.open': () => void navigate('/settings'),
+    'task.new': () => void navigate('/tasks/new'),
+    // The message box showing on this page (the new task page's, or the open chat's).
+    'chat.focusComposer': () => {
+      const box = [...document.querySelectorAll<HTMLTextAreaElement>('[data-composer] textarea')].find((el) => el.offsetParent && !el.disabled)
+      if (!box) return false
+      box.focus()
+      box.setSelectionRange(box.value.length, box.value.length)
+    },
+    'sidebar.toggle': () => {
+      if (window.matchMedia('(min-width: 768px)').matches) setCollapsed((value) => !value)
+      else setDrawerOpen((value) => !value)
+    },
+  })
+
   useEffect(() => {
     if (!drawerOpen) return
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setDrawerOpen(false)
@@ -134,6 +166,7 @@ export default function AppShell() {
           {collapsed && (
             <IconButton
               label="Show sidebar"
+              shortcut={sidebarHint}
               onClick={() => setCollapsed(false)}
               className="absolute top-2 left-2 z-30 hidden md:inline-flex"
             >
@@ -162,6 +195,7 @@ export default function AppShell() {
           </div>
         </div>
       </div>
+      <QuickInputHost />
     </div>
   )
 }

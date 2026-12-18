@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { IconArchive, IconBot, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
 import Button, { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
@@ -17,6 +17,8 @@ import { useAuth } from '@/hooks/useAuth'
 import { useGetMe } from '@/hooks/useMe'
 import { useDeleteTask, useTasks, useUpdateTask, type TaskSummary } from '@/hooks/useTasks'
 import { apiErrorMessage } from '@/lib/apiError'
+import { useCommands } from '@/lib/shortcuts/dispatcher'
+import { useShortcutHint } from '@/lib/shortcuts/store'
 import { shortAge } from '@/lib/time'
 import { toast } from '@/lib/toast'
 import BetaTag from '@/components/shared/BetaTag'
@@ -42,6 +44,19 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
   const rest = [...running, ...others.slice(0, shown)].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))
   const hasMore = others.length > shown
 
+  // ⌘⇧[ / ⌘⇧]: the task above or below the open one, as listed here.
+  const navigate = useNavigate()
+  const location = useLocation()
+  const step = (by: 1 | -1) => {
+    const order = [...pinned, ...rest]
+    if (!order.length) return
+    const at = order.findIndex((task) => location.pathname === `/tasks/${task.id}`)
+    const next = at === -1 ? (by === 1 ? order[0] : order.at(-1)) : order[(at + by + order.length) % order.length]
+    if (next) void navigate(`/tasks/${next.id}`)
+  }
+  useCommands({ 'task.previous': () => step(-1), 'task.next': () => step(1) })
+  const sidebarHint = useShortcutHint('sidebar.toggle')
+
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-12 shrink-0 items-center gap-2 pr-2 pl-3.5 md:mt-2">
@@ -56,7 +71,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
         </Link>
         <span className="flex-1" />
         {onCollapse && (
-          <IconButton label="Hide sidebar" onClick={onCollapse}>
+          <IconButton label="Hide sidebar" shortcut={sidebarHint} onClick={onCollapse}>
             <IconPanelLeftClose />
           </IconButton>
         )}

@@ -50,12 +50,14 @@ type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   size?: ButtonSize
   loading?: boolean
   pressed?: boolean
+  /** Its keyboard shortcut, shown in the tooltip ("⌘B"). */
+  shortcut?: string
   children: ReactNode
 }
 
 /** A square button holding just an icon. */
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { label, variant = 'ghost', size = 'sm', loading = false, pressed, className, children, type = 'button', ...rest },
+  { label, variant = 'ghost', size = 'sm', loading = false, pressed, shortcut, className, children, type = 'button', ...rest },
   ref,
 ) {
   return (
@@ -63,7 +65,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       ref={ref}
       type={type}
       aria-label={label}
-      title={label}
+      title={shortcut ? `${label} (${shortcut})` : label}
       aria-pressed={pressed}
       aria-busy={loading || undefined}
       className={buttonClass({ variant, size, iconOnly: true, className })}
