@@ -84,13 +84,6 @@ const stopAwaiting = (chatId: string, listener: RunListener) => {
   if (waiting && !waiting.size) awaiting.delete(chatId)
 }
 
-/** Tasks whose run is waiting on the user (a permission, a question): the sidebar marks them. */
-export const tasksWaitingOnUser = () => {
-  const waiting = new Set<string>()
-  for (const run of runs.values()) if (run.state.waiting.length) waiting.add(run.taskId)
-  return waiting
-}
-
 export const liveRunForChat = (chatId: string) => {
   const runId = byChat.get(chatId)
   return runId ? runs.get(runId) : undefined

@@ -223,7 +223,6 @@ tasksRouter.patch('/:id', async (req, res) => {
       title: z.string().trim().min(1).max(200).optional(),
       archived: z.boolean().optional(),
       pinned: z.boolean().optional(),
-      settled: z.boolean().optional(),
     })
     .parse(req.body)
   res.json({ data: toTaskDto(await updateTask(req.user!.id, id, body)) })

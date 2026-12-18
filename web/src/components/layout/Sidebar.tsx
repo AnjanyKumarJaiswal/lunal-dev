@@ -16,8 +16,7 @@ import StatusIcon from '@/components/layout/StatusIcon'
 import { SearchThreadsButton } from '@/components/layout/ThreadSearch'
 import { useAuth } from '@/hooks/useAuth'
 import { useGetMe } from '@/hooks/useMe'
-import { deleteTaskWithUndo, useTasks, useUpdateTask, type TaskSummary } from '@/hooks/useTasks'
-import { useQueryClient } from '@tanstack/react-query'
+import { useDeleteTask, useTasks, useUpdateTask, type TaskSummary } from '@/hooks/useTasks'
 import { apiErrorMessage } from '@/lib/apiError'
 import { useCommands } from '@/lib/shortcuts/dispatcher'
 import { discardNewTaskDraft, useNewTaskDraft, type NewTaskDraft } from '@/lib/newTaskDraft'
@@ -225,16 +224,16 @@ function TaskRow({ task }: { task: TaskSummary }) {
   const navigate = useNavigate()
   const active = taskId === task.id
   const update = useUpdateTask(task.id)
+  const remove = useDeleteTask()
   const [menuOpen, setMenuOpen] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const running = task.status === 'RUNNING'
-  const queryClient = useQueryClient()
 
-  const change = async (input: { title?: string; archived?: boolean; pinned?: boolean; settled?: boolean }, done?: string, undo?: () => void) => {
+  const change = async (input: { title?: string; archived?: boolean; pinned?: boolean }, done?: string) => {
     try {
       await update.mutateAsync(input)
-      if (done) toast.success(done, undo && { action: { label: 'Undo', onClick: undo } })
+      if (done) toast.success(done)
     } catch (error) {
       toast.error("Couldn't update the task", { description: apiErrorMessage(error) })
     }
@@ -246,11 +245,16 @@ function TaskRow({ task }: { task: TaskSummary }) {
     if (title && title !== task.title) void change({ title })
   }
 
-  // The row goes at once; the delete goes out a few seconds later, unless it's undone from the toast.
-  const onDelete = () => {
+  // Optimistic: the row goes at once, and comes back if the server refuses.
+  const onDelete = async () => {
     setConfirmDelete(false)
     if (active) navigate('/tasks/new', { replace: true })
-    deleteTaskWithUndo(queryClient, task.id)
+    try {
+      await remove.mutateAsync(task.id)
+      toast.success('Task deleted')
+    } catch (error) {
+      toast.error("Couldn't delete the task", { description: apiErrorMessage(error) })
+    }
   }
 
   const itemClass = cx(
@@ -280,9 +284,8 @@ function TaskRow({ task }: { task: TaskSummary }) {
         </div>
       ) : (
         <Link to={`/tasks/${task.id}`} title={`${task.title}\n${task.repoFullName}`} className={cx(itemClass, 'pr-9')}>
-          {(running || task.status === 'FAILED') && <StatusIcon status={task.status} needsYou={task.needsYou} />}
-          {/* Settled: faded until pointed at or open. */}
-          <span className={cx('min-w-0 flex-1 truncate', task.settled && !active && !menuOpen && 'text-fg-faint group-hover:text-foreground')}>{task.title}</span>
+          {running && <StatusIcon status={task.status} />}
+          <span className="min-w-0 flex-1 truncate">{task.title}</span>
         </Link>
       )}
 
@@ -296,7 +299,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
               menuOpen && 'opacity-0',
             )}
           >
-            {task.needsYou && running ? <span className="font-medium text-warning">Needs you</span> : task.pinned ? <IconPin className="size-3.5" /> : shortAge(task.updatedAt)}
+            {task.pinned ? <IconPin className="size-3.5" /> : shortAge(task.updatedAt)}
           </span>
           <Menu
             className="absolute top-1/2 right-1 flex -translate-y-1/2"
@@ -328,18 +331,9 @@ function TaskRow({ task }: { task: TaskSummary }) {
             <MenuItem icon={task.pinned ? <IconUnpin /> : <IconPin />} onSelect={() => void change({ pinned: !task.pinned })}>
               {task.pinned ? 'Unpin' : 'Pin'}
             </MenuItem>
-            <MenuItem icon={<IconCheck />} onSelect={() => void change({ settled: !task.settled })}>
-              {task.settled ? 'Un-settle' : 'Settle'}
-            </MenuItem>
             <MenuItem
               icon={task.archived ? <IconUnarchive /> : <IconArchive />}
-              onSelect={() =>
-                void change(
-                  { archived: !task.archived },
-                  task.archived ? 'Task restored' : 'Task archived',
-                  task.archived ? undefined : () => void update.mutateAsync({ archived: false }).catch((error) => toast.error("Couldn't restore the task", { description: apiErrorMessage(error) })),
-                )
-              }
+              onSelect={() => void change({ archived: !task.archived }, task.archived ? 'Task restored' : 'Task archived')}
             >
               {task.archived ? 'Unarchive' : 'Archive'}
             </MenuItem>
