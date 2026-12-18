@@ -6,6 +6,18 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.12 - 2026-12-19
+
+- Messages you send while the agent works steer it: it takes them in at its next step, in the same reply. Claude Code, Codex, OpenCode, Copilot, Cursor, Pi, Muse, Qwen, Goose and Kiro steer mid-turn; an agent that can't (Gemini, Kimi…) stops its turn and starts again with your message.
+- Tasks work on the environment's base branch by default; an environment can give each task its own branch instead, named from its first message.
+- Pick the branch under the chat box: in a task to switch or create one, on the new task page to start from one.
+- The access and usage controls sit in the tray under the chat box; the new task page has the environment and an OS picker (Linux; macOS and Windows soon) above it.
+- The command palette (⌘K) finds pages, environments and threads, searching inside threads too, with an icon on every row. A Search field at the top of the sidebar opens it.
+- Keyboard shortcuts you can change, on a redesigned shortcuts page.
+- Thread rows show their environment, sandbox and agents, with a hover card of the details; thread headings stay put while the list scrolls.
+- New tasks keep unsent drafts, and new threads no longer blink out of the sidebar while being created.
+- Alpine sandboxes (Blaxel) get a daemon built for them.
+
 ## web 0.1.0-beta.11 - 2026-12-18
 
 - Codex starts on Modal sandboxes (and anywhere else it failed with "Executable not found in $PATH"), and `codex` works in the terminal once installed.
