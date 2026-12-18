@@ -330,9 +330,9 @@ function TaskRow({ task }: { task: TaskSummary }) {
             {meta.place && (
               <>
                 <span className="flex justify-center text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
-                  {meta.placeIsEnvironment ? <IconLayers className="size-3 text-info" /> : <FaGithub className="size-3" />}
+                  {meta.placeIsEnvironment ? <IconLayers className="size-3.5 text-info" /> : <FaGithub className="size-3.5" />}
                 </span>
-                <span className="truncate text-[11.5px] leading-4 font-medium text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
+                <span className="truncate text-[12.5px] leading-[18px] font-medium text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
                   {meta.place}
                 </span>
               </>
@@ -349,12 +349,12 @@ function TaskRow({ task }: { task: TaskSummary }) {
               <>
                 <span className="flex justify-center">
                   {meta.sandboxId && hasSandboxLogo(meta.sandboxId) ? (
-                    <SandboxLogo provider={meta.sandboxId} className="size-3" />
+                    <SandboxLogo provider={meta.sandboxId} className="size-3.5" />
                   ) : (
-                    <IconCube className="size-3 text-fg-faint" />
+                    <IconCube className="size-3.5 text-fg-faint" />
                   )}
                 </span>
-                <span className="truncate text-[11.5px] leading-4 text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">{meta.sandboxName}</span>
+                <span className="truncate text-[12.5px] leading-[18px] text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">{meta.sandboxName}</span>
               </>
             )}
           </span>
