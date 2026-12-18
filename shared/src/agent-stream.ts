@@ -183,8 +183,6 @@ export interface AgentModel {
   /** The reasoning efforts this model takes, as the agent lists them: [] for none, absent when the agent doesn't say. */
   efforts?: string[]
   defaultEffort?: string
-  /** Added by hand ("Other model…"): kept when the agent reports its own list. */
-  custom?: boolean
 }
 
 /**

@@ -132,13 +132,3 @@ export const chatgptCodexModels = async (accessToken: string, accountId?: string
     return null
   }
 }
-
-/**
- * The models an agent reported, with the ones the user added by hand kept
- * (after them, unless the agent lists them too).
- */
-export const withCustomModels = (models: AgentModel[], previous: unknown): AgentModel[] => {
-  const custom = (Array.isArray(previous) ? (previous as AgentModel[]) : []).filter((model) => model?.custom)
-  const ids = new Set(models.map((model) => model.id))
-  return [...models, ...custom.filter((model) => !ids.has(model.id))]
-}

@@ -9,7 +9,6 @@ import { callSandbox, ensureDaemon } from './daemon-service.js'
 import { sandboxToucher } from './sandbox-service.js'
 import { markSetup, setupKey, type SandboxSetup } from './sandbox-setup.js'
 import { timeEnd, timeMark } from '../lib/timing.js'
-import { withCustomModels } from '../agents/models.js'
 
 /*
  * Agent runs, from core's side. The daemon runs the agent and numbers what
@@ -158,14 +157,11 @@ const keyOf = async (run: LiveRun) => {
   return run.agentCredentialId
 }
 
-/** Keeps the agent's own model list on its key, for the model picker (with those added by hand). */
+/** Keeps the agent's own model list on its key, for the model picker. */
 const saveModels = async (run: LiveRun, models: AgentModel[]) => {
   try {
     const id = await keyOf(run)
-    if (!id) return
-    const key = await prisma.providerCredential.findUnique({ where: { id }, select: { models: true } })
-    const list = withCustomModels(models.slice(0, 500), key?.models)
-    await prisma.providerCredential.update({ where: { id }, data: { models: list as unknown as Prisma.InputJsonValue } })
+    if (id) await prisma.providerCredential.update({ where: { id }, data: { models: models.slice(0, 500) as unknown as Prisma.InputJsonValue } })
   } catch {
     // A convenience, like limits.
   }

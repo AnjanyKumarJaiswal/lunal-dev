@@ -638,7 +638,6 @@ function TaskView({ task }: { task: Task }) {
                           onModelChange={(value) => setPick({ model: value })}
                           effort={effort}
                           onEffortChange={(value) => setPick({ effort: value })}
-                          keyId={harness ?? undefined}
                           modelsListed={modelsListed(harness)}
                         />
                       </>
