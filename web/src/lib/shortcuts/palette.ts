@@ -41,6 +41,9 @@ const tasks = (queryClient: QueryClient): TaskSummary[] => {
   return [...seen.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }
 
+/** Commands offered before anything is typed, the ones here first. */
+const SUGGESTED = ['task.new', 'file.quickOpen', 'chat.new', 'shortcuts.open']
+
 /** The command palette: what can be done here, each with its keys; then pages, environments and tasks to go to. */
 export const openCommandPalette = async ({ navigate, queryClient }: { navigate: NavigateFunction; queryClient: QueryClient }) => {
   const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -61,7 +64,12 @@ export const openCommandPalette = async ({ navigate, queryClient }: { navigate: 
     })),
     ...tasks(queryClient).map((task) => ({ label: task.title, description: task.repoFullName || 'Task', value: `go:/tasks/${task.id}` })),
   ]
-  const picked = await quickInput({ placeholder: 'Search commands, pages, environments and tasks', items })
+  // Before anything is typed: the few commands most used, then the latest tasks.
+  const suggested = [
+    ...SUGGESTED.flatMap((id) => commands.find((item) => item.value === id) ?? []),
+    ...items.filter((item) => item.value.startsWith('go:/tasks/')).slice(0, 3),
+  ]
+  const picked = await quickInput({ placeholder: 'Search commands, pages, environments and tasks', items, suggested, limit: 8, centered: true })
   if (picked?.startsWith('go:')) return void navigate(picked.slice(3))
   // Back where you were, so the command acts there (and Escape returns you).
   focused?.focus({ preventScroll: true })

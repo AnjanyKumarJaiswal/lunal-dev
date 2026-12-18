@@ -21,7 +21,8 @@ function QuickBox({ ask }: { ask: QuickAsk }) {
   const items = useMemo(() => {
     const query = text.trim().toLowerCase()
     if (!ask.items) return []
-    if (!query || query === ask.value?.toLowerCase()) return ask.items.slice(0, SHOWN)
+    const shown = ask.limit ?? SHOWN
+    if (!query || query === ask.value?.toLowerCase()) return (ask.suggested ?? ask.items).slice(0, SHOWN)
     if (ask.fuzzy) {
       const compact = query.replace(/\s+/g, '')
       return ask.items
@@ -33,10 +34,11 @@ function QuickBox({ ask }: { ask: QuickAsk }) {
         })
         .filter(({ score }) => score >= 0)
         .sort((a, b) => b.score - a.score)
-        .slice(0, SHOWN)
+        .slice(0, shown)
         .map(({ item }) => item)
     }
-    return ask.items.filter((item) => `${item.label} ${item.description ?? ''}`.toLowerCase().includes(query)).slice(0, SHOWN)
+    const words = query.split(/\s+/)
+    return ask.items.filter((item) => words.every((word) => `${item.label} ${item.description ?? ''}`.toLowerCase().includes(word))).slice(0, shown)
   }, [ask, text])
 
   useEffect(() => {
@@ -59,7 +61,7 @@ function QuickBox({ ask }: { ask: QuickAsk }) {
       ref={boxRef}
       role="dialog"
       aria-modal="true"
-      className="fixed top-14 left-1/2 z-[60] w-[min(600px,calc(100vw-2rem))] -translate-x-1/2 rounded-lg border border-border bg-surface p-1.5 text-[13px] shadow-popover"
+      className={`fixed ${ask.centered ? 'top-[18vh]' : 'top-14'} left-1/2 z-[60] w-[min(600px,calc(100vw-2rem))] -translate-x-1/2 rounded-lg border border-border bg-surface p-1.5 text-[13px] shadow-popover`}
     >
       <input
         autoFocus

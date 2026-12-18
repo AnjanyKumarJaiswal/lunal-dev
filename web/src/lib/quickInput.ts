@@ -25,6 +25,12 @@ export interface QuickAsk {
   fuzzy?: boolean
   /** Typed text is an answer too (an input box, or a list that also takes a new name). */
   free?: boolean
+  /** Shown before anything is typed, in place of the whole list. */
+  suggested?: QuickItem[]
+  /** Most matches shown once something is typed. */
+  limit?: number
+  /** Nearer the middle of the screen (the command palette), not under the top bar. */
+  centered?: boolean
 }
 
 type Open = QuickAsk & { resolve: (answer: string | null) => void }
