@@ -154,10 +154,6 @@ export default function OnboardingScreen({
       animate={{ opacity: 1 }}
       transition={{ duration: 0.2, ease: 'easeOut' }}
     >
-      {/* Close, at the page's top right. */}
-      <IconButton label="Close" size="md" onClick={onClose} className="fixed top-4 right-4 z-10 bg-surface shadow-card">
-        <IconClose />
-      </IconButton>
       <div className="flex min-h-full items-center justify-center p-4">
         <motion.div
           ref={cardRef}
@@ -172,8 +168,8 @@ export default function OnboardingScreen({
           transition={{ duration: 0.26, ease: EASE }}
         >
           <div className="flex flex-col rounded-2xl bg-surface shadow-card">
-          {/* Progress: one segment per step. */}
-          <div className="flex items-center px-5 pt-5">
+          {/* Progress: one segment per step, then the ×. */}
+          <div className="flex items-center gap-3 pt-3 pr-3 pl-5">
             <div className="flex flex-1 gap-1" aria-hidden>
               {STEPS.map((id, i) => (
                 <span key={id} className="h-1 flex-1 overflow-hidden rounded-full bg-wash-strong">
@@ -186,6 +182,9 @@ export default function OnboardingScreen({
                 </span>
               ))}
             </div>
+            <IconButton label="Close" size="sm" onClick={onClose} className="shrink-0">
+              <IconClose />
+            </IconButton>
           </div>
 
           {/* One height for every step, so the card never changes size; a longer step scrolls inside it. */}
