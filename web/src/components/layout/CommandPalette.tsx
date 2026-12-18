@@ -35,6 +35,7 @@ import { IconButton } from '@/components/ui/Button'
 import Kbd from '@/components/ui/Kbd'
 import { cx } from '@/components/ui/cx'
 import StatusIcon from '@/components/layout/StatusIcon'
+import { ThreadMetaLine, useThreadMeta } from '@/components/layout/ThreadMeta'
 import { SETTINGS_PAGES } from '@/components/settings/SettingsSidebar'
 import { environmentsQuery } from '@/hooks/useEnvironments'
 import { searchWords, TASKS_KEY, useThreadSearch, type TaskSummary, type ThreadSearchResult } from '@/hooks/useTasks'
@@ -492,8 +493,8 @@ function Palette({ initialScope, onClose }: { initialScope: Scope; onClose: () =
                   choose(row)
                 }}
                 className={cx(
-                  'group/row flex cursor-pointer flex-col justify-center gap-0.5 rounded-[8px] px-2.5 font-medium text-text',
-                  row.kind === 'thread' && row.result.match ? 'py-2' : 'h-9',
+                  'group/row flex cursor-pointer flex-col justify-center rounded-[8px] px-2.5 font-medium text-text',
+                  row.kind === 'thread' ? 'gap-1 py-2' : 'h-9',
                   selected && 'bg-wash',
                 )}
               >
@@ -512,7 +513,7 @@ function Palette({ initialScope, onClose }: { initialScope: Scope; onClose: () =
                     {row.shortcut && <Kbd shortcut={row.shortcut} className="ml-auto shrink-0 pl-3" />}
                   </span>
                 ) : (
-                  <ThreadRow result={row.result} words={words} selected={selected} />
+                  <ThreadRow result={row.result} words={words} />
                 )}
               </li>
             </Fragment>
@@ -564,29 +565,24 @@ function RowIcon({ icon: Icon, selected }: { icon: Icon; selected: boolean }) {
   )
 }
 
-function ThreadRow({ result, words, selected }: { result: ThreadSearchResult; words: string[]; selected: boolean }) {
+/** A thread as the sidebar shows it: its title and age, then its environment and its sandbox and agents; and the message found, if any. */
+function ThreadRow({ result, words }: { result: ThreadSearchResult; words: string[] }) {
   const { task, match } = result
-  const faint = 'font-normal text-fg-subtle'
+  const meta = useThreadMeta(task)
   return (
     <>
-      <span className="flex min-w-0 items-center gap-3">
-        {task.status === 'RUNNING' ? (
-          <span className="grid size-6 shrink-0 place-items-center">
-            <StatusIcon status={task.status} />
-          </span>
-        ) : (
-          <RowIcon icon={IconChat} selected={selected} />
-        )}
-        <span className="min-w-0 truncate">
+      <span className="flex min-w-0 items-center gap-2 leading-[18px]">
+        {task.status === 'RUNNING' && <StatusIcon status={task.status} />}
+        <span className="min-w-0 flex-1 truncate">
           <Highlighted text={task.title} words={words} />
         </span>
-        <span className={cx('min-w-0 flex-1 truncate text-[12.5px]', faint)}>{task.repoFullName}</span>
-        <span className={cx('shrink-0 text-[12px] tabular-nums', faint)}>
+        <span className="shrink-0 text-[12px] font-normal text-fg-faint tabular-nums">
           {task.archived ? <IconArchive className="size-3.5" aria-label="Archived" /> : shortAge(task.updatedAt)}
         </span>
       </span>
+      <ThreadMetaLine meta={meta} ringColor="var(--surface)" className="font-normal" />
       {match && (
-        <span className={cx('truncate pl-9 text-[12.5px]', faint)}>
+        <span className="truncate text-[12.5px] font-normal text-fg-subtle">
           <span className={match.source === 'user' ? 'text-info' : 'text-success'}>{match.source === 'user' ? 'You:' : 'Agent:'}</span>{' '}
           <Highlighted text={match.snippet} words={words} />
         </span>

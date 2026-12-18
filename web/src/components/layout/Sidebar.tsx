@@ -11,13 +11,9 @@ import Menu, { MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/Menu'
 import { SubRow } from '@/components/tasks/NestedMenu'
 import { FaXTwitter } from 'react-icons/fa6'
 import { useTheme } from 'next-themes'
-import { FaGithub } from 'react-icons/fa'
 import { COLOR_THEMES, setColorTheme, useColorTheme } from '@/lib/colorTheme'
 import StatusIcon from '@/components/layout/StatusIcon'
-import AgentLogo from '@/components/agents/AgentLogo'
-import SandboxLogo, { hasSandboxLogo } from '@/components/providers/SandboxLogo'
-import { useEnvironments } from '@/hooks/useEnvironments'
-import { useAgentCatalog, useCredentials, useProviderCatalog } from '@/hooks/useProviders'
+import { ThreadMetaLine, useThreadMeta } from '@/components/layout/ThreadMeta'
 import { SearchThreadsButton } from '@/components/layout/CommandPalette'
 import { useAuth } from '@/hooks/useAuth'
 import { useGetMe } from '@/hooks/useMe'
@@ -224,49 +220,6 @@ function TaskGroup({ label, action, lead, tasks, empty }: { label: string; actio
   )
 }
 
-/** What a thread runs on and with, by name: for its row's logos and tooltip. */
-function useThreadMeta(task: TaskSummary) {
-  const credentials = useCredentials()
-  const agents = useAgentCatalog()
-  const providers = useProviderCatalog()
-  const environments = useEnvironments()
-  const agentKey = credentials.data?.find((c) => c.id === task.agentCredentialId)
-  const sandboxKey = credentials.data?.find((c) => c.id === task.sandboxCredentialId)
-  const agent = agents.data?.find((a) => a.id === agentKey?.provider)
-  const provider = providers.data?.find((p) => p.id === sandboxKey?.provider)
-  const environment = environments.data?.find((e) => e.id === task.environmentId)
-  const models = agentKey?.models?.length ? agentKey.models : agent?.models
-  const model = task.model ? (models?.find((m) => m.id === task.model)?.label ?? task.model) : undefined
-  const agentName = agent?.name ?? agentKey?.provider
-  // Every agent its chats use, each agent once (two keys of one agent show one logo).
-  const agentIds = [
-    ...new Set(
-      (task.agentCredentialIds ?? [task.agentCredentialId]).flatMap((id) => credentials.data?.find((c) => c.id === id)?.provider ?? []),
-    ),
-  ]
-  const agentList = agentIds.map((id) => ({ id, name: agents.data?.find((a) => a.id === id)?.name ?? id }))
-  const sandboxName = provider?.name ?? sandboxKey?.provider
-  const tooltip = [
-    task.title,
-    environment ? `Environment: ${environment.name}` : task.repoFullName && `Repo: ${task.repoFullName}`,
-    agentList.length > 1 ? `Agents: ${agentList.map((a) => a.name).join(', ')}` : agentName && `Agent: ${[agentName, model].filter(Boolean).join(' · ')}`,
-    sandboxName && `Sandbox: ${sandboxName}`,
-  ]
-    .filter(Boolean)
-    .join('\n')
-  return {
-    agentId: agentKey?.provider,
-    agentName,
-    agents: agentList,
-    sandboxId: sandboxKey?.provider,
-    sandboxName,
-    // Above the title: its environment, else its repo.
-    place: environment?.name ?? (task.repoFullName || undefined),
-    placeIsEnvironment: !!environment,
-    tooltip,
-  }
-}
-
 function TaskRow({ task }: { task: TaskSummary }) {
   const { taskId } = useParams()
   const navigate = useNavigate()
@@ -339,48 +292,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
             <span className="truncate">{task.title}</span>
           </span>
           {/* Below: where it runs on the left; its sandbox and agents at the far right. */}
-          {(meta.place || meta.sandboxName || meta.agents.length > 0) && (
-            <span className="-mt-0.5 flex h-4 min-w-0 items-center gap-2">
-              {meta.place && (
-                <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[12.5px] leading-none font-normal text-fg-subtle">
-                  {meta.placeIsEnvironment ? <IconLayers className="size-3.5 shrink-0" /> : <FaGithub className="size-3.5 shrink-0" />}
-                  <span className="truncate pb-px">{meta.place}</span>
-                </span>
-              )}
-              <span className="ml-auto flex shrink-0 items-center gap-2.5">
-                {meta.sandboxName && (
-                  <span className="flex" title={meta.sandboxName}>
-                    {meta.sandboxId && hasSandboxLogo(meta.sandboxId) ? (
-                      <SandboxLogo provider={meta.sandboxId} className="size-3.5" />
-                    ) : (
-                      <IconCube className="size-3.5 text-fg-faint" />
-                    )}
-                  </span>
-                )}
-                {/* Its agents: overlapping round tiles when there are several. */}
-                {meta.agents.length > 0 && (
-                  <span className="flex items-center" title={meta.agents.map((a) => a.name).join(', ')}>
-                    {meta.agents.length === 1 ? (
-                      <AgentLogo agent={meta.agents[0]!.id} name={meta.agents[0]!.name} className="size-3.5" />
-                    ) : (
-                      meta.agents.map((agent, index) => (
-                        <span
-                          key={agent.id}
-                          style={{ zIndex: meta.agents.length - index }}
-                          className={cx(
-                            'relative grid size-[18px] shrink-0 place-items-center rounded-full bg-surface shadow-[0_0_0_1.5px_var(--sidebar)]',
-                            index > 0 && '-ml-1.5',
-                          )}
-                        >
-                          <AgentLogo agent={agent.id} name={agent.name} className="size-3" />
-                        </span>
-                      ))
-                    )}
-                  </span>
-                )}
-              </span>
-            </span>
-          )}
+          <ThreadMetaLine meta={meta} className="-mt-0.5" />
         </Link>
       )}
 
