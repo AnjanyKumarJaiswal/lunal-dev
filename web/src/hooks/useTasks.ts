@@ -712,7 +712,7 @@ export interface GitRepoState {
   commits: GitCommit[]
 }
 
-const taskGitKey = (taskId: string) => ['task-git', taskId] as const
+export const taskGitKey = (taskId: string) => ['task-git', taskId] as const
 
 /** Source control: each repo's branch, unpushed commits and recent history. */
 export const useTaskGit = (task: Task) =>
