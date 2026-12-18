@@ -16,7 +16,8 @@ import { LineRpc, RpcError, spawnAgent } from './line-rpc.ts'
  * ask. Kiro and Goose have their own methods they don't advertise (Kiro's
  * `_session/steer`; Goose's `_goose/unstable/session/steer`, for the run it
  * names in `session_info_update`). Any way, one the turn ends without goes as
- * the run's next turn.
+ * the run's next turn. An agent with no way at all (Gemini, Kimi…) has its
+ * turn stopped, and the steer starts the next one at once.
  */
 
 type Json = Record<string, unknown>
@@ -97,6 +98,9 @@ const updateOf = (call: Json, kind: StepKind): (Partial<StepBody> & { kind: Step
       return null
   }
 }
+
+/** An older agent without the method asked for. */
+const unknownMethod = (error: unknown) => error instanceof RpcError && error.code === -32601
 
 const closedState = (status: unknown) => (status === 'completed' ? 'ok' : status === 'failed' ? 'failed' : null)
 
@@ -487,26 +491,29 @@ export const acpDriver =
         // Qwen's way: it takes them at its next tool boundary, when it asks.
         if (!steers && drains) return new Promise<boolean>((settle) => midTurn.push({ blocks: blocksOf(parts), settle }))
         if (!steers && options.steer === 'kiro') {
-          // Text only: a steer with a picture goes as the next turn, picture and all.
+          // Text only: a steer with a picture restarts the turn, picture and all.
           const text = promptText(parts)
-          if (!text || parts.some((part) => part.kind === 'image')) return false
+          if (!text || parts.some((part) => part.kind === 'image')) return 'restart'
           try {
             // "queued" means this turn takes it, after the tool call or message it's in.
             return (await rpc.request<Json>('_session/steer', { sessionId, message: text }))?.queued === true
-          } catch {
-            return false
+          } catch (error) {
+            return unknownMethod(error) ? 'restart' : false
           }
         }
         if (!steers && options.steer === 'goose') {
           const prompt = blocksOf(parts)
-          if (!runId || !prompt.length) return false
+          if (!prompt.length) return false
+          // It names its turn just after it starts: before that, nothing to steer into.
+          if (!runId) return 'restart'
           try {
             return !!str((await rpc.request<Json>('_goose/unstable/session/steer', { sessionId, prompt, expectedRunId: runId }))?.messageId)
-          } catch {
-            return false
+          } catch (error) {
+            return unknownMethod(error) ? 'restart' : false
           }
         }
-        if (!steers) return false
+        // No way to add to a turn: stop it, and the steer starts the next.
+        if (!steers) return 'restart'
         try {
           // With "promptRequired", a steer that finds no turn running is left to us (the next turn) instead of starting one.
           const answer = await rpc.request<Json>('_session/steering', { sessionId, prompt: blocksOf(parts), _meta: { steering: { idleBehavior: 'promptRequired' } } })

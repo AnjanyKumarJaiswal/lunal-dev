@@ -32,10 +32,12 @@ export interface Driver {
   /**
    * Gives the turn that's running more from the user, for the agent to take in
    * at its next step. True once the agent has it; false when it can't take it
-   * now (no turn running, or the agent can't steer): the manager sends it as
-   * the run's next turn instead. Never throws.
+   * now (no turn running, or the turn is ending): the manager sends it as the
+   * run's next turn instead. 'restart' when the agent can't take anything
+   * mid-turn: the manager stops the turn (not the run) and sends it as the next
+   * turn at once. Never throws.
    */
-  steer?(parts: PromptPart[]): Promise<boolean>
+  steer?(parts: PromptPart[]): Promise<boolean | 'restart'>
   /** Stops the current run as soon as the agent can. */
   stop(): void
   /** Answers a request the current run made. */

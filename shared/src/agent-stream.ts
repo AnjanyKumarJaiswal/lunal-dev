@@ -49,8 +49,8 @@ export type AgentInput =
     }
   /**
    * More from the user while the run works: the agent takes it in as soon as
-   * it can (at its next step), without stopping. One that can't steer gets it
-   * as the next turn of the same run, once its turn ends.
+   * it can (at its next step), without stopping. One that can't steer has its
+   * turn stopped, and gets it as the next turn of the same run at once.
    */
   | { type: 'steer'; runId: string; steerId: string; parts: PromptPart[]; shown: SteerShown }
   /** Stops the run as soon as the agent can. */
