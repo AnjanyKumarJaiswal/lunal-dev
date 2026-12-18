@@ -62,6 +62,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
   }
   useCommands({ 'task.previous': () => step(-1), 'task.next': () => step(1) })
   const sidebarHint = useShortcutHint('sidebar.toggle')
+  const newTaskKey = useKeys('task.new')[0]
 
   return (
     <div className="flex h-full flex-col">
@@ -86,6 +87,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
       <nav className="flex flex-col gap-0.5 px-2 pt-2" onClick={onNavigate}>
         <NavLink to="/tasks/new" className={navClass}>
           <IconCompose /> New task
+          {newTaskKey && <Kbd shortcut={newTaskKey} className={cx('ml-auto', SMALL_KBD)} />}
         </NavLink>
         <NavLink to="/environments" className={navClass}>
           <IconLayers /> Environments
@@ -187,6 +189,9 @@ function DraftRow({ draft }: { draft: NewTaskDraft }) {
   )
 }
 
+/** Keycaps small enough for a sidebar row. */
+const SMALL_KBD = '[&>span]:h-[18px] [&>span]:min-w-[18px] [&>span]:text-[11px]'
+
 /** Under the pages: a search field that opens the command palette (it searches everything). */
 function SearchEverything() {
   const keys = useKeys('commandPalette.open')[0]
@@ -202,7 +207,7 @@ function SearchEverything() {
     >
       <IconSearch className="size-4 shrink-0" />
       <span className="flex-1 text-left">Search</span>
-      {keys && <Kbd shortcut={keys} className="[&>span]:h-[18px] [&>span]:min-w-[18px] [&>span]:text-[11px]" />}
+      {keys && <Kbd shortcut={keys} className={SMALL_KBD} />}
     </button>
   )
 }
