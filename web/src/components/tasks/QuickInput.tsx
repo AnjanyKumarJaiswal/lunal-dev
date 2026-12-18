@@ -24,7 +24,12 @@ function QuickBox({ ask }: { ask: QuickAsk }) {
     const query = text.trim().toLowerCase()
     if (!ask.items) return []
     const shown = ask.limit ?? SHOWN
-    if (!query || query === ask.value?.toLowerCase()) return (ask.suggested ?? ask.items).slice(0, SHOWN)
+    if (!query || query === ask.value?.toLowerCase()) {
+      // The suggestions first, then everything else further down.
+      const first = ask.suggested ?? []
+      const rest = ask.items.filter((item) => !first.some((pick) => pick.value === item.value))
+      return [...first, ...rest].slice(0, SHOWN)
+    }
     if (ask.fuzzy) {
       const compact = query.replace(/\s+/g, '')
       return ask.items
@@ -96,7 +101,7 @@ function QuickBox({ ask }: { ask: QuickAsk }) {
         )}
       />
       {ask.items && (
-        <ul ref={listRef} role="listbox" className="mt-1 max-h-[50vh] overflow-auto">
+        <ul ref={listRef} role="listbox" className={cx('mt-1 overflow-auto', large ? 'max-h-[min(18rem,50vh)] scroll-py-1' : 'max-h-[50vh]')}>
           {items.map((item, index) => (
             <li
               key={item.value}

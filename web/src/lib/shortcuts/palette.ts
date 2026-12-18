@@ -69,7 +69,7 @@ export const openCommandPalette = async ({ navigate, queryClient }: { navigate: 
     ...SUGGESTED.flatMap((id) => commands.find((item) => item.value === id) ?? []),
     ...items.filter((item) => item.value.startsWith('go:/tasks/')).slice(0, 3),
   ]
-  const picked = await quickInput({ placeholder: 'Search commands, pages, environments and tasks', items, suggested, limit: 8, centered: true })
+  const picked = await quickInput({ placeholder: 'Search commands, pages, environments and tasks', items, suggested, limit: 50, centered: true })
   if (picked?.startsWith('go:')) return void navigate(picked.slice(3))
   // Back where you were, so the command acts there (and Escape returns you).
   focused?.focus({ preventScroll: true })
