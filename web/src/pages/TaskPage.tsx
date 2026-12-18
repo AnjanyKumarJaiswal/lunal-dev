@@ -25,6 +25,7 @@ import CopyButton from '@/components/ui/CopyButton'
 import { buttonClass } from '@/components/ui/classes'
 import { cx } from '@/components/ui/cx'
 import Menu, { MenuItem } from '@/components/ui/Menu'
+import BranchPicker from '@/components/tasks/BranchPicker'
 import Segmented from '@/components/ui/Segmented'
 import { Loading } from '@/components/ui/Spinner'
 import AgentSteps from '@/components/tasks/AgentSteps'
@@ -642,6 +643,8 @@ function TaskView({ task }: { task: Task }) {
                       </>
                     }
                   />
+                  {/* Under the box, on the left: the branch the sandbox is on, to switch. */}
+                  <BranchPicker task={task} locked={running} />
                 </>
               )}
             </div>
