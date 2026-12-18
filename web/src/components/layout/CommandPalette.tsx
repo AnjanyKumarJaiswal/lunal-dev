@@ -479,6 +479,8 @@ function Palette({ initialScope, onClose }: { initialScope: Scope; onClose: () =
                 id={optionId(index)}
                 role="option"
                 aria-selected={selected}
+                // Its icon wiggles when the row is pointed at, not only the icon.
+                data-jiggicon-trigger=""
                 ref={selected && byKeys ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
                 onMouseMove={() => {
                   if (index === lit) return
