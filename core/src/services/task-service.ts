@@ -57,8 +57,6 @@ export const toTaskSummary = (task: Task) => ({
   naming: naming.has(task.id),
   status: task.status,
   repoFullName: task.repoFullName,
-  /** Where it runs: what "New task here" starts from. */
-  environmentId: task.environmentId,
   archived: task.archivedAt !== null,
   pinned: task.pinnedAt !== null,
   createdAt: task.createdAt,

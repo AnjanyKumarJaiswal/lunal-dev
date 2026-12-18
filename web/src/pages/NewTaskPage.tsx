@@ -72,12 +72,7 @@ export default function NewTaskPage() {
   // The unsent message comes back (Unsent draft in the sidebar), with the environment it was for.
   const [prompt, setPrompt] = useState(() => returned?.prompt ?? newTaskDraft()?.text ?? '')
   const attachments = useAttachments()
-  const [environmentId, setEnvironmentId] = useState(() => params.get('environment') ?? newTaskDraft()?.environmentId ?? '')
-  // "New task here" from a task's menu, while this page is already open.
-  const askedEnvironment = params.get('environment')
-  useEffect(() => {
-    if (askedEnvironment) setEnvironmentId(askedEnvironment)
-  }, [askedEnvironment])
+  const [environmentId, setEnvironmentId] = useState(() => newTaskDraft()?.environmentId ?? '')
   // Kept as it's typed (a moment after), until it's sent.
   useEffect(() => {
     const timer = setTimeout(() => saveNewTaskDraft({ text: prompt, environmentId: environmentId || undefined, updatedAt: new Date().toISOString() }), 300)

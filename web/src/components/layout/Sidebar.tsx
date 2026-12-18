@@ -320,11 +320,6 @@ function TaskRow({ task }: { task: TaskSummary }) {
               </IconButton>
             )}
           >
-            {task.environmentId && (
-              <MenuItem icon={<IconCompose />} onSelect={() => void navigate(`/tasks/new?environment=${task.environmentId}`)}>
-                New task here
-              </MenuItem>
-            )}
             <MenuItem icon={<IconRename />} onSelect={() => setRenaming(true)}>
               Rename
             </MenuItem>
