@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import Kbd from '@/components/ui/Kbd'
+import { cx } from '@/components/ui/cx'
 import { answerQuickInput, fuzzyScore, useQuickInput, type QuickAsk } from '@/lib/quickInput'
 
 /** Most rows shown at once. */
@@ -50,6 +52,9 @@ function QuickBox({ ask }: { ask: QuickAsk }) {
     return () => document.removeEventListener('mousedown', onDown)
   }, [])
 
+  /** The command palette's look: bigger text and rows, with key hints. */
+  const large = !!ask.centered
+
   const submit = () => {
     const picked = items[active]
     if (picked) answerQuickInput(picked.value)
@@ -61,7 +66,7 @@ function QuickBox({ ask }: { ask: QuickAsk }) {
       ref={boxRef}
       role="dialog"
       aria-modal="true"
-      className={`fixed ${ask.centered ? 'top-[18vh]' : 'top-14'} left-1/2 z-[60] w-[min(600px,calc(100vw-2rem))] -translate-x-1/2 rounded-lg border border-border bg-surface p-1.5 text-[13px] shadow-popover`}
+      className={`fixed ${ask.centered ? 'top-[18vh]' : 'top-14'} left-1/2 z-[60] ${ask.centered ? 'w-[min(640px,calc(100vw-2rem))] p-2' : 'w-[min(600px,calc(100vw-2rem))] p-1.5'} -translate-x-1/2 rounded-lg border border-border bg-surface text-[13px] shadow-popover`}
     >
       <input
         autoFocus
@@ -85,7 +90,10 @@ function QuickBox({ ask }: { ask: QuickAsk }) {
         }}
         placeholder={ask.placeholder}
         aria-label={ask.placeholder}
-        className="h-[28px] w-full rounded-[4px] border border-[#0078d4] bg-wash px-2 text-foreground outline-none placeholder:text-fg-faint"
+        className={cx(
+          'w-full rounded-[4px] border border-[#0078d4] bg-wash text-foreground outline-none placeholder:text-fg-faint',
+          large ? 'h-10 rounded-md px-3 text-[15px]' : 'h-[28px] px-2',
+        )}
       />
       {ask.items && (
         <ul ref={listRef} role="listbox" className="mt-1 max-h-[50vh] overflow-auto">
@@ -100,15 +108,19 @@ function QuickBox({ ask }: { ask: QuickAsk }) {
                 event.preventDefault()
                 answerQuickInput(item.value)
               }}
-              className={`flex h-[24px] cursor-pointer items-center gap-2 rounded-[4px] px-2 ${index === active ? 'bg-[#0078d4] text-white' : ''}`}
+              className={cx(
+                'flex cursor-pointer items-center gap-2 rounded-[4px] px-2',
+                large ? 'h-9 rounded-md px-3 text-[14px]' : 'h-[24px]',
+                index === active && 'bg-[#0078d4] text-white',
+              )}
             >
               {item.icon}
               <span className="shrink-0 truncate">{item.label}</span>
               {item.description && (
-                <span className={`min-w-0 truncate text-[12px] ${index === active ? 'text-white/75' : 'text-fg-subtle'}`}>{item.description}</span>
+                <span className={`min-w-0 truncate ${large ? 'text-[13px]' : 'text-[12px]'} ${index === active ? 'text-white/75' : 'text-fg-subtle'}`}>{item.description}</span>
               )}
               {item.hint && (
-                <kbd className={`ml-auto shrink-0 pl-3 font-sans text-[12px] ${index === active ? 'text-white/75' : 'text-fg-subtle'}`}>{item.hint}</kbd>
+                <kbd className={`ml-auto shrink-0 pl-3 font-sans ${large ? 'text-[13px]' : 'text-[12px]'} ${index === active ? 'text-white/75' : 'text-fg-subtle'}`}>{item.hint}</kbd>
               )}
             </li>
           ))}
@@ -117,6 +129,23 @@ function QuickBox({ ask }: { ask: QuickAsk }) {
             <li className="px-2 py-1 text-fg-subtle">Press Enter to use “{text.trim()}”</li>
           )}
         </ul>
+      )}
+      {large && ask.items && (
+        <div className="mt-1.5 flex items-center gap-4 border-t border-border px-3 pt-2 pb-1 text-[12px] text-fg-subtle">
+          <span className="flex items-center gap-1.5">
+            <Kbd shortcut="arrowup" />
+            <Kbd shortcut="arrowdown" />
+            to move
+          </span>
+          <span className="flex items-center gap-1.5">
+            <Kbd shortcut="enter" />
+            to open
+          </span>
+          <span className="flex items-center gap-1.5">
+            <Kbd shortcut="escape" />
+            to close
+          </span>
+        </div>
       )}
     </div>
   )
