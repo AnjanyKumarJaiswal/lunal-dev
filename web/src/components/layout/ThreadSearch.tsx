@@ -1,7 +1,10 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useParams } from 'react-router-dom'
-import { IconArchive, IconClose, IconSearch } from '@/icons'
+import { useNavigate } from 'react-router-dom'
+import { IconArchive, IconSearch } from '@/icons'
+import { IconButton } from '@/components/ui/Button'
+import Kbd from '@/components/ui/Kbd'
 import { cx } from '@/components/ui/cx'
 import StatusIcon from '@/components/layout/StatusIcon'
 import { searchWords, TASKS_KEY, useThreadSearch, type TaskSummary, type ThreadSearchResult } from '@/hooks/useTasks'
@@ -10,12 +13,12 @@ import { useShortcutHint } from '@/lib/shortcuts/store'
 import { shortAge } from '@/lib/time'
 
 /*
- * The sidebar's thread search, as t3code has it: a box above the threads. While
- * something's typed, the threads give way to what matches: by title at once
- * (from the threads already loaded), then from the server, which also looks
- * in what was said and shows the message it found. Arrow keys move through
- * them, Enter opens one, Escape clears. Focused and empty, it offers the last
- * few searches.
+ * Thread search, as t3code has it, in a box at the middle of the screen (like
+ * the command palette): opened by the search button on the Threads heading,
+ * or ⌘⇧K. Titles match at once (from the threads already loaded), then the
+ * server's results come, which also look in what was said and show the
+ * message they found. Arrow keys move, Enter opens, Escape closes. Empty, it
+ * offers the last few searches and the latest threads.
  */
 
 /** Where a search result says to open its thread: the chat and message it was found in, and the words to mark. */
@@ -23,8 +26,14 @@ export interface FindState {
   find: { chatId: string; messageId: string; words: string[] }
 }
 
+const OPEN_EVENT = 'lunal:search-threads'
+/** Opens the thread search box. */
+export const openThreadSearch = () => window.dispatchEvent(new Event(OPEN_EVENT))
+
 const RECENT_KEY = 'lunal:recent-thread-searches'
-const RECENT_MAX = 6
+const RECENT_MAX = 5
+/** Latest threads offered before anything's typed. */
+const LATEST_MAX = 5
 /** How long typing pauses before the server is asked. */
 const DEBOUNCE_MS = 200
 
@@ -51,14 +60,14 @@ const loadedThreads = (lists: [unknown, TaskSummary[] | undefined][]) => {
   return [...seen.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }
 
-/** `text` with the words searched for in the foreground, semibold. */
+/** `text` with the words searched for in semibold. */
 export function Highlighted({ text, words }: { text: string; words: string[] }) {
   const parts: ReactNode[] = []
   let at = 0
   for (const [start, end] of wordRanges(text, words)) {
     if (start > at) parts.push(text.slice(at, start))
     parts.push(
-      <mark key={start} className="bg-transparent font-semibold text-foreground">
+      <mark key={start} className="bg-transparent font-semibold text-inherit">
         {text.slice(start, end)}
       </mark>,
     )
@@ -68,32 +77,55 @@ export function Highlighted({ text, words }: { text: string; words: string[] }) 
   return <>{parts}</>
 }
 
-export default function ThreadSearch({
-  onNavigate,
-  className,
-  children,
-}: {
-  /** After a result opens (closes the phone drawer). */
-  onNavigate?: () => void
-  /** The scrolling list's classes. */
-  className?: string
-  /** The threads, shown while nothing's searched. */
-  children: ReactNode
-}) {
-  const navigate = useNavigate()
-  const { taskId } = useParams()
-  const queryClient = useQueryClient()
-  const inputRef = useRef<HTMLInputElement>(null)
-  const listId = useId()
+/** The search button on the Threads heading. */
+export function SearchThreadsButton() {
   const hint = useShortcutHint('threads.search')
+  return (
+    <IconButton
+      label="Search threads"
+      shortcut={hint}
+      size="xs"
+      onClick={(event) => {
+        // Not a click on the list (which closes the phone drawer): the drawer closes as the box opens.
+        event.stopPropagation()
+        openThreadSearch()
+      }}
+      className="-my-1 -mr-1.5 ml-auto size-6! rounded-[6px]! text-fg-subtle hover:text-foreground"
+    >
+      <IconSearch className="size-3.5" />
+    </IconButton>
+  )
+}
+
+/** Mounted once, in the app shell: the box, while it's open. */
+export default function ThreadSearchHost({ onOpen }: { onOpen?: () => void }) {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    const show = () => {
+      setOpen(true)
+      onOpen?.()
+    }
+    window.addEventListener(OPEN_EVENT, show)
+    return () => window.removeEventListener(OPEN_EVENT, show)
+  }, [onOpen])
+  return open ? createPortal(<SearchBox onClose={() => setOpen(false)} />, document.body) : null
+}
+
+type Row = { kind: 'recent'; term: string } | { kind: 'thread'; result: ThreadSearchResult }
+
+function SearchBox({ onClose }: { onClose: () => void }) {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const boxRef = useRef<HTMLDivElement>(null)
+  const listId = useId()
+  // Back where you were when it closes without opening anything.
+  const [returnTo] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null))
 
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
-  const [focused, setFocused] = useState(false)
   const [recent, setRecent] = useState(readRecent)
-  /** The row lit by the keys or the pointer; -1 for none. */
-  const [highlight, setHighlight] = useState(-1)
-  /** Lit by the keys: it scrolls into view. */
+  const [active, setActive] = useState(0)
+  /** Moved by the keys: the row scrolls into view. */
   const [byKeys, setByKeys] = useState(false)
 
   useEffect(() => {
@@ -101,24 +133,37 @@ export default function ThreadSearch({
     return () => clearTimeout(timer)
   }, [query])
 
+  const close = (restoreFocus = true) => {
+    onClose()
+    if (restoreFocus) returnTo?.focus({ preventScroll: true })
+  }
+  useEffect(() => {
+    const onDown = (event: MouseEvent) => !boxRef.current?.contains(event.target as Node) && close()
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  })
+
   const words = searchWords(query)
   const searching = words.length > 0
-  const showRecent = focused && !searching && recent.length > 0
   const server = useThreadSearch(debounced)
-  const serverCurrent = server.data !== undefined && !server.isPlaceholderData && debounced.trim() === query.trim() && query.trim().length >= 2
+  const serverCurrent = server.data !== undefined && debounced.trim() === query.trim() && query.trim().length >= 2
+  const loaded = loadedThreads(queryClient.getQueriesData<TaskSummary[]>({ queryKey: TASKS_KEY }))
 
-  // By title at once, from what's loaded; then the server's, which also finds them by their messages.
-  const local: ThreadSearchResult[] = searching
-    ? loadedThreads(queryClient.getQueriesData<TaskSummary[]>({ queryKey: TASKS_KEY }))
-        .filter((task) => {
-          const title = task.title.toLowerCase()
-          return words.every((word) => title.includes(word))
-        })
-        .map((task) => ({ task, match: null }))
-    : []
-  const results = serverCurrent ? server.data! : local
-  const items = showRecent ? recent.length : results.length
-  const lit = highlight < items ? highlight : -1
+  // Typed: by title at once, from what's loaded; then the server's, which also finds them by their messages.
+  // Empty: the last searches, then the latest threads.
+  const rows: Row[] = searching
+    ? (serverCurrent
+        ? server.data!
+        : loaded.filter((task) => words.every((word) => task.title.toLowerCase().includes(word))).map((task) => ({ task, match: null }))
+      ).map((result) => ({ kind: 'thread', result }))
+    : [
+        ...recent.map((term): Row => ({ kind: 'recent', term })),
+        ...loaded
+          .filter((task) => !task.archived)
+          .slice(0, LATEST_MAX)
+          .map((task): Row => ({ kind: 'thread', result: { task, match: null } })),
+      ]
+  const lit = Math.min(active, rows.length - 1)
 
   const remember = (value: string) => {
     const term = value.trim()
@@ -129,18 +174,17 @@ export default function ThreadSearch({
   }
   const change = (value: string) => {
     setQuery(value)
-    setHighlight(-1)
+    setActive(0)
     setByKeys(false)
   }
-  const clear = () => {
+  const choose = (row: Row | undefined) => {
+    if (!row) return
+    if (row.kind === 'recent') return change(row.term)
     remember(query)
-    change('')
-  }
-  const open = (result: ThreadSearchResult) => {
-    remember(query)
-    const state: FindState | undefined = result.match ? { find: { chatId: result.match.chatId, messageId: result.match.messageId, words } } : undefined
-    void navigate(`/tasks/${result.task.id}`, { state })
-    onNavigate?.()
+    const { task, match } = row.result
+    const state: FindState | undefined = match ? { find: { chatId: match.chatId, messageId: match.messageId, words } } : undefined
+    close(false)
+    void navigate(`/tasks/${task.id}`, { state })
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -148,221 +192,165 @@ export default function ThreadSearch({
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
-      if (searching) clear()
-      else event.currentTarget.blur()
-      return
-    }
-    if (!items) return
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      close()
+    } else if (event.key === 'Enter') {
       event.preventDefault()
-      const step = event.key === 'ArrowDown' ? 1 : -1
-      const from = lit < 0 && step < 0 ? 0 : lit
-      setHighlight((from + step + items) % items)
+      choose(rows[lit])
+    } else if (rows.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault()
+      setActive((lit + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length)
       setByKeys(true)
-      return
-    }
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      if (showRecent) {
-        if (lit >= 0) change(recent[lit]!)
-        return
-      }
-      const result = results[Math.max(0, lit)]
-      if (result) open(result)
     }
   }
 
-  const optionId = (index: number) => `${listId}-${index}`
   const status = !searching
-    ? null
+    ? rows.length
+      ? null
+      : 'Type to search thread titles and messages'
     : query.trim().length < 2
-      ? results.length
+      ? rows.length
         ? null
         : 'Keep typing to search messages'
       : !serverCurrent
         ? 'Searching messages…'
         : server.isError
           ? 'Couldn’t search messages'
-          : results.length
+          : rows.length
             ? null
             : 'No threads found'
+  const optionId = (index: number) => `${listId}-${index}`
+  const sectionOf = (row: Row) => (row.kind === 'recent' ? 'Recent searches' : searching ? 'Threads' : 'Latest threads')
 
   return (
-    <>
-      <div className="px-2 pt-4">
-        <label
-          className={cx(
-            'flex h-8 items-center gap-2 rounded-[6px] px-2.5 text-[13.5px] transition-[background-color,box-shadow] duration-150',
-            focused ? 'bg-surface shadow-control-focus' : 'bg-wash hover:bg-wash-strong',
-          )}
-        >
-          <IconSearch className="size-4 shrink-0 text-fg-subtle" />
-          <input
-            ref={inputRef}
-            data-thread-search
-            type="text"
-            role="combobox"
-            aria-label="Search threads"
-            aria-expanded={searching || showRecent}
-            aria-controls={listId}
-            aria-activedescendant={lit >= 0 ? optionId(lit) : undefined}
-            aria-autocomplete="list"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="Search threads"
-            value={query}
-            maxLength={200}
-            onChange={(event) => change(event.target.value)}
-            onFocus={() => setFocused(true)}
-            onBlur={() => {
-              setFocused(false)
-              if (!searching) setHighlight(-1)
-            }}
-            onKeyDown={onKeyDown}
-            className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-fg-subtle focus-visible:outline-none"
-          />
-          {searching ? (
-            <button
-              type="button"
-              aria-label="Clear search"
-              title="Clear search"
-              // Keeps focus in the box.
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={clear}
-              className="-mr-1 grid size-5 shrink-0 place-items-center rounded-[4px] text-fg-subtle hover:bg-wash-strong hover:text-foreground"
-            >
-              <IconClose className="size-3.5" />
-            </button>
-          ) : (
-            hint && !focused && <kbd className="shrink-0 font-sans text-[11.5px] text-fg-faint">{hint}</kbd>
-          )}
-        </label>
+    <div
+      ref={boxRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Search threads"
+      className="fixed top-[18vh] left-1/2 z-[60] w-[min(640px,calc(100vw-2rem))] -translate-x-1/2 rounded-lg border border-border bg-surface p-2 text-[13px] shadow-popover"
+    >
+      <div className="relative">
+        <IconSearch className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-subtle" />
+        <input
+          autoFocus
+          type="text"
+          role="combobox"
+          aria-label="Search threads"
+          aria-expanded={rows.length > 0}
+          aria-controls={listId}
+          aria-activedescendant={rows.length ? optionId(lit) : undefined}
+          aria-autocomplete="list"
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={200}
+          value={query}
+          placeholder="Search threads by title or message"
+          onChange={(event) => change(event.target.value)}
+          onKeyDown={onKeyDown}
+          className="h-10 w-full rounded-md border border-[#0078d4] bg-wash pr-3 pl-9 text-[15px] text-foreground outline-none placeholder:text-fg-faint"
+        />
       </div>
 
-      <div className={className} onClick={searching || showRecent ? undefined : onNavigate}>
-        {showRecent ? (
-          <section className="mb-4">
-            <h2 className="flex items-center px-2.5 pt-2 pb-1.5 text-[12.5px] font-semibold text-fg-muted">Recent searches</h2>
-            <ul id={listId} role="listbox" aria-label="Recent searches" className="flex flex-col gap-0.5">
-              {recent.map((term, index) => (
-                <li
-                  key={term}
-                  id={optionId(index)}
-                  role="option"
-                  aria-selected={lit === index}
-                  ref={lit === index && byKeys ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
-                  // Keeps focus in the box, so the list stays.
-                  onMouseDown={(event) => event.preventDefault()}
-                  onMouseMove={() => lit !== index && (setHighlight(index), setByKeys(false))}
-                  onClick={() => change(term)}
-                  className={cx(
-                    'flex h-8 cursor-pointer items-center gap-2 rounded-[6px] px-2.5 text-[13.5px] transition-colors duration-150',
-                    lit === index ? 'bg-wash text-foreground' : 'text-fg-muted',
+      <ul id={listId} role="listbox" aria-label="Thread search results" className="mt-1 max-h-[min(24rem,55vh)] scroll-py-1 overflow-auto">
+        {rows.map((row, index) => {
+          const section = sectionOf(row)
+          const selected = index === lit
+          return (
+            <Fragment key={row.kind === 'recent' ? `recent:${row.term}` : row.result.task.id}>
+              {(index === 0 || sectionOf(rows[index - 1]!) !== section) && (
+                <li role="presentation" className={cx('flex items-center px-3 pb-1 text-[12px] font-medium text-fg-subtle', index > 0 ? 'pt-3' : 'pt-1.5')}>
+                  {section}
+                  {row.kind === 'recent' && (
+                    <button
+                      type="button"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        setRecent([])
+                        writeRecent([])
+                        setActive(0)
+                      }}
+                      className="ml-auto font-normal hover:text-foreground"
+                    >
+                      Clear
+                    </button>
                   )}
-                >
-                  <IconSearch className="size-3.5 shrink-0 text-fg-faint" />
-                  <span className="min-w-0 flex-1 truncate">{term}</span>
                 </li>
-              ))}
-            </ul>
-            <button
-              type="button"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                setRecent([])
-                writeRecent([])
-                setHighlight(-1)
-              }}
-              className="mt-1 flex h-7 w-full items-center rounded-[6px] px-2.5 text-[12.5px] text-fg-subtle transition-colors hover:bg-wash hover:text-foreground"
-            >
-              Clear search history
-            </button>
-          </section>
-        ) : searching ? (
-          <section className="mb-4">
-            <h2 className="flex items-center px-2.5 pt-2 pb-1.5 text-[12.5px] font-semibold text-fg-muted">Results</h2>
-            {results.length > 0 && (
-              <ul id={listId} role="listbox" aria-label="Thread search results" className="flex flex-col gap-0.5">
-                {results.map((result, index) => (
-                  <ResultRow
-                    key={result.task.id}
-                    id={optionId(index)}
-                    result={result}
-                    words={words}
-                    lit={lit === index}
-                    scrollTo={lit === index && byKeys}
-                    active={taskId === result.task.id}
-                    onPoint={() => lit !== index && (setHighlight(index), setByKeys(false))}
-                    onOpen={() => open(result)}
-                  />
-                ))}
-              </ul>
-            )}
-            {status && (
-              <p role="status" className="px-2.5 py-1.5 text-[12.5px] text-fg-faint">
-                {status}
-              </p>
-            )}
-          </section>
-        ) : (
-          children
+              )}
+              <li
+                id={optionId(index)}
+                role="option"
+                aria-selected={selected}
+                ref={selected && byKeys ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+                onMouseMove={() => {
+                  if (index === lit) return
+                  setActive(index)
+                  setByKeys(false)
+                }}
+                onMouseDown={(event) => {
+                  event.preventDefault()
+                  choose(row)
+                }}
+                className={cx('flex cursor-pointer flex-col justify-center gap-0.5 rounded-md px-3 text-[14px]', row.kind === 'thread' && row.result.match ? 'py-2' : 'h-9', selected && 'bg-[#0078d4] text-white')}
+              >
+                {row.kind === 'recent' ? (
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <IconSearch className={cx('size-3.5 shrink-0', selected ? 'text-white/75' : 'text-fg-faint')} />
+                    <span className="min-w-0 truncate">{row.term}</span>
+                  </span>
+                ) : (
+                  <ThreadRow result={row.result} words={words} selected={selected} />
+                )}
+              </li>
+            </Fragment>
+          )
+        })}
+        {status && (
+          <li role="status" className="px-3 py-2 text-fg-subtle">
+            {status}
+          </li>
         )}
+      </ul>
+
+      <div className="mt-1.5 flex items-center gap-4 border-t border-border px-3 pt-2 pb-1 text-[12px] text-fg-subtle">
+        <span className="flex items-center gap-1.5">
+          <Kbd shortcut="arrowup" />
+          <Kbd shortcut="arrowdown" />
+          to move
+        </span>
+        <span className="flex items-center gap-1.5">
+          <Kbd shortcut="enter" />
+          to open
+        </span>
+        <span className="flex items-center gap-1.5">
+          <Kbd shortcut="escape" />
+          to close
+        </span>
       </div>
-    </>
+    </div>
   )
 }
 
-function ResultRow({
-  id,
-  result,
-  words,
-  lit,
-  scrollTo,
-  active,
-  onPoint,
-  onOpen,
-}: {
-  id: string
-  result: ThreadSearchResult
-  words: string[]
-  lit: boolean
-  scrollTo: boolean
-  active: boolean
-  onPoint: () => void
-  onOpen: () => void
-}) {
+function ThreadRow({ result, words, selected }: { result: ThreadSearchResult; words: string[]; selected: boolean }) {
   const { task, match } = result
+  const faint = selected ? 'text-white/75' : 'text-fg-subtle'
   return (
-    <li
-      id={id}
-      role="option"
-      aria-selected={lit}
-      ref={scrollTo ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
-      onMouseDown={(event) => event.preventDefault()}
-      onMouseMove={onPoint}
-      onClick={onOpen}
-      title={`${task.title}\n${task.repoFullName}`}
-      className={cx(
-        'flex cursor-pointer flex-col justify-center gap-0.5 rounded-[6px] px-2.5 text-[13.5px] transition-colors duration-150',
-        match ? 'py-1.5' : 'h-8',
-        active ? 'bg-wash-strong text-foreground' : lit ? 'bg-wash text-foreground' : 'text-fg-muted',
-      )}
-    >
-      <span className="flex min-w-0 items-center gap-2">
-        {task.status === 'RUNNING' && <StatusIcon status={task.status} />}
-        <span className="min-w-0 flex-1 truncate">
+    <>
+      <span className="flex min-w-0 items-center gap-2.5">
+        <StatusIcon status={task.status} />
+        <span className="min-w-0 truncate">
           <Highlighted text={task.title} words={words} />
         </span>
-        <span className="shrink-0 text-[12px] text-fg-faint tabular-nums">
+        <span className={cx('min-w-0 flex-1 truncate text-[13px]', faint)}>{task.repoFullName}</span>
+        <span className={cx('shrink-0 text-[12.5px] tabular-nums', faint)}>
           {task.archived ? <IconArchive className="size-3.5" aria-label="Archived" /> : shortAge(task.updatedAt)}
         </span>
       </span>
       {match && (
-        <span className="truncate text-[12px] text-fg-subtle">
-          <span className={match.source === 'user' ? 'text-info' : 'text-success'}>{match.source === 'user' ? 'You:' : 'Agent:'}</span>{' '}
+        <span className={cx('truncate pl-[26px] text-[13px]', faint)}>
+          <span className={selected ? 'text-white' : match.source === 'user' ? 'text-info' : 'text-success'}>{match.source === 'user' ? 'You:' : 'Agent:'}</span>{' '}
           <Highlighted text={match.snippet} words={words} />
         </span>
       )}
-    </li>
+    </>
   )
 }

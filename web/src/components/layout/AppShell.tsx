@@ -1,9 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { IconMenu, IconPanelLeftOpen } from '@/icons'
 import Sidebar from '@/components/layout/Sidebar'
+import ThreadSearchHost, { openThreadSearch } from '@/components/layout/ThreadSearch'
 import SettingsSidebar from '@/components/settings/SettingsSidebar'
 import { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
@@ -27,6 +28,7 @@ const readCollapsed = () => {
 export default function AppShell() {
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const closeDrawer = useCallback(() => setDrawerOpen(false), [])
   const location = useLocation()
   // In settings, the sidebar is settings' own; its back arrow returns to where you came from.
   const inSettings = location.pathname.startsWith('/settings')
@@ -103,18 +105,7 @@ export default function AppShell() {
       if (window.matchMedia('(min-width: 768px)').matches) setCollapsed((value) => !value)
       else setDrawerOpen((value) => !value)
     },
-    // Shows the sidebar if it's shut, then its search box.
-    'threads.search': () => {
-      if (inSettings) return false
-      if (window.matchMedia('(min-width: 768px)').matches) setCollapsed(false)
-      else setDrawerOpen(true)
-      const focus = (tries: number) => {
-        const box = [...document.querySelectorAll<HTMLInputElement>('[data-thread-search]')].find((el) => el.offsetParent && !el.closest('[inert]'))
-        if (box) box.focus()
-        else if (tries > 0) setTimeout(() => focus(tries - 1), 50)
-      }
-      focus(6)
-    },
+    'threads.search': () => openThreadSearch(),
   })
 
   useEffect(() => {
@@ -210,6 +201,7 @@ export default function AppShell() {
         </div>
       </div>
       <QuickInputHost />
+      <ThreadSearchHost onOpen={closeDrawer} />
     </div>
   )
 }

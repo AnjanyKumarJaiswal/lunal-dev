@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { IconArchive, IconBot, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
 import Button, { IconButton } from '@/components/ui/Button'
@@ -13,7 +13,7 @@ import { FaXTwitter } from 'react-icons/fa6'
 import { useTheme } from 'next-themes'
 import { COLOR_THEMES, setColorTheme, useColorTheme } from '@/lib/colorTheme'
 import StatusIcon from '@/components/layout/StatusIcon'
-import ThreadSearch from '@/components/layout/ThreadSearch'
+import { SearchThreadsButton } from '@/components/layout/ThreadSearch'
 import { useAuth } from '@/hooks/useAuth'
 import { useGetMe } from '@/hooks/useMe'
 import { useDeleteTask, useTasks, useUpdateTask, type TaskSummary } from '@/hooks/useTasks'
@@ -93,9 +93,9 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
         </NavLink>
       </nav>
 
-      <ThreadSearch
-        onNavigate={onNavigate}
-        className="mt-2 min-h-0 flex-1 overflow-y-auto px-2 pb-4 [mask-image:linear-gradient(to_bottom,transparent,#000_12px,#000_calc(100%-20px),transparent)]"
+      <div
+        className="mt-5 min-h-0 flex-1 overflow-y-auto px-2 pb-4 [mask-image:linear-gradient(to_bottom,transparent,#000_12px,#000_calc(100%-20px),transparent)]"
+        onClick={onNavigate}
       >
         {tasks.isLoading ? (
           <div className="flex flex-col gap-2 px-2.5 pt-7" aria-hidden>
@@ -108,7 +108,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
         ) : (
           <>
             {pinned.length > 0 && <TaskGroup label="Pinned" tasks={pinned} />}
-            <TaskGroup label="Threads" tasks={rest} empty="No threads yet. Start one above." />
+            <TaskGroup label="Threads" action={<SearchThreadsButton />} tasks={rest} empty="No threads yet. Start one above." />
             {hasMore && (
               <button
                 type="button"
@@ -125,7 +125,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
             <ArchivedGroup />
           </>
         )}
-      </ThreadSearch>
+      </div>
 
       <PlanButton />
       <UserRow />
@@ -136,10 +136,13 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
 /** Threads shown at first, and added by each Show more. */
 const THREADS_PAGE = 20
 
-function TaskGroup({ label, tasks, empty }: { label: string; tasks: TaskSummary[]; empty?: string }) {
+function TaskGroup({ label, action, tasks, empty }: { label: string; action?: ReactNode; tasks: TaskSummary[]; empty?: string }) {
   return (
     <section className="mb-4">
-      <h2 className="flex items-center px-2.5 pt-2 pb-1.5 text-[12.5px] font-semibold text-fg-muted">{label}</h2>
+      <h2 className="flex items-center px-2.5 pt-2 pb-1.5 text-[12.5px] font-semibold text-fg-muted">
+        {label}
+        {action}
+      </h2>
       {tasks.length === 0 ? (
         empty && <p className="px-2.5 py-1 text-[12.5px] text-fg-faint">{empty}</p>
       ) : (
