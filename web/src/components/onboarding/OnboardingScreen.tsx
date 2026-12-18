@@ -1,5 +1,4 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { IconType } from 'react-icons'
@@ -317,30 +316,13 @@ function AddEnvironment() {
   )
 }
 
-/** The last step: Lunal's mark with a star on it, the repo, and a Star on GitHub button with the star count. */
-/** The repo's star count, from GitHub's public API. Null until it loads, or if it can't. */
-const useStarCount = () =>
-  useQuery({
-    queryKey: ['lunal-repo-stars'],
-    queryFn: async () => {
-      const response = await fetch(`https://api.github.com/repos/${REPO}`, { headers: { accept: 'application/vnd.github+json' } })
-      if (!response.ok) return null
-      const repo = (await response.json()) as { stargazers_count?: number }
-      return typeof repo.stargazers_count === 'number' ? repo.stargazers_count : null
-    },
-    staleTime: 10 * 60_000,
-    retry: false,
-  })
-
-const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
-
+/** The last step: Lunal's mark with a star on it, the repo, and a simple GitHub link. */
 function StarRepo() {
-  const stars = useStarCount()
   const [starred, setStarred] = useState(false)
   return (
     <div className="flex flex-col items-center pt-1 text-center">
-      <span className="relative grid size-14 place-items-center rounded-2xl bg-surface shadow-card">
-        <img src="/logo-80.webp" srcSet="/logo-80.webp 2x, /logo-120.webp 3x" alt="" width={32} height={32} className="size-8 rounded-md" />
+      <span className="relative grid size-20 place-items-center rounded-2xl bg-surface shadow-card">
+        <img src="/logo-120.webp" alt="" width={72} height={72} className="size-[72px] rounded-xl" />
         <span className="absolute -right-1.5 -bottom-1.5 grid size-6 place-items-center rounded-full bg-surface shadow-card">
           <FaStar className="size-3.5 text-[#e3b341]" />
         </span>
@@ -348,24 +330,15 @@ function StarRepo() {
       <p className="mt-3 text-[14px] font-medium">{REPO}</p>
       <p className="mt-0.5 text-[12.5px] text-fg-muted">Run your coding agents in the cloud.</p>
 
-      {/* Star | count, like GitHub's own, in the brand color. */}
       <a
         href={REPO_URL}
         target="_blank"
         rel="noreferrer"
         onClick={() => setStarred(true)}
-        className="mt-5 inline-flex h-9 items-stretch overflow-hidden rounded-[9px] bg-brand text-[13px] font-medium text-on-brand shadow-card transition-[filter] hover:brightness-105"
+        className="mt-5 inline-flex h-9 items-center gap-2 rounded-[9px] bg-brand px-4 text-[13px] font-medium text-on-brand shadow-card transition-[filter] hover:brightness-105"
       >
-        <span className="flex items-center gap-2 px-4">
-          <FaGithub className="size-4" />
-          {starred ? 'Thanks for the star!' : 'Star on GitHub'}
-        </span>
-        {stars.data != null && (
-          <span className="flex items-center gap-1.5 border-l border-current/15 px-3 tabular-nums">
-            <FaStar className={cx('size-3 transition-colors', !starred && 'opacity-80')} />
-            {compact.format(stars.data + (starred ? 1 : 0))}
-          </span>
-        )}
+        <FaGithub className="size-4" />
+        {starred ? 'Thanks for the star!' : 'Star on GitHub'}
       </a>
     </div>
   )
