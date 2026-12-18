@@ -25,7 +25,7 @@ import Shortcut from '@/components/ui/Shortcut'
 import { shortAge } from '@/lib/time'
 import { toast } from '@/lib/toast'
 import BetaTag from '@/components/shared/BetaTag'
-import { ONBOARDING_STEP_LABELS, useOnboardingSteps } from '@/hooks/useOnboarding'
+import { ONBOARDING_STEPS, ONBOARDING_STEP_LABELS, useOnboardingSteps } from '@/hooks/useOnboarding'
 
 /** Sidebar rows: a wash on hover, a raised white row when active. */
 const rowClass = (active: boolean) =>
@@ -434,15 +434,25 @@ function OnboardingCard({ onNavigate }: { onNavigate?: () => void }) {
           {steps.count} of {steps.total}
         </span>
       </span>
-      <span className="mt-2 flex gap-1" aria-hidden>
-        {Array.from({ length: steps.total }, (_, i) => (
-          <span key={i} className={cx('h-1 flex-1 rounded-full', i < steps.count ? 'bg-foreground' : 'bg-wash-strong')} />
+      {/* Each step, a check once it's done. */}
+      <span className="mt-2.5 flex flex-col gap-2">
+        {ONBOARDING_STEPS.map((id) => (
+          <span key={id} className="flex items-center gap-2 text-[12.5px]">
+            {steps.done[id] ? (
+              <span className="grid size-4 shrink-0 place-items-center rounded-full bg-success-soft text-success">
+                <IconCheck className="size-2.5" />
+              </span>
+            ) : (
+              <span className="size-4 shrink-0 rounded-full shadow-[inset_0_0_0_1.5px_var(--border-strong)]" />
+            )}
+            <span className={cx('truncate', steps.done[id] ? 'text-fg-subtle' : id === steps.next ? 'font-medium' : 'text-fg-muted')}>
+              {ONBOARDING_STEP_LABELS[id]}
+            </span>
+          </span>
         ))}
       </span>
-      <span className="mt-2 flex items-center gap-1 text-[12px] text-fg-muted">
-        <span className="min-w-0 flex-1 truncate">
-          {left} {left === 1 ? 'step' : 'steps'} left · Next: {ONBOARDING_STEP_LABELS[steps.next]}
-        </span>
+      <span className="mt-3 flex items-center gap-1 text-[12px] text-fg-muted">
+        <span className="flex-1">{left === 0 ? 'All done · Finish' : 'Continue'}</span>
         <IconChevronRight className="size-3.5 shrink-0" />
       </span>
     </Link>
