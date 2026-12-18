@@ -421,7 +421,6 @@ function OnboardingCard({ onNavigate }: { onNavigate?: () => void }) {
   const location = useLocation()
   const steps = useOnboardingSteps(me)
   if (!me || me.onboardedAt || steps.loading || location.pathname === '/onboarding') return null
-  const left = steps.total - steps.count
   return (
     <Link
       to="/onboarding"
@@ -450,10 +449,6 @@ function OnboardingCard({ onNavigate }: { onNavigate?: () => void }) {
             </span>
           </span>
         ))}
-      </span>
-      <span className="mt-3 flex items-center gap-1 text-[12px] text-fg-muted">
-        <span className="flex-1">{left === 0 ? 'All done · Finish' : 'Continue'}</span>
-        <IconChevronRight className="size-3.5 shrink-0" />
       </span>
     </Link>
   )
