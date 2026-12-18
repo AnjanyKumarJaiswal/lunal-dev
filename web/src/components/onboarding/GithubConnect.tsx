@@ -38,15 +38,16 @@ export default function GithubConnect({ status, returnTo }: { status: GithubStat
         {/* One row, one button: sign in, then (if no account has the app yet) pick repos. */}
         <Task
           done={installed}
-          title={status.connected && status.needsReconnect ? 'Reconnect GitHub' : 'Connect GitHub'}
+          title={
+            installed && status.connected
+              ? `Connected as @${status.account.login}`
+              : status.connected && status.needsReconnect
+                ? 'Reconnect GitHub'
+                : 'Connect GitHub'
+          }
           description={
             installed ? (
-              <>
-                Repos from {installations.map((installation) => installation.account).join(', ')} ·{' '}
-                <a href={changeUrl} onClick={back} className="font-medium text-foreground hover:underline">
-                  Change repos
-                </a>
-              </>
+              `Repos from ${installations.map((installation) => installation.account).join(', ')}`
             ) : signedIn ? (
               'Now pick the repos agents can use.'
             ) : status.connected ? (
@@ -56,15 +57,10 @@ export default function GithubConnect({ status, returnTo }: { status: GithubStat
             )
           }
           action={
-            installed && status.connected ? (
-              <span className="flex items-center gap-2 text-[13px] font-medium">
-                {status.account.avatarUrl ? (
-                  <img src={status.account.avatarUrl} alt="" className="size-5 rounded-full" />
-                ) : (
-                  <FaGithub className="size-4" />
-                )}
-                @{status.account.login}
-              </span>
+            installed ? (
+              <a href={changeUrl} onClick={back} className={buttonClass({ size: 'sm', className: ACTION })}>
+                Change repos
+              </a>
             ) : signedIn ? (
               <a href={status.installUrl} onClick={back} className={buttonClass({ variant: 'primary', size: 'sm', className: ACTION })}>
                 Choose repos
