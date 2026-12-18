@@ -63,7 +63,7 @@ What the app actually does. Where these differ from the general notes below, **t
 
 **Loading and waiting**
 - Full-screen loading (`AppLoader`) is the **coin** (front `web/public/coin.webp`, back `coin-back.webp` with LUNAL, 128px) turning on its vertical axis (`animate-coin-spin`, 2.4s, still with reduced motion). It's built in 3D: a rim of darkened slices gives it thickness. No tilt, sheen or shadow. No spinner, no text under it.
-- The new task page is **always the task box**: no Almost ready or Set up an environment cards. While onboarding isn't finished, or something it sets up (GitHub, an agent, a sandbox, an environment) is missing, typing a character in the box (kept as the draft) or sending opens onboarding over the page.
+- The new task page is **always the task box**: no Almost ready or Set up an environment cards. While onboarding isn't finished, or something it sets up (GitHub, an agent, a sandbox, an environment) is missing, typing works as usual; sending (Enter or the send button) keeps the prompt as the draft and opens onboarding over the page.
 - The new task page's environment picker ends, after a line, with **New environment** (plus icon) and **Manage environments** (settings icon, opens the environments list).
 - The new task page's footer chips lead with a logo: the sandbox chip with the provider's mark, the agent chip with the agent's (14px, as in their menus).
 - **File and folder icons show at once**: browsers keep them for good (their URLs carry the icon theme's version), the name → icon map loads when a task opens, and a shut folder's open icon is fetched before you open it, so nothing blinks.

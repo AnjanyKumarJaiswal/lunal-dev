@@ -136,18 +136,15 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
     { label: 'Add a sandbox provider', done: sandboxKeys.length > 0 },
   ]
   const missing = setup.filter((item) => !item.done)
-  // Onboarding not finished, or something it sets up missing since: typing (or sending) opens it, over this page.
+  // Onboarding not finished, or something it sets up missing since: sending opens it, over this page (the prompt is kept).
   const { data: me } = useGetMe()
   const needsOnboarding = !backdrop && !loading && (!me?.onboardedAt || missing.length > 0 || !environments.data?.length)
-  const changePrompt = (text: string) => {
-    setPrompt(text)
-    if (!needsOnboarding) return
-    saveNewTaskDraft({ text, environmentId: environmentId || undefined, updatedAt: new Date().toISOString() })
-    navigate('/onboarding')
-  }
 
   const submit = async () => {
-    if (needsOnboarding) return navigate('/onboarding')
+    if (needsOnboarding) {
+      saveNewTaskDraft({ text: prompt, environmentId: environmentId || undefined, updatedAt: new Date().toISOString() })
+      return navigate('/onboarding')
+    }
     if (!environment) return
     if (needsPlan) return setPlanOpen(true)
     const files = await attachments.take()
@@ -211,7 +208,7 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
       <div className="relative z-10 w-full max-w-2xl" inert={backdrop} aria-hidden={backdrop || undefined}>
         <h1 className="sr-only">New task</h1>
         {/* No loader: the box shows at once and its menus fill in as the data arrives. It's always
-            the box: with setup missing, typing in it opens onboarding. */}
+            the box: with setup missing, sending from it opens onboarding. */}
         <>
             {/* Above the box, on the page (not on its tray), at the left: which environment (repos) the task runs in. */}
             <div className="mb-1.5 flex items-center gap-1 px-1">
@@ -250,7 +247,7 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
             </div>
             <Composer
               value={prompt}
-              onChange={changePrompt}
+              onChange={setPrompt}
               onSubmit={submit}
               autoFocus={!backdrop}
               minRows={3}
