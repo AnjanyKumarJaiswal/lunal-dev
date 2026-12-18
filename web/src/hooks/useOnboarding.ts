@@ -4,8 +4,8 @@ import { useCredentials } from '@/hooks/useProviders'
 import { useEnvironments } from '@/hooks/useEnvironments'
 import { onboardingProgress } from '@/lib/onboarding'
 
-export type OnboardingStep = 'heard' | 'github' | 'agent' | 'sandbox' | 'environment'
-export const ONBOARDING_STEPS: OnboardingStep[] = ['heard', 'github', 'agent', 'sandbox', 'environment']
+export type OnboardingStep = 'heard' | 'github' | 'agent' | 'sandbox' | 'environment' | 'star'
+export const ONBOARDING_STEPS: OnboardingStep[] = ['heard', 'github', 'agent', 'sandbox', 'environment', 'star']
 
 export const ONBOARDING_STEP_LABELS: Record<OnboardingStep, string> = {
   heard: 'Where you heard of Lunal',
@@ -13,9 +13,10 @@ export const ONBOARDING_STEP_LABELS: Record<OnboardingStep, string> = {
   agent: 'Add a coding agent',
   sandbox: 'Choose a sandbox provider',
   environment: 'Add an environment',
+  star: 'Star Lunal on GitHub',
 }
 
-/** Which onboarding steps are done. */
+/** Which onboarding steps are done. The star step is only ever done by finishing. */
 export function useOnboardingSteps(me: MeUser | null | undefined) {
   const credentials = useCredentials()
   const github = useGithubStatus()
@@ -29,8 +30,9 @@ export function useOnboardingSteps(me: MeUser | null | undefined) {
     agent: progress.agent,
     sandbox: progress.sandbox,
     environment: (environments.data?.length ?? 0) > 0,
+    star: false,
   }
-  const next = ONBOARDING_STEPS.find((id) => !done[id]) ?? 'environment'
+  const next = ONBOARDING_STEPS.find((id) => !done[id]) ?? 'star'
   const count = ONBOARDING_STEPS.filter((id) => done[id]).length
   return { loading, done, next, count, total: ONBOARDING_STEPS.length }
 }

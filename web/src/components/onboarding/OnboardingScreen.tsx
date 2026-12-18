@@ -1,8 +1,9 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { IconType } from 'react-icons'
-import { FaReddit, FaYoutube } from 'react-icons/fa'
+import { FaGithub, FaReddit, FaStar, FaYoutube } from 'react-icons/fa'
 import { FaXTwitter } from 'react-icons/fa6'
 import { FcGoogle } from 'react-icons/fc'
 import { LuEllipsis, LuSparkles, LuUsers } from 'react-icons/lu'
@@ -23,6 +24,9 @@ import { apiErrorMessage } from '@/lib/apiError'
 import { toast } from '@/lib/toast'
 
 const EASE = [0.22, 1, 0.36, 1] as const
+
+const REPO = 'rinkitadhana/lunal'
+const REPO_URL = `https://github.com/${REPO}`
 
 
 const SOURCES = [
@@ -54,6 +58,7 @@ const COPY: Record<StepId, { title: string; subtitle: string }> = {
   agent: { title: 'Add a coding agent', subtitle: 'Your own subscription or API key: Claude Code, Codex and more.' },
   sandbox: { title: 'Choose a sandbox provider', subtitle: 'The machines your agents run in. They bill to your own account.' },
   environment: { title: 'Add an environment', subtitle: 'The repos a task starts from, with their setup script and variables.' },
+  star: { title: 'One last thing', subtitle: 'If Lunal looks useful, a star on GitHub helps more people find it.' },
 }
 
 /**
@@ -102,7 +107,7 @@ export default function OnboardingScreen({
     try {
       if (current === 'heard') {
         if (heardFrom !== me.heardFrom) await save.mutateAsync({ heardFrom })
-      } else if (current === 'environment') {
+      } else if (current === 'star') {
         await save.mutateAsync({ complete: true })
         onFinished()
         return
@@ -113,7 +118,7 @@ export default function OnboardingScreen({
     }
   }
 
-  const canContinue = current === 'heard' ? !!heardFrom : current ? done[current] : false
+  const canContinue = current === 'heard' ? !!heardFrom : current ? done[current] || current === 'star' : false
   const copy = current ? COPY[current] : null
 
   // A press outside the card closes it. A native listener on the backdrop itself, so presses in
@@ -203,6 +208,7 @@ export default function OnboardingScreen({
                       <ConnectorSelect kind="SANDBOX" catalog={providers.data ?? []} credentials={credentials.data ?? []} />
                     )}
                     {current === 'environment' && <AddEnvironment />}
+                    {current === 'star' && <StarRepo />}
                   </div>
                 </motion.div>
               </AnimatePresence>
@@ -234,7 +240,7 @@ export default function OnboardingScreen({
               ))}
             </span>
             <Button variant="primary" size="sm" onClick={() => void next()} disabled={!canContinue || save.isPending}>
-              {current === 'environment' ? 'Start using Lunal' : 'Continue'}
+              {current === 'star' ? 'Start using Lunal' : 'Continue'}
             </Button>
           </footer>
           </div>
@@ -276,7 +282,7 @@ function HeardFrom({ choice, onChoice }: { choice: string; onChoice: (value: str
   )
 }
 
-/** The last step: the environments made so far, and a way to make one (its form, then back here). */
+/** The environments made so far, and a way to make one (its form, then back here). */
 function AddEnvironment() {
   const environments = useEnvironments()
   const list = environments.data ?? []
@@ -307,6 +313,60 @@ function AddEnvironment() {
         <IconAdd className="size-4 text-fg-muted" />
         {list.length ? 'Add another environment' : 'New environment'}
       </Link>
+    </div>
+  )
+}
+
+/** The last step: Lunal's mark with a star on it, the repo, and a Star on GitHub button with the star count. */
+/** The repo's star count, from GitHub's public API. Null until it loads, or if it can't. */
+const useStarCount = () =>
+  useQuery({
+    queryKey: ['lunal-repo-stars'],
+    queryFn: async () => {
+      const response = await fetch(`https://api.github.com/repos/${REPO}`, { headers: { accept: 'application/vnd.github+json' } })
+      if (!response.ok) return null
+      const repo = (await response.json()) as { stargazers_count?: number }
+      return typeof repo.stargazers_count === 'number' ? repo.stargazers_count : null
+    },
+    staleTime: 10 * 60_000,
+    retry: false,
+  })
+
+const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
+
+function StarRepo() {
+  const stars = useStarCount()
+  const [starred, setStarred] = useState(false)
+  return (
+    <div className="flex flex-col items-center pt-1 text-center">
+      <span className="relative grid size-14 place-items-center rounded-2xl bg-surface shadow-card">
+        <img src="/logo-80.webp" srcSet="/logo-80.webp 2x, /logo-120.webp 3x" alt="" width={32} height={32} className="size-8 rounded-md" />
+        <span className="absolute -right-1.5 -bottom-1.5 grid size-6 place-items-center rounded-full bg-surface shadow-card">
+          <FaStar className="size-3.5 text-[#e3b341]" />
+        </span>
+      </span>
+      <p className="mt-3 text-[14px] font-medium">{REPO}</p>
+      <p className="mt-0.5 text-[12.5px] text-fg-muted">Free and open source. Run your coding agents in the cloud.</p>
+
+      <a
+        href={REPO_URL}
+        target="_blank"
+        rel="noreferrer"
+        onClick={() => setStarred(true)}
+        className="mt-5 inline-flex h-9 items-stretch overflow-hidden rounded-[9px] bg-brand text-[13px] font-medium text-on-brand shadow-card transition-[filter] hover:brightness-105"
+      >
+        <span className="flex items-center gap-2 px-4">
+          <FaGithub className="size-4 text-[#111]" />
+          {starred ? 'Thanks for the star!' : 'Star on GitHub'}
+        </span>
+        {/* The count, split off like GitHub's own button; hidden if GitHub doesn't answer. */}
+        {stars.data != null && (
+          <span className="flex items-center gap-1.5 border-l border-black/15 bg-black/5 px-3 text-[#111] tabular-nums">
+            <FaStar className={cx('size-3', starred ? 'text-[#b8860b]' : 'text-[#111]')} />
+            {compact.format(stars.data)}
+          </span>
+        )}
+      </a>
     </div>
   )
 }
