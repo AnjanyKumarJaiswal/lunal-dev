@@ -11,6 +11,7 @@ import GithubCallbackPage from '@/pages/GithubCallbackPage'
 import NewTaskPage from '@/pages/NewTaskPage'
 import AgentsSettings from '@/pages/settings/AgentsSettings'
 import AppearanceSettings from '@/pages/settings/AppearanceSettings'
+import KeyboardSettings from '@/pages/settings/KeyboardSettings'
 import GeneralSettings from '@/pages/settings/GeneralSettings'
 import IntegrationsSettings from '@/pages/settings/IntegrationsSettings'
 import PlanSettings from '@/pages/settings/PlanSettings'
@@ -82,6 +83,7 @@ export default function App() {
         <Route path="/sandboxes" element={<SandboxesSettings />} />
         <Route path="/settings" element={<GeneralSettings />} />
         <Route path="/settings/appearance" element={<AppearanceSettings />} />
+        <Route path="/settings/keyboard" element={<KeyboardSettings />} />
         <Route path="/settings/plan" element={<PlanSettings />} />
         <Route path="/settings/agents" element={<AgentsSettings />} />
         <Route path="/settings/sandboxes" element={<SandboxesSettings />} />

@@ -12,6 +12,8 @@ export interface SegmentOption<T extends string> {
   iconOnly?: boolean
   /** A small marker after the label (a count, a dot). */
   extra?: ReactNode
+  /** Its keyboard shortcut, shown in the tooltip. */
+  shortcut?: string
 }
 
 /**
@@ -69,7 +71,13 @@ export default function Segmented<T extends string>({
             aria-selected={item === 'tab' ? active : undefined}
             aria-checked={item === 'radio' ? active : undefined}
             aria-label={option.compact || option.iconOnly ? option.label : undefined}
-            title={(option.compact || option.iconOnly) && !reveal ? option.label : undefined}
+            title={
+              (option.compact || option.iconOnly) && !reveal
+                ? option.shortcut
+                  ? `${option.label} (${option.shortcut})`
+                  : option.label
+                : option.shortcut
+            }
             onClick={() => onChange(option.value)}
             className={cx(
               'relative flex h-full items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium transition-colors duration-150 [&>svg]:size-3.5',

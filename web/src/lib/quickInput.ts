@@ -11,6 +11,10 @@ export interface QuickItem {
   description?: string
   value: string
   icon?: ReactNode
+  /** A heading shown above the first item of each run with the same section ("Commands", "Tasks"). Typed text matches it too. */
+  section?: string
+  /** Shown at the row's end: its keyboard shortcut. */
+  hint?: string
 }
 
 export interface QuickAsk {
@@ -23,6 +27,12 @@ export interface QuickAsk {
   fuzzy?: boolean
   /** Typed text is an answer too (an input box, or a list that also takes a new name). */
   free?: boolean
+  /** Shown first before anything is typed; the rest of the list follows. */
+  suggested?: QuickItem[]
+  /** Most matches shown once something is typed. */
+  limit?: number
+  /** Nearer the middle of the screen (the command palette), not under the top bar. */
+  centered?: boolean
 }
 
 type Open = QuickAsk & { resolve: (answer: string | null) => void }

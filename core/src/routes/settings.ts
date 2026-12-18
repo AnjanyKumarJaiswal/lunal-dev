@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import express, { Router } from 'express'
 import { z } from 'zod'
-import type { User } from '../generated/prisma/client.js'
+import { Prisma, type User } from '../generated/prisma/client.js'
 import { HttpError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
 import { deleteObject, getObject, putObject, r2Enabled } from '../lib/r2.js'
@@ -24,6 +24,7 @@ const toSettingsDto = (
     | 'defaultSandboxCredentialId'
     | 'defaultSize'
     | 'backgroundImage'
+    | 'keybindings'
   >,
 ) => ({
   sandboxIdleMinutes: user.sandboxIdleMinutes,
@@ -44,7 +45,27 @@ const toSettingsDto = (
   uploadsEnabled: r2Enabled,
   /** Unused sandboxes are saved before they're deleted, and come back with the next message (R2 is set up). */
   snapshotsEnabled: r2Enabled,
+  /** Keyboard shortcuts changed from their defaults: command id → its keys. The web app owns the commands. */
+  keybindings: readKeybindings(user.keybindings),
 })
+
+// --- Keyboard shortcuts ---
+
+/** At most this many changed commands, and keys per command. */
+const MAX_KEYBINDING_COMMANDS = 256
+const MAX_KEYS_PER_COMMAND = 4
+const keybindingsSchema = z
+  .record(
+    z.string().regex(/^[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9]+)*$/).max(64),
+    z.array(z.string().trim().min(1).max(48)).max(MAX_KEYS_PER_COMMAND),
+  )
+  .refine((value) => Object.keys(value).length <= MAX_KEYBINDING_COMMANDS, { message: 'Too many shortcuts.' })
+
+/** What's stored, or nothing if it no longer reads as shortcuts. */
+const readKeybindings = (value: unknown): Record<string, string[]> => {
+  const parsed = keybindingsSchema.safeParse(value)
+  return parsed.success ? parsed.data : {}
+}
 
 // --- The new task page's picture ---
 
@@ -80,11 +101,19 @@ settingsRouter.patch('/', async (req, res) => {
           size: z.enum(MACHINE_SIZES).nullable().optional(),
         })
         .optional(),
+      /** The whole set of changed shortcuts, replacing what's stored. Null puts every default back. */
+      keybindings: keybindingsSchema.nullable().optional(),
     })
     .parse(req.body)
-  const { defaults, ...sandbox } = body
+  const { defaults, keybindings, ...sandbox } = body
   if (defaults?.agentCredentialId) await getCredential(req.user!.id, defaults.agentCredentialId, 'AGENT')
   if (defaults?.sandboxCredentialId) await getCredential(req.user!.id, defaults.sandboxCredentialId, 'SANDBOX')
+  if (keybindings !== undefined) {
+    await prisma.user.update({
+      where: { id: req.user!.id },
+      data: { keybindings: keybindings && Object.keys(keybindings).length ? keybindings : Prisma.DbNull },
+    })
+  }
   const user = await updateSandboxSettings(req.user!.id, {
     ...sandbox,
     ...(defaults?.agentCredentialId !== undefined && { defaultAgentCredentialId: defaults.agentCredentialId }),

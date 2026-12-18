@@ -68,10 +68,15 @@ const itemKey = (id: string) => ['environment', id] as const
 
 const building = (environment: Environment | undefined) => environment?.snapshots.some((s) => s.status === 'BUILDING')
 
+/** The environment list's query, for reading it outside a component (the command palette). */
+export const environmentsQuery = {
+  queryKey: LIST_KEY,
+  queryFn: async () => (await api.get('/environments')).data.data as Environment[],
+}
+
 export const useEnvironments = () =>
   useQuery({
-    queryKey: LIST_KEY,
-    queryFn: async () => (await api.get('/environments')).data.data as Environment[],
+    ...environmentsQuery,
     refetchInterval: (query) => (query.state.data?.some((e) => building(e)) ? 4000 : false),
   })
 
