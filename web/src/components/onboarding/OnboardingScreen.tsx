@@ -89,12 +89,11 @@ export default function OnboardingScreen({
   const current = step ?? (loading ? null : steps.next)
   const index = current ? STEPS.indexOf(current) : 0
 
-  // Where you heard of us: a choice, or your own words for Other.
+  // Where you heard of us: one of the choices (anything else saved before counts as Other).
   const saved = me.heardFrom ?? ''
   const savedIsChoice = (SOURCES as readonly string[]).includes(saved)
   const [choice, setChoice] = useState<string>(saved ? (savedIsChoice ? saved : OTHER) : '')
-  const [other, setOther] = useState(saved && !savedIsChoice ? saved : '')
-  const heardFrom = choice === OTHER ? other.trim() : choice
+  const heardFrom = choice
 
   const go = (to: StepId) => setStep(to)
 
@@ -194,7 +193,7 @@ export default function OnboardingScreen({
 
                   <div className="mt-4">
                     {current === 'heard' && (
-                      <HeardFrom choice={choice} onChoice={setChoice} other={other} onOther={setOther} onSubmit={() => void next()} />
+                      <HeardFrom choice={choice} onChoice={setChoice} />
                     )}
                     {current === 'github' && <GithubConnect status={github.data} returnTo={location.pathname + location.search} />}
                     {current === 'agent' && (
@@ -246,19 +245,7 @@ export default function OnboardingScreen({
   )
 }
 
-function HeardFrom({
-  choice,
-  onChoice,
-  other,
-  onOther,
-  onSubmit,
-}: {
-  choice: string
-  onChoice: (value: string) => void
-  other: string
-  onOther: (value: string) => void
-  onSubmit: () => void
-}) {
+function HeardFrom({ choice, onChoice }: { choice: string; onChoice: (value: string) => void }) {
   return (
     <div>
       <div role="radiogroup" aria-label="Where did you hear about Lunal?" className="grid gap-2 sm:grid-cols-2">
@@ -285,30 +272,6 @@ function HeardFrom({
           )
         })}
       </div>
-      <AnimatePresence initial={false}>
-        {choice === OTHER && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            // Room around the field so its focus ring isn't clipped while it opens.
-            className="-mx-1 -mb-1 overflow-hidden"
-          >
-            <div className="px-1 pt-3 pb-1">
-              <input
-                autoFocus
-                value={other}
-                onChange={(event) => onOther(event.target.value)}
-                onKeyDown={(event) => event.key === 'Enter' && other.trim() && onSubmit()}
-                maxLength={200}
-                placeholder="Tell us where"
-                className="field"
-              />
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   )
 }
