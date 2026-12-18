@@ -2,7 +2,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { LuArrowDown } from 'react-icons/lu'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useOutletContext, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
+import type { FindState } from '@/components/layout/ThreadSearch'
+import { clearWordHighlights, highlightWords } from '@/lib/searchHighlight'
 import {
   IconArchive,
   IconArrowUpRight,
@@ -416,6 +418,31 @@ function TaskView({ task }: { task: Task }) {
     el.scrollTop = el.scrollHeight
     measureScroll(el)
   }, [chat?.id])
+
+  // A thread search result opens on the message it was found by: its chat, scrolled to it, its words marked.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const find = (location.state as FindState | null)?.find
+  useEffect(() => {
+    if (find && task.chats.some((c) => c.id === find.chatId)) setChatId(find.chatId)
+  }, [find, task.chats])
+  useEffect(() => {
+    if (!find || chat?.id !== find.chatId) return
+    const index = messages.findIndex((m) => m.id === find.messageId)
+    const el = index === -1 ? undefined : listRef.current?.children[index]
+    if (!el) return
+    // After the chat's own jump to its latest.
+    const frame = requestAnimationFrame(() => {
+      nearBottom.current = false
+      el.scrollIntoView({ block: 'center' })
+      highlightWords(el, find.words)
+      // Done with it: a reload or going back here doesn't jump again.
+      void navigate(location.pathname + location.search, { replace: true, state: null })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [find, chat?.id, messages, navigate, location.pathname, location.search])
+  // The marks go with the chat they're in.
+  useEffect(() => () => clearWordHighlights(), [chat?.id])
 
   const submit = async () => {
     const text = prompt.trim()

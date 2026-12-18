@@ -12,7 +12,8 @@ import { SubRow } from '@/components/tasks/NestedMenu'
 import { FaXTwitter } from 'react-icons/fa6'
 import { useTheme } from 'next-themes'
 import { COLOR_THEMES, setColorTheme, useColorTheme } from '@/lib/colorTheme'
-import Spinner from '@/components/ui/Spinner'
+import StatusIcon from '@/components/layout/StatusIcon'
+import ThreadSearch from '@/components/layout/ThreadSearch'
 import { useAuth } from '@/hooks/useAuth'
 import { useGetMe } from '@/hooks/useMe'
 import { useDeleteTask, useTasks, useUpdateTask, type TaskSummary } from '@/hooks/useTasks'
@@ -92,9 +93,9 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
         </NavLink>
       </nav>
 
-      <div
-        className="mt-5 min-h-0 flex-1 overflow-y-auto px-2 pb-4 [mask-image:linear-gradient(to_bottom,transparent,#000_12px,#000_calc(100%-20px),transparent)]"
-        onClick={onNavigate}
+      <ThreadSearch
+        onNavigate={onNavigate}
+        className="mt-2 min-h-0 flex-1 overflow-y-auto px-2 pb-4 [mask-image:linear-gradient(to_bottom,transparent,#000_12px,#000_calc(100%-20px),transparent)]"
       >
         {tasks.isLoading ? (
           <div className="flex flex-col gap-2 px-2.5 pt-7" aria-hidden>
@@ -124,7 +125,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
             <ArchivedGroup />
           </>
         )}
-      </div>
+      </ThreadSearch>
 
       <PlanButton />
       <UserRow />
@@ -296,20 +297,6 @@ function TaskRow({ task }: { task: TaskSummary }) {
         }
       />
     </li>
-  )
-}
-
-export function StatusIcon({ status }: { status: TaskSummary['status'] }) {
-  return (
-    <span className="flex size-4 shrink-0 items-center justify-center">
-      {status === 'RUNNING' ? (
-        <Spinner className="size-3.5 text-info" label="Running" />
-      ) : status === 'FAILED' ? (
-        <span className="size-1.5 rounded-full bg-danger" role="img" aria-label="Failed" />
-      ) : (
-        <span className="size-1.5 rounded-full bg-fg-faint" aria-hidden />
-      )}
-    </span>
   )
 }
 

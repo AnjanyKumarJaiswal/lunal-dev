@@ -820,3 +820,32 @@ export const useExplorerActions = (taskId: string) => {
   const refresh = useCallback(() => void queryClient.invalidateQueries({ queryKey: taskFilesKey(taskId) }), [queryClient, taskId])
   return { create, rename, remove, refresh }
 }
+
+/** Why a thread came up in a search: the message it was found by. */
+export interface ThreadSearchMatch {
+  messageId: string
+  chatId: string
+  source: 'user' | 'agent'
+  snippet: string
+  hits: number
+}
+
+export interface ThreadSearchResult {
+  task: TaskSummary
+  /** Null when its title matched. */
+  match: ThreadSearchMatch | null
+}
+
+/** The words a thread search looks for: every one must appear, in any order and case. */
+export const searchWords = (query: string) => [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 8)
+
+/** Threads whose title or messages have every word of `query` (two characters or more), from the server. */
+export const useThreadSearch = (query: string) => {
+  const q = query.trim()
+  return useQuery({
+    queryKey: ['task-search', q],
+    queryFn: async ({ signal }) => (await api.get('/tasks/search', { params: { q }, signal })).data.data as ThreadSearchResult[],
+    enabled: q.length >= 2,
+    staleTime: 30_000,
+  })
+}

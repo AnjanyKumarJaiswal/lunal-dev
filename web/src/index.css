@@ -713,3 +713,9 @@
     border-left: 1px solid var(--border);
   }
 }
+
+/* A thread search's words, marked in the conversation it opens (see lib/searchHighlight.ts). */
+::highlight(thread-search) {
+  background-color: color-mix(in srgb, var(--warning) 32%, transparent);
+  color: inherit;
+}

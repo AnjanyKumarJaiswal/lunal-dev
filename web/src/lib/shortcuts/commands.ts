@@ -76,6 +76,8 @@ export const COMMANDS = {
     when: (c) => !c.editableFocus,
   },
   'task.next': { label: 'Next task', group: 'Navigation', keys: ['alt+arrowdown'], areas: CHAT_AND_APP, when: (c) => !c.editableFocus },
+  // ⌘⇧K as Gemini's "search chats" (⌘K is the command palette).
+  'threads.search': { label: 'Search threads', group: 'Navigation', keys: ['mod+shift+k'], areas: CHAT_AND_APP },
 
   'view.chat': { label: 'Show chat', group: 'Task', keys: ['g c'], areas: EVERYWHERE, note: 'In a task' },
   'view.editor': { label: 'Show editor', group: 'Task', keys: ['g e'], areas: EVERYWHERE, note: 'In a task' },

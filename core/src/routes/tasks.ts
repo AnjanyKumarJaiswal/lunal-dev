@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { requireAuth } from '../middleware/auth.js'
+import { SEARCH_QUERY_MAX, searchTasks } from '../services/task-search.js'
 import { desktopAction, desktopScreenshot, startDesktop, stopDesktop } from '../services/desktop-service.js'
 import { createEntry, deleteEntries, listFiles, readFile, renameEntry, writeFile } from '../services/file-service.js'
 import { fileIndex, replaceInFiles, searchFiles, searchQuery } from '../services/search-service.js'
@@ -57,6 +58,14 @@ tasksRouter.get('/', async (req, res) => {
     .parse(req.query)
   const tasks = await listTasks(req.user!.id, { archived: archived === 'true', limit })
   res.json({ data: tasks.map(toTaskSummary) })
+})
+
+/** Threads whose title or messages have every word of `q`: title matches first, then message matches with a snippet. */
+tasksRouter.get('/search', async (req, res) => {
+  const { q, limit } = z
+    .object({ q: z.string().trim().min(2).max(SEARCH_QUERY_MAX), limit: z.coerce.number().int().min(1).max(50).default(30) })
+    .parse(req.query)
+  res.json({ data: await searchTasks(req.user!.id, q, limit) })
 })
 
 /** Creates the task and starts getting its sandbox ready in the background. Poll GET /:id while it's RUNNING. */
