@@ -84,6 +84,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
       </div>
 
       <nav className="flex flex-col gap-0.5 px-2 pt-2" onClick={onNavigate}>
+        <SearchEverything />
         <NavLink to="/tasks/new" className={navClass}>
           <IconCompose /> New task
           {newTaskKey && <span className={cx('ml-auto', SHORTCUT_TEXT)}>{newTaskKey}</span>}
@@ -97,7 +98,6 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
         <NavLink to="/sandboxes" className={navClass}>
           <IconCube /> Sandboxes
         </NavLink>
-        <SearchEverything />
       </nav>
 
       <div
@@ -202,7 +202,7 @@ function SearchEverything() {
         event.stopPropagation()
         openCommandPalette()
       }}
-      className="mt-2 flex h-8 items-center gap-2 rounded-[6px] bg-wash px-2.5 text-[13.5px] text-fg-subtle shadow-[inset_0_0_0_var(--hairline)_var(--border)] transition-colors duration-150 hover:bg-wash-strong hover:text-fg-muted"
+      className="mb-2 flex h-8 items-center gap-2 rounded-[6px] bg-wash px-2.5 text-[13.5px] text-fg-subtle shadow-[inset_0_0_0_var(--hairline)_var(--border)] transition-colors duration-150 hover:bg-wash-strong hover:text-fg-muted"
     >
       <IconSearch className="size-4 shrink-0" />
       <span className="flex-1 text-left">Search</span>
