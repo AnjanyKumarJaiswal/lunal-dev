@@ -279,9 +279,9 @@ export default function NewTaskPage() {
                   onChange={setOs}
                   menuWidth="w-56"
                   options={[
-                    { value: 'linux', label: 'Linux' },
-                    { value: 'macos', label: 'macOS', hint: 'Soon', disabled: true },
-                    { value: 'windows', label: 'Windows', hint: 'Soon', disabled: true },
+                    { value: 'linux', label: 'Linux', icon: <FaLinux /> },
+                    { value: 'macos', label: 'macOS', hint: 'Soon', disabled: true, icon: <FaApple /> },
+                    { value: 'windows', label: 'Windows', hint: 'Soon', disabled: true, icon: <FaWindows /> },
                   ]}
                 />
               </span>

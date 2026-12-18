@@ -10,6 +10,8 @@ export interface ChipOption<T extends string> {
   hint?: string
   /** Shown but can't be picked (not available yet). */
   disabled?: boolean
+  /** Before the label in the menu. */
+  icon?: ReactNode
 }
 
 /**
@@ -110,6 +112,7 @@ export default function ChipSelect<T extends string>({
             key={option.value}
             onSelect={() => onChange(option.value)}
             disabled={option.disabled}
+            icon={option.icon}
             hint={option.value === value ? <IconCheck className="size-3.5 text-foreground" /> : undefined}
           >
             <span className={mono ? 'font-mono text-[13px]' : undefined}>{option.label}</span>
