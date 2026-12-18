@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { IconAdd, IconArchive, IconInfo, IconClose, IconBot, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
+import { IconAdd, IconArchive, IconClose, IconBot, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
 import Button, { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import Dialog from '@/components/ui/Dialog'
@@ -13,7 +13,6 @@ import { FaXTwitter } from 'react-icons/fa6'
 import { useTheme } from 'next-themes'
 import { COLOR_THEMES, setColorTheme, useColorTheme } from '@/lib/colorTheme'
 import StatusIcon from '@/components/layout/StatusIcon'
-import ThreadDetails from '@/components/tasks/ThreadDetails'
 import AgentLogo from '@/components/agents/AgentLogo'
 import SandboxLogo, { hasSandboxLogo } from '@/components/providers/SandboxLogo'
 import { useEnvironments } from '@/hooks/useEnvironments'
@@ -259,7 +258,6 @@ function TaskRow({ task }: { task: TaskSummary }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [detailsOpen, setDetailsOpen] = useState(false)
   const meta = useThreadMeta(task)
   const running = task.status === 'RUNNING'
 
@@ -366,10 +364,6 @@ function TaskRow({ task }: { task: TaskSummary }) {
               </IconButton>
             )}
           >
-            <MenuItem icon={<IconInfo />} onSelect={() => setDetailsOpen(true)}>
-              Details
-            </MenuItem>
-            <MenuSeparator />
             <MenuItem icon={<IconRename />} onSelect={() => setRenaming(true)}>
               Rename
             </MenuItem>
@@ -390,7 +384,6 @@ function TaskRow({ task }: { task: TaskSummary }) {
         </>
       )}
 
-      <ThreadDetails taskId={task.id} open={detailsOpen} onClose={() => setDetailsOpen(false)} />
       <Dialog
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}

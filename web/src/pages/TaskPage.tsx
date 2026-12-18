@@ -17,7 +17,6 @@ import {
   IconPanelRightClose,
   IconPanelRightOpen,
   IconPullRequest,
-  IconInfo,
   IconTerminal,
 } from '@/icons'
 import Button, { IconButton } from '@/components/ui/Button'
@@ -26,7 +25,6 @@ import CopyButton from '@/components/ui/CopyButton'
 import { buttonClass } from '@/components/ui/classes'
 import { cx } from '@/components/ui/cx'
 import Menu, { MenuItem } from '@/components/ui/Menu'
-import ThreadDetails from '@/components/tasks/ThreadDetails'
 import Segmented from '@/components/ui/Segmented'
 import { Loading } from '@/components/ui/Spinner'
 import AgentSteps from '@/components/tasks/AgentSteps'
@@ -756,7 +754,6 @@ function TaskHeader({
     repo.pullRequestUrl ? [{ repo: repo.fullName, url: repo.pullRequestUrl }] : [],
   )
   const panelHint = useShortcutHint('panel.toggle')
-  const [detailsOpen, setDetailsOpen] = useState(false)
   const viewHints = {
     chat: useShortcutHint('view.chat'),
     editor: useShortcutHint('view.editor'),
@@ -865,11 +862,6 @@ function TaskHeader({
             ))}
           </Menu>
         )}
-
-        <IconButton label="Thread details" onClick={() => setDetailsOpen(true)}>
-          <IconInfo />
-        </IconButton>
-        <ThreadDetails taskId={task.id} open={detailsOpen} onClose={() => setDetailsOpen(false)} />
 
         <IconButton
           label={sidebarOpen ? 'Close sidebar (terminals keep running)' : 'Files, changes and terminals'}
