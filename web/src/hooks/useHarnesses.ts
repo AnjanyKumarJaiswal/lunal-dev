@@ -1,4 +1,4 @@
-import { useAgentCatalog, useCredentials, withKeyModels, type AgentInfo } from '@/hooks/useProviders'
+import { hasListedModels, useAgentCatalog, useCredentials, withKeyModels, type AgentInfo } from '@/hooks/useProviders'
 import type { Harness } from '@/components/tasks/AgentMenu'
 
 /**
@@ -38,5 +38,8 @@ export const useHarnesses = () => {
     return key?.commands?.length ? key.commands : agents.data?.find((a) => a.id === key?.provider)?.commands
   }
 
-  return { keys, harnesses, agentOf, commandsOf }
+  /** Whether the agent behind a key has its models listed yet (else "More after its first task"). */
+  const modelsListed = (credentialId: string | null | undefined) => hasListedModels(credentials.data?.find((c) => c.id === credentialId))
+
+  return { keys, harnesses, agentOf, commandsOf, modelsListed }
 }

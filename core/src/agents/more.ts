@@ -14,6 +14,7 @@ import {
   verifyCodexLogin,
   verifyGeminiLogin,
 } from './logins.js'
+import { chatgptCodexModels, providerModels } from './models.js'
 import { verifyAnthropicKey, verifyByRequest, verifyShape } from './verify.js'
 
 /*
@@ -23,6 +24,18 @@ import { verifyAnthropicKey, verifyByRequest, verifyShape } from './verify.js'
  */
 
 const DEFAULT_MODEL = [{ id: '', label: 'Default' }]
+
+/** Where a key's provider lists what it can use (an OpenAI-style `GET /models`), with the key. */
+const LISTS = {
+  anthropic: (key: string) => ({ listUrl: 'https://api.anthropic.com/v1/models?limit=1000', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' } }),
+  openai: (key: string) => ({ listUrl: 'https://api.openai.com/v1/models', headers: { authorization: `Bearer ${key}` } }),
+  // OpenRouter's models are the same for every key: the registry's are used as they are.
+  openrouter: () => ({}),
+}
+
+/** An agent that takes "provider/model" (OpenCode, Pi): the models of the key's provider, so named. */
+const prefixedModels = (provider: string, key: string) =>
+  provider in LISTS ? providerModels(provider, { prefix: `${provider}/`, ...LISTS[provider as keyof typeof LISTS](key) }) : Promise.resolve(null)
 const npm = (pkg: string) => `npm install -g --no-fund --no-audit --loglevel=error ${pkg}`
 const key = (label: string, placeholder: string, help?: string) => ({ key: 'apiKey', label, secret: true, required: true, placeholder, help })
 
@@ -70,6 +83,11 @@ export const codex: AgentDefinition = {
       : verifyByRequest('codex', 'https://api.openai.com/v1/models', { authorization: `Bearer ${c.apiKey}` }),
   // A ChatGPT sign-in's limits; API keys have none.
   limits: (c) => (isCodexLogin(c.apiKey) ? codexLoginLimits(c.apiKey!) : Promise.resolve(null)),
+  models: (c) => {
+    if (!isCodexLogin(c.apiKey)) return providerModels('openai', LISTS.openai(c.apiKey!))
+    const tokens = (JSON.parse(c.apiKey!) as { tokens: { access_token?: string; account_id?: string } }).tokens
+    return tokens.access_token ? chatgptCodexModels(tokens.access_token, tokens.account_id) : Promise.resolve(null)
+  },
 }
 
 const OPENCODE_PROVIDERS = {
@@ -136,8 +154,18 @@ export const opencode: AgentDefinition = {
     if (own) return verifyByRequest('opencode', own, { authorization: `Bearer ${c.apiKey}` })
     if (c.provider === 'openai') return verifyByRequest('opencode', 'https://api.openai.com/v1/models', { authorization: `Bearer ${c.apiKey}` })
     return verifyByRequest('opencode', 'https://openrouter.ai/api/v1/key', { authorization: `Bearer ${c.apiKey}` })
-  },  // A ChatGPT or Copilot sign-in's limits. OpenCode Go and Zen have no endpoint for theirs.
+  },
+  // A ChatGPT or Copilot sign-in's limits. OpenCode Go and Zen have no endpoint for theirs.
   limits: (c) => (opencodePlans.isLogin(c.apiKey) ? planLoginLimits(c.apiKey!) : Promise.resolve(null)),
+  // A plan sign-in's models come from OpenCode's first run.
+  models: (c) => {
+    if (opencodePlans.isLogin(c.apiKey)) return Promise.resolve(null)
+    const provider = (c.provider as OpenCodeProvider) in OPENCODE_PROVIDERS ? (c.provider as OpenCodeProvider) : 'openrouter'
+    const own = OPENCODE_MODELS_URL[provider]
+    // Go and Zen: what the key lists, named from the registry where it knows them.
+    if (own) return providerModels(provider, { prefix: `${provider}/`, listUrl: own, headers: { authorization: `Bearer ${c.apiKey}` }, keepUnknown: true })
+    return prefixedModels(provider, c.apiKey!)
+  },
 }
 
 export const gemini: AgentDefinition = {
@@ -383,7 +411,10 @@ export const pi: AgentDefinition = {
     if (c.provider === 'anthropic') return verifyAnthropicKey('pi', c.apiKey!)
     if (c.provider === 'openai') return verifyByRequest('pi', 'https://api.openai.com/v1/models', { authorization: `Bearer ${c.apiKey}` })
     return verifyByRequest('pi', 'https://openrouter.ai/api/v1/key', { authorization: `Bearer ${c.apiKey}` })
-  },  limits: (c) => (piPlans.isLogin(c.apiKey) ? planLoginLimits(c.apiKey!) : Promise.resolve(null)),
+  },
+  limits: (c) => (piPlans.isLogin(c.apiKey) ? planLoginLimits(c.apiKey!) : Promise.resolve(null)),
+  // A plan sign-in's models come from Pi's first run.
+  models: (c) => (piPlans.isLogin(c.apiKey) ? Promise.resolve(null) : prefixedModels((c.provider as PiProvider) ?? 'openrouter', c.apiKey!)),
 }
 
 export const muse: AgentDefinition = {

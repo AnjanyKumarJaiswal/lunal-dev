@@ -1,4 +1,4 @@
-import type { AgentCommand, AgentKind, AgentLimits } from '@lunal/shared'
+import type { AgentCommand, AgentKind, AgentLimits, AgentModel } from '@lunal/shared'
 import type { Connector, ConnectorInfo, CredentialField, Credentials } from '../sandbox/types.js'
 
 /**
@@ -72,4 +72,10 @@ export interface AgentDefinition extends Connector {
   runtime: AgentRuntime
   /** Reads the account's usage limits from the provider, where it has an endpoint for them. */
   limits?(credentials: Credentials): Promise<AgentLimits | null>
+  /**
+   * The models the key can use, read from the provider before the agent has
+   * run (where their ids are the agent's own); null when they can't be. The
+   * agent's own list replaces them once it runs.
+   */
+  models?(credentials: Credentials): Promise<AgentModel[] | null>
 }

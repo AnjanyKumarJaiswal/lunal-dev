@@ -8,8 +8,10 @@ import {
   getCredential,
   revealCredentials,
   listCredentials,
+  refreshMissingModels,
   refreshStaleLimits,
   reverifyCredential,
+  setCustomModel,
   toCredentialDto,
   updateCredential,
 } from '../services/credential-service.js'
@@ -29,6 +31,8 @@ credentialsRouter.get('/', async (req, res) => {
   const credentials = await listCredentials(req.user!.id, query.kind)
   // Usage older than a few minutes is read again in the background; the next listing has it.
   refreshStaleLimits(credentials)
+  // So are the models of agent keys that have none listed yet.
+  refreshMissingModels(credentials)
   res.json({ data: credentials.map(toCredentialDto) })
 })
 
@@ -47,6 +51,22 @@ credentialsRouter.patch('/:id', async (req, res) => {
     .refine((value) => value.label !== undefined || value.fields !== undefined, 'Nothing to update.')
     .parse(req.body)
   const credential = await updateCredential(req.user!.id, id, body)
+  res.json({ data: toCredentialDto(credential) })
+})
+
+const customModel = z.object({ id: z.string().trim().min(1).max(200), label: z.string().trim().max(80).optional() })
+
+/** Adds a model by hand to an agent key ("Other model…"). */
+credentialsRouter.post('/:id/models', async (req, res) => {
+  const { id } = idParam.parse(req.params)
+  const credential = await setCustomModel(req.user!.id, id, customModel.parse(req.body))
+  res.json({ data: toCredentialDto(credential) })
+})
+
+/** Takes away a model added by hand. */
+credentialsRouter.delete('/:id/models', async (req, res) => {
+  const { id } = idParam.parse(req.params)
+  const credential = await setCustomModel(req.user!.id, id, customModel.pick({ id: true }).parse(req.query), true)
   res.json({ data: toCredentialDto(credential) })
 })
 

@@ -42,7 +42,7 @@ export type CredentialKind = 'SANDBOX' | 'AGENT'
 export interface AgentInfo extends ConnectorInfo {
   modelPlaceholder: string
   /** The first is the default. */
-  models: { id: string; label: string; efforts?: string[]; defaultEffort?: string }[]
+  models: { id: string; label: string; efforts?: string[]; defaultEffort?: string; custom?: boolean }[]
   /** Built-in slash commands, until the agent lists its own. */
   commands?: AgentCommand[]
   /** Lowest first; empty when the agent has none. */
@@ -88,7 +88,7 @@ export interface Credential {
   lastError: string | null
   /** Agent keys: the account's usage limits as last reported. */
   limits?: AgentLimits | null
-  /** Agent keys: the models the agent itself listed for this account, once it has run. */
+  /** Agent keys: the models this account can use, from its provider at first, then as the agent lists them once it has run (with any added by hand). */
   models?: AgentModel[] | null
   /** Agent keys: the slash commands the agent listed, once it has run. */
   commands?: AgentCommand[] | null
@@ -134,9 +134,16 @@ export const useProviderCatalog = () =>
     staleTime: Infinity,
   })
 
-/** An agent as a key sees it: with the models the agent listed for that account, where it has. */
-export const withKeyModels = (agent: AgentInfo | undefined, key: Credential | undefined): AgentInfo | undefined =>
-  agent && key?.models?.length ? { ...agent, models: key.models } : agent
+/** An agent as a key sees it: with the models listed for that account (by its provider or the agent itself), where there are. */
+export const withKeyModels = (agent: AgentInfo | undefined, key: Credential | undefined): AgentInfo | undefined => {
+  if (!agent || !key?.models?.length) return agent
+  // Only models added by hand: after the agent's built-in ones, not instead of them.
+  const models = hasListedModels(key) ? key.models : [...agent.models, ...key.models.filter((m) => !agent.models.some((own) => own.id === m.id))]
+  return { ...agent, models }
+}
+
+/** Whether a key has a model list of its own yet (from its provider or the agent), not just the agent's built-in few. */
+export const hasListedModels = (key: Credential | undefined) => !!key?.models?.some((model) => !model.custom)
 
 /**
  * The efforts a model takes and the one it starts at: the model's own, as its
@@ -224,6 +231,17 @@ export const useUpdateCredential = () => {
     },
     onError: (_error, _input, previous) => previous && queryClient.setQueryData(CREDENTIALS_KEY, previous),
     onSuccess: invalidate,
+  })
+}
+
+/** Adds a model by hand to an agent key ("Other model…"), so it can be picked. */
+export const useAddCustomModel = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, model }: { id: string; model: string }) =>
+      (await api.post(`/credentials/${id}/models`, { id: model })).data.data as Credential,
+    onSuccess: (updated) =>
+      queryClient.setQueryData<Credential[]>(CREDENTIALS_KEY, (list) => list?.map((c) => (c.id === updated.id ? updated : c))),
   })
 }
 

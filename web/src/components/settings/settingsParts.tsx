@@ -7,7 +7,7 @@ import { rowsClass, SettingsSection } from '@/components/settings/SettingsFrame'
 import Segmented from '@/components/ui/Segmented'
 import Spinner from '@/components/ui/Spinner'
 import { fieldClass } from '@/components/ui/classes'
-import { machineLabel, useAgentCatalog, useCredentialSizes, useCredentials, useProviderCatalog } from '@/hooks/useProviders'
+import { machineLabel, useAgentCatalog, useCredentialSizes, useCredentials, useProviderCatalog, withKeyModels } from '@/hooks/useProviders'
 import {
   useBackgroundImage,
   useRemoveBackground,
@@ -131,7 +131,8 @@ export function TaskDefaults({ settings }: { settings: Settings }) {
   const agents = useAgentCatalog()
   const keys = (credentials.data ?? []).filter((c) => c.kind === 'AGENT' && c.status === 'VALID')
   const key = keys.find((k) => k.id === settings.defaults.agentCredentialId) ?? keys[0]
-  const agent = agents.data?.find((a) => a.id === key?.provider)
+  // With the models listed for that key, like the task box.
+  const agent = withKeyModels(agents.data?.find((a) => a.id === key?.provider), key)
   const model = agent?.models.some((m) => m.id === settings.defaults.model) ? settings.defaults.model! : (agent?.models[0]?.id ?? '')
   const effort = agent?.efforts.includes(settings.defaults.effort ?? '') ? settings.defaults.effort! : (agent?.defaultEffort ?? '')
 

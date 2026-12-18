@@ -3,7 +3,12 @@ import NestedMenu, { type NestedRow } from '@/components/tasks/NestedMenu'
 import AgentLogo from '@/components/agents/AgentLogo'
 import { useState } from 'react'
 import ConnectProviderDialog from '@/components/providers/ConnectProviderDialog'
-import { effortChoices, useAgentCatalog, type AgentInfo } from '@/hooks/useProviders'
+import Button from '@/components/ui/Button'
+import Dialog from '@/components/ui/Dialog'
+import { fieldClass } from '@/components/ui/classes'
+import { effortChoices, useAddCustomModel, useAgentCatalog, type AgentInfo } from '@/hooks/useProviders'
+import { apiErrorMessage } from '@/lib/apiError'
+import { toast } from '@/lib/toast'
 import type { AgentLimits } from '@lunal/shared'
 import { cx } from '@/components/ui/cx'
 
@@ -35,6 +40,72 @@ function LimitHint({ limits }: { limits: AgentLimits }) {
   )
 }
 
+/** The model list's extra rows: a note, and adding one by hand. */
+const NOTE = '__note__'
+const OTHER = '__other__'
+
+/** A model the list doesn't have, by its id ("provider/model" for OpenCode and Pi): added to the key, then picked. */
+function OtherModelDialog({
+  open,
+  keyId,
+  agentName,
+  placeholder,
+  onClose,
+  onAdded,
+}: {
+  open: boolean
+  keyId: string
+  agentName?: string
+  placeholder?: string
+  onClose: () => void
+  onAdded: (id: string) => void
+}) {
+  const add = useAddCustomModel()
+  const [value, setValue] = useState('')
+  const id = value.trim()
+  const submit = async () => {
+    if (!id) return
+    try {
+      await add.mutateAsync({ id: keyId, model: id })
+      setValue('')
+      onAdded(id)
+    } catch (error) {
+      toast.error("Couldn't add the model", { description: apiErrorMessage(error) })
+    }
+  }
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      locked={add.isPending}
+      width="sm"
+      title="Other model"
+      description={`The model's id, as ${agentName ?? 'the agent'} takes it. It's kept in the list for this account.`}
+      footer={
+        <>
+          <Button size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button size="sm" variant="primary" disabled={!id} loading={add.isPending} onClick={() => void submit()}>
+            Use model
+          </Button>
+        </>
+      }
+    >
+      <input
+        autoFocus
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        onKeyDown={(event) => event.key === 'Enter' && void submit()}
+        placeholder={placeholder || 'model-id'}
+        aria-label="Model id"
+        maxLength={200}
+        className={fieldClass('md', 'w-full font-mono')}
+      />
+    </Dialog>
+  )
+}
+
 /** What runs the task: the harness (agent key), its model and its effort. The chip shows the model and effort. */
 export default function AgentMenu({
   agent,
@@ -46,6 +117,8 @@ export default function AgentMenu({
   onModelChange,
   effort,
   onEffortChange,
+  keyId,
+  modelsListed = true,
 }: {
   agent: AgentInfo | undefined
   /** Left out where the harness is fixed (an existing task). */
@@ -60,6 +133,10 @@ export default function AgentMenu({
   /** '' = the agent's default effort. */
   effort: string
   onEffortChange: (effort: string) => void
+  /** The agent key whose models these are: "Other model…" adds to it. */
+  keyId?: string
+  /** False while the key has no models of its own listed yet (only the agent's few built-in ones): says the rest come later. */
+  modelsListed?: boolean
 }) {
   const models = agent?.models ?? []
   const currentModel = models.find((m) => m.id === model) ?? models[0]
@@ -71,6 +148,7 @@ export default function AgentMenu({
   const [connecting, setConnecting] = useState<AgentInfo | null>(null)
   const connected = harnesses?.filter((h) => !h.disabled) ?? []
   const unconnected = harnesses?.filter((h) => h.disabled) ?? []
+  const [addingModel, setAddingModel] = useState(false)
 
   const rows: NestedRow[] = [
     ...(harnesses
@@ -112,10 +190,15 @@ export default function AgentMenu({
       key: 'model',
       label: 'Model',
       value: currentModel?.label,
-      choices: models,
-      width: 'w-60',
+      choices: [
+        ...models.map((m) => ({ id: m.id, label: m.label, hint: m.custom ? <span className="text-[11.5px] text-fg-faint">Added</span> : undefined })),
+        // Before the agent has listed its models (it does on its first task), it has only these few.
+        ...(!modelsListed ? [{ id: NOTE, label: 'More after its first task', disabled: true }] : []),
+        ...(keyId ? [{ id: OTHER, label: 'Other model…' }] : []),
+      ],
+      width: 'w-64',
       selected: currentModel?.id,
-      onPick: onModelChange,
+      onPick: (id: string) => (id === OTHER ? setAddingModel(true) : id !== NOTE && onModelChange(id)),
     },
     ...(efforts.length
       ? [
@@ -148,6 +231,19 @@ export default function AgentMenu({
         }
       />
       <ConnectProviderDialog provider={connecting} kind="AGENT" onClose={() => setConnecting(null)} />
+      {keyId && (
+        <OtherModelDialog
+          open={addingModel}
+          keyId={keyId}
+          agentName={agent?.name}
+          placeholder={agent?.modelPlaceholder}
+          onClose={() => setAddingModel(false)}
+          onAdded={(id) => {
+            setAddingModel(false)
+            onModelChange(id)
+          }}
+        />
+      )}
     </>
   )
 }

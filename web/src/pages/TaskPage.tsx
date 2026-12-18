@@ -277,7 +277,7 @@ function TaskView({ task }: { task: Task }) {
   const setPrompt = (text: string) => chat && setDrafts((all) => ({ ...all, [chat.id]: text }))
   /** Each chat's picks before they're sent: its harness (while it has no messages), model and effort. */
   const [picks, setPicks] = useState<Record<string, { harness?: string; model?: string; effort?: string }>>({})
-  const { harnesses, agentOf, commandsOf } = useHarnesses()
+  const { harnesses, agentOf, commandsOf, modelsListed } = useHarnesses()
   // For "@" in the prompt: every file in the task's repo (cached for a while).
   const loadFiles = useCallback(async () => (await queryClient.fetchQuery(fileIndexQuery(task.id))).paths, [queryClient, task.id])
   const harnessOf = (c: TaskChat) => picks[c.id]?.harness ?? c.agentCredentialId ?? task.agentCredentialId
@@ -638,6 +638,8 @@ function TaskView({ task }: { task: Task }) {
                           onModelChange={(value) => setPick({ model: value })}
                           effort={effort}
                           onEffortChange={(value) => setPick({ effort: value })}
+                          keyId={harness ?? undefined}
+                          modelsListed={modelsListed(harness)}
                         />
                       </>
                     }

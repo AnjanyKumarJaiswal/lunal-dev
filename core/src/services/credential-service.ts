@@ -1,4 +1,5 @@
-import { mergeLimits, type AgentLimits, type AgentLogin } from '@lunal/shared'
+import { mergeLimits, type AgentLimits, type AgentLogin, type AgentModel } from '@lunal/shared'
+import { withCustomModels } from '../agents/models.js'
 import { z } from 'zod'
 import { getAgent } from '../agents/registry.js'
 import type { AgentDefinition } from '../agents/types.js'
@@ -190,6 +191,58 @@ const refreshLimits = (credential: ProviderCredential) => {
   return read
 }
 
+/** Model reads in flight, by credential; and when each key last had one, so a key without models isn't asked on every listing. */
+const modelReads = new Map<string, Promise<void>>()
+const modelsTriedAt = new Map<string, number>()
+const MODELS_RETRY_MS = 60 * 60_000
+
+const modelsOf = (credential: ProviderCredential) => (Array.isArray(credential.models) ? (credential.models as unknown as AgentModel[]) : [])
+
+/**
+ * Reads the models an agent key can use from its provider, before the agent
+ * has run, and stores them (with any added by hand). Never throws. Only
+ * fills a key the agent hasn't listed its own models on yet, unless `force`
+ * (a new key, whose old list was another account's).
+ */
+const refreshModels = (credential: ProviderCredential, force = false) => {
+  const agent = credential.kind === 'AGENT' && credential.status === 'VALID' ? getAgent(credential.provider) : undefined
+  if (!agent?.models) return Promise.resolve()
+  const running = modelReads.get(credential.id)
+  if (running) return running
+  modelsTriedAt.set(credential.id, Date.now())
+  const read = (async () => {
+    const models = await agent.models!(revealCredentials(credential)).catch(() => null)
+    if (!models?.length) return
+    const previous = modelsOf(credential)
+    await prisma.providerCredential
+      .updateMany({
+        // Not over a list the agent reported in the meantime.
+        where: { id: credential.id, ...(!force && { models: previous.length ? { equals: previous as unknown as Prisma.InputJsonValue } : { equals: Prisma.DbNull } }) },
+        data: { models: withCustomModels(models, previous) as unknown as Prisma.InputJsonValue },
+      })
+      .catch(() => {})
+  })().finally(() => modelReads.delete(credential.id))
+  modelReads.set(credential.id, read)
+  return read
+}
+
+/** Agent keys with no models listed yet (only ones added by hand, or none): read them in the background. */
+export const refreshMissingModels = (credentials: ProviderCredential[]) => {
+  for (const credential of credentials) {
+    if (modelsOf(credential).some((model) => !model.custom)) continue
+    if (Date.now() - (modelsTriedAt.get(credential.id) ?? 0) < MODELS_RETRY_MS) continue
+    void refreshModels(credential)
+  }
+}
+
+/** Adds a model by hand ("Other model…") to an agent key, or takes one added so away. */
+export const setCustomModel = async (userId: string, id: string, model: { id: string; label?: string }, remove = false) => {
+  const credential = await getCredential(userId, id, 'AGENT')
+  const models = modelsOf(credential).filter((m) => !(m.custom && m.id === model.id))
+  if (!remove && !models.some((m) => m.id === model.id)) models.push({ id: model.id, label: model.label || model.id, custom: true })
+  return prisma.providerCredential.update({ where: { id }, data: { models: models as unknown as Prisma.InputJsonValue } })
+}
+
 /** Agent keys whose usage is missing or older than a few minutes: read again in the background. */
 export const refreshStaleLimits = (credentials: ProviderCredential[]) => {
   for (const credential of credentials) {
@@ -231,8 +284,8 @@ export const createCredential = async (
     if (isUniqueViolation(error)) throw labelTaken()
     throw error
   }
-  // A new agent key shows its usage at once (a few seconds at most; later otherwise).
-  await withinMs(refreshLimits(created), 8_000)
+  // A new agent key shows its usage and models at once (a few seconds at most; later otherwise).
+  await withinMs(Promise.all([refreshLimits(created), refreshModels(created, true)]), 8_000)
   return prisma.providerCredential.findUniqueOrThrow({ where: { id: created.id } })
 }
 
@@ -271,8 +324,11 @@ export const updateCredential = async (
       data: {
         ...(input.label?.trim() && { label: input.label.trim() }),
         ...secretUpdate,
-        // A new key's usage is its own: the old one's numbers go, and are read for it below.
-        ...(input.fields !== undefined && { limits: Prisma.DbNull }),
+        // A new key's usage and models are its own: the old one's go (but those added by hand), and are read for it below.
+        ...(input.fields !== undefined && {
+          limits: Prisma.DbNull,
+          models: modelsOf(existing).filter((model) => model.custom) as unknown as Prisma.InputJsonValue,
+        }),
       },
     })
   } catch (error) {
@@ -280,7 +336,7 @@ export const updateCredential = async (
     throw error
   }
   if (input.fields === undefined) return updated
-  await withinMs(refreshLimits(updated), 8_000)
+  await withinMs(Promise.all([refreshLimits(updated), refreshModels(updated, true)]), 8_000)
   return prisma.providerCredential.findUniqueOrThrow({ where: { id: updated.id } })
 }
 
@@ -305,6 +361,8 @@ export const reverifyCredential = async (userId: string, id: string) => {
   // Agent keys also bring their account's usage limits up to date, where the provider has them.
   const agent = credential.kind === 'AGENT' ? getAgent(credential.provider) : undefined
   const limits = agent?.limits ? await agent.limits(revealCredentials(credential)).catch(() => null) : null
+  // And its models, when the agent hasn't listed them yet.
+  if (!modelsOf(credential).some((model) => !model.custom)) await withinMs(refreshModels({ ...credential, status: 'VALID' }), 8_000)
   return prisma.providerCredential.update({
     where: { id },
     data: {

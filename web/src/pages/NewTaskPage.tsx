@@ -17,6 +17,7 @@ import { useGithubStatus } from '@/hooks/useGithub'
 import {
   useAgentCatalog,
   withKeyModels,
+  hasListedModels,
   effortChoices,
   machineLabel,
   useCredentialSizes,
@@ -339,6 +340,8 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
                     onModelChange={setModel}
                     effort={chosenEffort}
                     onEffortChange={setEffort}
+                    keyId={chosenKey?.id}
+                    modelsListed={hasListedModels(chosenKey)}
                   />
                 </>
               }
