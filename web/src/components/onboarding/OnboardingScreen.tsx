@@ -279,7 +279,7 @@ function HeardFrom({
               className={cx(
                 'flex h-10 items-center gap-2.5 rounded-[9px] px-3.5 text-left text-[13.5px] transition-[box-shadow,background-color] duration-150',
                 // The chosen one's ring is its focus mark too: no second ring around it.
-                active ? 'bg-wash shadow-[0_0_0_1.5px_var(--brand)] focus-visible:outline-none' : 'bg-surface shadow-card hover:shadow-card-hover',
+                active ? 'bg-wash-strong shadow-card' : 'bg-surface shadow-card hover:shadow-card-hover',
               )}
             >
               <Icon className={cx('size-4 shrink-0', className)} aria-hidden />
