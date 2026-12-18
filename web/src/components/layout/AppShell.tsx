@@ -1,17 +1,15 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { IconMenu, IconPanelLeftOpen } from '@/icons'
 import Sidebar from '@/components/layout/Sidebar'
-import ThreadSearchHost, { openThreadSearch } from '@/components/layout/ThreadSearch'
+import CommandPaletteHost, { openCommandPalette, openThreadSearch } from '@/components/layout/CommandPalette'
 import SettingsSidebar from '@/components/settings/SettingsSidebar'
 import { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import QuickInputHost from '@/components/tasks/QuickInput'
 import { useSettings } from '@/hooks/useSettings'
 import { useCommands } from '@/lib/shortcuts/dispatcher'
-import { openCommandPalette } from '@/lib/shortcuts/palette'
 import { setKeybindingOverrides, useShortcutHint } from '@/lib/shortcuts/store'
 
 const COLLAPSED_KEY = 'sidebar-collapsed'
@@ -87,10 +85,9 @@ export default function AppShell() {
   }, [keybindings])
 
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const sidebarHint = useShortcutHint('sidebar.toggle')
   useCommands({
-    'commandPalette.open': () => void openCommandPalette({ navigate, queryClient }),
+    'commandPalette.open': () => openCommandPalette(),
     'shortcuts.open': () => void navigate('/settings/keyboard'),
     'settings.open': () => void navigate('/settings'),
     'task.new': () => void navigate('/tasks/new'),
@@ -201,7 +198,7 @@ export default function AppShell() {
         </div>
       </div>
       <QuickInputHost />
-      <ThreadSearchHost onOpen={closeDrawer} />
+      <CommandPaletteHost onOpen={closeDrawer} />
     </div>
   )
 }
