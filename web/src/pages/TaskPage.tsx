@@ -643,13 +643,17 @@ function TaskView({ task }: { task: Task }) {
                       </>
                     }
                     // In the box's dark tray, under it on the left: the branch the sandbox is on, to switch.
-                    tray={task.sandbox?.workPath ? <BranchPicker task={task} locked={running} /> : undefined}
+                    tray={
+                      <>
+                        {task.sandbox?.workPath && <BranchPicker task={task} locked={running} />}
+                        {/* Each agent account's limits, at the tray's right. */}
+                        <UsageButton iconOnly above className="relative mr-1.5 ml-auto flex h-7 items-center" />
+                      </>
+                    }
                   />
                 </>
               )}
             </div>
-            {/* Each agent account's limits, bottom right beside the composer (when there's room beside it). */}
-            <UsageButton iconOnly above className="absolute right-5 bottom-6 hidden @min-[900px]:block" />
           </div>
         </div>
       </div>
