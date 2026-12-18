@@ -379,6 +379,8 @@ These keys reach the page first, so `preventDefault()` wins. Taking them breaks 
 
 ## 5. Recommendations for Lunal
 
+What shipped is in `design.md` (Keyboard shortcuts) and `web/src/lib/shortcuts/commands.ts`; the verdicts below are the reasoning.
+
 Lunal already scopes keys sensibly: palette, new task and task switching are off in the editor and terminal, and single keys don't fire while typing. Its `BROWSER_KEYS` list in `web/src/lib/shortcuts/keys.ts` matches Chrome's reserved set. One gap: it lacks Firefox's **Mod+Shift+P**.
 
 ### What Monaco and xterm.js take
