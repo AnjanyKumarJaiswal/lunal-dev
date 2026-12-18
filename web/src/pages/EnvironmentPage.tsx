@@ -268,7 +268,9 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
       } else {
         const created = await create.mutateAsync(input)
         toast.success('Environment created', { description: 'The first task in it builds the machine.' })
-        navigate(`${base}/${created.id}`, { replace: true })
+        // Made from onboarding: back to it, to finish.
+        const fromOnboarding = new URLSearchParams(window.location.search).get('from') === 'onboarding'
+        navigate(fromOnboarding ? '/onboarding' : `${base}/${created.id}`, { replace: true })
       }
     } catch (error) {
       toast.error("Couldn't save", { description: apiErrorMessage(error) })

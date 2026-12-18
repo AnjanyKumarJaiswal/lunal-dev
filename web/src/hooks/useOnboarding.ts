@@ -1,24 +1,26 @@
 import { useGithubStatus } from '@/hooks/useGithub'
 import type { MeUser } from '@/hooks/useMe'
 import { useCredentials } from '@/hooks/useProviders'
+import { useEnvironments } from '@/hooks/useEnvironments'
 import { onboardingProgress } from '@/lib/onboarding'
 
-export type OnboardingStep = 'heard' | 'github' | 'agent' | 'sandbox' | 'star'
-export const ONBOARDING_STEPS: OnboardingStep[] = ['heard', 'github', 'agent', 'sandbox', 'star']
+export type OnboardingStep = 'heard' | 'github' | 'agent' | 'sandbox' | 'environment'
+export const ONBOARDING_STEPS: OnboardingStep[] = ['heard', 'github', 'agent', 'sandbox', 'environment']
 
 export const ONBOARDING_STEP_LABELS: Record<OnboardingStep, string> = {
   heard: 'Where you heard of Lunal',
   github: 'Connect GitHub',
   agent: 'Add a coding agent',
   sandbox: 'Choose a sandbox provider',
-  star: 'Star Lunal on GitHub',
+  environment: 'Add an environment',
 }
 
-/** Which onboarding steps are done. The star step is only ever done by finishing. */
+/** Which onboarding steps are done. */
 export function useOnboardingSteps(me: MeUser | null | undefined) {
   const credentials = useCredentials()
   const github = useGithubStatus()
-  const loading = credentials.isLoading || github.isLoading
+  const environments = useEnvironments()
+  const loading = credentials.isLoading || github.isLoading || environments.isLoading
   const progress = onboardingProgress(credentials.data ?? [], github.data)
   const done: Record<OnboardingStep, boolean> = {
     heard: !!me?.heardFrom,
@@ -26,9 +28,9 @@ export function useOnboardingSteps(me: MeUser | null | undefined) {
     github: progress.github || github.data?.configured === false,
     agent: progress.agent,
     sandbox: progress.sandbox,
-    star: false,
+    environment: (environments.data?.length ?? 0) > 0,
   }
-  const next = ONBOARDING_STEPS.find((id) => !done[id]) ?? 'star'
+  const next = ONBOARDING_STEPS.find((id) => !done[id]) ?? 'environment'
   const count = ONBOARDING_STEPS.filter((id) => done[id]).length
   return { loading, done, next, count, total: ONBOARDING_STEPS.length }
 }
