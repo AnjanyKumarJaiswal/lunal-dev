@@ -14,6 +14,10 @@ import { useTheme } from 'next-themes'
 import { COLOR_THEMES, setColorTheme, useColorTheme } from '@/lib/colorTheme'
 import StatusIcon from '@/components/layout/StatusIcon'
 import ThreadDetails from '@/components/tasks/ThreadDetails'
+import AgentLogo from '@/components/agents/AgentLogo'
+import SandboxLogo, { hasSandboxLogo } from '@/components/providers/SandboxLogo'
+import { useEnvironments } from '@/hooks/useEnvironments'
+import { useAgentCatalog, useCredentials, useProviderCatalog } from '@/hooks/useProviders'
 import { SearchThreadsButton } from '@/components/layout/CommandPalette'
 import { useAuth } from '@/hooks/useAuth'
 import { useGetMe } from '@/hooks/useMe'
@@ -220,6 +224,32 @@ function TaskGroup({ label, action, lead, tasks, empty }: { label: string; actio
   )
 }
 
+/** What a thread runs on and with, by name: for its row's logos and tooltip. */
+function useThreadMeta(task: TaskSummary) {
+  const credentials = useCredentials()
+  const agents = useAgentCatalog()
+  const providers = useProviderCatalog()
+  const environments = useEnvironments()
+  const agentKey = credentials.data?.find((c) => c.id === task.agentCredentialId)
+  const sandboxKey = credentials.data?.find((c) => c.id === task.sandboxCredentialId)
+  const agent = agents.data?.find((a) => a.id === agentKey?.provider)
+  const provider = providers.data?.find((p) => p.id === sandboxKey?.provider)
+  const environment = environments.data?.find((e) => e.id === task.environmentId)
+  const models = agentKey?.models?.length ? agentKey.models : agent?.models
+  const model = task.model ? (models?.find((m) => m.id === task.model)?.label ?? task.model) : undefined
+  const agentName = agent?.name ?? agentKey?.provider
+  const sandboxName = provider?.name ?? sandboxKey?.provider
+  const tooltip = [
+    task.title,
+    environment ? `Environment: ${environment.name}` : task.repoFullName && `Repo: ${task.repoFullName}`,
+    agentName && `Agent: ${[agentName, model].filter(Boolean).join(' · ')}`,
+    sandboxName && `Sandbox: ${[sandboxName, sandboxKey?.label].filter(Boolean).join(' · ')}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+  return { agentId: agentKey?.provider, agentName, sandboxId: sandboxKey?.provider, tooltip }
+}
+
 function TaskRow({ task }: { task: TaskSummary }) {
   const { taskId } = useParams()
   const navigate = useNavigate()
@@ -230,6 +260,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
   const [renaming, setRenaming] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const meta = useThreadMeta(task)
   const running = task.status === 'RUNNING'
 
   const change = async (input: { title?: string; archived?: boolean; pinned?: boolean }, done?: string) => {
@@ -285,9 +316,22 @@ function TaskRow({ task }: { task: TaskSummary }) {
           />
         </div>
       ) : (
-        <Link to={`/tasks/${task.id}`} title={`${task.title}\n${task.repoFullName}`} className={cx(itemClass, 'pr-9')}>
-          {running && <StatusIcon status={task.status} />}
+        <Link to={`/tasks/${task.id}`} title={meta.tooltip} className={cx(itemClass, 'pr-9')}>
+          {/* The agent it runs with; a spinner instead while it runs. */}
+          {running ? (
+            <StatusIcon status={task.status} />
+          ) : (
+            <span className="flex size-4 shrink-0 items-center justify-center opacity-75 grayscale-[35%] transition-[opacity,filter] duration-150 group-hover:opacity-100 group-hover:grayscale-0">
+              <AgentLogo agent={meta.agentId} name={meta.agentName} className="size-3.5" />
+            </span>
+          )}
           <span className="min-w-0 flex-1 truncate">{task.title}</span>
+          {/* Where it runs: the sandbox provider. */}
+          {meta.sandboxId && hasSandboxLogo(meta.sandboxId) && (
+            <span className="flex shrink-0 opacity-45 grayscale transition-[opacity,filter] duration-150 group-hover:opacity-90 group-hover:grayscale-0">
+              <SandboxLogo provider={meta.sandboxId} className="size-3" />
+            </span>
+          )}
         </Link>
       )}
 

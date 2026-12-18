@@ -13,6 +13,11 @@ export interface TaskSummary {
   title: string
   status: TaskStatus
   repoFullName: string
+  /** What it runs on and with (absent on one made here a moment ago until the server sends it). */
+  environmentId?: string | null
+  agentCredentialId?: string
+  sandboxCredentialId?: string
+  model?: string | null
   archived: boolean
   pinned: boolean
   /** The agent is still naming the task: its title is about to change. */
@@ -256,8 +261,8 @@ const withCreating = (queryClient: QueryClient, list: TaskSummary[]) => {
     const id = (mutation.state.variables as { id?: string } | undefined)?.id
     const task = id && !out.some((t) => t.id === id) ? queryClient.getQueryData<Task>(taskKey(id)) : undefined
     if (!task) continue
-    const { title, status, repoFullName, archived, pinned, createdAt, updatedAt } = task
-    out = placeTask(out, { id: task.id, title, status, repoFullName, archived, pinned, createdAt, updatedAt })
+    const { title, status, repoFullName, environmentId, agentCredentialId, sandboxCredentialId, model, archived, pinned, createdAt, updatedAt } = task
+    out = placeTask(out, { id: task.id, title, status, repoFullName, environmentId, agentCredentialId, sandboxCredentialId, model, archived, pinned, createdAt, updatedAt })
   }
   return out
 }
@@ -303,6 +308,9 @@ export const useCreateTask = () => {
         title: line.length > 80 ? `${line.slice(0, 79)}…` : line,
         status: 'RUNNING',
         repoFullName: input.repoFullName ?? '',
+        agentCredentialId: input.agentCredentialId,
+        sandboxCredentialId: input.sandboxCredentialId,
+        model: input.model ?? null,
         archived: false,
         pinned: false,
         createdAt: now,
