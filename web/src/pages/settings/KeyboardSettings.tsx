@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { IconMore, IconSearch } from '@/icons'
 import { cardClass, SettingsFrame, SettingsSection } from '@/components/settings/SettingsFrame'
-import Badge from '@/components/ui/Badge'
 import Button, { IconButton } from '@/components/ui/Button'
+import { fieldClass } from '@/components/ui/classes'
 import { cx } from '@/components/ui/cx'
 import Kbd from '@/components/ui/Kbd'
 import Menu, { MenuItem, MenuSeparator } from '@/components/ui/Menu'
@@ -180,26 +180,8 @@ export default function KeyboardSettings() {
       title="Keyboard shortcuts"
       description="Click a shortcut to change it."
     >
-      <div className="mt-8 flex items-center gap-2">
-        <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg bg-surface px-3 text-fg-subtle shadow-card focus-within:shadow-control-focus">
-          <IconSearch className="size-4 shrink-0" />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => event.key === 'Escape' && setQuery('')}
-            placeholder="Search shortcuts"
-            aria-label="Search shortcuts"
-            className="min-w-0 flex-1 bg-transparent text-[13.5px] text-foreground outline-none placeholder:text-fg-subtle"
-          />
-        </label>
-        {customized.length > 0 && (
-          <Button size="sm" onClick={() => save({})}>
-            Reset all
-          </Button>
-        )}
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+      {/* Where shortcuts work, as tabs under the header; then the view controls. */}
+      <div className="mt-8">
         <Segmented<Section | 'all'>
           label="Where shortcuts work"
           size="sm"
@@ -207,14 +189,42 @@ export default function KeyboardSettings() {
           onChange={setArea}
           options={[{ value: 'all', label: 'All' }, ...SECTIONS.map((value) => ({ value, label: SECTION_TITLES[value] }))]}
         />
+      </div>
+
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        <label className={fieldClass('sm', 'flex min-w-48 flex-1 items-center gap-2')}>
+          <IconSearch className="size-4 shrink-0 text-fg-subtle" />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => event.key === 'Escape' && setQuery('')}
+            placeholder="Search by name or keys"
+            spellCheck={false}
+            aria-label="Search shortcuts"
+            className="min-w-0 flex-1 bg-transparent outline-none"
+          />
+        </label>
         {area !== 'all' && area !== 'terminal' && (
           <Button size="sm" variant="ghost" aria-pressed={shared} onClick={() => setShared(!shared)}>
-            {shared ? 'Hide shared shortcuts' : 'Show shared shortcuts'}
+            {shared ? 'Hide shared' : 'Show shared'}
+          </Button>
+        )}
+        {customized.length > 0 && (
+          <Button size="sm" onClick={() => save({})}>
+            Reset all
           </Button>
         )}
       </div>
 
-      {shown.length === 0 && <p className="mt-8 text-center text-[13px] text-fg-subtle">No shortcuts match.</p>}
+      {shown.length === 0 && (
+        <div className={cx(cardClass, 'mt-8 flex flex-col items-center px-6 py-10 text-center')}>
+          <span className="grid size-10 place-items-center rounded-xl bg-wash text-fg-muted">
+            <IconSearch className="size-4.5" />
+          </span>
+          <p className="mt-3 text-[13.5px] font-medium">No matches</p>
+          <p className="mt-1 max-w-sm text-[12.5px] text-fg-muted">No shortcut is named like “{query.trim()}” or uses those keys.</p>
+        </div>
+      )}
       {shown.length > 0 &&
         sections.map((section) => {
           const ids = shown.filter((id) => sectionOf(id) === section)
@@ -283,15 +293,18 @@ function CommandRow({
 
   return (
     <div className="px-4" data-command={id}>
-      <div className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4">
         <div className="min-w-0 flex-1 basis-48">
           <h3 className="flex items-center gap-2 text-sm font-medium tracking-[-0.01em]">
             {info.label}
-            {custom && <span className="rounded-full bg-wash px-1.5 text-[11px] font-medium text-fg-subtle">Changed</span>}
+            {custom && <span className="inline-flex h-5 items-center rounded-full bg-brand/10 px-2 text-[11px] font-medium text-brand">Changed</span>}
           </h3>
-          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[12.5px] leading-5 text-fg-muted">
+          {/* Where its keys work (soft chips, no tray), then when, in muted words. */}
+          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[13px] leading-5 text-fg-muted">
             {areaBadges(id).map((label) => (
-              <Badge key={label}>{label}</Badge>
+              <span key={label} className="inline-flex h-5 items-center rounded-full bg-wash px-2 text-[11px] font-medium text-fg-muted">
+                {label}
+              </span>
             ))}
             {whenText(id) && <span>{whenText(id)}</span>}
           </p>
