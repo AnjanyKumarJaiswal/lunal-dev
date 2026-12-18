@@ -7,6 +7,7 @@ import { Notice } from '@/components/ui/Card'
 import CopyButton from '@/components/ui/CopyButton'
 import { cx } from '@/components/ui/cx'
 import { MarkdownPart } from '@/components/tasks/Markdown'
+import { SentAttachments, type AttachmentInfo } from '@/components/tasks/Attachments'
 import { duration } from '@/lib/time'
 import { StepRow, type WorkStep } from './StepRow'
 
@@ -14,7 +15,9 @@ import { StepRow, type WorkStep } from './StepRow'
  * An agent's run, live or finished. While it runs everything shows as it
  * happens; once it's done the work folds away under one line and the answer
  * stays. Only what changed re-renders: streamed text re-parses just its last
- * paragraph, and step rows are memoized on their own step.
+ * paragraph, and step rows are memoized on their own step. What the user sent
+ * while it worked (steers) shows where the agent took it in, and stays out
+ * of the fold.
  */
 
 /** Splits markdown into its top-level blocks (at blank lines outside code fences). */
@@ -156,8 +159,35 @@ const TodoList = memo(function TodoList({ items }: { items: TodoItem[] }) {
   )
 })
 
+type SteerStep = Extract<Step, { kind: 'steer' }>
+
+const STEER_NOTE = { running: 'Waiting for the agent to take it in', failed: 'Didn’t reach the agent' } as const
+
+/**
+ * A message the user sent while the agent worked: their bubble, at the point
+ * the agent took it in. `note` says what's become of it while it isn't in.
+ */
+export const SteerBubble = memo(function SteerBubble({ taskId, text, files, note }: { taskId: string; text: string; files?: AttachmentInfo[]; note?: string }) {
+  return (
+    <div className="flex justify-end">
+      <div className="flex max-w-[85%] min-w-0 flex-col items-end gap-1">
+        <SentAttachments taskId={taskId} files={files} small />
+        {text && (
+          <p className="max-w-full overflow-hidden rounded-[14px] rounded-br-md bg-brand/10 px-3.5 py-2 text-[14px] leading-[22px] whitespace-pre-wrap [overflow-wrap:anywhere] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--brand)_30%,transparent)]">
+            {text}
+          </p>
+        )}
+        {note && <span className="px-1 text-[12px] text-fg-faint">{note}</span>}
+      </div>
+    </div>
+  )
+})
+
+const steerNote = (step: SteerStep) => (step.state === 'running' ? STEER_NOTE.running : step.state === 'ok' ? undefined : STEER_NOTE.failed)
+
 type Block =
   | { type: 'reply'; step: Extract<Step, { kind: 'reply' }> }
+  | { type: 'steer'; step: SteerStep }
   | { type: 'thought'; step: Extract<Step, { kind: 'thought' }> }
   | { type: 'todo'; step: Extract<Step, { kind: 'todo' }> }
   | { type: 'work'; steps: WorkStep[] }
@@ -169,6 +199,7 @@ const blocksFor = (steps: Step[]) =>
       if (step.text.trim()) blocks.push({ type: 'reply', step })
     } else if (step.kind === 'thought') blocks.push({ type: 'thought', step })
     else if (step.kind === 'todo') blocks.push({ type: 'todo', step })
+    else if (step.kind === 'steer') blocks.push({ type: 'steer', step })
     else {
       const last = blocks.at(-1)
       if (last?.type === 'work') last.steps.push(step)
@@ -177,13 +208,15 @@ const blocksFor = (steps: Step[]) =>
     return blocks
   }, [])
 
-function Timeline({ steps, waitingSteps }: { steps: Step[]; waitingSteps: Set<string> }) {
+function Timeline({ taskId, steps, waitingSteps }: { taskId: string; steps: Step[]; waitingSteps: Set<string> }) {
   const blocks = blocksFor(steps)
   return (
     <div className="flex flex-col gap-3">
       {blocks.map((block) =>
         block.type === 'reply' ? (
           <StreamText key={block.step.id} text={block.step.text} />
+        ) : block.type === 'steer' ? (
+          <SteerBubble key={block.step.id} taskId={taskId} text={block.step.text} files={block.step.files} note={steerNote(block.step)} />
         ) : block.type === 'thought' ? (
           <Thought key={block.step.id} step={block.step} />
         ) : block.type === 'todo' ? (
@@ -203,7 +236,7 @@ function Timeline({ steps, waitingSteps }: { steps: Step[]; waitingSteps: Set<st
 const RESULT_LABEL = { running: 'Working', done: 'Worked', failed: 'Failed', stopped: 'Stopped' } as const
 
 /** The run, as the agent's reply in the chat. */
-export default function RunView({ run, error, since }: { run: RunState; error?: string | null; since?: number }) {
+export default function RunView({ taskId, run, error, since }: { taskId: string; run: RunState; error?: string | null; since?: number }) {
   const live = run.status === 'running'
   const [showWork, setShowWork] = useState(false)
   const waitingSteps = useMemo(() => new Set(run.waiting.flatMap((request) => (request.stepId ? [request.stepId] : []))), [run.waiting])
@@ -214,7 +247,9 @@ export default function RunView({ run, error, since }: { run: RunState; error?: 
     const last = run.steps.findLastIndex((step) => step.kind === 'reply' && step.text.trim())
     return last === -1 ? run.steps : run.steps.filter((_, index) => index !== last)
   }, [live, run.steps])
-  const workCount = work.filter((step) => step.kind !== 'reply').length
+  const workCount = work.filter((step) => step.kind !== 'reply' && step.kind !== 'steer').length
+  // Folded away with the work, the user's own messages would be lost from the chat: they stay out.
+  const steers = useMemo(() => run.steps.filter((step): step is SteerStep => step.kind === 'steer'), [run.steps])
   const notices = run.notices.filter((notice) => notice.level !== 'info' || live)
 
   return (
@@ -261,7 +296,15 @@ export default function RunView({ run, error, since }: { run: RunState; error?: 
 
       {(live || showWork) && work.length > 0 && (
         <div className={cx(!live && 'mb-4 animate-fade-up [&_.markdown]:text-[13.5px] [&_.markdown]:leading-[22px] [&_.markdown]:text-fg-muted')}>
-          <Timeline steps={work} waitingSteps={waitingSteps} />
+          <Timeline taskId={taskId} steps={work} waitingSteps={waitingSteps} />
+        </div>
+      )}
+
+      {!live && !showWork && steers.length > 0 && (
+        <div className="mb-4 flex flex-col gap-3">
+          {steers.map((step) => (
+            <SteerBubble key={step.id} taskId={taskId} text={step.text} files={step.files} note={steerNote(step)} />
+          ))}
         </div>
       )}
 

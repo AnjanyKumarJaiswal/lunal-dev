@@ -1,5 +1,5 @@
 import { MuseClient, type Session, type Turn } from '@muse-code/sdk'
-import type { AccessMode, AgentLimits, AgentModel, StepBody, StepKind, TodoItem } from '@lunal/shared'
+import type { AccessMode, AgentLimits, AgentModel, PromptPart, StepBody, StepKind, TodoItem } from '@lunal/shared'
 import { historyPreamble, promptText, reason, Requests, StderrTail, type Driver, type DriverFactory, type Emit, type RunOutcome } from './driver.ts'
 
 /*
@@ -203,6 +203,12 @@ export const museDriver: DriverFactory = (setup) => {
     }
   }
 
+  /** A prompt's parts as Muse takes them: the text, then the pictures. */
+  const inputOf = (parts: PromptPart[], preamble = '') => [
+    { type: 'text' as const, text: preamble + promptText(parts) },
+    ...parts.flatMap((part) => (part.kind === 'image' ? [{ type: 'image' as const, base64Data: part.base64, mediaType: part.mime }] : [])),
+  ]
+
   const driver: Driver = {
     async run(request) {
       emit = request.emit
@@ -218,10 +224,7 @@ export const museDriver: DriverFactory = (setup) => {
         // Approvals reach the handler in every mode; it decides by access.
         await current.setApprovalMode('promptUnmatched').catch(() => {})
         if (request.model) await current.setModel({ modelId: request.model }).catch(() => {})
-        const input = [
-          { type: 'text' as const, text: (lostHistory ? historyPreamble(lostHistory) : '') + promptText(request.parts) },
-          ...request.parts.flatMap((part) => (part.kind === 'image' ? [{ type: 'image' as const, base64Data: part.base64, mediaType: part.mime }] : [])),
-        ]
+        const input = inputOf(request.parts, lostHistory ? historyPreamble(lostHistory) : '')
         lostHistory = null
         turn = await current.sendUserTurn({ input, ...(request.effort ? { reasoningEffort: request.effort as never } : {}) })
         const live = turn
@@ -267,6 +270,17 @@ export const museDriver: DriverFactory = (setup) => {
       }
       requests.drop()
       return outcome
+    },
+    async steer(parts) {
+      const live = turn
+      if (!live || stopping) return false
+      try {
+        // Refused once that turn is over (its id no longer the running one's): it goes as the next turn then.
+        const answer = await live.steer({ input: inputOf(parts) })
+        return answer.status === 'accepted'
+      } catch {
+        return false
+      }
     },
     stop() {
       stopping = true

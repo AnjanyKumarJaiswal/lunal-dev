@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AccessMode, AgentCommand, AgentLimits, AgentModel, FileChange, LimitWindow, RequestReply, StepBody, TodoItem } from '@lunal/shared'
+import type { AccessMode, AgentCommand, AgentLimits, AgentModel, FileChange, LimitWindow, PromptPart, RequestReply, StepBody, TodoItem } from '@lunal/shared'
 import { VERSION } from '../config.ts'
 import { promptText, reason, Requests, type Driver, type DriverFactory, type Emit, type RunOutcome, type RunRequest } from './driver.ts'
 import { LineRpc, RpcError, spawnAgent } from './line-rpc.ts'
@@ -127,6 +127,8 @@ export const codexDriver: DriverFactory = (setup) => {
   // The current run.
   let emit: Emit = () => {}
   let turnId: string | null = null
+  /** Steers sent so far, to name their images. */
+  let steers = 0
   let finish: ((outcome: RunOutcome) => void) | null = null
   let steps = new Map<string, StepBody>()
   let todoOpen = false
@@ -364,7 +366,6 @@ export const codexDriver: DriverFactory = (setup) => {
     threadId = started.thread.id
   }
 
-  /** Images go to files Codex can read. */
   /** Codex's skills, shown as slash commands: listed once per conversation; "/name arguments" runs the skill. */
   const skills = new Map<string, string>()
   let skillsRead = false
@@ -385,9 +386,9 @@ export const codexDriver: DriverFactory = (setup) => {
   }
 
   /** The prompt's text, or a skill and its arguments when it starts with "/skill". */
-  const textInputs = async (request: RunRequest): Promise<Json[]> => {
+  const textInputs = async (parts: PromptPart[]): Promise<Json[]> => {
     await readSkills()
-    const text = promptText(request.parts)
+    const text = promptText(parts)
     const invoked = /^\s*\/(\S+)\s*([\s\S]*)$/.exec(text)
     if (invoked && skills.has(invoked[1]!)) {
       return [{ type: 'skill', name: invoked[1]!, path: skills.get(invoked[1]!)! }, ...(invoked[2]!.trim() ? [{ type: 'text', text: invoked[2]!, text_elements: [] }] : [])]
@@ -395,14 +396,15 @@ export const codexDriver: DriverFactory = (setup) => {
     return [{ type: 'text', text, text_elements: [] }]
   }
 
-  const imageInputs = async (request: RunRequest) => {
-    const images = request.parts.filter((part) => part.kind === 'image')
+  /** Images go to files Codex can read, named after the run (and the steer). */
+  const imageInputs = async (parts: PromptPart[], name: string) => {
+    const images = parts.filter((part) => part.kind === 'image')
     if (!images.length) return []
     const folder = join(tmpdir(), 'lunal-images')
     await mkdir(folder, { recursive: true })
     return Promise.all(
       images.map(async (image, index) => {
-        const path = join(folder, `${request.runId}-${index}.${image.mime.split('/')[1]?.replace(/[^a-z0-9]/g, '') || 'png'}`)
+        const path = join(folder, `${name}-${index}.${image.mime.split('/')[1]?.replace(/[^a-z0-9]/g, '') || 'png'}`)
         await writeFile(path, Buffer.from(image.base64, 'base64'))
         return { type: 'localImage', path }
       }),
@@ -430,7 +432,7 @@ export const codexDriver: DriverFactory = (setup) => {
         const policy = POLICY[request.access]
         const started = await rpc!.request<{ turn: { id: string } }>('turn/start', {
           threadId,
-          input: [...(await textInputs(request)), ...(await imageInputs(request))],
+          input: [...(await textInputs(request.parts)), ...(await imageInputs(request.parts, request.runId))],
           model: request.model,
           effort: request.effort,
           approvalPolicy: policy.approvalPolicy,
@@ -444,6 +446,18 @@ export const codexDriver: DriverFactory = (setup) => {
       requests.drop()
       await Promise.all([readLimits(), readModels()])
       return result
+    },
+    async steer(parts) {
+      if (!rpc || !threadId || !turnId || !finish) return false
+      const expectedTurnId = turnId
+      try {
+        const input = [...(await textInputs(parts)), ...(await imageInputs(parts, `${expectedTurnId}-${++steers}`))]
+        // Refused when that turn is no longer the one running: it goes as the next turn then.
+        await rpc.request('turn/steer', { threadId, expectedTurnId, input })
+        return true
+      } catch {
+        return false
+      }
     },
     stop() {
       requests.drop()

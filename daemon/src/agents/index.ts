@@ -1,4 +1,4 @@
-import type { AccessMode, AgentEvent, AgentEventEnvelope, AgentKind, PromptPart, RequestReply } from '@lunal/shared'
+import type { AccessMode, AgentEvent, AgentEventEnvelope, AgentKind, PromptPart, RequestReply, SteerShown } from '@lunal/shared'
 import { withLoginPath } from '../login-path.ts'
 import { log } from '../log.ts'
 import * as p from '../params.ts'
@@ -10,7 +10,7 @@ import { copilotDriver } from './copilot.ts'
 import { cursorDriver } from './cursor.ts'
 import { museDriver } from './muse.ts'
 import { piDriver } from './pi.ts'
-import type { Driver, DriverFactory, StreamEvent } from './driver.ts'
+import type { Driver, DriverFactory, RunOutcome, StreamEvent } from './driver.ts'
 import { checkLogin, expandHome, parseLogin, placeLogin } from './logins.ts'
 import { opencodeDriver } from './opencode.ts'
 import { qwenDriver } from './qwen.ts'
@@ -21,6 +21,10 @@ import { qwenDriver } from './qwen.ts'
  * resumed from its session id). Events are numbered per run and kept a while
  * after it ends, so core can catch up after the link drops: runs keep going
  * without it.
+ *
+ * What the user sends while a run works steers it: the agent takes it in at
+ * its next step, or, if it can't, as the run's next turn once this one ends.
+ * Either way it stays one run.
  */
 
 /** Exported for driver tests. */
@@ -61,6 +65,16 @@ interface Chat {
   driver: Driver
   runId: string | null
   idle: ReturnType<typeof setTimeout> | null
+  /** The current run's emit, for its steers' steps. */
+  emit: ((event: StreamEvent) => void) | null
+  /** The run has decided to end: a steer now goes to a new run instead. */
+  ending: boolean
+  /** The user stopped the run: no more turns for it. */
+  stopped: boolean
+  /** Steers the agent couldn't take mid-turn: the run's next turn. */
+  later: { stepId: string; parts: PromptPart[] }[]
+  /** Steers on their way to the agent: the run doesn't end before they land. */
+  steering: Set<Promise<void>>
 }
 
 interface RunLog {
@@ -85,6 +99,20 @@ const promptParts = (raw: unknown): PromptPart[] => {
     throw new MethodError('invalid_params', 'Unknown prompt part.')
   })
 }
+
+const steerShown = (raw: unknown): SteerShown => {
+  const shown = p.object(raw)
+  const files = Array.isArray(shown.files)
+    ? shown.files.slice(0, 20).map((file) => {
+        const item = p.object(file)
+        return { id: p.string(item, 'id', 100), name: p.string(item, 'name', 500), mime: p.string(item, 'mime', 200), size: Number(item.size) || 0 }
+      })
+    : undefined
+  return { text: typeof shown.text === 'string' ? shown.text.slice(0, 1_000_000) : '', ...(files?.length && { files }) }
+}
+
+/** Steers left for the next turn, as its prompt: their parts in order. */
+const joined = (steers: { parts: PromptPart[] }[]) => steers.flatMap((steer) => steer.parts)
 
 const closeChat = (chatId: string) => {
   const chat = chats.get(chatId)
@@ -154,7 +182,7 @@ export const registerAgents = (rpc: Rpc) => {
         if (!idle) throw new MethodError('too_many', 'Too many agents are running in this sandbox.')
         closeChat(idle[0])
       }
-      chat = { agent, cwd, envKey, driver: DRIVERS[agent]({ cwd, env, sessionId, history }), runId: null, idle: null }
+      chat = { agent, cwd, envKey, driver: DRIVERS[agent]({ cwd, env, sessionId, history }), runId: null, idle: null, emit: null, ending: false, stopped: false, later: [], steering: new Set() }
       chats.set(chatId, chat)
     }
 
@@ -164,18 +192,41 @@ export const registerAgents = (rpc: Rpc) => {
     const runLog: RunLog = { chatId, seq: 0, events: [], ended: false }
     runs.set(runId, runLog)
     const emit = (event: StreamEvent) => record(runId, runLog, event)
+    current.emit = emit
+    current.ending = false
+    current.stopped = false
+    current.later = []
     emit({ type: 'run.start', agent, model })
     // The agent may refresh its login mid-run: each change goes back to core before the run ends.
     const watchLogin = login ? setInterval(() => void checkLogin(login, reportLogin), LOGIN_CHECK_MS) : null
 
-    void current.driver
-      .run({ runId, parts, model, effort, access, emit })
-      .catch((error: unknown) => ({ result: 'failed' as const, error: error instanceof Error ? error.message : String(error) }))
+    /** The prompt's turn, then one more for any steers the agent couldn't take during it, until none are left. */
+    const turns = async (): Promise<RunOutcome> => {
+      let outcome = await current.driver.run({ runId, parts, model, effort, access, emit })
+      for (;;) {
+        // Steers still on their way land first: taken in, or left for the next turn.
+        while (current.steering.size) await Promise.all(current.steering)
+        if (outcome.result !== 'done' || current.stopped || !current.later.length) break
+        const next = current.later.splice(0)
+        for (const steer of next) emit({ type: 'step.close', stepId: steer.stepId, state: 'ok' })
+        outcome = await current.driver.run({ runId, parts: joined(next), model, effort, access, emit })
+      }
+      current.ending = true
+      return outcome
+    }
+
+    void turns()
+      .catch((error: unknown) => {
+        current.ending = true
+        return { result: 'failed' as const, error: error instanceof Error ? error.message : String(error) }
+      })
       .then(async (outcome) => {
         if (watchLogin) clearInterval(watchLogin)
         if (login) await checkLogin(login, reportLogin).catch(() => {})
         emit({ type: 'run.end', result: outcome.result, error: outcome.error })
         current.runId = null
+        current.emit = null
+        current.later = []
         restIdle(chatId, current)
         setTimeout(() => runs.delete(runId), KEEP_ENDED_MS)
       })
@@ -191,6 +242,28 @@ export const registerAgents = (rpc: Rpc) => {
     return { events: runLog.events.filter((item) => item.seq > after), ended: runLog.ended }
   })
 
+  rpc.on('agent.steer', async (raw) => {
+    const params = p.object(raw)
+    const chat = chats.get(p.string(params, 'chatId', 100))
+    const input = p.object(params.input)
+    const steerId = p.string(input, 'steerId', 100)
+    const parts = promptParts(input.parts)
+    const shown = steerShown(input.shown)
+    const emit = chat?.emit
+    if (!chat?.runId || input.runId !== chat.runId || chat.ending || !emit) return { taken: false }
+    const stepId = `steer-${steerId}`
+    emit({ type: 'step.open', stepId, body: { kind: 'steer', ...shown } })
+    const driver = chat.driver
+    const landing = (async () => {
+      const taken = driver.steer ? await driver.steer(parts).catch(() => false) : false
+      if (taken) emit({ type: 'step.close', stepId, state: 'ok' })
+      else chat.later.push({ stepId, parts })
+    })()
+    chat.steering.add(landing)
+    void landing.finally(() => chat.steering.delete(landing))
+    return { taken: true }
+  })
+
   rpc.on('agent.close', async (raw) => {
     closeChat(p.string(p.object(raw), 'chatId', 100))
     return null
@@ -201,7 +274,10 @@ export const registerAgents = (rpc: Rpc) => {
     const chat = chats.get(p.string(params, 'chatId', 100))
     const input = p.object(params.input)
     if (!chat?.runId || input.runId !== chat.runId) return
-    if (input.type === 'stop') chat.driver.stop()
+    if (input.type === 'stop') {
+      chat.stopped = true
+      chat.driver.stop()
+    }
     else if (input.type === 'reply') chat.driver.reply(p.string(input, 'requestId', 500), p.object(input.reply) as RequestReply)
   })
 }

@@ -47,10 +47,30 @@ export type AgentInput =
       effort?: string
       access: AccessMode
     }
+  /**
+   * More from the user while the run works: the agent takes it in as soon as
+   * it can (at its next step), without stopping. One that can't steer gets it
+   * as the next turn of the same run, once its turn ends.
+   */
+  | { type: 'steer'; runId: string; steerId: string; parts: PromptPart[]; shown: SteerShown }
   /** Stops the run as soon as the agent can. */
   | { type: 'stop'; runId: string }
   /** Answers a request the agent made. */
   | { type: 'reply'; runId: string; requestId: string; reply: RequestReply }
+
+/** A file sent with a steer, as the run shows it (its bytes stay with core). */
+export interface SteerFile {
+  id: string
+  name: string
+  mime: string
+  size: number
+}
+
+/** A steer as the run shows it: what the user typed and the files they sent, not what the agent got. */
+export interface SteerShown {
+  text: string
+  files?: SteerFile[]
+}
 
 // ── What comes out ──
 
@@ -91,6 +111,11 @@ export type StepBody =
   | { kind: 'delegate'; task: string; helper?: string; output: string }
   /** Any other tool: an MCP server's, or one without a kind of its own. */
   | { kind: 'tool'; name: string; source?: string; input?: unknown; output: string }
+  /**
+   * The user's word while the run worked (AgentInput 'steer'): running until
+   * the agent takes it in, ok once it has.
+   */
+  | ({ kind: 'steer' } & SteerShown)
 
 export type StepKind = StepBody['kind']
 

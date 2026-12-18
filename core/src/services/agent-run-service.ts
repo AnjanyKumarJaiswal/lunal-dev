@@ -1,4 +1,4 @@
-import { emptyRun, finalReply, foldRun, mergeLimits, type AccessMode, type AgentEvent, type AgentEventEnvelope, type AgentCommand, type AgentLimits, type AgentModel, type RequestReply, type RunState } from '@lunal/shared'
+import { emptyRun, finalReply, foldRun, mergeLimits, type AccessMode, type AgentEvent, type AgentEventEnvelope, type AgentCommand, type AgentLimits, type AgentModel, type PromptPart, type RequestReply, type RunState, type SteerShown } from '@lunal/shared'
 import { randomUUID } from 'node:crypto'
 import type { Prisma } from '../generated/prisma/client.js'
 import { HttpError } from '../lib/http-error.js'
@@ -17,6 +17,9 @@ import { timeEnd, timeMark } from '../lib/timing.js'
  * each event on to whoever is watching the chat. If the link to the daemon
  * drops, it catches up from the last event it saw: the run doesn't stop for
  * that, nor for core restarting.
+ *
+ * What the user sends while a run works steers it (steerChat): the daemon
+ * hands it to the agent, and it shows in the run as a step of its own.
  */
 
 /** How often a running reply is written to the database. */
@@ -55,6 +58,8 @@ interface LiveRun {
   heartbeat: ReturnType<typeof setInterval>
   catchingUp: Promise<void> | null
   ended: boolean
+  /** The daemon has the run (agent.start answered): steers can go to it. */
+  started: boolean
   /** What the run's end does to the chat and the task. */
   onEnd: (outcome: { status: 'DONE' | 'FAILED'; content: string; error: string | null; durationMs: number }) => Promise<unknown>
 }
@@ -235,7 +240,7 @@ const follow = (run: LiveRun) => {
 }
 
 const track = async (
-  input: Omit<LiveRun, 'state' | 'seq' | 'listeners' | 'saveTimer' | 'unfollow' | 'touch' | 'heartbeat' | 'catchingUp' | 'ended'> & { state?: RunState },
+  input: Omit<LiveRun, 'state' | 'seq' | 'listeners' | 'saveTimer' | 'unfollow' | 'touch' | 'heartbeat' | 'catchingUp' | 'ended' | 'started'> & { state?: RunState },
 ) => {
   const touch = await sandboxToucher(input.userId, input.sandboxId).catch(() => () => {})
   const run: LiveRun = {
@@ -249,6 +254,7 @@ const track = async (
     heartbeat: setInterval(touch, HEARTBEAT_MS).unref(),
     catchingUp: null,
     ended: false,
+    started: false,
   }
   runs.set(run.runId, run)
   byChat.set(run.chatId, run.runId)
@@ -316,16 +322,18 @@ const HISTORY_CHARS = 40_000
 /** The chat's conversation as text, but for the messages left out (this one's), newest kept when it's long. */
 export const chatHistory = async (chatId: string, leaveOut: string[]) => {
   const messages = await prisma.taskMessage.findMany({
-    where: { chatId, id: { notIn: leaveOut }, content: { not: '' }, status: { not: 'QUEUED' } },
+    where: { chatId, id: { notIn: leaveOut }, content: { not: '' } },
     orderBy: { createdAt: 'desc' },
     take: HISTORY_MESSAGES,
-    select: { role: true, content: true },
+    select: { role: true, content: true, run: true },
   })
   let text = ''
   for (const message of messages) {
-    const line = `${message.role === 'USER' ? 'User' : 'Assistant'}: ${message.content.trim()}\n\n`
-    if (text.length + line.length > HISTORY_CHARS) break
-    text = line + text
+    // What the user said while a reply worked (its steers) comes before that reply.
+    const steers = message.role === 'AGENT' ? ((message.run as RunState | null)?.steps ?? []).flatMap((step) => (step.kind === 'steer' && step.text.trim() ? [`User: ${step.text.trim()}\n\n`] : [])) : []
+    const lines = `${steers.join('')}${message.role === 'USER' ? 'User' : 'Assistant'}: ${message.content.trim()}\n\n`
+    if (text.length + lines.length > HISTORY_CHARS) break
+    text = lines + text
   }
   return text.trim() || undefined
 }
@@ -419,13 +427,76 @@ export const startAgentRun = async (input: StartAgentInput) => {
   }
   // Stopped while it was starting: the agent stops too, now that it has a run to stop.
   if (run.ended) {
+    held.delete(input.messageId)
     notifyDaemon(input.sandboxId, 'agent.input', { chatId: input.chatId, input: { type: 'stop', runId } })
     return
   }
+  run.started = true
   await prisma.taskMessage.update({ where: { id: input.messageId }, data: { phase: null, run: run.state as unknown as Prisma.InputJsonValue } })
   // Events that came before the start call returned are already in; anything missed is caught up.
   void catchUp(run)
+  // What the user sent while the agent was readied goes to it now, in order.
+  void (async () => {
+    const waiting = held.get(input.messageId) ?? []
+    held.delete(input.messageId)
+    for (const steer of waiting) {
+      await deliver(run, steer).catch((error: unknown) => console.warn('[agent] held steer', run.runId, error instanceof Error ? error.message : error))
+    }
+  })()
 }
+
+/** More from the user for a run, the agent's way: what it typed, and its files' parts once the sandbox is known. */
+export interface Steer {
+  steerId: string
+  shown: SteerShown
+  parts: (sandboxId: string) => Promise<PromptPart[]>
+}
+
+/** Steers sent while their reply was still being readied, by reply: they go when its run starts. */
+const held = new Map<string, Steer[]>()
+
+/** Hands a steer to the run's agent. False when the run is over or ending there. */
+const deliver = async (run: LiveRun, steer: Steer) => {
+  if (run.ended) return false
+  const parts = await steer.parts(run.sandboxId)
+  try {
+    const { taken } = await callSandbox(run.userId, run.sandboxId, 'agent.steer', {
+      chatId: run.chatId,
+      input: { type: 'steer', runId: run.runId, steerId: steer.steerId, parts, shown: steer.shown },
+    })
+    return taken
+  } catch (error) {
+    if (error instanceof HttpError && error.code === 'daemon_unknown_method') {
+      throw new HttpError(409, 'chat_running', 'This sandbox runs an older Lunal that can’t take messages while the agent works. Wait for it to finish.')
+    }
+    throw error
+  }
+}
+
+/**
+ * Gives the chat's running reply more from the user. "taken" once the agent
+ * has it; "held" while the reply's agent is still being readied (it goes
+ * when the run starts); "ended" when that reply has no run to take it any
+ * more: the caller starts a new one with it.
+ */
+export const steerChat = async (chatId: string, messageId: string, steer: Steer): Promise<'taken' | 'held' | 'ended'> => {
+  const run = liveRunForChat(chatId)
+  if (run?.messageId === messageId) {
+    if (run.ended) return 'ended'
+    if (run.started) return (await deliver(run, steer)) ? 'taken' : 'ended'
+  }
+  held.set(messageId, [...(held.get(messageId) ?? []), steer])
+  // A reply that ended meanwhile wrote so before it let go of what it held: then this one isn't held either.
+  const reply = await prisma.taskMessage.findUnique({ where: { id: messageId }, select: { status: true } })
+  if (reply?.status === 'RUNNING') return 'held'
+  const rest = (held.get(messageId) ?? []).filter((item) => item !== steer)
+  if (rest.length) held.set(messageId, rest)
+  else held.delete(messageId)
+  return 'ended'
+}
+
+/** The reply ended before its run started (its setup failed, or it was stopped): what was held for it goes. */
+export const dropHeldSteers = (messageId: string) => held.delete(messageId)
 
 const TITLE_TIMEOUT_MS = 2 * 60_000
 const TITLE_LENGTH = 80
@@ -526,6 +597,7 @@ export const resumeAgentRun = async (input: {
   onEnd: LiveRun['onEnd']
 }) => {
   const run = await track({ ...input, runId: input.messageId })
+  run.started = true
   if (!(await waitForDaemon(input.sandboxId, 60_000))) await ensureDaemon(input.userId, input.sandboxId).catch(() => {})
   await catchUp(run)
 }

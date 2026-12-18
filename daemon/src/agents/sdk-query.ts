@@ -1,4 +1,4 @@
-import { claudePlanLimits, type AccessMode, type AgentCommand, type AgentLimits, type AgentModel, type RequestReply, type StepBody, type StepKind } from '@lunal/shared'
+import { claudePlanLimits, type AccessMode, type AgentCommand, type AgentLimits, type AgentModel, type PromptPart, type RequestReply, type StepBody, type StepKind } from '@lunal/shared'
 import { reason, Requests, StderrTail, type Driver, type DriverFactory, type Emit, type RunOutcome, type RunRequest } from './driver.ts'
 
 /*
@@ -8,6 +8,11 @@ import { reason, Requests, StderrTail, type Driver, type DriverFactory, type Emi
  * reports tool calls and their results as assistant and user messages, asks
  * permission and questions through canUseTool, and ends each run with a
  * result. Each agent gives its tools' names and how to open the query.
+ *
+ * Claude steers: a message pushed while a turn runs is folded into it at the
+ * next tool round, or runs as another cycle right after it. Each result names
+ * the messages it took in (user_message_uuids), so the run goes on until a
+ * result has taken in every steer.
  */
 
 type Json = Record<string, unknown>
@@ -20,6 +25,10 @@ export interface UserMessage {
   message: { role: 'user'; content: Json[] }
   parent_tool_use_id: null
   session_id: string
+  /** Named by the results that take it in. */
+  uuid?: string
+  /** For a steer: "next" folds it in at the next tool round, "later" runs it after the turn. */
+  priority?: 'now' | 'next' | 'later'
 }
 
 /** What canUseTool is told beside the tool and its input. */
@@ -51,6 +60,8 @@ export interface QueryAgent {
   modes: Record<AccessMode, string>
   /** The tool it asks the user questions with, if any. */
   questionTool: string | null
+  /** It takes a message in while a turn runs, and its results say which (see above). */
+  steers: boolean
   shellTools: Set<string>
   editTools: Set<string>
   /** A tool call as a step. */
@@ -135,6 +146,16 @@ const limitsOf = (info: Json): AgentLimits | null => {
   }
 }
 
+/** A prompt's parts as these SDKs take them. */
+const contentOf = (parts: PromptPart[]) =>
+  parts.map((part) =>
+    part.kind === 'text'
+      ? { type: 'text' as const, text: part.text }
+      : part.kind === 'file'
+        ? { type: 'text' as const, text: `@${part.path}` }
+        : { type: 'image' as const, source: { type: 'base64' as const, media_type: part.mime, data: part.base64 } },
+  )
+
 export const queryDriver = (agent: QueryAgent): DriverFactory => (setup) => {
   let conversation: { query: OpenQuery; inbox: Inbox } | null = null
   let sessionId = setup.sessionId ?? null
@@ -149,6 +170,8 @@ export const queryDriver = (agent: QueryAgent): DriverFactory => (setup) => {
   let access: AccessMode = 'full'
   let finish: ((outcome: RunOutcome) => void) | null = null
   let stopping = false
+  /** The run's steers no result has taken in yet, by uuid. */
+  let steered = new Set<string>()
   /** What the latest model call put in the context window. */
   let contextTokens = 0
   let steps = new Map<string, StepKind>()
@@ -315,8 +338,19 @@ export const queryDriver = (agent: QueryAgent): DriverFactory => (setup) => {
             contextLimit: contextWindow(message.modelUsage),
           },
         })
-        if (stopping) return finish?.({ result: 'stopped' })
         const failed = message.is_error === true || message.subtype !== 'success'
+        const taken = [...(Array.isArray(message.user_message_uuids) ? (message.user_message_uuids as unknown[]).map(String) : []), str(message.user_message_uuid)]
+        for (const uuid of taken) steered.delete(uuid)
+        // Steers this cycle didn't take in run as the next cycle: the run goes on for them. (A CLI whose
+        // results don't say which messages they took gives no way to tell: its run ends here.)
+        const tracked = Array.isArray(message.user_message_uuids) || typeof message.user_message_uuid === 'string'
+        if (steered.size && tracked && !failed && !stopping) return
+        if (steered.size) {
+          // Left over after a stop or a failure, they'd run as a cycle nobody follows: the agent starts afresh next time.
+          steered = new Set()
+          queueMicrotask(end)
+        }
+        if (stopping) return finish?.({ result: 'stopped' })
         const errors = Array.isArray(message.errors) ? (message.errors as unknown[]).map(String).join('\n') : ''
         finish?.(failed ? { result: 'failed', error: str(message.result) || errors || `${agent.name} stopped (${str(message.subtype)}).` } : { result: 'done' })
         return
@@ -415,6 +449,7 @@ export const queryDriver = (agent: QueryAgent): DriverFactory => (setup) => {
       emit = request.emit
       access = request.access
       stopping = false
+      steered = new Set()
       steps = new Map()
       blocks = new Map()
       const outcome = new Promise<RunOutcome>((resolve) => {
@@ -438,14 +473,7 @@ export const queryDriver = (agent: QueryAgent): DriverFactory => (setup) => {
             model = request.model
           }
         }
-        const content = request.parts.map((part) =>
-          part.kind === 'text'
-            ? { type: 'text' as const, text: part.text }
-            : part.kind === 'file'
-              ? { type: 'text' as const, text: `@${part.path}` }
-              : { type: 'image' as const, source: { type: 'base64' as const, media_type: part.mime, data: part.base64 } },
-        )
-        conversation?.inbox.push({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: sessionId ?? '' })
+        conversation?.inbox.push({ type: 'user', message: { role: 'user', content: contentOf(request.parts) }, parent_tool_use_id: null, session_id: sessionId ?? '' })
       } catch (error) {
         finish?.({ result: 'failed', error: reason(error) })
       }
@@ -453,6 +481,21 @@ export const queryDriver = (agent: QueryAgent): DriverFactory => (setup) => {
       requests.drop()
       await Promise.all([readPlanLimits(), readModels(), readCommands()])
       return result
+    },
+    async steer(parts) {
+      if (!agent.steers || !finish || !conversation || stopping) return false
+      const uuid = crypto.randomUUID()
+      steered.add(uuid)
+      // While the agent waits on the user, "next" would cancel that wait: it goes after the turn then.
+      conversation.inbox.push({
+        type: 'user',
+        message: { role: 'user', content: contentOf(parts) },
+        parent_tool_use_id: null,
+        session_id: sessionId ?? '',
+        uuid,
+        priority: requests.open ? 'later' : 'next',
+      })
+      return true
     },
     stop() {
       stopping = true

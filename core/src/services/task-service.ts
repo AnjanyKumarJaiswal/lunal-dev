@@ -1,4 +1,4 @@
-import { DAEMON_TERMINAL_PORT, type AccessMode, type RequestReply } from '@lunal/shared'
+import { DAEMON_TERMINAL_PORT, type AccessMode, type PromptPart, type RequestReply } from '@lunal/shared'
 import { Prisma, type Sandbox, type Task, type TaskAttachment, type TaskChat, type TaskMessage, type TaskStatus } from '../generated/prisma/client.js'
 import { isProduction } from '../config/env.js'
 import { errorReason } from '../lib/error-reason.js'
@@ -7,7 +7,7 @@ import { prisma } from '../lib/prisma.js'
 import { timeEnd, timeMark, timeStart } from '../lib/timing.js'
 import { requireLicense } from './billing-service.js'
 import type { MachineSize } from '../sandbox/types.js'
-import { chatHistory, closeAwaiting, replyToAgent, resumeAgentRun, startAgentRun, stopAgentRun, titleFromAgent } from './agent-run-service.js'
+import { chatHistory, closeAwaiting, dropHeldSteers, replyToAgent, resumeAgentRun, startAgentRun, steerChat, stopAgentRun, titleFromAgent } from './agent-run-service.js'
 import { agentSetup, getCredential } from './credential-service.js'
 import { callDaemon, daemonStatus } from './daemon-gateway.js'
 import { callSandbox, ensureDaemon } from './daemon-service.js'
@@ -29,7 +29,8 @@ import { reopenTerminals, runStartScripts } from './terminal-resume.js'
  * sandbox (made, or replaced if the provider discarded it), its daemon
  * connected, the repos cloned. The reply shows each step as its phase. Then
  * the agent runs on the prompt (agent-run-service), and the reply fills in
- * with what it does. A task is RUNNING while any of its chats is.
+ * with what it does. A task is RUNNING while any of its chats is. A message
+ * sent while its chat runs steers that run instead of starting another.
  */
 
 /**
@@ -289,7 +290,7 @@ export const createTask = async (userId: string, input: CreateTaskRequest, user?
 /** A fresh row id, like Prisma's cuid(): a letter, then lowercase letters and digits. */
 const newId = () => `c${crypto.randomUUID().replaceAll('-', '').slice(0, 24)}`
 
-/** The chat's status, if it's the user's: RUNNING while its agent works, is being readied, or has prompts waiting. */
+/** The chat's status, if it's the user's: RUNNING while its agent works or is being readied. */
 export const chatStatus = async (userId: string, taskId: string, chatId: string) => {
   const chat = await prisma.taskChat.findFirst({ where: { id: chatId, taskId, task: { userId } }, select: { status: true } })
   if (!chat) throw notFoundError('Chat not found.')
@@ -318,6 +319,8 @@ export const sendMessage = async (
     attachments?: PromptAttachment[]
     /** Files already sent in this task to send again (an edited message keeps its pictures). */
     reuseAttachments?: string[]
+    /** Picked by the client for a message that steers a running chat, so it can find it in the run. */
+    steerId?: string
   },
 ) => {
   await requireLicense(userId)
@@ -373,8 +376,8 @@ export const sendMessage = async (
     : []
   const files = [...reused.map((file) => ({ name: file.name, mime: file.mime, base64: Buffer.from(file.data).toString('base64') })), ...(input.attachments ?? [])]
   if (files.length > 10) throw badRequest('too_many_files', 'Up to 10 files at a time.')
-  await startRun(userId, taskId, chat.id, input.prompt, input.access ?? 'full', files.length ? files : undefined)
-  return getTask(userId, taskId)
+  const steered = await startRun(userId, taskId, chat.id, input.prompt, input.access ?? 'full', files.length ? files : undefined, input.steerId)
+  return { task: await getTask(userId, taskId), steered }
 }
 
 /**
@@ -392,25 +395,72 @@ const settleTask = (taskId: string, ended: TaskStatus) =>
 /**
  * Claims the chat, records the prompt and a placeholder reply, then gets the
  * sandbox ready in the background. While the chat is still running, the
- * prompt waits in line instead, and starts when the run before it ends.
+ * prompt steers that run instead: the agent takes it in as it works. A run
+ * that ended as it came takes it as a new run, as if it had been idle.
+ * Whether it steered.
  */
-const startRun = async (userId: string, taskId: string, chatId: string, prompt: string, access: AccessMode, attachments?: PromptAttachment[]) => {
-  const arrived = Date.now()
-  const { count } = await prisma.taskChat.updateMany({
-    where: { id: chatId, taskId, task: { userId }, status: { not: 'RUNNING' } },
-    data: { status: 'RUNNING' },
-  })
-  if (count === 0) {
-    await prisma.taskMessage.create({ data: { taskId, chatId, role: 'USER', status: 'QUEUED', content: prompt, access, ...attachmentRows(attachments) } })
-    // The run may have ended while this was written.
-    void drainQueue(taskId, chatId)
-    return
+const startRun = async (
+  userId: string,
+  taskId: string,
+  chatId: string,
+  prompt: string,
+  access: AccessMode,
+  attachments?: PromptAttachment[],
+  steerId: string = crypto.randomUUID(),
+): Promise<boolean> => {
+  for (let attempt = 0; ; attempt++) {
+    const arrived = Date.now()
+    const { count } = await prisma.taskChat.updateMany({
+      where: { id: chatId, taskId, task: { userId }, status: { not: 'RUNNING' } },
+      data: { status: 'RUNNING' },
+    })
+    if (count) {
+      // Saved while the run begins; the reply is only written after it, so it comes after it.
+      const sent = prisma.taskMessage
+        .create({ data: { taskId, chatId, role: 'USER', content: prompt, ...attachmentRows(attachments) }, select: { id: true } })
+        .then(({ id }) => ({ id, content: prompt }))
+      await beginRun(userId, taskId, chatId, sent, access, arrived)
+      return false
+    }
+    // The chat is running: its reply takes the prompt in. (Not there yet for a moment, while it's written.)
+    const reply = await prisma.taskMessage.findFirst({ where: { chatId, role: 'AGENT', status: 'RUNNING' }, orderBy: { createdAt: 'desc' }, select: { id: true } })
+    if (reply && (await steerRun(userId, chatId, reply.id, steerId, prompt, attachments)) !== 'ended') return true
+    if (attempt >= 40) throw conflict('chat_running', 'The agent is finishing up. Send it again in a moment.')
+    await new Promise((resolve) => setTimeout(resolve, 250))
   }
-  // Saved while the run begins; the reply is only written after it, so it comes after it.
-  const sent = prisma.taskMessage
-    .create({ data: { taskId, chatId, role: 'USER', content: prompt, ...attachmentRows(attachments) }, select: { id: true } })
-    .then(({ id }) => ({ id, content: prompt }))
-  await beginRun(userId, taskId, chatId, sent, access, arrived)
+}
+
+/** Gives the chat's running reply the user's message. Its files are kept on the reply, and shown in its run. */
+const steerRun = async (userId: string, chatId: string, replyId: string, steerId: string, prompt: string, attachments?: PromptAttachment[]) => {
+  const saved = attachments?.length
+    ? await prisma.$transaction(
+        attachments.map((file) => {
+          const data = Buffer.from(file.base64, 'base64')
+          return prisma.taskAttachment.create({
+            data: { messageId: replyId, name: file.name, mime: file.mime || 'application/octet-stream', size: data.length, data },
+            select: { id: true, name: true, mime: true, size: true },
+          })
+        }),
+      )
+    : []
+  const forget = () => (saved.length ? prisma.taskAttachment.deleteMany({ where: { id: { in: saved.map((file) => file.id) } } }) : null)
+  const outcome = await steerChat(chatId, replyId, {
+    steerId,
+    shown: { text: prompt, ...(saved.length && { files: saved }) },
+    parts: async (sandboxId): Promise<PromptPart[]> => {
+      const { images, paths } = saved.length
+        ? await promptFiles(userId, sandboxId, { id: { in: saved.map((file) => file.id) } }, steerId)
+        : { images: [], paths: [] }
+      const text = paths.length ? `${prompt}\n\nAttached files:\n${paths.map((path) => `- ${path}`).join('\n')}` : prompt
+      return [{ kind: 'text', text }, ...images.map((image) => ({ kind: 'image' as const, ...image }))]
+    },
+  }).catch(async (error: unknown) => {
+    await forget()
+    throw error
+  })
+  // Not taken: its files go with the new run's prompt instead.
+  if (outcome === 'ended') await forget()
+  return outcome
 }
 
 /** For a chat already claimed (RUNNING): the placeholder reply, and the run set up in the background. */
@@ -435,32 +485,6 @@ const beginRun = async (
   timeStart(reply.id, arrived)
   timeMark(reply.id, 'saved')
   void runSetup(userId, taskId, chatId, reply.id, prompt, access)
-}
-
-/** Starts the chat's next queued prompt, if it has one and isn't running. */
-const drainQueue = async (taskId: string, chatId: string): Promise<void> => {
-  const next = await prisma.taskMessage.findFirst({
-    where: { chatId, status: 'QUEUED' },
-    orderBy: { createdAt: 'asc' },
-    include: { task: { select: { userId: true, archivedAt: true } } },
-  })
-  if (!next || next.task.archivedAt) return
-  const { count } = await prisma.taskChat.updateMany({ where: { id: chatId, status: { not: 'RUNNING' } }, data: { status: 'RUNNING' } })
-  if (!count) return
-  const { count: taken } = await prisma.taskMessage.updateMany({ where: { id: next.id, status: 'QUEUED' }, data: { status: 'DONE', access: null } })
-  if (!taken) {
-    // Removed from the queue meanwhile: let go of the chat and look again.
-    await prisma.taskChat.update({ where: { id: chatId }, data: { status: 'IDLE' } })
-    return drainQueue(taskId, chatId)
-  }
-  await beginRun(next.task.userId, taskId, chatId, { id: next.id, content: next.content }, (next.access as AccessMode | null) ?? 'full')
-}
-
-/** Takes a prompt out of the chat's queue before it starts. */
-export const removeQueuedMessage = async (userId: string, taskId: string, messageId: string) => {
-  await findTask(userId, taskId)
-  await prisma.taskMessage.deleteMany({ where: { id: messageId, taskId, status: 'QUEUED' } })
-  return getTask(userId, taskId)
 }
 
 /** Replies stopped before their agent started: their setup carries on, but nothing more is written or run. */
@@ -565,8 +589,8 @@ const getWorkReady = async (userId: string, task: Task, sandbox: Sandbox, phase:
  * The prompt's files, ready for the agent: pictures as pictures, the rest
  * written into the sandbox and named after the prompt's text.
  */
-const promptFiles = async (userId: string, sandboxId: string, promptId: string) => {
-  const files = await prisma.taskAttachment.findMany({ where: { messageId: promptId }, orderBy: { createdAt: 'asc' } })
+const promptFiles = async (userId: string, sandboxId: string, which: Prisma.TaskAttachmentWhereInput, folder: string) => {
+  const files = await prisma.taskAttachment.findMany({ where: which, orderBy: { createdAt: 'asc' } })
   const images: { mime: string; base64: string }[] = []
   const paths: string[] = []
   const taken = new Set<string>()
@@ -578,7 +602,7 @@ const promptFiles = async (userId: string, sandboxId: string, promptId: string) 
     let name = safeName(file.name)
     for (let n = 1; taken.has(name); n++) name = `${n}-${safeName(file.name)}`
     taken.add(name)
-    const path = `${uploadDir(promptId)}/${name}`
+    const path = `${uploadDir(folder)}/${name}`
     await callSandbox(userId, sandboxId, 'fs.write', { path, base64: Buffer.from(file.data).toString('base64') }, { timeoutMs: 60_000 })
     paths.push(path)
   }
@@ -598,7 +622,7 @@ const missedPrompts = async (chatId: string, before: string) => {
     select: { createdAt: true },
   })
   const messages = await prisma.taskMessage.findMany({
-    where: { chatId, status: { not: 'QUEUED' }, ...(reached && { createdAt: { gt: reached.createdAt } }) },
+    where: { chatId, ...(reached && { createdAt: { gt: reached.createdAt } }) },
     orderBy: { createdAt: 'asc' },
     select: { id: true, role: true, status: true, content: true },
   })
@@ -751,7 +775,7 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
       agentCredentialId,
       sessionId: chat.agentSessionId,
       // Their files are written into the sandbox while the agent is readied.
-      message: Promise.all([...missed, promptMessage].map((sent) => promptFiles(userId, sandbox.id, sent.id))).then((parts) => {
+      message: Promise.all([...missed, promptMessage].map((sent) => promptFiles(userId, sandbox.id, { messageId: sent.id }, sent.id))).then((parts) => {
         const paths = parts.flatMap((part) => part.paths)
         return {
           prompt: paths.length ? `${asked}\n\nAttached files:\n${paths.map((path) => `- ${path}`).join('\n')}` : asked,
@@ -834,11 +858,12 @@ const endRun = (
       }),
       prisma.taskChat.update({ where: { id: chatId }, data: { status: outcome.status === 'DONE' ? 'IDLE' : 'FAILED' } }),
     ])
-    // Anyone still waiting for the reply's run to start: it won't now.
-    .finally(() => closeAwaiting(chatId))
+    // Anyone still waiting for the reply's run to start: it won't now. Nor do messages held for that run.
+    .finally(() => {
+      closeAwaiting(chatId)
+      dropHeldSteers(messageId)
+    })
     .then(() => settleTask(taskId, outcome.status === 'DONE' ? 'IDLE' : 'FAILED'))
-    // The next queued prompt, if any.
-    .then(() => drainQueue(taskId, chatId))
     // The task or chat may have been deleted meanwhile.
     .catch(() => {})
 
@@ -860,9 +885,6 @@ export const recoverInterruptedRuns = async () => {
   const resumedChats = resumable.map((message) => message.chatId)
   await prisma.taskChat.updateMany({ where: { status: 'RUNNING', id: { notIn: resumedChats } }, data: { status: 'FAILED' } })
   await prisma.task.updateMany({ where: { status: 'RUNNING', chats: { none: { status: 'RUNNING' } } }, data: { status: 'FAILED' } })
-  // Queued prompts of chats that aren't running carry on.
-  const queued = await prisma.taskMessage.findMany({ where: { status: 'QUEUED' }, distinct: ['chatId'], select: { taskId: true, chatId: true } })
-  for (const item of queued) void drainQueue(item.taskId, item.chatId)
   for (const message of resumable) {
     const startedAt = message.createdAt.getTime()
     void resumeAgentRun({

@@ -53,6 +53,8 @@ export const qwenDriver = queryDriver({
   // Not yolo for full access: its SDK never calls canUseTool there, and its questions to the user come through it.
   modes: { full: 'default', confirm: 'default', plan: 'plan' },
   questionTool: 'ask_user_question',
+  // Its SDK neither takes a message mid-turn nor says which messages a result took in.
+  steers: false,
   shellTools: new Set(['run_shell_command']),
   editTools: EDIT_TOOLS,
   stepOf,

@@ -21,7 +21,6 @@ import {
   getTask,
   listTasks,
   sendMessage,
-  removeQueuedMessage,
   stopChat,
   toTaskDto,
   toTaskSummary,
@@ -109,7 +108,7 @@ tasksRouter.get('/:id/attachments/:attachmentId', async (req, res) => {
 
 tasksRouter.post('/:id/messages', async (req, res) => {
   const { id } = idParam.parse(req.params)
-  // Without chatId, to the task's first chat.
+  // Without chatId, to the task's first chat. While that chat runs, the message steers its run.
   const body = z
     .object({
       prompt,
@@ -121,9 +120,13 @@ tasksRouter.post('/:id/messages', async (req, res) => {
       agentCredentialId: z.string().min(1).max(64).optional(),
       attachments: attachments.optional(),
       reuseAttachments: z.array(z.string().min(1).max(64)).max(10).optional(),
+      /** For a message that steers a running chat: how the app finds it in the run. */
+      steerId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/).optional(),
     })
     .parse(req.body)
-  res.status(201).json({ data: toTaskDto(await sendMessage(req.user!.id, id, body)) })
+  const { task, steered } = await sendMessage(req.user!.id, id, body)
+  // steered: it went to the chat's running agent (it shows in that run), not as a new prompt.
+  res.status(201).json({ data: toTaskDto(task), steered })
 })
 
 /** Stops the chat's agent. */
@@ -359,12 +362,6 @@ tasksRouter.post('/:id/git/discard', async (req, res) => {
   const { id } = idParam.parse(req.params)
   const body = z.object({ repo: repoName, paths: gitPaths }).parse(req.body)
   res.json({ data: await discardFiles(req.user!.id, id, body) })
-})
-
-/** Takes a queued prompt out of line before it starts. */
-tasksRouter.delete('/:id/messages/:messageId', async (req, res) => {
-  const { id, messageId } = z.object({ id: z.string().min(1).max(64), messageId: z.string().min(1).max(64) }).parse(req.params)
-  res.json({ data: toTaskDto(await removeQueuedMessage(req.user!.id, id, messageId)) })
 })
 
 tasksRouter.delete('/:id', async (req, res) => {

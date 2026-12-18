@@ -38,7 +38,7 @@ export default function Composer({
   placeholder: string
   disabled?: boolean
   pending?: boolean
-  /** Given while the agent works: the send button is Stop while the box is empty (typed text is sent, to the queue). */
+  /** Given while the agent works: the send button is Stop while the box is empty (typed text is sent, to steer it). */
   onStop?: () => void
   stopping?: boolean
   footer?: React.ReactNode

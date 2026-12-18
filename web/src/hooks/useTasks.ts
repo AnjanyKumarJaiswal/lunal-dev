@@ -29,8 +29,7 @@ export interface TaskMessage {
   /** The chat (tab) it belongs to. */
   chatId: string
   role: 'USER' | 'AGENT'
-  /** QUEUED: a prompt sent while the chat was running, waiting for the run before it to end. */
-  status: 'RUNNING' | 'DONE' | 'FAILED' | 'QUEUED'
+  status: 'RUNNING' | 'DONE' | 'FAILED'
   content: string
   /** What a running reply is doing right now. */
   phase: string | null
@@ -153,9 +152,7 @@ export const useRefreshTask = (taskId: string) => {
         queryClient.setQueryData<Task>(taskKey(taskId), (task) => {
           const reply = task?.messages.find((m) => m.id === finished.messageId)
           if (!task || !reply || reply.status !== 'RUNNING') return task
-          // A prompt waiting in line starts next: the chat stays running for it.
-          const queued = task.messages.some((m) => m.chatId === reply.chatId && m.status === 'QUEUED')
-          const chats = task.chats.map((c) => (c.id === reply.chatId && !queued ? { ...c, status: (failed ? 'FAILED' : 'IDLE') as TaskStatus } : c))
+          const chats = task.chats.map((c) => (c.id === reply.chatId ? { ...c, status: (failed ? 'FAILED' : 'IDLE') as TaskStatus } : c))
           return {
             ...task,
             status: chats.some((c) => c.status === 'RUNNING') ? 'RUNNING' : task.status === 'RUNNING' ? (failed ? 'FAILED' : 'IDLE') : task.status,
@@ -347,11 +344,15 @@ export const useSendMessage = (taskId: string) => {
       reuseAttachments?: string[]
       /** Shown on the prompt until the server's copy arrives; not sent. */
       attachmentInfo?: AttachmentInfo[]
+      /** For a message to a running chat: picked here, so its step in the run can be found. */
+      steerId?: string
     }) => {
       const { attachmentInfo: _shown, ...body } = input
       // Sent in a tab the server is still making: it goes once the tab is there.
       if (input.chatId) await opening.get(input.chatId)
-      return (await api.post(`/tasks/${taskId}/messages`, body, SLOW)).data.data as Task
+      const sent = (await api.post(`/tasks/${taskId}/messages`, body, SLOW)).data as { data: Task; steered?: boolean }
+      // steered: it went to the running agent, and shows in its run (else it started a run of its own).
+      return { task: sent.data, steered: sent.steered === true }
     },
     // The prompt and a reply show at once ("Thinking" in a chat the agent already has, else
     // "Starting"); the server's copies replace them.
@@ -362,13 +363,8 @@ export const useSendMessage = (taskId: string) => {
         if (!task) return task
         const chatId = input.chatId ?? task.chats[0]?.id ?? ''
         const message = { chatId, output: null, steps: null, run: null, error: null, durationMs: null, createdAt: now }
-        // The chat is still running: the prompt waits in line.
-        if (task.chats.find((c) => c.id === chatId)?.status === 'RUNNING') {
-          return {
-            ...task,
-            messages: [...task.messages, { ...message, id: `pending-prompt-${now}`, role: 'USER', status: 'QUEUED', content: input.prompt, phase: null, attachments: input.attachmentInfo }],
-          }
-        }
+        // The chat is still running: the message steers its run, where it shows (the page shows it meanwhile).
+        if (task.chats.find((c) => c.id === chatId)?.status === 'RUNNING') return task
         const followUp = task.messages.some((m) => m.chatId === chatId && m.role === 'AGENT' && m.run !== null)
         return {
           ...task,
@@ -387,7 +383,7 @@ export const useSendMessage = (taskId: string) => {
       return saved
     },
     onError: (_error, _input, saved) => restore(queryClient, taskId, saved),
-    onSuccess: store,
+    onSuccess: (sent) => store(sent.task),
   })
 }
 
@@ -550,23 +546,6 @@ export const useStopRun = (taskId: string) => {
       return saved
     },
     onError: (_error, _chatId, saved) => restore(queryClient, taskId, saved),
-    onSuccess: store,
-  })
-}
-
-/** Takes a queued prompt out of line; it goes at once. */
-export const useRemoveQueuedMessage = (taskId: string) => {
-  const queryClient = useQueryClient()
-  const store = useStoreTask()
-  return useMutation({
-    mutationKey: taskMutationKey(taskId),
-    mutationFn: async (messageId: string) => (await api.delete(`/tasks/${taskId}/messages/${messageId}`)).data.data as Task,
-    onMutate: async (messageId) => {
-      const saved = await snapshot(queryClient, taskId)
-      queryClient.setQueryData<Task>(taskKey(taskId), (task) => (task ? { ...task, messages: task.messages.filter((m) => m.id !== messageId) } : task))
-      return saved
-    },
-    onError: (_error, _messageId, saved) => restore(queryClient, taskId, saved),
     onSuccess: store,
   })
 }

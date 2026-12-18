@@ -207,6 +207,16 @@ export const cursorDriver: DriverFactory = (setup) => {
       await readModels().catch(() => {})
       return outcome
     },
+    async steer(parts) {
+      const current = run
+      if (!current?.steer || stopping) return false
+      try {
+        // Cursor says whether the turn took it in; anything else goes as the next turn.
+        return (await current.steer(promptText(parts))) === 'complete_delivered'
+      } catch {
+        return false
+      }
+    },
     stop() {
       stopping = true
       void run?.cancel().catch(() => {})

@@ -29,6 +29,13 @@ export interface RunOutcome {
 export interface Driver {
   /** Runs one prompt to its end. Never throws: failures come back as the outcome. */
   run(request: RunRequest): Promise<RunOutcome>
+  /**
+   * Gives the turn that's running more from the user, for the agent to take in
+   * at its next step. True once the agent has it; false when it can't take it
+   * now (no turn running, or the agent can't steer): the manager sends it as
+   * the run's next turn instead. Never throws.
+   */
+  steer?(parts: PromptPart[]): Promise<boolean>
   /** Stops the current run as soon as the agent can. */
   stop(): void
   /** Answers a request the current run made. */
@@ -71,6 +78,11 @@ export class Requests {
   private waiting = new Map<string, { resolve: (reply: RequestReply | null) => void }>()
 
   constructor(private emit: () => Emit) {}
+
+  /** Whether the run is waiting on the user. */
+  get open() {
+    return this.waiting.size > 0
+  }
 
   ask(request: UserRequest): Promise<RequestReply | null> {
     return new Promise((resolve) => {

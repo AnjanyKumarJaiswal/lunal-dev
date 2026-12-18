@@ -1,4 +1,4 @@
-import type { AccessMode, AgentCommand, AgentModel, FileChange, RequestReply, StepBody, StepKind, TodoItem } from '@lunal/shared'
+import type { AccessMode, AgentCommand, AgentModel, FileChange, PromptPart, RequestReply, StepBody, StepKind, TodoItem } from '@lunal/shared'
 import { historyPreamble, reason, Requests, type Driver, type DriverFactory, type Emit, type RunOutcome, type RunRequest } from './driver.ts'
 import { LineRpc, RpcError, spawnAgent } from './line-rpc.ts'
 
@@ -8,6 +8,10 @@ import { LineRpc, RpcError, spawnAgent } from './line-rpc.ts'
  * conversation is one ACP session; each run is a session/prompt. We don't
  * offer the agent our file system or terminals: it uses its own, in the
  * sandbox.
+ *
+ * ACP itself can't add to a prompt turn while it runs. Agents that advertise
+ * the `_session/steering` extension (initialize's `_meta.steering.supported`)
+ * take steers through it; the rest get them as the run's next turn.
  */
 
 type Json = Record<string, unknown>
@@ -104,6 +108,8 @@ export const acpDriver =
     let currentMode: string | null = null
     let canLoad = false
     let takesImages = false
+    /** It takes `_session/steering`. */
+    let steers = false
     let authMethods: { id: string; type?: string }[] = []
     let loading = false
 
@@ -248,6 +254,7 @@ export const acpDriver =
         const capabilities = (init.agentCapabilities ?? {}) as Json
         canLoad = capabilities.loadSession === true
         takesImages = ((capabilities.promptCapabilities ?? {}) as Json).image === true
+        steers = (((init._meta ?? {}) as Json).steering as Json | undefined)?.supported === true
         authMethods = (Array.isArray(init.authMethods) ? init.authMethods : []) as { id: string; type?: string }[]
       })()
     }
@@ -342,6 +349,18 @@ export const acpDriver =
       )
     }
 
+    /** A prompt's parts as ACP content blocks (pictures only for an agent that takes them). */
+    const blocksOf = (parts: PromptPart[]) =>
+      parts.flatMap((part): Json[] =>
+        part.kind === 'text'
+          ? [{ type: 'text', text: part.text }]
+          : part.kind === 'file'
+            ? [{ type: 'text', text: `@${part.path}` }]
+            : takesImages
+              ? [{ type: 'image', mimeType: part.mime, data: part.base64 }]
+              : [],
+      )
+
     const driver: Driver = {
       async run(request: RunRequest) {
         emit = request.emit
@@ -360,15 +379,7 @@ export const acpDriver =
           if (request.model) await setModel(request.model)
           const preamble: Json[] = lostHistory ? [{ type: 'text', text: historyPreamble(lostHistory) }] : []
           lostHistory = null
-          const prompt = preamble.concat(request.parts.flatMap((part): Json[] =>
-            part.kind === 'text'
-              ? [{ type: 'text', text: part.text }]
-              : part.kind === 'file'
-                ? [{ type: 'text', text: `@${part.path}` }]
-                : takesImages
-                  ? [{ type: 'image', mimeType: part.mime, data: part.base64 }]
-                  : [],
-          ))
+          const prompt = preamble.concat(blocksOf(request.parts))
           const stopped = new Promise<RunOutcome>((resolve) => {
             finish = resolve
           })
@@ -387,6 +398,16 @@ export const acpDriver =
         } finally {
           finish = null
           requests.drop()
+        }
+      },
+      async steer(parts) {
+        if (!steers || !rpc || !sessionId || !finish) return false
+        try {
+          // With "promptRequired", a steer that finds no turn running is left to us (the next turn) instead of starting one.
+          const answer = await rpc.request<Json>('_session/steering', { sessionId, prompt: blocksOf(parts), _meta: { steering: { idleBehavior: 'promptRequired' } } })
+          return answer?.outcome === 'injected' || answer?.outcome === 'startedNewTurn'
+        } catch {
+          return false
         }
       },
       stop() {

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentSession, AgentSessionEvent, ExtensionFactory, ModelRegistry } from '@mariozechner/pi-coding-agent'
-import type { AccessMode, AgentCommand, AgentModel, StepBody, StepKind } from '@lunal/shared'
+import type { AccessMode, AgentCommand, AgentModel, PromptPart, StepBody, StepKind } from '@lunal/shared'
 import { promptText, reason, Requests, type Driver, type DriverFactory, type Emit, type RunOutcome } from './driver.ts'
 
 /*
@@ -243,6 +243,8 @@ export const piDriver: DriverFactory = (setup) => {
     return found
   }
 
+  const imagesOf = (parts: PromptPart[]) => parts.flatMap((part) => (part.kind === 'image' ? [{ type: 'image' as const, data: part.base64, mimeType: part.mime }] : []))
+
   const driver: Driver = {
     async run(request) {
       emit = request.emit
@@ -262,7 +264,7 @@ export const piDriver: DriverFactory = (setup) => {
         }
         if (request.effort && EFFORTS.has(request.effort)) current.setThinkingLevel(request.effort as Parameters<AgentSession['setThinkingLevel']>[0])
         if (!current.model) throw new Error('No model is available: check the provider key.')
-        const images = request.parts.flatMap((part) => (part.kind === 'image' ? [{ type: 'image' as const, data: part.base64, mimeType: part.mime }] : []))
+        const images = imagesOf(request.parts)
         await current.prompt(promptText(request.parts), images.length ? { images } : {})
         outcome = stopping ? { result: 'stopped' } : failure ? { result: 'failed', error: `Pi: ${failure}` } : { result: 'done' }
       } catch (error) {
@@ -274,6 +276,18 @@ export const piDriver: DriverFactory = (setup) => {
       readModels()
       readCommands()
       return outcome
+    },
+    async steer(parts) {
+      const current = session
+      // Taken in after the tool calls running now, before the model's next call; the prompt goes on until it has.
+      if (!current?.isStreaming || stopping) return false
+      try {
+        const images = imagesOf(parts)
+        await current.steer(promptText(parts), images.length ? images : undefined)
+        return true
+      } catch {
+        return false
+      }
     },
     stop() {
       stopping = true

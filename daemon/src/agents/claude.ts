@@ -61,6 +61,7 @@ export const claudeDriver = queryDriver({
   // Claude Code refuses to skip them as root, so there it's the default mode, with canUseTool allowing everything.
   modes: { full: isRoot ? 'default' : 'bypassPermissions', confirm: 'default', plan: 'plan' },
   questionTool: 'AskUserQuestion',
+  steers: true,
   shellTools: new Set(['Bash']),
   editTools: EDIT_TOOLS,
   stepOf,

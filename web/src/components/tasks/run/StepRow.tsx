@@ -5,7 +5,7 @@ import { cx } from '@/components/ui/cx'
 import Spinner from '@/components/ui/Spinner'
 import { duration } from '@/lib/time'
 
-type WorkStep = Exclude<Step, { kind: 'reply' | 'thought' | 'todo' }>
+type WorkStep = Exclude<Step, { kind: 'reply' | 'thought' | 'todo' | 'steer' }>
 
 const base = (path: string) => path.split('/').filter(Boolean).at(-1) ?? path
 

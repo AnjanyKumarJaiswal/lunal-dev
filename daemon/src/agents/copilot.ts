@@ -311,6 +311,17 @@ export const copilotDriver: DriverFactory = (setup) => {
       await readModels()
       return result
     },
+    async steer(parts) {
+      if (!session || !finish || stopping) return false
+      const files = parts.flatMap((part) => (part.kind === 'file' ? [{ type: 'file' as const, path: part.path }] : []))
+      try {
+        // "immediate" goes into the turn that's running instead of waiting for it to end.
+        await session.send({ prompt: promptText(parts.filter((part) => part.kind === 'text')), ...(files.length ? { attachments: files } : {}), mode: 'immediate' })
+        return true
+      } catch {
+        return false
+      }
+    },
     stop() {
       stopping = true
       requests.drop()

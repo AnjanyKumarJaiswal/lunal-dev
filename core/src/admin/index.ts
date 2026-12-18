@@ -287,7 +287,7 @@ adminRoutes.get('/runs', async (req, res) => {
   const limit = limitOf(req.query.limit)
   const where: Prisma.TaskMessageWhereInput = {
     role: 'AGENT',
-    ...(status === 'failed' ? { status: 'FAILED' } : status === 'running' ? { status: { in: ['RUNNING', 'QUEUED'] } } : status === 'done' ? { status: 'DONE' } : {}),
+    ...(status === 'failed' ? { status: 'FAILED' } : status === 'running' ? { status: 'RUNNING' } : status === 'done' ? { status: 'DONE' } : {}),
   }
   const [rows, total] = await Promise.all([
     prisma.taskMessage.findMany({

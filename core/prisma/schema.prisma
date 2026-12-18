@@ -273,8 +273,6 @@ enum MessageStatus {
   RUNNING
   DONE
   FAILED
-  /// A prompt sent while the chat was still running: it starts when the run before it ends.
-  QUEUED
 }
 
 /// One conversation with the agent in a task (a tab). A task's chats share its
@@ -323,9 +321,8 @@ model TaskMessage {
   run         Json?
   error       String?
   durationMs  Int?
-  /// The access mode a queued prompt runs with (full, edit, ask…). QUEUED only.
-  access      String?
-  /// Files sent with a prompt (pictures, documents). USER messages only.
+  /// Files sent with a prompt (pictures, documents): a USER message's, or on an
+  /// AGENT message, those sent to steer its run (named by its steer steps).
   attachments TaskAttachment[]
   createdAt   DateTime         @default(now())
 

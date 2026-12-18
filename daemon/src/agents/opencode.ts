@@ -1,7 +1,7 @@
 import type { Subprocess } from 'bun'
 import { createOpencodeClient, type OpencodeClient } from '@opencode-ai/sdk/v2/client'
-import type { AccessMode, AgentCommand, AgentModel, RequestReply, StepBody, StepKind, TodoItem } from '@lunal/shared'
-import { reason, Requests, StderrTail, type Driver, type DriverFactory, type Emit, type RunOutcome, type RunRequest } from './driver.ts'
+import type { AccessMode, AgentCommand, AgentModel, PromptPart, RequestReply, StepBody, StepKind, TodoItem } from '@lunal/shared'
+import { promptText, reason, Requests, StderrTail, type Driver, type DriverFactory, type Emit, type RunOutcome, type RunRequest } from './driver.ts'
 
 /*
  * OpenCode, through its SDK's client to its own server: `opencode serve` on
@@ -412,6 +412,21 @@ export const opencodeDriver: DriverFactory = (setup) => {
       requests.drop()
       await readModels()
       return result
+    },
+    async steer(parts: PromptPart[]) {
+      if (!running || stopping || !client || !sessionId) return false
+      const files = parts.flatMap((part) => (part.kind === 'image' ? [{ uri: `data:${part.mime};base64,${part.base64}`, name: 'image' }] : []))
+      try {
+        // Into the agent loop that's running, at its next step (its newer session API).
+        await client.v2.session.prompt({
+          sessionID: sessionId,
+          prompt: { text: promptText(parts.filter((part) => part.kind !== 'image')), ...(files.length ? { files } : {}) },
+          delivery: 'steer',
+        })
+        return true
+      } catch {
+        return false
+      }
     },
     stop() {
       stopping = true

@@ -31,14 +31,13 @@ import RequestCard from '@/components/tasks/run/RequestCard'
 import { preloadFileIcons } from '@/lib/fileIcons'
 import UsageButton from '@/components/agents/UsageButton'
 import Skeleton from '@/components/ui/Skeleton'
-import RunView from '@/components/tasks/run/RunView'
+import RunView, { SteerBubble } from '@/components/tasks/run/RunView'
 import type { RunState } from '@lunal/shared'
 import BrowserView from '@/components/tasks/BrowserView'
 import ChatTabs from '@/components/tasks/ChatTabs'
 import { OpenInBrowserContext } from '@/components/tasks/openInBrowser'
 import Composer from '@/components/tasks/Composer'
 import { SentAttachments, useAttachments, type AttachmentInfo, type AttachmentPayload } from '@/components/tasks/Attachments'
-import QueuedMessages from '@/components/tasks/QueuedMessages'
 import EditorArea from '@/components/tasks/EditorArea'
 import { Favicon, FileTabs, HeaderTab, TabStrip } from '@/components/tasks/WorkTabs'
 import type { EditorTabs } from '@/hooks/useEditorTabs'
@@ -59,7 +58,6 @@ import {
   useRefreshTask,
   useReplyToAgent,
   useSendMessage,
-  useRemoveQueuedMessage,
   useStopRun,
   useTask,
   taskFilesKey,
@@ -258,9 +256,18 @@ function TaskView({ task }: { task: Task }) {
   /** A tab the server hasn't made yet: it takes no messages and can't close. */
   const unsaved = (id: string | undefined) => isPendingChat(id) || (!!id && newChats.includes(id))
   const messages = task.messages.filter((m) => m.chatId === chat?.id)
-  /** Prompts sent while the agent worked, waiting their turn: shown above the composer, not in the conversation. */
-  const queued = messages.filter((m) => m.status === 'QUEUED')
-  const removeQueued = useRemoveQueuedMessage(task.id)
+  /**
+   * Messages sent to steer a running chat, by chat: shown at the end of the conversation at once,
+   * until the run shows them where the agent took them in.
+   */
+  const [steering, setSteering] = useState<Record<string, PendingSteer[]>>({})
+  /** The steers each chat's runs show, by step id. */
+  const steersInRuns = (chatId: string, extra?: RunState | null) =>
+    new Set(
+      [...task.messages.filter((m) => m.chatId === chatId).map((m) => m.run), extra].flatMap((run) =>
+        (run?.steps ?? []).flatMap((step) => (step.kind === 'steer' ? [step.id] : [])),
+      ),
+    )
   /** Each chat keeps its own unsent draft. */
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const prompt = (chat && drafts[chat.id]) ?? ''
@@ -306,6 +313,23 @@ function TaskView({ task }: { task: Task }) {
   const live = useLiveRun(task.id, chat?.id, running && lastReply?.status === 'RUNNING' && !lastReply.id.startsWith('pending-'), refreshTask)
   const activeRun = live?.run ?? (lastReply?.status === 'RUNNING' ? lastReply.run : null)
   const waiting = activeRun?.status === 'running' ? activeRun.waiting : []
+  const shownSteers = chat ? steersInRuns(chat.id, live?.run) : new Set<string>()
+  const pendingSteers = (chat && steering[chat.id]?.filter((item) => !shownSteers.has(`steer-${item.id}`))) || []
+  // A chat that stopped with steers its runs never showed (its agent never started, or it was stopped first):
+  // they didn't reach the agent, so their text goes back in the box.
+  useEffect(() => {
+    for (const [chatId, items] of Object.entries(steering)) {
+      if (!items.length || task.chats.find((c) => c.id === chatId)?.status === 'RUNNING') continue
+      const shown = steersInRuns(chatId)
+      const lost = items.filter((item) => item.sent && !shown.has(`steer-${item.id}`))
+      setSteering((all) => ({ ...all, [chatId]: (all[chatId] ?? []).filter((item) => !item.sent) }))
+      if (!lost.length) continue
+      const text = lost.map((item) => item.text).join('\n\n')
+      setDrafts((all) => ({ ...all, [chatId]: all[chatId]?.trim() ? `${all[chatId]}\n\n${text}` : text }))
+      toast.info(lost.length === 1 ? 'Your message didn’t reach the agent' : 'Your messages didn’t reach the agent', { description: 'It’s back in the box, to send again.' })
+    }
+    // Only when a chat's status changes: what's in the runs is read then.
+  }, [task.chats])
 
   const selectChat = (id: string) => {
     setChatId(id)
@@ -398,9 +422,22 @@ function TaskView({ task }: { task: Task }) {
     const target = chat?.id
     const files = await attachments.take()
     setPrompt('')
+    // While the agent works, the message steers it: shown at once, until its run shows it.
+    const steerId = running && target ? crypto.randomUUID() : undefined
+    const settle = (keep: boolean) =>
+      target &&
+      steerId &&
+      setSteering((all) => ({
+        ...all,
+        [target]: (all[target] ?? []).flatMap((item) => (item.id !== steerId ? [item] : keep ? [{ ...item, sent: true }] : [])),
+      }))
+    if (target && steerId) setSteering((all) => ({ ...all, [target]: [...(all[target] ?? []), { id: steerId, text, files: files.info }] }))
     try {
-      await sendPrompt(text, { attachments: files.payload.length ? files.payload : undefined, attachmentInfo: files.info })
+      const sent = await sendPrompt(text, { attachments: files.payload.length ? files.payload : undefined, attachmentInfo: files.info, steerId })
+      // It started a run of its own instead (the agent had just finished): the conversation has it.
+      settle(sent.steered)
     } catch (error) {
+      settle(false)
       if (target) setDrafts((all) => ({ ...all, [target]: text }))
       files.restore()
       toast.error("Couldn't send", { description: apiErrorMessage(error) })
@@ -409,13 +446,13 @@ function TaskView({ task }: { task: Task }) {
 
   const sendPrompt = async (
     text: string,
-    files: { attachments?: AttachmentPayload[]; reuseAttachments?: string[]; attachmentInfo?: AttachmentInfo[] },
+    files: { attachments?: AttachmentPayload[]; reuseAttachments?: string[]; attachmentInfo?: AttachmentInfo[]; steerId?: string },
   ) => {
     nearBottom.current = true
     // An effort the model doesn't take (picked for another model) becomes the model's own default.
     const { efforts, defaultEffort } = effortChoices(agentInfo, model)
     const sentEffort = !effort || efforts.includes(effort) ? effort : defaultEffort
-    await send.mutateAsync({ prompt: text, model, effort: sentEffort, chatId: chat?.id, access, agentCredentialId: pick.harness, ...files })
+    return send.mutateAsync({ prompt: text, model, effort: sentEffort, chatId: chat?.id, access, agentCredentialId: pick.harness, ...files })
   }
 
   return (
@@ -483,12 +520,19 @@ function TaskView({ task }: { task: Task }) {
               className="min-h-0 flex-1 overflow-y-auto"
             >
               <ol ref={listRef} className="chat-log mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 pt-8 pb-10">
-                {messages.filter((message) => message.status !== 'QUEUED').map((message) =>
+                {messages.map((message) =>
                   message.role === 'USER' ? (
                     <UserMessage key={message.id} taskId={task.id} message={message} />
                   ) : (
-                    <AgentMessage key={message.id} message={message} live={live?.messageId === message.id ? live.run : null} />
+                    <AgentMessage key={message.id} taskId={task.id} message={message} live={live?.messageId === message.id ? live.run : null} />
                   ),
+                )}
+                {pendingSteers.length > 0 && (
+                  <li className="-mt-6 flex animate-fade-up flex-col gap-3">
+                    {pendingSteers.map((item) => (
+                      <SteerBubble key={item.id} taskId={task.id} text={item.text} files={item.files} note={item.sent ? 'Goes to the agent once it starts' : 'Sending…'} />
+                    ))}
+                  </li>
                 )}
               </ol>
             </div>
@@ -539,12 +583,6 @@ function TaskView({ task }: { task: Task }) {
                       }
                     />
                   )}
-                  <QueuedMessages
-                    messages={queued}
-                    onRemove={(id) =>
-                      removeQueued.mutate(id, { onError: (error) => toast.error("Couldn't remove it", { description: apiErrorMessage(error) }) })
-                    }
-                  />
                   <Composer
                     value={prompt}
                     onChange={setPrompt}
@@ -552,9 +590,9 @@ function TaskView({ task }: { task: Task }) {
                     pending={send.isPending}
                     onStop={running ? stopRun : undefined}
                     stopping={stop.isPending}
-                    // A tab still being made can't take messages yet. While the agent works, what's sent waits its turn.
+                    // A tab still being made can't take messages yet. While the agent works, what's sent steers it.
                     disabled={isPendingChat(chat?.id)}
-                    placeholder={running ? 'The agent is working. Queue a message…' : 'Ask for a follow-up…'}
+                    placeholder={running ? 'The agent is working. Send a message to steer it…' : 'Ask for a follow-up…'}
                     commands={commandsOf(harness)}
                     loadFiles={loadFiles}
                     attachments={attachments}
@@ -810,6 +848,14 @@ function TaskHeader({
   )
 }
 
+/** A message sent to steer a running chat, until its run shows it. `sent` once the server has it. */
+interface PendingSteer {
+  id: string
+  text: string
+  files: AttachmentInfo[]
+  sent?: boolean
+}
+
 /** A pasted log or stack trace this long folds, so it doesn't take over the chat. */
 const LONG_MESSAGE_LINES = 12
 const LONG_MESSAGE_CHARS = 1200
@@ -875,7 +921,7 @@ const settled = (run: RunState, message: TaskMessage): RunState =>
     ? run
     : { ...run, status: message.status === 'FAILED' ? 'failed' : 'done', endedAt: run.startedAt + (message.durationMs ?? 0), waiting: [] }
 
-function AgentMessage({ message, live }: { message: TaskMessage; live: RunState | null }) {
+function AgentMessage({ taskId, message, live }: { taskId: string; message: TaskMessage; live: RunState | null }) {
   const [showOutput, setShowOutput] = useState(false)
   const [showSteps, setShowSteps] = useState(false)
 
@@ -883,7 +929,7 @@ function AgentMessage({ message, live }: { message: TaskMessage; live: RunState 
   if (run) {
     return (
       <li aria-live={run.status === 'running' ? 'polite' : undefined}>
-        <RunView run={settled(run, message)} error={message.error} since={new Date(message.createdAt).getTime()} />
+        <RunView taskId={taskId} run={settled(run, message)} error={message.error} since={new Date(message.createdAt).getTime()} />
       </li>
     )
   }

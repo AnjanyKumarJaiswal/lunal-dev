@@ -159,6 +159,11 @@ export interface DaemonMethods {
   'agent.replay': { params: { runId: string; after: number }; result: { events: AgentEventEnvelope[]; ended: boolean } }
   /** Ends a conversation's agent process (the chat was closed). */
   'agent.close': { params: { chatId: string }; result: null }
+  /**
+   * Gives the conversation's current run more from the user (see AgentInput
+   * 'steer'). Not taken when that run is over or ending: core starts a new one then.
+   */
+  'agent.steer': { params: { chatId: string; input: Extract<AgentInput, { type: 'steer' }> }; result: { taken: boolean } }
 }
 
 /** The agents the daemon has a driver for. */
@@ -243,7 +248,7 @@ export interface DaemonNotifications {
   'ws.send': { id: string; data: string; binary: boolean }
   'ws.close': { id: string; code?: number; reason?: string }
   /** Stop, or a reply to something the agent asked, for a conversation's current run. */
-  'agent.input': { chatId: string; input: Exclude<AgentInput, { type: 'prompt' }> }
+  'agent.input': { chatId: string; input: Exclude<AgentInput, { type: 'prompt' | 'steer' }> }
 }
 
 export type DaemonNotification = keyof DaemonNotifications
