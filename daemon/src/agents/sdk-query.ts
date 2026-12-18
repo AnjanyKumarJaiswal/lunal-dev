@@ -1,4 +1,4 @@
-import { claudePlanLimits, type AccessMode, type AgentCommand, type AgentLimits, type AgentModel, type PromptPart, type RequestReply, type StepBody, type StepKind } from '@lunal/shared'
+import { claudePlanLimits, withFullName, type AccessMode, type AgentCommand, type AgentLimits, type AgentModel, type PromptPart, type RequestReply, type StepBody, type StepKind } from '@lunal/shared'
 import { reason, Requests, StderrTail, type Driver, type DriverFactory, type Emit, type RunOutcome, type RunRequest } from './driver.ts'
 
 /*
@@ -428,20 +428,6 @@ export const queryDriver = (agent: QueryAgent): DriverFactory => (setup) => {
     if (listed) sendCommands(listed)
   }
 
-  /**
-   * Claude Code names its models by family ("Opus") and puts the full name
-   * first in the description ("Opus 5.5 · For complex work…"): the full name
-   * is the label, the rest the description. Its default says which it is:
-   * "Default (Sonnet 5.5)".
-   */
-  const fullName = (name: string, description: string | undefined) => {
-    const [first, ...rest] = (description ?? '').split(' · ')
-    const full = first?.trim()
-    if (!full || full.length > 40) return { label: name, description: description || undefined }
-    const label = full.toLowerCase().startsWith(name.toLowerCase()) ? full : /^default\b/i.test(name) ? `Default (${full})` : name
-    return { label, description: label === name ? description || undefined : rest.join(' · ') || undefined }
-  }
-
   /** Once per conversation: the models the agent offers, for the model picker. */
   let modelsRead = false
   const readModels = async () => {
@@ -451,9 +437,10 @@ export const queryDriver = (agent: QueryAgent): DriverFactory => (setup) => {
     const listed = await Promise.race([query.supportedModels().catch(() => null), Bun.sleep(5_000).then(() => null)])
     const models: AgentModel[] = (listed ?? []).filter((model) => model.value).map((model) => ({
       id: model.value,
-      ...fullName(model.displayName || model.value, model.description),
+      label: model.displayName || model.value,
+      description: model.description || undefined,
       efforts: model.supportedEffortLevels ?? (model.supportsEffort === false ? [] : undefined),
-    }))
+    })).map(withFullName)
     if (models.length) emit({ type: 'models', models })
   }
 

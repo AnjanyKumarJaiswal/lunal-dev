@@ -1,4 +1,4 @@
-import { mergeLimits, type AgentLimits, type AgentLogin, type AgentModel } from '@lunal/shared'
+import { mergeLimits, withFullName, type AgentLimits, type AgentLogin, type AgentModel } from '@lunal/shared'
 import { withCustomModels } from '../agents/models.js'
 import { z } from 'zod'
 import { getAgent } from '../agents/registry.js'
@@ -139,7 +139,8 @@ export const toCredentialDto = (credential: ProviderCredential) => ({
   lastVerifiedAt: credential.lastVerifiedAt,
   lastError: credential.lastError,
   limits: credential.limits,
-  models: credential.models,
+  // Full names ("Opus 5.5"), also on lists saved before they were named so.
+  models: Array.isArray(credential.models) ? (credential.models as unknown as AgentModel[]).map(withFullName) : credential.models,
   commands: credential.commands,
   createdAt: credential.createdAt,
 })

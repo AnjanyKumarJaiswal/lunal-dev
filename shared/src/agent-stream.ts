@@ -187,6 +187,25 @@ export interface AgentModel {
   custom?: boolean
 }
 
+/**
+ * A model's full name, where the agent names it by family ("Opus") and puts
+ * the full name first in its description ("Opus 5.5 · For complex work…", as
+ * Claude Code does): the full name becomes the label, the rest the
+ * description, and a default says which model it is ("Default (Sonnet 5.5)").
+ * Others are returned as they are.
+ */
+export const withFullName = (model: AgentModel): AgentModel => {
+  const [first, ...rest] = (model.description ?? '').split(' · ')
+  const full = first?.trim()
+  if (!full || full.length > 40 || model.label === full || model.label.startsWith(`Default (${full})`)) return model
+  const label = full.toLowerCase().startsWith(model.label.toLowerCase())
+    ? full
+    : /^default\b/i.test(model.label)
+      ? `Default (${full})`
+      : null
+  return label ? { ...model, label, description: rest.join(' · ') || undefined } : model
+}
+
 /** A slash command an agent offers (its own, a skill, a project's): typed as "/name arguments". */
 export interface AgentCommand {
   /** Without the slash. */
