@@ -60,7 +60,8 @@ export const COMMANDS = {
   'commandPalette.open': { label: 'Open command palette', group: 'General', keys: ['mod+k'], areas: CHAT_AND_APP, hidden: true },
   // ⌘/ as ChatGPT, Claude and Gemini have it (the editor keeps it for comments); ? as GitHub.
   'shortcuts.open': { label: 'Keyboard shortcuts', group: 'General', keys: ['mod+/', 'shift+/'], areas: CHAT_AND_APP },
-  'settings.open': { label: 'Open settings', group: 'General', keys: ['mod+,', 'g s'], areas: EVERYWHERE },
+  // No key: ⌘K finds it. ⌘, is the browser's own settings.
+  'settings.open': { label: 'Open settings', group: 'General', keys: [], areas: EVERYWHERE },
   // ⌘B as Claude, T3 Chat and VS Code have it; ⌘\ as Gemini.
   'sidebar.toggle': { label: 'Toggle sidebar', group: 'General', keys: ['mod+b', 'mod+\\'], areas: NOT_TERMINAL },
 
