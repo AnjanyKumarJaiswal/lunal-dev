@@ -2,6 +2,7 @@ import AppLoader from "@/components/shared/AppLoader"
 import Button from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/Card"
 import { useGetMe } from "@/hooks/useMe"
+import { isOnboardingDismissed } from "@/hooks/useOnboarding"
 import { toast } from "@/lib/toast"
 import { confirmSignIn } from "@/lib/lastSignIn"
 import { useAuth, useClerk } from "@clerk/react"
@@ -76,8 +77,8 @@ export default function ProtectedRoute({
     return null
   }
 
-  // New accounts finish onboarding (a page in the app) before anything else.
-  if (!user.onboardedAt && !skipOnboarding && location.pathname !== "/onboarding") {
+  // New accounts are sent to onboarding (a page in the app) until they finish it or close it.
+  if (!user.onboardedAt && !skipOnboarding && location.pathname !== "/onboarding" && !isOnboardingDismissed(user.id)) {
     return <Navigate to="/onboarding" replace />
   }
 

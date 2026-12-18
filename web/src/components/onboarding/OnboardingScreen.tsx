@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { IconType } from 'react-icons'
 import { FaGithub, FaReddit, FaStar, FaYoutube } from 'react-icons/fa'
 import { FaXTwitter } from 'react-icons/fa6'
@@ -12,12 +12,13 @@ import GithubConnect from '@/components/onboarding/GithubConnect'
 import ConnectorSelect from '@/components/onboarding/ConnectorSelect'
 import { Loading } from '@/components/ui/Spinner'
 import { cx } from '@/components/ui/cx'
-import { IconCheck } from '@/icons'
+import { IconCheck, IconClose } from '@/icons'
+import { IconButton } from '@/components/ui/Button'
 import { useGithubStatus } from '@/hooks/useGithub'
 import { useSaveOnboarding, type MeUser } from '@/hooks/useMe'
 import { useAgentCatalog, useCredentials, useProviderCatalog } from '@/hooks/useProviders'
+import { ONBOARDING_STEPS as STEPS, useOnboardingSteps, type OnboardingStep as StepId } from '@/hooks/useOnboarding'
 import { apiErrorMessage } from '@/lib/apiError'
-import { onboardingProgress } from '@/lib/onboarding'
 import { toast } from '@/lib/toast'
 
 const REPO = 'rinkitadhana/lunal'
@@ -46,9 +47,6 @@ const SOURCE_ICONS: Record<string, { Icon: IconType; className?: string }> = {
   [OTHER]: { Icon: LuEllipsis, className: 'text-fg-muted' },
 }
 
-type StepId = 'heard' | 'github' | 'agent' | 'sandbox' | 'star'
-const STEPS: StepId[] = ['heard', 'github', 'agent', 'sandbox', 'star']
-
 const COPY: Record<StepId, { title: string; subtitle: string }> = {
   heard: { title: 'Where did you hear about Lunal?', subtitle: 'It helps us know what’s working.' },
   github: { title: 'Connect GitHub', subtitle: 'Agents clone your repos and open pull requests. You choose which repos.' },
@@ -66,10 +64,13 @@ const COPY: Record<StepId, { title: string; subtitle: string }> = {
 export default function OnboardingScreen({
   me,
   onFinished,
+  onClose,
 }: {
   me: MeUser
   /** After the last step. */
   onFinished: () => void
+  /** The × or a click outside the card. */
+  onClose: () => void
 }) {
   const location = useLocation()
   const credentials = useCredentials()
@@ -78,20 +79,13 @@ export default function OnboardingScreen({
   const providers = useProviderCatalog()
   const save = useSaveOnboarding()
 
-  const loading = credentials.isLoading || github.isLoading || agents.isLoading || providers.isLoading
-  const progress = onboardingProgress(credentials.data ?? [], github.data)
-  const done: Record<StepId, boolean> = {
-    heard: !!me.heardFrom,
-    // A server without the GitHub App has nothing to connect.
-    github: progress.github || github.data?.configured === false,
-    agent: progress.agent,
-    sandbox: progress.sandbox,
-    star: false,
-  }
+  const steps = useOnboardingSteps(me)
+  const loading = steps.loading || agents.isLoading || providers.isLoading
+  const done = steps.done
 
   // Opens on the first step not done yet; from then on, Back and Continue move it.
   const [step, setStep] = useState<StepId | null>(null)
-  const current = step ?? (loading ? null : (STEPS.find((id) => !done[id]) ?? 'star'))
+  const current = step ?? (loading ? null : steps.next)
   const index = current ? STEPS.indexOf(current) : 0
 
   // Where you heard of us: a choice, or your own words for Other.
@@ -122,13 +116,29 @@ export default function OnboardingScreen({
   const canContinue = current === 'heard' ? !!heardFrom : current ? done[current] || current === 'star' : false
   const copy = current ? COPY[current] : null
 
+  // A press outside the card closes it. A native listener on the backdrop itself, so presses in
+  // dialogs and menus the steps open (portaled to the body) never count as outside.
+  const backdropRef = useRef<HTMLDivElement>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  useEffect(() => {
+    const backdrop = backdropRef.current
+    if (!backdrop) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (!cardRef.current?.contains(event.target as Node)) closeRef.current()
+    }
+    backdrop.addEventListener('pointerdown', onPointerDown)
+    return () => backdrop.removeEventListener('pointerdown', onPointerDown)
+  }, [])
+
   return (
     // Over the new task page (its box and background), filling the app's main panel.
-    <div className="absolute inset-0 z-20 overflow-y-auto bg-black/15 backdrop-blur-[2px] dark:bg-black/30">
+    <div ref={backdropRef} className="absolute inset-0 z-20 overflow-y-auto bg-black/15 backdrop-blur-[2px] dark:bg-black/30">
       <div className="mx-auto flex min-h-full w-full max-w-xl flex-col justify-center px-4 py-12">
-        <div className="rounded-2xl bg-surface shadow-popover">
-          {/* Progress: one segment per step. */}
-          <div className="flex items-center gap-3 px-6 pt-6">
+        <div ref={cardRef} className="rounded-2xl bg-surface shadow-popover">
+          {/* Progress: one segment per step, then the count and the ×. */}
+          <div className="flex items-center gap-3 pt-5 pr-4 pl-6">
             <div className="flex flex-1 gap-1.5" aria-hidden>
               {STEPS.map((id, i) => (
                 <span key={id} className="h-1 flex-1 overflow-hidden rounded-full bg-wash-strong">
@@ -144,6 +154,9 @@ export default function OnboardingScreen({
             <span className="shrink-0 text-[12.5px] text-fg-subtle tabular-nums">
               {index + 1} of {STEPS.length}
             </span>
+            <IconButton label="Close" onClick={onClose} className="-my-1 shrink-0">
+              <IconClose />
+            </IconButton>
           </div>
 
           {/* One height for every step, so the card never changes size; a longer step scrolls inside it. */}

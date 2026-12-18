@@ -25,6 +25,7 @@ import Shortcut from '@/components/ui/Shortcut'
 import { shortAge } from '@/lib/time'
 import { toast } from '@/lib/toast'
 import BetaTag from '@/components/shared/BetaTag'
+import { ONBOARDING_STEP_LABELS, useOnboardingSteps } from '@/hooks/useOnboarding'
 
 /** Sidebar rows: a wash on hover, a raised white row when active. */
 const rowClass = (active: boolean) =>
@@ -144,6 +145,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
         )}
       </div>
 
+      <OnboardingCard onNavigate={onNavigate} />
       <PlanButton />
       <UserRow />
     </div>
@@ -413,6 +415,40 @@ function ArchivedGroup() {
 }
 
 /** Without the Self-host plan: a button above the account row that opens the plan. */
+/** Onboarding not finished: how far along it is, and a way back into it. Hidden while it's open. */
+function OnboardingCard({ onNavigate }: { onNavigate?: () => void }) {
+  const { data: me } = useGetMe()
+  const location = useLocation()
+  const steps = useOnboardingSteps(me)
+  if (!me || me.onboardedAt || steps.loading || location.pathname === '/onboarding') return null
+  const left = steps.total - steps.count
+  return (
+    <Link
+      to="/onboarding"
+      onClick={onNavigate}
+      className="mx-2 mb-1.5 block rounded-[10px] bg-surface p-3 shadow-card transition-shadow hover:shadow-card-hover"
+    >
+      <span className="flex items-center justify-between gap-2">
+        <span className="text-[13px] font-medium">Finish onboarding</span>
+        <span className="text-[12px] text-fg-subtle tabular-nums">
+          {steps.count} of {steps.total}
+        </span>
+      </span>
+      <span className="mt-2 flex gap-1" aria-hidden>
+        {Array.from({ length: steps.total }, (_, i) => (
+          <span key={i} className={cx('h-1 flex-1 rounded-full', i < steps.count ? 'bg-foreground' : 'bg-wash-strong')} />
+        ))}
+      </span>
+      <span className="mt-2 flex items-center gap-1 text-[12px] text-fg-muted">
+        <span className="min-w-0 flex-1 truncate">
+          {left} {left === 1 ? 'step' : 'steps'} left · Next: {ONBOARDING_STEP_LABELS[steps.next]}
+        </span>
+        <IconChevronRight className="size-3.5 shrink-0" />
+      </span>
+    </Link>
+  )
+}
+
 function PlanButton() {
   const billing = useBilling()
   const [open, setOpen] = useState(false)
