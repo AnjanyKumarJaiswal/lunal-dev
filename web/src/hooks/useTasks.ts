@@ -98,16 +98,21 @@ const GIT = { timeout: 300_000 }
  * The task list. With a limit, pinned and running tasks all come back and the limit counts only the
  * rest: ask for one more than you show to know whether there are more.
  */
-export const useTasks = (archived = false, limit?: number) =>
-  useQuery({
+export const useTasks = (archived = false, limit?: number) => {
+  const queryClient = useQueryClient()
+  return useQuery({
     queryKey: [...TASKS_KEY, archived, limit ?? 'all'],
-    queryFn: async () => (await api.get('/tasks', { params: { archived: String(archived), limit } })).data.data as TaskSummary[],
+    queryFn: async () => {
+      const list = (await api.get('/tasks', { params: { archived: String(archived), limit } })).data.data as TaskSummary[]
+      return archived ? list : withCreating(queryClient, list)
+    },
     // Showing more keeps the rows already there while the longer list loads.
     placeholderData: keepPreviousData,
     staleTime: 30_000,
     // While a task runs, or its agent is still naming it.
     refetchInterval: (query) => (query.state.data?.some((t) => t.status === 'RUNNING' || t.naming) ? 4000 : false),
   })
+}
 
 export const useTask = (id: string | undefined) => {
   const queryClient = useQueryClient()
@@ -240,6 +245,22 @@ export const newTaskId = () => `c${crypto.randomUUID().replaceAll('-', '').slice
 export const newChatId = newTaskId
 
 const CREATE_KEY = ['task-create'] as const
+
+/**
+ * The list as the server has it, plus the tasks still being created: a list fetched before the
+ * server has one (the optimistic task's "running" makes the list poll) would drop it for a moment.
+ */
+const withCreating = (queryClient: QueryClient, list: TaskSummary[]) => {
+  let out = list
+  for (const mutation of queryClient.getMutationCache().findAll({ mutationKey: CREATE_KEY, status: 'pending' })) {
+    const id = (mutation.state.variables as { id?: string } | undefined)?.id
+    const task = id && !out.some((t) => t.id === id) ? queryClient.getQueryData<Task>(taskKey(id)) : undefined
+    if (!task) continue
+    const { title, status, repoFullName, archived, pinned, createdAt, updatedAt } = task
+    out = placeTask(out, { id: task.id, title, status, repoFullName, archived, pinned, createdAt, updatedAt })
+  }
+  return out
+}
 
 /** Whether the task is still being created: its page shows the optimistic copy until then. */
 const isCreating = (queryClient: QueryClient, id: string) =>
