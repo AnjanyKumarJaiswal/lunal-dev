@@ -384,7 +384,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
             title="Work on"
             description={
               newBranchPerTask
-                ? 'Each task gets its own branch off the base, named from its first message (prefix in Settings → General). Open a pull request to merge it.'
+                ? 'Each task gets its own branch; you merge it with a pull request.'
                 : 'The base branch itself: the agent commits there and pushes straight to it.'
             }
           >
