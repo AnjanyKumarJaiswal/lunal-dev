@@ -211,13 +211,17 @@ export default function OnboardingScreen({
           </div>
 
           <footer className="flex shrink-0 items-center justify-between gap-2 px-5 pb-5">
-            {index > 0 ? (
-              <Button variant="secondary" size="sm" onClick={() => go(STEPS[index - 1]!)}>
-                Back
-              </Button>
-            ) : (
-              <span />
-            )}
+            {/* Kept on the first step too, hidden, so nothing moves when it appears. */}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => go(STEPS[index - 1]!)}
+              className={cx(index === 0 && 'invisible')}
+              aria-hidden={index === 0 || undefined}
+              tabIndex={index === 0 ? -1 : undefined}
+            >
+              Back
+            </Button>
             {/* Which step this is: a dot each, the current one wider. */}
             <span className="flex items-center gap-1.5" aria-label={`Step ${index + 1} of ${STEPS.length}`}>
               {STEPS.map((id, i) => (
