@@ -51,7 +51,12 @@ type TaskWithSandbox = Task & { sandbox: Sandbox | null }
 /** Tasks whose agent is still thinking of a title: the UI keeps checking until it lands. */
 const naming = new Set<string>()
 
-export const toTaskSummary = (task: Task) => ({
+/** Every agent key the task's chats run with (a chat without its own runs with the task's), each once. */
+const agentKeysOf = (task: Task & { chats?: { agentCredentialId: string | null }[] }) => [
+  ...new Set([task.agentCredentialId, ...(task.chats ?? []).map((chat) => chat.agentCredentialId ?? task.agentCredentialId)]),
+]
+
+export const toTaskSummary = (task: Task & { chats?: { agentCredentialId: string | null }[] }) => ({
   id: task.id,
   title: task.title,
   naming: naming.has(task.id),
@@ -60,6 +65,8 @@ export const toTaskSummary = (task: Task) => ({
   /** What it runs on and with: the sidebar row shows them. */
   environmentId: task.environmentId,
   agentCredentialId: task.agentCredentialId,
+  /** All the agents its chats use: the sidebar shows each one's logo. */
+  agentCredentialIds: agentKeysOf(task),
   sandboxCredentialId: task.sandboxCredentialId,
   model: task.model,
   archived: task.archivedAt !== null,
@@ -125,11 +132,12 @@ export const toTaskDto = (task: TaskWithSandbox & { chats: TaskChat[]; messages:
 export const listTasks = async (userId: string, options: { archived: boolean; limit?: number }) => {
   const where = { userId, archivedAt: options.archived ? { not: null } : null }
   const orderBy = [{ pinnedAt: { sort: 'asc' as const, nulls: 'last' as const } }, { updatedAt: 'desc' as const }]
-  if (!options.limit) return prisma.task.findMany({ where, orderBy, take: 200 })
+  const include = { chats: { select: { agentCredentialId: true } } }
+  if (!options.limit) return prisma.task.findMany({ where, orderBy, include, take: 200 })
   const always = { OR: [{ pinnedAt: { not: null } }, { status: 'RUNNING' as const }] }
   const [kept, rest] = await Promise.all([
-    prisma.task.findMany({ where: { ...where, ...always }, orderBy, take: 200 }),
-    prisma.task.findMany({ where: { ...where, NOT: always }, orderBy, take: options.limit }),
+    prisma.task.findMany({ where: { ...where, ...always }, orderBy, include, take: 200 }),
+    prisma.task.findMany({ where: { ...where, NOT: always }, orderBy, include, take: options.limit }),
   ])
   return [...kept, ...rest]
 }

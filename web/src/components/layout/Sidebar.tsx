@@ -238,11 +238,18 @@ function useThreadMeta(task: TaskSummary) {
   const models = agentKey?.models?.length ? agentKey.models : agent?.models
   const model = task.model ? (models?.find((m) => m.id === task.model)?.label ?? task.model) : undefined
   const agentName = agent?.name ?? agentKey?.provider
+  // Every agent its chats use, each agent once (two keys of one agent show one logo).
+  const agentIds = [
+    ...new Set(
+      (task.agentCredentialIds ?? [task.agentCredentialId]).flatMap((id) => credentials.data?.find((c) => c.id === id)?.provider ?? []),
+    ),
+  ]
+  const agentList = agentIds.map((id) => ({ id, name: agents.data?.find((a) => a.id === id)?.name ?? id }))
   const sandboxName = provider?.name ?? sandboxKey?.provider
   const tooltip = [
     task.title,
     environment ? `Environment: ${environment.name}` : task.repoFullName && `Repo: ${task.repoFullName}`,
-    agentName && `Agent: ${[agentName, model].filter(Boolean).join(' · ')}`,
+    agentList.length > 1 ? `Agents: ${agentList.map((a) => a.name).join(', ')}` : agentName && `Agent: ${[agentName, model].filter(Boolean).join(' · ')}`,
     sandboxName && `Sandbox: ${sandboxName}`,
   ]
     .filter(Boolean)
@@ -250,6 +257,7 @@ function useThreadMeta(task: TaskSummary) {
   return {
     agentId: agentKey?.provider,
     agentName,
+    agents: agentList,
     sandboxId: sandboxKey?.provider,
     sandboxName,
     // Above the title: its environment, else its repo.
@@ -342,7 +350,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
               {running && <StatusIcon status={task.status} />}
               <span className="truncate">{task.title}</span>
             </span>
-            {(meta.sandboxName || meta.agentName) && (
+            {(meta.sandboxName || meta.agents.length > 0) && (
               <>
                 <span className="flex justify-center" title={meta.sandboxName}>
                   {meta.sandboxId && hasSandboxLogo(meta.sandboxId) ? (
@@ -351,9 +359,24 @@ function TaskRow({ task }: { task: TaskSummary }) {
                     <IconCube className="size-3.5 text-fg-faint" />
                   )}
                 </span>
-                {/* The agent, right of the sandbox's logo. */}
-                <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] leading-[18px] text-fg-faint transition-colors duration-150 group-hover:text-fg-subtle">
-                  {meta.agentName && <AgentLogo agent={meta.agentId} name={meta.agentName} className="size-3.5" />}
+                {/* Its agents, right of the sandbox's logo: overlapping round tiles when there are several. */}
+                <span className="flex min-w-0 items-center" title={meta.agents.map((a) => a.name).join(', ')}>
+                  {meta.agents.length === 1 ? (
+                    <AgentLogo agent={meta.agents[0]!.id} name={meta.agents[0]!.name} className="size-3.5" />
+                  ) : (
+                    meta.agents.map((agent, index) => (
+                      <span
+                        key={agent.id}
+                        style={{ zIndex: meta.agents.length - index }}
+                        className={cx(
+                          'relative grid size-[18px] shrink-0 place-items-center rounded-full bg-surface shadow-[0_0_0_1.5px_var(--sidebar)]',
+                          index > 0 && '-ml-1.5',
+                        )}
+                      >
+                        <AgentLogo agent={agent.id} name={agent.name} className="size-3" />
+                      </span>
+                    ))
+                  )}
                 </span>
               </>
             )}

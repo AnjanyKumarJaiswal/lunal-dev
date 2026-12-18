@@ -16,6 +16,8 @@ export interface TaskSummary {
   /** What it runs on and with (absent on one made here a moment ago until the server sends it). */
   environmentId?: string | null
   agentCredentialId?: string
+  /** Every agent key its chats use, each once. */
+  agentCredentialIds?: string[]
   sandboxCredentialId?: string
   model?: string | null
   archived: boolean
