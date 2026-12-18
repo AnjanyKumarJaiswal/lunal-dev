@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useRepoBranches } from '@/hooks/useGithub'
+import { FaApple, FaLinux, FaWindows } from 'react-icons/fa'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { IconAdd, IconBranch, IconCheck, IconLayers, IconLock, IconPlug, IconSettings } from '@/icons'
 import AgentMenu from '@/components/tasks/AgentMenu'
@@ -105,6 +106,8 @@ export default function NewTaskPage() {
   const repoBranches = useRepoBranches(environment?.repos[0]?.fullName ?? null)
   const environmentBranch = environment?.repos[0]?.baseBranch ?? repoBranches.data?.defaultBranch ?? ''
   const [branch, setBranch] = useState('')
+  /** The sandbox's operating system: only Linux runs today. */
+  const [os, setOs] = useState<'linux' | 'macos' | 'windows'>('linux')
   useEffect(() => setBranch(''), [environment?.id])
   const shownBranch = branch || environmentBranch
   // A pick only counts while its key still exists (it may have been removed since).
@@ -249,7 +252,7 @@ export default function NewTaskPage() {
         ) : (
           <>
             {/* Above the box, on the page (not on its tray), at the left: which environment (repos) the task runs in. */}
-            <div className="mb-1.5 flex px-1">
+            <div className="mb-1.5 flex items-center gap-1 px-1">
               {/* Blurred behind it, so it reads over the dots or a picture. */}
               <span className="rounded-lg bg-background/40 backdrop-blur-md">
                 <ChipSelect
@@ -265,6 +268,21 @@ export default function NewTaskPage() {
                     return { value: e.id, label: e.name, hint: e.name === repos ? undefined : repos }
                   })}
                   actions={environmentActions}
+                />
+              </span>
+              {/* The sandbox's OS: Linux for now (every provider runs it); macOS and Windows are listed, not ready yet. */}
+              <span className="rounded-lg bg-background/40 backdrop-blur-md">
+                <ChipSelect
+                  label="Operating system"
+                  icon={os === 'linux' ? <FaLinux /> : os === 'macos' ? <FaApple /> : <FaWindows />}
+                  value={os}
+                  onChange={setOs}
+                  menuWidth="w-56"
+                  options={[
+                    { value: 'linux', label: 'Linux' },
+                    { value: 'macos', label: 'macOS', hint: 'Soon', disabled: true },
+                    { value: 'windows', label: 'Windows', hint: 'Soon', disabled: true },
+                  ]}
                 />
               </span>
             </div>

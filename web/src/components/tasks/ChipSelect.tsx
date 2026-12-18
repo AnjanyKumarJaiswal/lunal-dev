@@ -8,6 +8,8 @@ export interface ChipOption<T extends string> {
   label: string
   /** Muted text after the label, like "read-only". */
   hint?: string
+  /** Shown but can't be picked (not available yet). */
+  disabled?: boolean
 }
 
 /**
@@ -107,6 +109,7 @@ export default function ChipSelect<T extends string>({
           <MenuItem
             key={option.value}
             onSelect={() => onChange(option.value)}
+            disabled={option.disabled}
             hint={option.value === value ? <IconCheck className="size-3.5 text-foreground" /> : undefined}
           >
             <span className={mono ? 'font-mono text-[13px]' : undefined}>{option.label}</span>
