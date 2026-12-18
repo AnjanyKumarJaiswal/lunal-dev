@@ -39,23 +39,22 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&
 const WORD_CHAR = /[\p{L}\p{N}_]/u
 
 /**
- * How well a text matches, as t3code ranks it: per word 1 when it's a whole word, 0.8 when it only
- * starts one, 0.3 when it's inside one (the weakest word counts); 0.25 more when the words come
- * together as typed.
+ * How well a text matches: each word scores 3 as a whole word, 2 at the start of one, 1 inside one,
+ * and the weakest word counts; 1 more when the words come together as typed.
  */
 const quality = (text: string, words: string[], phrase: string) => {
   const lower = text.toLowerCase()
-  let score = 1
+  let score = 3
   for (const word of words) {
     let best = 0
     for (let at = lower.indexOf(word); at !== -1 && best < 1; at = lower.indexOf(word, at + 1)) {
       const starts = at === 0 || !WORD_CHAR.test(lower[at - 1]!)
       const ends = at + word.length >= lower.length || !WORD_CHAR.test(lower[at + word.length]!)
-      best = Math.max(best, starts && ends ? 1 : starts ? 0.8 : 0.3)
+      best = Math.max(best, starts && ends ? 3 : starts ? 2 : 1)
     }
     score = Math.min(score, best)
   }
-  if (words.length > 1 && new RegExp(escapeRegExp(phrase).replace(/\s+/g, '\\s+')).test(lower)) score += 0.25
+  if (words.length > 1 && new RegExp(escapeRegExp(phrase).replace(/\s+/g, '\\s+')).test(lower)) score += 1
   return score
 }
 

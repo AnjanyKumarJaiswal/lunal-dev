@@ -13,7 +13,7 @@ import { useShortcutHint } from '@/lib/shortcuts/store'
 import { shortAge } from '@/lib/time'
 
 /*
- * Thread search, as t3code has it, in a box at the middle of the screen (like
+ * Thread search, in a box at the middle of the screen (like
  * the command palette): opened by the search button on the Threads heading,
  * or ⌘⇧K. Titles match at once (from the threads already loaded), then the
  * server's results come, which also look in what was said and show the

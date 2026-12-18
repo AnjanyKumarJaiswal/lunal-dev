@@ -1,10 +1,9 @@
 import { useSyncExternalStore } from 'react'
 
 /*
- * The new task page's unsent message, kept in this browser (as t3code keeps
- * draft threads): it comes back when you return to the page, and the sidebar
- * lists it as an "Unsent draft" until it's sent or discarded. Attached files
- * aren't kept.
+ * The new task page's unsent message, kept in this browser: it comes back
+ * when you return to the page, and the sidebar lists it as an "Unsent draft"
+ * until it's sent or discarded. Attached files aren't kept.
  */
 
 export interface NewTaskDraft {
