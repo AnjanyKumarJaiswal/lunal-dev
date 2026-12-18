@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import AppLoader from '@/components/shared/AppLoader'
 import { useCompleteGithubConnection, useRefreshGithub } from '@/hooks/useGithub'
 import { apiErrorMessage } from '@/lib/apiError'
-import { takeGithubReturnTo } from '@/lib/githubReturn'
+import { setGithubReturnTo, takeGithubReturnTo } from '@/lib/githubReturn'
 import { toast } from '@/lib/toast'
 
 /**
@@ -47,9 +47,20 @@ export default function GithubCallbackPage() {
 
     complete
       .mutateAsync({ code, state })
-      .then(() => toast.success('GitHub connected'))
-      .catch((error) => toast.error("Couldn't connect GitHub", { description: apiErrorMessage(error) }))
-      .finally(done)
+      .then((status) => {
+        // Signed in but no repos yet: straight on to GitHub's repo picker, which comes back here after.
+        if (status.configured && status.connected && !status.needsReconnect && status.installations.length === 0) {
+          setGithubReturnTo(returnTo)
+          window.location.replace(status.installUrl)
+          return
+        }
+        toast.success('GitHub connected')
+        done()
+      })
+      .catch((error) => {
+        toast.error("Couldn't connect GitHub", { description: apiErrorMessage(error) })
+        done()
+      })
   }, [params, navigate, complete, refresh])
 
   return <AppLoader message="Connecting GitHub..." />
