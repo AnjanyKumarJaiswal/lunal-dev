@@ -211,11 +211,12 @@ export default function DesktopView({ task, visible }: { task: Task; visible: bo
                     className="mt-2"
                     variant="primary"
                     size="sm"
+                    icon={status.state === 'closed' ? <IconReload /> : <IconPower />}
                     onClick={() => void start()}
                     disabled={!task.sandbox}
                     title={task.sandbox ? undefined : 'Send a message first to start the sandbox'}
                   >
-                    {status.state === 'closed' ? 'Reconnect' : 'Start desktop'}
+                    {status.state === 'closed' ? 'Reconnect' : 'Start'}
                   </Button>
                 </>
               )}
