@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { IconFullScreen, IconPaste, IconReload, IconStop } from '@/icons'
+import { IconDesktop, IconFullScreen, IconPaste, IconReload, IconStop } from '@/icons'
 import Spinner from '@/components/ui/Spinner'
 import Button from '@/components/ui/Button'
 import type { Task } from '@/hooks/useTasks'
@@ -173,8 +173,15 @@ export default function DesktopView({ task, visible }: { task: Task; visible: bo
                 </>
               ) : (
                 <>
-                  {status.state === 'closed' && <p className="max-w-xs text-[13px] text-fg-muted">{status.message}</p>}
+                  <IconDesktop className="size-14 text-fg-faint opacity-70 [&_[stroke-width]]:[stroke-width:1]" />
+                  <div className="flex flex-col gap-1">
+                    <p className="text-[15px] font-medium text-fg-muted">{status.state === 'closed' ? 'Desktop disconnected' : 'Desktop is off'}</p>
+                    <p className="max-w-xs text-[13px] text-fg-subtle">
+                      {status.state === 'closed' ? status.message : 'A Linux desktop in the sandbox, for apps the agent opens'}
+                    </p>
+                  </div>
                   <Button
+                    className="mt-2"
                     variant="primary"
                     size="sm"
                     onClick={() => void start()}
