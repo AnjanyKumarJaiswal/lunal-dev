@@ -50,7 +50,7 @@ export default function DesktopView({ task, visible }: { task: Task; visible: bo
   const [stopping, setStopping] = useState(false)
   /** Shuts the desktop down, with everything open on it. */
   const stop = async () => {
-    if (!(await confirm({ title: 'Stop the desktop?', description: 'Everything open on it closes.', confirmLabel: 'Stop' }))) return
+    if (!(await confirm({ title: 'Stop the desktop?', description: 'Everything open on it closes. The sandbox and your work stay.', confirmLabel: 'Stop desktop', danger: true }))) return
     setStopping(true)
     try {
       await api.delete(`/tasks/${task.id}/desktop`, { timeout: 60_000 })
