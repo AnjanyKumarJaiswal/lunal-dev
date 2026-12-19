@@ -6,6 +6,14 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.19 - 2026-12-19
+
+- The desktop has Lunal's wallpaper and logo, opens at its home screen instead of a browser, and has a power button (with a confirm before it stops) and a paste dialog.
+- Clearer empty screens with an icon in the editor, browser, desktop and the sidebar's Files, Changes, Search and Terminal, and in the thread list; threads show a skeleton while they load.
+- The task sidebar has a refresh button that reloads the open tab.
+- The browser's Open in a new tab button is always there, and its address field has no blue ring.
+- Support has a Discord link.
+
 ## web 0.1.0-beta.18 - 2026-12-19
 
 - Pictures an agent makes show in its reply instead of a broken image; click one to open it in the editor.
