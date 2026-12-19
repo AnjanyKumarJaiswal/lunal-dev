@@ -77,7 +77,7 @@ What the app actually does. Where these differ from the general notes below, **t
 - The browser's **address field** has no blue focus ring: focused, it turns `bg-wash-strong` with a `--border-strong` hairline.
 - The browser toolbar's **Open in a new tab** button is always there, disabled (like back, forward and devtools) until a page is open.
 - **The browser with no page open** looks the same: a 56px globe icon (`fg-faint`, 70%, 1px stroke), "No page open" (15px medium, `fg-muted`), then one 13px line: "Start a dev server in the Terminal, then open its address above".
-- The desktop toolbar's status chip ("Desktop · Off") has 6px corners, not a pill.
+- The desktop toolbar shows its status as **just an 8px dot** (green connected, pulsing amber starting, red disconnected, faint off); the state is in its tooltip, not written out.
 - **The desktop while off** uses the same empty screen: a 56px desktop icon (thin, faint), "Desktop is off" (or "Desktop disconnected" with the reason), a 13px line, then the Start desktop / Reconnect button 8px lower.
 - **Pictures in a reply.** An image the agent links by its path in the sandbox (`![chart](out/chart.png)`, or the repo's full path) is read through the task's files and shown in the reply: at most 384px tall, 10px corners, `shadow-control`, a pulsing `bg-wash-strong` box while it loads; a click opens it in the editor. One it can't read (missing, or outside the repo) shows as a small `bg-wash` chip with an image icon and its name instead of a broken image.
 - **Back to the latest.** Scrolled more than 300px up in a chat, a round 32px button with a down arrow (`bg-surface`, border, card shadow) fades in centered just above the message box; it smooth-scrolls to the bottom and the chat follows new output again.
