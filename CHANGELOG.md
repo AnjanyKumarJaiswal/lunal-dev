@@ -6,6 +6,10 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.18 - 2026-12-19
+
+- Pictures an agent makes show in its reply instead of a broken image; click one to open it in the editor.
+
 ## web 0.1.0-beta.17 - 2026-12-19
 
 - The agent list in a new task loads at once and always shows every agent, instead of sometimes coming up short while the ACP registry was slow to answer.
