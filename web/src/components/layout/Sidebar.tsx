@@ -236,7 +236,7 @@ function TaskGroup({
       ) : tasks.length === 0 ? (
         empty && (
           <div className="flex flex-col items-center gap-2 px-4 pt-6 pb-2 text-center">
-            <span className="flex size-9 items-center justify-center rounded-[10px] bg-wash text-fg-subtle">
+            <span className="flex size-9 items-center justify-center text-fg-subtle">
               <IconChat className="size-4.5" />
             </span>
             <p className="text-[13px] font-medium text-fg-muted">{empty.title}</p>
