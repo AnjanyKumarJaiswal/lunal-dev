@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
+import { useSelectedTabInView } from '@/hooks/useSelectedTabInView'
 import { IconAdd, IconClose, IconGlobe } from '@/icons'
 import { IconButton } from '@/components/ui/Button'
 import { EntryIcon } from '@/components/tasks/fileBits'
@@ -132,22 +133,6 @@ export function FileTabs({ tabs, showing, onSelect }: { tabs: EditorTabs; showin
       />
     )
   })
-}
-
-/**
- * Scrolls a row of tabs sideways to show the selected one when it changes (a new
- * tab, picked elsewhere), if it's out of sight. On a phone few tabs fit.
- */
-export function useSelectedTabInView(list: RefObject<HTMLElement | null>, selected: string | null | undefined) {
-  useEffect(() => {
-    const row = list.current
-    const tab = row?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.parentElement
-    if (!row || !tab) return
-    const rowRect = row.getBoundingClientRect()
-    const tabRect = tab.getBoundingClientRect()
-    if (tabRect.left < rowRect.left) row.scrollBy({ left: tabRect.left - rowRect.left - 8, behavior: 'smooth' })
-    else if (tabRect.right > rowRect.right) row.scrollBy({ left: tabRect.right - rowRect.right + 8, behavior: 'smooth' })
-  }, [list, selected])
 }
 
 /** A row of header tabs, with a + after them when `onAdd` is given. `selected` is kept in sight. */

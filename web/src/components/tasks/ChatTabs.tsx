@@ -5,7 +5,7 @@ import { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import Spinner from '@/components/ui/Spinner'
 import type { TaskChat } from '@/hooks/useTasks'
-import { useSelectedTabInView } from '@/components/tasks/WorkTabs'
+import { useSelectedTabInView } from '@/hooks/useSelectedTabInView'
 
 /** Its title (its first message's first line, then the agent's own title); a chat not yet used shows its agent's name. */
 const chatLabel = (chat: TaskChat, agentName: string) =>
