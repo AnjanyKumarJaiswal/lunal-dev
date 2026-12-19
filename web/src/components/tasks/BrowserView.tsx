@@ -513,11 +513,10 @@ export default function BrowserView({
               </div>
             ) : (
               <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-fg-subtle select-none">
-                <IconGlobe className="size-14 text-fg-faint opacity-70" />
+                <IconGlobe className="size-14 text-fg-faint opacity-70 [&_[stroke-width]]:[stroke-width:1]" />
                 <div className="flex flex-col gap-1">
                   <p className="text-[15px] font-medium text-fg-muted">No page open</p>
-                  <p className="text-[13px]">Type an address like localhost:3000 above</p>
-                  <p className="text-[13px]">Start your dev server in the Terminal first</p>
+                  <p className="text-[13px]">Start a dev server in the Terminal, then open its address above</p>
                 </div>
               </div>
             )}

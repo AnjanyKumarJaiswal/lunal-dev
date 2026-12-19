@@ -346,7 +346,7 @@ function Welcome({
   return (
     <div className="flex h-full flex-col items-center justify-center gap-7 px-6 text-fg-subtle select-none">
       <div className="flex flex-col items-center gap-3 text-center">
-        <IconCode className="size-14 text-fg-faint opacity-70" />
+        <IconCode className="size-14 text-fg-faint opacity-70 [&_[stroke-width]]:[stroke-width:1]" />
         <div className="flex flex-col gap-1">
           <p className="text-[15px] font-medium text-fg-muted">No file open</p>
           <p className="text-[13px]">Pick a file in the sidebar, or use a shortcut</p>
