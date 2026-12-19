@@ -1,12 +1,16 @@
 import { readFileSync } from 'node:fs'
 import type { AgentModel } from '@lunal/shared'
+import { MAX_MODELS, registryModels, toModel } from './models.js'
 
 /*
  * Every agent's models, so a new key shows the full list before the agent has
  * ever run. The copy in this repo (core/assets/model-list.json) ships with the
  * server; the server also reads the same file from GitHub's main branch about
  * hourly, so a new model goes live by editing that file, without a release.
- * An agent missing from the file keeps the models its definition names.
+ * An agent is listed one of two ways: by hand under `agents` (ids as the
+ * agent takes them, like Claude Code's aliases), or under `fromCatalog` by the
+ * model provider it uses, whose coding models come from models.dev, newest
+ * first. One missing from both keeps the models its definition names.
  */
 
 const REMOTE_URL = 'https://raw.githubusercontent.com/rinkitadhana/lunal/main/core/assets/model-list.json'
@@ -14,16 +18,34 @@ const REFRESH_MS = 60 * 60_000
 /** After a failed fetch, wait this long before trying again (the list we have keeps serving). */
 const RETRY_MS = 5 * 60_000
 
+interface CatalogSource {
+  provider: string
+  /** Put before each id, for agents that take "provider/model". */
+  prefix?: string
+  /** Only ids that match, and none that match `exclude` (regular expressions, case ignored). */
+  match?: string
+  exclude?: string
+}
+
 interface ModelList {
   version: number
   agents: Record<string, AgentModel[]>
+  /** Agent → the models.dev provider whose models it takes, as they're named there. */
+  fromCatalog: Record<string, CatalogSource>
 }
 
 /** The file's shape, or null: a broken edit on main must not empty the picker. */
 const parse = (value: unknown): ModelList | null => {
   if (!value || typeof value !== 'object') return null
-  const { version, agents } = value as { version?: unknown; agents?: unknown }
+  const { version, agents, fromCatalog } = value as { version?: unknown; agents?: unknown; fromCatalog?: unknown }
   if (typeof version !== 'number' || !agents || typeof agents !== 'object') return null
+  const catalog: ModelList['fromCatalog'] = {}
+  for (const [agent, entry] of Object.entries(fromCatalog && typeof fromCatalog === 'object' ? fromCatalog : {})) {
+    const { provider, prefix, match, exclude } = (entry ?? {}) as Record<string, unknown>
+    if (typeof provider !== 'string' || !provider) continue
+    const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
+    catalog[agent] = { provider, prefix: text(prefix), match: text(match), exclude: text(exclude) }
+  }
   const clean: Record<string, AgentModel[]> = {}
   for (const [agent, models] of Object.entries(agents)) {
     if (!Array.isArray(models)) return null
@@ -32,7 +54,7 @@ const parse = (value: unknown): ModelList | null => {
     )
     if (valid.length) clean[agent] = valid
   }
-  return { version, agents: clean }
+  return { version, agents: clean, fromCatalog: catalog }
 }
 
 const bundled = parse(JSON.parse(readFileSync(new URL('../../assets/model-list.json', import.meta.url), 'utf8')))
@@ -41,6 +63,26 @@ if (!bundled) throw new Error('core/assets/model-list.json is not a valid model 
 let current: ModelList = bundled
 let fetchedAt = 0
 let loading: Promise<void> | null = null
+/** The `fromCatalog` agents' models, as last read from models.dev. */
+let catalogModels: Record<string, AgentModel[]> = {}
+
+/** Fills the `fromCatalog` agents from models.dev; keeps an agent's last list when that comes back empty. */
+const readCatalog = async (list: ModelList) => {
+  const next = { ...catalogModels }
+  await Promise.all(
+    Object.entries(list.fromCatalog).map(async ([agent, { provider, prefix, match, exclude }]) => {
+      const keep = match ? new RegExp(match, 'i') : null
+      const drop = exclude ? new RegExp(exclude, 'i') : null
+      const models = (await registryModels(provider))
+        .filter((model) => (!keep || keep.test(model.id)) && !drop?.test(model.id))
+        .slice(0, MAX_MODELS)
+        .map((model) => toModel(model.id, model, prefix))
+      // First, the agent's own default, as before the list: picking a model stays a choice.
+      if (models.length) next[agent] = [{ id: '', label: 'Default' }, ...models]
+    }),
+  )
+  catalogModels = next
+}
 
 /** Reads the list from main when it's older than an hour; keeps what it has if that fails. Never throws. */
 export const refreshModelList = () =>
@@ -58,10 +100,15 @@ export const refreshModelList = () =>
         } catch (error) {
           fetchedAt = Date.now() - REFRESH_MS + RETRY_MS
           console.warn('Model list fetch failed:', error)
+        }
+        try {
+          await readCatalog(current)
+        } catch (error) {
+          console.warn('Model catalog read failed:', error)
         } finally {
           loading = null
         }
       })())
 
 /** The models listed for an agent, or undefined when the list doesn't cover it. */
-export const listedModels = (agentId: string): AgentModel[] | undefined => current.agents[agentId]
+export const listedModels = (agentId: string): AgentModel[] | undefined => current.agents[agentId] ?? catalogModels[agentId]

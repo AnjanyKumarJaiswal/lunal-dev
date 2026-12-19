@@ -1,12 +1,50 @@
 {
-  "version": 1,
+  "version": 2,
   "updatedAt": "2026-12-19",
   "agents": {
     "claude-code": [
-      { "id": "opus", "label": "Opus 5.5", "description": "For complex work" },
-      { "id": "claude-fable-5-2", "label": "Fable 5.2", "description": "For the hardest, longest tasks" },
-      { "id": "sonnet", "label": "Sonnet 5.5", "description": "For everyday tasks" },
-      { "id": "haiku", "label": "Haiku 5.5", "description": "Fastest, for quick answers" }
+      {
+        "id": "opus",
+        "label": "Opus 5.5",
+        "description": "For complex work"
+      },
+      {
+        "id": "claude-fable-5-2",
+        "label": "Fable 5.2",
+        "description": "For the hardest, longest tasks"
+      },
+      {
+        "id": "sonnet",
+        "label": "Sonnet 5.5",
+        "description": "For everyday tasks"
+      },
+      {
+        "id": "haiku",
+        "label": "Haiku 5.5",
+        "description": "Fastest, for quick answers"
+      }
     ]
+  },
+  "fromCatalog": {
+    "codex": {
+      "provider": "openai",
+      "exclude": "healthcare|audio|realtime|search|image|tts|transcribe|embedding|moderation"
+    },
+    "gemini": {
+      "provider": "google",
+      "match": "^gemini",
+      "exclude": "image|tts|audio|embedding|live"
+    },
+    "copilot": {
+      "provider": "github-copilot"
+    },
+    "kimi": {
+      "provider": "moonshotai"
+    },
+    "qwen": {
+      "provider": "alibaba",
+      "match": "^qwen",
+      "exclude": "image|tts|audio|embedding|vl-|omni"
+    }
   }
 }

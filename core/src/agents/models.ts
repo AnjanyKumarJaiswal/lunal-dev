@@ -9,7 +9,7 @@ import type { AgentModel } from '@lunal/shared'
 
 const TIMEOUT_MS = 10_000
 /** A picker, not a catalog: the newest this many. */
-const MAX_MODELS = 40
+export const MAX_MODELS = 40
 const REGISTRY_URL = 'https://models.dev/api.json'
 const REGISTRY_FRESH_MS = 6 * 60 * 60_000
 
@@ -40,7 +40,7 @@ const readRegistry = (): Promise<Registry | null> => {
 }
 
 /** A provider's coding models in the registry (they can call tools, not retired), newest first. */
-const registryModels = async (provider: string) => {
+export const registryModels = async (provider: string) => {
   const models = Object.values((await readRegistry())?.[provider]?.models ?? {})
   return models
     // OpenRouter's "~…-latest" aliases point at models listed anyway.
@@ -48,7 +48,7 @@ const registryModels = async (provider: string) => {
     .sort((a, b) => (b.release_date ?? '').localeCompare(a.release_date ?? ''))
 }
 
-const toModel = (id: string, model: RegistryModel | undefined, prefix = ''): AgentModel => ({
+export const toModel = (id: string, model: RegistryModel | undefined, prefix = ''): AgentModel => ({
   id: `${prefix}${id}`,
   label: model?.name || id,
   // Reasoning models take the agent's efforts; others none.
