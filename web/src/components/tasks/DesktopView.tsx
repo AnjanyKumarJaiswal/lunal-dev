@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { IconDesktop, IconFullScreen, IconPaste, IconReload, IconStop } from '@/icons'
+import { IconDesktop, IconFullScreen, IconPaste, IconReload } from '@/icons'
 import Spinner from '@/components/ui/Spinner'
 import Button from '@/components/ui/Button'
 import type { Task } from '@/hooks/useTasks'
@@ -117,15 +117,25 @@ export default function DesktopView({ task, visible }: { task: Task; visible: bo
           </>
         )}
         {status.state !== 'idle' && (
-          <>
-            <ToolbarButton label="Reconnect" onClick={() => void start()} disabled={busy || stopping}>
-              <IconReload />
-            </ToolbarButton>
-            <ToolbarButton label="Stop desktop" onClick={() => void stop()} disabled={status.state === 'starting' || stopping}>
-              <IconStop className="size-3.5!" />
-            </ToolbarButton>
-          </>
+          <ToolbarButton label="Reconnect" onClick={() => void start()} disabled={busy || stopping}>
+            <IconReload />
+          </ToolbarButton>
         )}
+        {/* Turns the desktop on and off. */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={status.state !== 'idle'}
+          aria-label="Desktop"
+          title={status.state === 'idle' ? (task.sandbox ? 'Start desktop' : 'Send a message first to start the sandbox') : 'Stop desktop'}
+          onClick={() => void (status.state === 'idle' ? start() : stop())}
+          disabled={!task.sandbox || stopping || status.state === 'starting'}
+          className="group/switch mx-1.5 flex h-8 shrink-0 items-center px-1 disabled:opacity-50"
+        >
+          <span className="relative h-[18px] w-8 rounded-full bg-wash-strong transition-colors duration-150 group-aria-checked/switch:bg-success">
+            <span className="absolute top-0.5 left-0.5 size-3.5 rounded-full bg-white shadow-control transition-transform duration-150 group-aria-checked/switch:translate-x-3.5" />
+          </span>
+        </button>
       </div>
 
       {pasting && connected && (
