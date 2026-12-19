@@ -106,11 +106,8 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
         onClick={onNavigate}
       >
         {tasks.isLoading ? (
-          <div className="flex flex-col gap-2 px-2.5 pt-7" aria-hidden>
-            {[70, 55, 80, 45].map((width) => (
-              <span key={width} className="h-3 animate-pulse rounded bg-muted" style={{ width: `${width}%` }} />
-            ))}
-          </div>
+          // The heading and its buttons are there at once; only the rows wait.
+          <TaskGroup label="Threads" action={<ThreadsActions />} tasks={[]} loading />
         ) : tasks.isError ? (
           <p className="px-2.5 text-[12.5px] text-fg-subtle">Couldn't load threads.</p>
         ) : (
@@ -118,12 +115,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
             {pinned.length > 0 && <TaskGroup label="Pinned" tasks={pinned} />}
             <TaskGroup
               label="Threads"
-              action={
-                <span className="-my-1 -mr-1.5 ml-auto flex items-center gap-0.5">
-                  <SearchThreadsButton />
-                  <NewTaskButton />
-                </span>
-              }
+              action={<ThreadsActions />}
               tasks={rest}
               empty="No threads yet. Start one above."
             />
@@ -172,6 +164,16 @@ function SearchEverything() {
   )
 }
 
+/** The Threads heading's buttons: search threads, and a new task. */
+function ThreadsActions() {
+  return (
+    <span className="-my-1 -mr-1.5 ml-auto flex items-center gap-0.5">
+      <SearchThreadsButton />
+      <NewTaskButton />
+    </span>
+  )
+}
+
 /** The + on the Threads heading: the new task page. (Its click goes on to the list's, which shuts the phone drawer.) */
 function NewTaskButton() {
   const navigate = useNavigate()
@@ -186,14 +188,51 @@ function NewTaskButton() {
 /** Threads shown at first, and added by each Show more. */
 const THREADS_PAGE = 20
 
-function TaskGroup({ label, action, tasks, empty }: { label: string; action?: ReactNode; tasks: TaskSummary[]; empty?: string }) {
+/** Title widths of the placeholder rows while threads load, so they don't look like one block. */
+const SKELETON_ROWS = [72, 54, 80, 62, 46, 68, 58]
+
+/** A thread row's shape while threads load: the title with its age on the right, and the line under it. */
+function TaskRowSkeleton({ width }: { width: number }) {
+  return (
+    <li className="flex min-h-8 flex-col gap-1.5 px-2.5 py-1.5">
+      <span className="flex h-[18px] items-center gap-3">
+        <span className="h-2.5 rounded-full bg-wash-strong" style={{ width: `${width}%` }} />
+        <span className="ml-auto h-2 w-5 rounded-full bg-wash-strong" />
+      </span>
+      <span className="flex h-3.5 items-center">
+        <span className="h-2 rounded-full bg-wash" style={{ width: `${Math.round(width * 0.55)}%` }} />
+      </span>
+    </li>
+  )
+}
+
+function TaskGroup({
+  label,
+  action,
+  tasks,
+  empty,
+  loading = false,
+}: {
+  label: string
+  action?: ReactNode
+  tasks: TaskSummary[]
+  empty?: string
+  /** Placeholder rows under the heading. */
+  loading?: boolean
+}) {
   return (
     <section className="mb-4">
       <h2 className="sticky top-0 z-10 flex items-center bg-sidebar px-2.5 pt-2 pb-1.5 text-[12.5px] font-semibold text-fg-muted after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-6 after:bg-linear-to-b after:from-sidebar after:to-transparent after:opacity-0 after:transition-opacity after:duration-150 after:content-[''] group-data-[scrolled=true]/list:after:opacity-100">
         {label}
         {action}
       </h2>
-      {tasks.length === 0 ? (
+      {loading ? (
+        <ul aria-busy="true" aria-label="Loading threads" className="flex animate-pulse flex-col gap-0.5">
+          {SKELETON_ROWS.map((width, index) => (
+            <TaskRowSkeleton key={index} width={width} />
+          ))}
+        </ul>
+      ) : tasks.length === 0 ? (
         empty && <p className="px-2.5 py-1 text-[12.5px] text-fg-faint">{empty}</p>
       ) : (
         <ul className="flex flex-col gap-0.5">
