@@ -1,4 +1,6 @@
-// First: every connection after this falls back to public DNS when the system's fails.
+// First: nothing the server logs from here on carries a secret (src/lib/redact-logs.ts).
+import './lib/redact-logs-install.js'
+// Then: every connection after this falls back to public DNS when the system's fails.
 import './lib/dns-fallback.js'
 import { app } from './app.js'
 import { refreshAcpRegistry } from './agents/acp-registry.js'
