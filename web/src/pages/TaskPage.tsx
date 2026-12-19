@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { LuArrowDown } from 'react-icons/lu'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import type { FindState } from '@/components/layout/CommandPalette'
 import { clearWordHighlights, highlightWords } from '@/lib/searchHighlight'
@@ -80,7 +80,7 @@ import { apiErrorMessage, apiErrorCode } from '@/lib/apiError'
 import { useLiveRun } from '@/lib/liveRun'
 import { duration } from '@/lib/time'
 import { readSidebarWidth } from '@/lib/sidebarWidth'
-import { matches, PHONE, useMediaQuery } from '@/lib/media'
+import { matches, PHONE } from '@/lib/media'
 import { MenuButton, type ShellContext } from '@/components/layout/AppShell'
 import { toast } from '@/lib/toast'
 import { confirm } from '@/components/ui/ConfirmDialog'
@@ -126,6 +126,9 @@ export default function TaskPage() {
   // Keyed so switching tasks resets the draft and scroll position.
   return <TaskView key={task.data.id} task={task.data} />
 }
+
+/** Below this width the task's header takes two rows. */
+const COMPACT_HEADER_PX = 640
 
 // Loads once someone opens the desktop.
 const DesktopView = lazy(() => import('@/components/tasks/DesktopView'))
@@ -681,11 +684,25 @@ function TaskView({ task }: { task: Task }) {
           </div>
         </div>
       </div>
-      {/* Full-height column on wide screens (it widens open), a sheet sliding in below that.
+      {/* Below lg it's a sheet over the page: a tap beside it shuts it. */}
+      <AnimatePresence>
+        {sidebar.open && (
+          <motion.div
+            aria-hidden
+            className="fixed inset-0 z-40 bg-[var(--scrim)] lg:hidden"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setSidebar({ ...sidebar, open: false })}
+          />
+        )}
+      </AnimatePresence>
+      {/* Full-height column on wide screens (it widens open). Below that, a sheet sliding in from the
+          right: the whole screen on a phone, its own width from sm (a tablet), the page beside it.
           Kept mounted while shut, so running shells survive. */}
       <aside
         className={cx(
-          'fixed inset-0 z-40 border-border bg-background duration-300 ease-soft motion-reduce:transition-none lg:relative lg:inset-auto lg:z-auto lg:shrink-0 lg:translate-x-0',
+          'fixed inset-y-0 right-0 z-40 w-full border-border bg-background duration-300 ease-soft motion-reduce:transition-none sm:w-(--sidebar-width) sm:max-w-full sm:shadow-popover lg:relative lg:inset-auto lg:z-auto lg:shrink-0 lg:translate-x-0 lg:shadow-none',
           !resizing && 'transition-[translate,width,visibility]',
           sidebar.open ? 'border-l lg:w-(--sidebar-width)' : 'invisible translate-x-full lg:w-0',
         )}
@@ -793,7 +810,19 @@ function TaskHeader({
     desktop: useShortcutHint('view.desktop'),
   }
 
-  const phone = useMediaQuery(PHONE)
+  // Two rows where one would crowd the title and tabs out: a phone, a tablet beside the
+  // sidebar, a window with the files sidebar open. Measured before paint, so it never flashes.
+  const headerRef = useRef<HTMLElement>(null)
+  const [compact, setCompact] = useState(() => matches(PHONE))
+  useLayoutEffect(() => {
+    const header = headerRef.current
+    if (!header) return
+    const measure = () => setCompact(header.clientWidth < COMPACT_HEADER_PX)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(header)
+    return () => observer.disconnect()
+  }, [])
 
   /** The open view's tabs: chats, open files, or pages. */
   const viewTabs =
@@ -898,7 +927,7 @@ function TaskHeader({
   const sidebarButton = (
     <IconButton
       label={sidebarOpen ? 'Close sidebar (terminals keep running)' : 'Files, changes and terminals'}
-      size={phone ? 'md' : 'sm'}
+      size={compact ? 'md' : 'sm'}
       onClick={onToggleSidebar}
       aria-expanded={sidebarOpen}
       pressed={sidebarOpen}
@@ -909,49 +938,53 @@ function TaskHeader({
     </IconButton>
   )
 
-  // Phones: two rows. The menu button, the title (and its repo) and the panel button;
+  // Compact: two rows. The menu button (phones), the title (and its repo) and the panel button;
   // then the views beside the open view's tabs, which scroll sideways.
-  if (phone)
-    return (
-      <header className="shrink-0 px-2">
-        <div className="flex h-12 items-center gap-1">
-          <MenuButton />
-          <div className="min-w-0 flex-1 px-1">
-            <h1 className="truncate text-sm leading-5 font-medium tracking-[-0.01em]">{task.title}</h1>
-            <p className="truncate text-[12px] leading-4 text-fg-subtle">{task.repoFullName}</p>
-          </div>
-          {pullRequestLinks}
-          {sidebarButton}
-        </div>
-        <div className="flex h-10 items-center gap-2 pb-1">
-          {viewSwitch}
-          {viewTabs && (
-            <>
-              <span aria-hidden className="h-4 w-px shrink-0 bg-border" />
-              <div className="flex min-w-0 flex-1">{viewTabs}</div>
-            </>
-          )}
-        </div>
-      </header>
-    )
-
   return (
-    <header className={cx('flex h-12 shrink-0 items-center gap-3 pr-2 pl-4', indent && 'md:pl-12')}>
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <h1
-          className="max-w-[40%] min-w-0 shrink-0 truncate text-sm font-medium tracking-[-0.01em]"
-          title={`${task.title}\n${task.repoFullName}`}
-        >
-          {task.title}
-        </h1>
-        {viewTabs}
-      </div>
+    <header
+      ref={headerRef}
+      className={cx('shrink-0', compact ? 'px-2' : 'flex h-12 items-center gap-3 pr-2 pl-4', indent && 'md:pl-12')}
+    >
+      {compact ? (
+        <>
+          <div className="flex h-12 items-center gap-1">
+            <MenuButton />
+            <div className="min-w-0 flex-1 px-1" title={`${task.title}\n${task.repoFullName}`}>
+              <h1 className="truncate text-sm leading-5 font-medium tracking-[-0.01em]">{task.title}</h1>
+              <p className="truncate text-[12px] leading-4 text-fg-subtle">{task.repoFullName}</p>
+            </div>
+            {pullRequestLinks}
+            {sidebarButton}
+          </div>
+          <div className="flex h-10 items-center gap-2 pb-1">
+            {viewSwitch}
+            {viewTabs && (
+              <>
+                <span aria-hidden className="h-4 w-px shrink-0 bg-border" />
+                <div className="flex min-w-0 flex-1">{viewTabs}</div>
+              </>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <h1
+              className="max-w-[40%] min-w-0 shrink-0 truncate text-sm font-medium tracking-[-0.01em]"
+              title={`${task.title}\n${task.repoFullName}`}
+            >
+              {task.title}
+            </h1>
+            {viewTabs}
+          </div>
 
-      <div className="flex shrink-0 items-center justify-end gap-2">
-        {viewSwitch}
-        {pullRequestLinks}
-        {sidebarButton}
-      </div>
+          <div className="flex shrink-0 items-center justify-end gap-2">
+            {viewSwitch}
+            {pullRequestLinks}
+            {sidebarButton}
+          </div>
+        </>
+      )}
     </header>
   )
 }

@@ -11,7 +11,8 @@ export function useSelectedTabInView(list: RefObject<HTMLElement | null>, select
     if (!row || !tab) return
     const rowRect = row.getBoundingClientRect()
     const tabRect = tab.getBoundingClientRect()
-    if (tabRect.left < rowRect.left) row.scrollBy({ left: tabRect.left - rowRect.left - 8, behavior: 'smooth' })
+    // Its start first: a tab wider than the row shows its icon and the start of its name.
+    if (tabRect.left < rowRect.left || tabRect.width >= rowRect.width) row.scrollBy({ left: tabRect.left - rowRect.left, behavior: 'smooth' })
     else if (tabRect.right > rowRect.right) row.scrollBy({ left: tabRect.right - rowRect.right + 8, behavior: 'smooth' })
   }, [list, selected])
 }

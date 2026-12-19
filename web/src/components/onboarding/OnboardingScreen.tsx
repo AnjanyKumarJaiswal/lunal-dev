@@ -226,8 +226,12 @@ export default function OnboardingScreen({
             >
               Back
             </Button>
-            {/* Which step this is: a dot each, the current one wider. */}
-            <span className="absolute left-1/2 flex -translate-x-1/2 items-center gap-1.5" aria-label={`Step ${index + 1} of ${STEPS.length}`}>
+            {/* Which step this is: a dot each, the current one wider. Centered on the card; on a phone, between
+                the buttons, where the wider last button would cover it. */}
+            <span
+              className="flex items-center gap-1.5 sm:absolute sm:left-1/2 sm:-translate-x-1/2"
+              aria-label={`Step ${index + 1} of ${STEPS.length}`}
+            >
               {STEPS.map((id, i) => (
                 <motion.span
                   key={id}
