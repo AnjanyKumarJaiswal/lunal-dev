@@ -13,7 +13,9 @@ export interface AgentInfo extends ConnectorInfo {
   /** Shown as the model input placeholder; empty = the CLI's own default. */
   modelPlaceholder: string
   /** Models to pick from; the first is the default. */
-  models: { id: string; label: string }[]
+  models: { id: string; label: string; description?: string; efforts?: string[]; defaultEffort?: string }[]
+  /** Set when the shared model list covers the agent: a new key needn't wait for its first task to see them all. */
+  modelsComplete?: boolean
   /** Effort levels to pick from, lowest first; empty when the agent has none. */
   efforts: string[]
   defaultEffort?: string

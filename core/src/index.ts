@@ -2,6 +2,7 @@
 import './lib/dns-fallback.js'
 import { app } from './app.js'
 import { refreshAcpRegistry } from './agents/acp-registry.js'
+import { refreshModelList } from './agents/model-list.js'
 import { env } from './config/env.js'
 import { prisma } from './lib/prisma.js'
 import { closeDaemonConnections, handleDaemonUpgrade } from './services/daemon-gateway.js'
@@ -14,6 +15,7 @@ import { handlePreviewUpgrade, usePreviewDevtools } from './services/preview-gat
 await recoverInterruptedRuns()
 startSandboxSweeper()
 void refreshAcpRegistry()
+void refreshModelList()
 
 const server = app.listen(env.PORT, () => {
   console.log(`core running on http://localhost:${env.PORT}`)

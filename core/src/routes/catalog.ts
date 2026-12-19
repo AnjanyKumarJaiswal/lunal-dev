@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { refreshAcpRegistry } from '../agents/acp-registry.js'
+import { refreshModelList } from '../agents/model-list.js'
 import { listAgents } from '../agents/registry.js'
 import { requireAuth } from '../middleware/auth.js'
 import { listProviders } from '../sandbox/registry.js'
@@ -16,5 +17,6 @@ catalogRouter.get('/agents', requireAuth, (_req, res) => {
   // Answers at once with what the server has; the ACP registry (the options of one of its fields)
   // refreshes in the background and shows from the next request.
   void refreshAcpRegistry()
+  void refreshModelList()
   res.json({ data: listAgents() })
 })

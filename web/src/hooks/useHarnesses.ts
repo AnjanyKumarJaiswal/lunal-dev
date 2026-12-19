@@ -39,7 +39,10 @@ export const useHarnesses = () => {
   }
 
   /** Whether the agent behind a key has its models listed yet (else "More after its first task"). */
-  const modelsListed = (credentialId: string | null | undefined) => hasListedModels(credentials.data?.find((c) => c.id === credentialId))
+  const modelsListed = (credentialId: string | null | undefined) => {
+    const key = credentials.data?.find((c) => c.id === credentialId)
+    return hasListedModels(key, agents.data?.find((a) => a.id === key?.provider))
+  }
 
   return { keys, harnesses, agentOf, commandsOf, modelsListed }
 }

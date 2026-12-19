@@ -42,7 +42,9 @@ export type CredentialKind = 'SANDBOX' | 'AGENT'
 export interface AgentInfo extends ConnectorInfo {
   modelPlaceholder: string
   /** The first is the default. */
-  models: { id: string; label: string; efforts?: string[]; defaultEffort?: string }[]
+  models: { id: string; label: string; description?: string; efforts?: string[]; defaultEffort?: string }[]
+  /** The shared model list covers this agent: every model shows before its first task. */
+  modelsComplete?: boolean
   /** Built-in slash commands, until the agent lists its own. */
   commands?: AgentCommand[]
   /** Lowest first; empty when the agent has none. */
@@ -139,7 +141,7 @@ export const withKeyModels = (agent: AgentInfo | undefined, key: Credential | un
   agent && key?.models?.length ? { ...agent, models: key.models } : agent
 
 /** Whether a key has a model list of its own yet (from its provider or the agent), not just the agent's built-in few. */
-export const hasListedModels = (key: Credential | undefined) => !!key?.models?.length
+export const hasListedModels = (key: Credential | undefined, agent?: AgentInfo) => !!key?.models?.length || !!agent?.modelsComplete
 
 /**
  * The efforts a model takes and the one it starts at: the model's own, as its

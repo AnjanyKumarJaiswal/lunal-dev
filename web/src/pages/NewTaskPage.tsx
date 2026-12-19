@@ -340,7 +340,7 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
                     onModelChange={setModel}
                     effort={chosenEffort}
                     onEffortChange={setEffort}
-                    modelsListed={hasListedModels(chosenKey)}
+                    modelsListed={hasListedModels(chosenKey, agent)}
                   />
                 </>
               }
