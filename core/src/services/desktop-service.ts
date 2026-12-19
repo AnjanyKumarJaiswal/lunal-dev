@@ -38,8 +38,21 @@ const HEIGHT = 800
 const START_TIMEOUT_MS = 300_000
 
 /** Installs what's missing, then starts each piece that isn't already running. Idempotent. */
-const startCommand = (password: string) => `
+/** Where the start script finds the desktop's password: never in the script itself. */
+const PASSWORD_VAR = 'LUNAL_DESKTOP_PASSWORD'
+
+/*
+ * The script starts with only the password's name in it. The daemon runs a
+ * command as `bash -lc <script>`, so the script's text is the shell's
+ * command line, which anything in the sandbox can list (ps, /proc/<pid>/cmdline)
+ * for as long as it runs, and the provider may log. The password comes in the
+ * environment instead, and is unset as soon as it's read, so nothing the
+ * script starts (the desktop, the browser) inherits it.
+ */
+const startCommand = () => `
 set -u
+DESKTOP_PASSWORD="\${${PASSWORD_VAR}}"
+unset ${PASSWORD_VAR}
 ${installCommand()}
 export DISPLAY=${DISPLAY}
 # Chromium's JavaScript engine reserves address space up front, which small
@@ -95,7 +108,7 @@ if ! running xvnc && xdpyinfo >/dev/null 2>&1; then
   sleep 1
 fi
 running xvnc || rm -f /tmp/.X${DISPLAY.slice(1)}-lock /tmp/.X11-unix/X${DISPLAY.slice(1)}
-printf '%s\\n%s\\n' ${shellQuote(password)} ${shellQuote(password)} | kasmvncpasswd -u ${DESKTOP_USER} -w $D/kasmpasswd >/dev/null 2>&1
+printf '%s\\n%s\\n' "$DESKTOP_PASSWORD" "$DESKTOP_PASSWORD" | kasmvncpasswd -u ${DESKTOP_USER} -w $D/kasmpasswd >/dev/null 2>&1
 start xvnc Xvnc ${DISPLAY} -geometry ${WIDTH}x${HEIGHT} -depth 24 -interface 127.0.0.1 -websocketPort ${DESKTOP_PORT} \\
   -httpd /usr/share/kasmvnc/www -sslOnly 0 -SecurityTypes None -KasmPasswordFile $D/kasmpasswd -AlwaysShared -nolisten tcp
 for i in $(seq 50); do xdpyinfo >/dev/null 2>&1 && break; sleep 0.1; done
@@ -156,8 +169,8 @@ echo "The desktop stream didn't start: $(tail -c 300 $D/xvnc.log)" >&2; exit 1
 /** Single-quotes a string for POSIX shells. */
 const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
 
-const exec = (userId: string, sandboxId: string, command: string, timeoutMs: number) =>
-  callSandbox(userId, sandboxId, 'exec', { command, timeoutMs }, { timeoutMs: timeoutMs + 10_000 })
+const exec = (userId: string, sandboxId: string, command: string, timeoutMs: number, env?: Record<string, string>) =>
+  callSandbox(userId, sandboxId, 'exec', { command, timeoutMs, ...(env && { env }) }, { timeoutMs: timeoutMs + 10_000 })
 
 /** The task's live sandbox, or why there isn't one. */
 const liveSandbox = async (userId: string, taskId: string) => {
@@ -220,7 +233,7 @@ const copyBrandFiles = async (userId: string, sandboxId: string) => {
 export const startDesktop = async (userId: string, taskId: string): Promise<DesktopSession> => {
   const sandbox = await liveSandbox(userId, taskId)
   await copyBrandFiles(userId, sandbox.id)
-  const started = await exec(userId, sandbox.id, startCommand(desktopPassword(sandbox.id)), START_TIMEOUT_MS)
+  const started = await exec(userId, sandbox.id, startCommand(), START_TIMEOUT_MS, { [PASSWORD_VAR]: desktopPassword(sandbox.id) })
   if (started.exitCode !== 0 || !started.stdout.includes('READY')) {
     throw new HttpError(502, 'desktop_failed', (started.stderr || started.stdout).trim().slice(-600) || "Couldn't start the desktop.")
   }
