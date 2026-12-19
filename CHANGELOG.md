@@ -6,6 +6,12 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.21 - 2026-12-19
+
+- Lunal works on phones and tablets. A task's header takes two rows where space is tight, with the title and repo on top and the views and tabs below, and the task box keeps its pickers on one line.
+- On a phone, the files sidebar no longer reopens over the chat, the menu drawer closes with a swipe, and settings put wide controls under their text instead of squeezing it. On a tablet, the files sidebar slides in beside the page.
+- On touch screens, fields no longer zoom the page, Enter adds a line (the send button sends), menus stay on screen with bigger rows, and actions that only showed on hover are always there.
+
 ## web 0.1.0-beta.20 - 2026-12-19
 
 - Every agent's full model list shows on a new key, before its first task: Claude Code's (now with Fable 5.2), and Codex, Gemini, Copilot, Qwen and Kimi from the public models.dev catalog. New models appear without a release.
