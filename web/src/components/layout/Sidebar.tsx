@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { IconAdd, IconArchive, IconSearch, IconBot, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
+import { IconAdd, IconArchive, IconSearch, IconBot, IconChat, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
 import Button, { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import Dialog from '@/components/ui/Dialog'
@@ -117,7 +117,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
               label="Threads"
               action={<ThreadsActions />}
               tasks={rest}
-              empty="No threads yet. Start one above."
+              empty={{ title: 'No threads yet', hint: 'Start one with New task.' }}
             />
             {hasMore && (
               <button
@@ -216,7 +216,8 @@ function TaskGroup({
   label: string
   action?: ReactNode
   tasks: TaskSummary[]
-  empty?: string
+  /** Shown, with an icon, when the group has no threads. */
+  empty?: { title: string; hint?: string }
   /** Placeholder rows under the heading. */
   loading?: boolean
 }) {
@@ -233,7 +234,15 @@ function TaskGroup({
           ))}
         </ul>
       ) : tasks.length === 0 ? (
-        empty && <p className="px-2.5 py-1 text-[12.5px] text-fg-faint">{empty}</p>
+        empty && (
+          <div className="flex flex-col items-center gap-2 px-4 pt-6 pb-2 text-center">
+            <span className="flex size-9 items-center justify-center rounded-[10px] bg-wash text-fg-subtle">
+              <IconChat className="size-4.5" />
+            </span>
+            <p className="text-[13px] font-medium text-fg-muted">{empty.title}</p>
+            {empty.hint && <p className="-mt-1.5 text-[12.5px] text-fg-faint">{empty.hint}</p>}
+          </div>
+        )
       ) : (
         <ul className="flex flex-col gap-0.5">
           {tasks.map((task) => (
