@@ -375,7 +375,7 @@ export default function BrowserView({
         </ToolbarButton>
 
         {/* The omnibox: a pill, the host bright and the rest dimmed until you click in. */}
-        <label className="group/omnibox mx-1.5 flex h-8 min-w-0 flex-1 cursor-text items-center gap-2 rounded-full bg-wash pr-3 pl-1 transition-colors hover:bg-wash-strong focus-within:bg-background focus-within:ring-2 focus-within:ring-info/60 focus-within:hover:bg-background">
+        <label className="group/omnibox mx-1.5 flex h-8 min-w-0 flex-1 cursor-text items-center gap-2 rounded-full bg-wash pr-3 pl-1 transition-colors hover:bg-wash-strong focus-within:bg-wash-strong focus-within:shadow-[inset_0_0_0_var(--hairline)_var(--border-strong)]">
           <span className="flex size-6 shrink-0 items-center justify-center rounded-full text-fg-muted" title="Preview of a server in the sandbox">
             {page ? <IconInfo className="size-4" /> : <IconGlobe className="size-4" />}
           </span>
