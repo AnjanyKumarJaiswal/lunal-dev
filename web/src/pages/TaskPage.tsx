@@ -39,6 +39,7 @@ import type { RunState } from '@lunal/shared'
 import BrowserView from '@/components/tasks/BrowserView'
 import ChatTabs from '@/components/tasks/ChatTabs'
 import { OpenInBrowserContext } from '@/components/tasks/openInBrowser'
+import { TaskFilesContext } from '@/components/tasks/taskFiles'
 import Composer from '@/components/tasks/Composer'
 import { SentAttachments, useAttachments, type AttachmentInfo, type AttachmentPayload } from '@/components/tasks/Attachments'
 import EditorArea from '@/components/tasks/EditorArea'
@@ -483,8 +484,12 @@ function TaskView({ task }: { task: Task }) {
     return send.mutateAsync({ prompt: text, model, effort: sentEffort, chatId: chat?.id, access, agentCredentialId: pick.harness, ...files })
   }
 
+  // Pictures the agent made in the sandbox show in its replies; a click opens them in the editor.
+  const taskFiles = { taskId: task.id, root: task.workPath ?? task.sandbox?.workPath, open: (path: string) => open(path) }
+
   return (
     <OpenInBrowserContext.Provider value={openInBrowser}>
+    <TaskFilesContext.Provider value={taskFiles}>
     <div className="flex h-full overflow-hidden">
       <div className="flex min-w-0 flex-1 flex-col">
         <TaskHeader
@@ -715,6 +720,7 @@ function TaskView({ task }: { task: Task }) {
         )}
       </aside>
     </div>
+    </TaskFilesContext.Provider>
     </OpenInBrowserContext.Provider>
   )
 }

@@ -3,6 +3,7 @@ import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useOpenInBrowser } from '@/components/tasks/openInBrowser'
 import { isLocalUrl } from '@/lib/localAddress'
+import { MarkdownImage } from '@/components/tasks/taskFiles'
 
 function Link({ node: _node, href, ...props }: ComponentProps<'a'> & { node?: unknown }) {
   const openInBrowser = useOpenInBrowser()
@@ -23,7 +24,7 @@ function Link({ node: _node, href, ...props }: ComponentProps<'a'> & { node?: un
   )
 }
 
-const COMPONENTS: Components = { a: Link }
+const COMPONENTS: Components = { a: Link, img: MarkdownImage }
 const PLUGINS = [remarkGfm]
 
 /** Markdown without a wrapper, for a part of a longer text. Re-renders only when its text changes. */
