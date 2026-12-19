@@ -5,7 +5,8 @@ import { cx } from '@/components/ui/cx'
 /** A settings page: its title and line, then its sections. */
 export function SettingsFrame({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:py-14">
+    // Phones: the shell's menu bar is right above, so less room on top.
+    <div className="mx-auto w-full max-w-3xl px-4 pt-4 pb-10 md:py-14">
       <PageHeader title={title} description={description} />
       {children}
     </div>
@@ -31,8 +32,9 @@ export function SettingsSection({
 }) {
   return (
     <section id={id} className={cx('mt-10 first:mt-8', className)}>
-      <div className="flex items-end justify-between gap-4">
-        <div className="min-w-0">
+      {/* As a page's header: the action goes under the text where it would squeeze it (a phone). */}
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+        <div className="min-w-48 flex-1">
           {title && <h2 className="text-sm font-medium tracking-[-0.01em]">{title}</h2>}
           {description && <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">{description}</p>}
         </div>
@@ -43,11 +45,20 @@ export function SettingsSection({
   )
 }
 
+/**
+ * A setting's row: its name and what it does on the left, the control on the right.
+ * The text keeps at least 12rem beside the control; a control too wide for that (a
+ * phone) goes under it instead of squeezing it to a word a line.
+ */
+export const rowClass = 'flex flex-wrap items-center gap-x-4 gap-y-3 py-4'
+/** The row's name and line, beside the control (see rowClass). */
+export const rowTextClass = 'min-w-48 flex-1'
+
 /** One setting: its name and what it does on the left, the control on the right. */
 export function SettingRow({ title, description, children }: { title: ReactNode; description?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="flex items-center gap-4 py-4">
-      <div className="min-w-0 flex-1">
+    <div className={rowClass}>
+      <div className={rowTextClass}>
         <h3 className="text-sm font-medium tracking-[-0.01em]">{title}</h3>
         {description && <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">{description}</p>}
       </div>

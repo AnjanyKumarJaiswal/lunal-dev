@@ -3,7 +3,7 @@ import { IconImage } from '@/icons'
 import Button from '@/components/ui/Button'
 import ChipSelect from '@/components/tasks/ChipSelect'
 import { effortLabel } from '@/components/tasks/options'
-import { rowsClass, SettingsSection } from '@/components/settings/SettingsFrame'
+import { rowClass, rowsClass, rowTextClass, SettingsSection } from '@/components/settings/SettingsFrame'
 import Segmented from '@/components/ui/Segmented'
 import Spinner from '@/components/ui/Spinner'
 import { fieldClass } from '@/components/ui/classes'
@@ -41,8 +41,8 @@ export function BackgroundSettings() {
   const uploads = settings?.uploadsEnabled ?? false
   return (
     <>
-      <div className="flex items-center gap-4 py-4">
-        <div className="min-w-0 flex-1">
+      <div className={rowClass}>
+        <div className={rowTextClass}>
           <h3 className="text-sm font-medium tracking-[-0.01em]">Background</h3>
           <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">
             Behind the new task box: a field of dots that answers your cursor, {uploads ? 'a picture of your own, ' : ''}or nothing.
@@ -61,8 +61,8 @@ export function BackgroundSettings() {
       </div>
       {background.style === 'image' && uploads && <PictureSetting id={settings?.backgroundImage ?? null} />}
       {background.style === 'dots' && (
-        <div className="flex items-center gap-4 py-4">
-          <div className="min-w-0 flex-1">
+        <div className={rowClass}>
+          <div className={rowTextClass}>
             <h3 className="text-sm font-medium tracking-[-0.01em]">Dot color</h3>
             <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">Pick one, or any color you like.</p>
           </div>
@@ -88,14 +88,16 @@ function PictureSetting({ id }: { id: string | null }) {
     })
   }
   return (
-    <div className="flex items-center gap-4 py-4">
+    <div className={rowClass}>
       <div className="flex h-12 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-wash text-fg-faint">
         {picture.data ? <img src={picture.data} alt="" className="size-full object-cover" /> : <IconImage className="size-5" />}
       </div>
-      <div className="min-w-0 flex-1">
+      <div className={rowTextClass}>
         <h3 className="text-sm font-medium tracking-[-0.01em]">Picture</h3>
         <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">PNG, JPEG or WebP. Big ones are shrunk to fit a screen.</p>
       </div>
+      {/* Together, so on a phone they wrap as one. */}
+      <div className="flex items-center gap-2">
       {id && (
         <Button
           size="sm"
@@ -111,6 +113,7 @@ function PictureSetting({ id }: { id: string | null }) {
       <Button size="sm" loading={upload.isPending} onClick={() => input.current?.click()}>
         {id ? 'Replace' : 'Upload'}
       </Button>
+      </div>
       <input
         ref={input}
         type="file"
@@ -160,8 +163,8 @@ export function TaskDefaults({ settings }: { settings: Settings }) {
     )
 
   const row = (title: string, description: string, control: React.ReactNode) => (
-    <div className="flex items-center gap-4 py-4">
-      <div className="min-w-0 flex-1">
+    <div className={rowClass}>
+      <div className={rowTextClass}>
         <h3 className="text-sm font-medium tracking-[-0.01em]">{title}</h3>
         <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">{description}</p>
       </div>
@@ -279,8 +282,8 @@ export function BranchSettings({ settings }: { settings: Settings }) {
   return (
     <SettingsSection id="branches" title="Branches" description="For environments set to give each task its own branch, named from its first message. Otherwise tasks work on the base branch.">
       <div className={rowsClass}>
-        <div className="flex items-center gap-4 py-4">
-          <div className="min-w-0 flex-1">
+        <div className={rowClass}>
+          <div className={rowTextClass}>
             <h3 className="text-sm font-medium tracking-[-0.01em]">Branch prefix</h3>
             <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">
               Before the name, as in <code className="font-mono text-[12.5px] text-foreground">{shown}add-search-a1b2c3</code>. Leave it empty for none.

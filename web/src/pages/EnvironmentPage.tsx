@@ -290,7 +290,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:py-8">
+    <div className="mx-auto w-full max-w-3xl px-4 pt-3 pb-8 md:py-8">
       <Link
         to={base}
         className="-ml-2 inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[13px] text-fg-muted transition-colors hover:bg-wash hover:text-foreground"
@@ -320,7 +320,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
               onChange={(event) => setName(event.target.value)}
               placeholder={picked.map((row) => row.fullName).join(', ') || 'my-app'}
               maxLength={80}
-              className={fieldClass('sm', 'w-full max-w-64')}
+              className={fieldClass('sm', 'w-full sm:max-w-64')}
             />
           </SettingRow>
         </div>
@@ -362,7 +362,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
                 />
               </div>
               {/* The branch tasks start from: the repo's real branches, its default unless another is picked. */}
-              <div className="w-44 shrink-0">
+              <div className="w-32 shrink-0 sm:w-44">
                 <BranchSelect repo={row.fullName || null} value={row.branch} onChange={(branch) => setRow(i, { branch })} />
               </div>
               {repoRows.length > 1 && (

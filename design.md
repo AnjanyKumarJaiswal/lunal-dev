@@ -210,6 +210,7 @@ What the app actually does. Where these differ from the general notes below, **t
 - Below `lg` the task's files sidebar is a sheet over the page, so it **doesn't reopen on the next visit** there (it does on wide screens).
 - **The task box on a phone:** its chips stay on one line: the sandbox chip shows only the provider and the agent chip only the model (the size and effort show from `sm` up). The tray under it is one line too: the branch truncates before the access chip and usage give way. The placeholder drops "Type / for commands, @ for files". The box sits 8px from the screen's edges (16px from `sm`).
 - **The task box on touch:** Enter adds a line (a phone's keyboard has no Shift+Enter); the send button sends, and it and + are 32px. It isn't focused on arrival, which would bring up the keyboard.
+- **Settings on a phone:** a row's text keeps at least 12rem beside its control (`rowClass` / `rowTextClass` in `SettingsFrame.tsx`); a control too wide for that wraps under the text, left-aligned, instead of squeezing it to a word a line (a text field then takes the row's full width, the theme's mode cards too). A page's or section's header action (New environment, Raw Editor) does the same under its title. Pages start 16px under the menu bar (12px for a form page with a back link) instead of 40px.
 
 ---
 

@@ -51,7 +51,7 @@ export function ModePicker() {
     { value: 'dark', label: 'Dark' },
   ]
   return (
-    <div role="radiogroup" aria-label="Mode" className="grid w-[300px] shrink-0 grid-cols-3 gap-2.5 max-sm:w-[220px]">
+    <div role="radiogroup" aria-label="Mode" className="grid w-full grid-cols-3 gap-2.5 sm:w-[300px] sm:shrink-0">
       {options.map((option) => (
         <button key={option.value} type="button" role="radio" aria-checked={mode === option.value} onClick={() => setTheme(option.value)} className="group text-center">
           <span className={tileClass(mode === option.value)}>

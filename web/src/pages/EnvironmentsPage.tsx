@@ -25,7 +25,7 @@ export default function EnvironmentsPage() {
   const base = useEnvironmentsBase()
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:py-14">
+    <div className="mx-auto w-full max-w-3xl px-4 pt-4 pb-10 md:py-14">
       <PageHeader
         title="Environments"
         description="Repos, scripts and variables your tasks start with."
