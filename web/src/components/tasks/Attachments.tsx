@@ -144,7 +144,7 @@ export function AttachmentTray({ items, onRemove }: { items: Attachment[]; onRem
             type="button"
             aria-label={`Remove ${item.file.name}`}
             onClick={() => onRemove(item.id)}
-            className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-surface text-fg-muted opacity-0 shadow-card transition-opacity group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100"
+            className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-surface text-fg-muted opacity-0 shadow-card transition-opacity group-hover:opacity-100 touch:opacity-100 hover:text-foreground focus-visible:opacity-100"
           >
             <IconClose className="size-3" />
           </button>

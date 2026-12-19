@@ -1014,7 +1014,7 @@ function ChangesGroup({
           <IconChevronRight className={`size-4 shrink-0 text-fg-muted ${open ? 'rotate-90' : ''}`} />
           <span className="truncate">{title}</span>
         </button>
-        {!locked && <span className="hidden items-center group-hover/header:flex">{headerActions}</span>}
+        {!locked && <span className="hidden items-center group-hover/header:flex touch:flex">{headerActions}</span>}
         <span className="ml-1 min-w-[18px] rounded-full bg-wash-strong px-1.5 text-center text-[11px] leading-[18px] tabular-nums">
           {files.length}
         </span>
@@ -1064,7 +1064,7 @@ function ChangesGroup({
                   <span className={`shrink-0 truncate ${style.className} ${deleted ? 'line-through' : ''}`}>{name}</span>
                   {!view.tree && <span className="min-w-0 flex-1 truncate text-[12px] text-fg-faint">{slash > 0 ? row.path.slice(0, slash) : ''}</span>}
                 </button>
-                <span className="hidden items-center group-hover/row:flex">
+                <span className="hidden items-center group-hover/row:flex touch:flex">
                   {!deleted && (
                     <RowAction label="Open File" onClick={() => onOpen(row.path)}>
                       <IconOpen />

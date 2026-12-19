@@ -284,7 +284,7 @@ function ToolButton({ label, onClick, children }: { label: string; onClick: () =
       title={label}
       aria-label={label}
       onClick={onClick}
-      className="flex size-[22px] shrink-0 items-center justify-center rounded-[4px] text-fg-muted opacity-0 group-hover/explorer:opacity-100 hover:bg-wash-strong hover:text-foreground focus-visible:opacity-100 [&_svg]:size-4"
+      className="flex size-[22px] shrink-0 items-center justify-center rounded-[4px] text-fg-muted opacity-0 group-hover/explorer:opacity-100 touch:opacity-100 hover:bg-wash-strong hover:text-foreground focus-visible:opacity-100 [&_svg]:size-4"
     >
       {children}
     </button>

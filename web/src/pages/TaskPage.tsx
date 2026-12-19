@@ -1011,8 +1011,8 @@ function UserMessage({
             {open ? 'Show less' : 'Show more'}
           </button>
         )}
-        {/* On hover: when it was sent, and copy it. */}
-        <div className="flex h-[30px] items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
+        {/* On hover (always, on touch): when it was sent, and copy it. */}
+        <div className="flex h-[30px] items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100 touch:opacity-100">
           <time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString()} className="mr-1 text-[12px] text-fg-faint tabular-nums">
             {sentAt(message.createdAt)}
           </time>

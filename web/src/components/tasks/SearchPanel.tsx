@@ -243,7 +243,7 @@ export default function SearchPanel({
                   <span className="shrink-0 truncate">{name}</span>
                   <span className="min-w-0 flex-1 truncate text-[12px] text-fg-faint">{slash > 0 ? file.path.slice(0, slash) : ''}</span>
                 </button>
-                <span className="hidden items-center group-hover/file:flex">
+                <span className="hidden items-center group-hover/file:flex touch:flex">
                   {showReplace && !locked && (
                     <IconAction label="Replace All in File" onClick={() => doReplace([file.path])}>
                       <ReplaceAllIcon />

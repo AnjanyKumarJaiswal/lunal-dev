@@ -526,7 +526,8 @@ function Palette({ initialScope, onClose }: { initialScope: Scope; onClose: () =
         )}
       </ul>
 
-      <div className="flex items-center gap-4 border-t border-border px-4 py-2 text-[12px] text-fg-subtle">
+      {/* Keys to press: none on a touch screen. */}
+      <div className="flex items-center gap-4 border-t border-border px-4 py-2 text-[12px] text-fg-subtle touch:hidden">
         <span className="flex items-center gap-1.5">
           <Shortcut keys="arrowup" />
           <Shortcut keys="arrowdown" />

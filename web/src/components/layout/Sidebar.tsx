@@ -357,7 +357,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
             className={cx(
               // On the title's line.
               'pointer-events-none absolute top-1.5 right-2.5 flex h-[18px] items-center text-[12px] text-fg-faint tabular-nums transition-opacity duration-150',
-              'group-focus-within:opacity-0 group-hover:opacity-0 [@media(hover:none)]:opacity-0',
+              'group-focus-within:opacity-0 group-hover:opacity-0 touch:opacity-0',
               menuOpen && 'opacity-0',
             )}
           >
@@ -374,7 +374,7 @@ function TaskRow({ task }: { task: TaskSummary }) {
                 size="xs"
                 {...props}
                 className={cx(
-                  'size-6! rounded-[6px]! opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100',
+                  'size-6! rounded-[6px]! opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 touch:opacity-100',
                   menuOpen && 'opacity-100',
                 )}
               >

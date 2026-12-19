@@ -6,5 +6,6 @@ import { formatShortcut } from '@/lib/shortcuts/keys'
  * keycaps. Keycaps are only for the Keyboard shortcuts page, where they're edited.
  */
 export default function Shortcut({ keys, className }: { keys: string; className?: string }) {
-  return <kbd className={cx('shrink-0 font-sans text-[12px] font-normal tracking-[0.02em] text-fg-faint', className)}>{formatShortcut(keys)}</kbd>
+  // Not on a touch screen: there are no keys to press.
+  return <kbd className={cx('shrink-0 font-sans text-[12px] font-normal tracking-[0.02em] text-fg-faint touch:hidden', className)}>{formatShortcut(keys)}</kbd>
 }

@@ -17,8 +17,9 @@ const typing = (event: KeyboardEvent) => {
   return !!target && (target.isContentEditable || ((target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') && !(target as HTMLInputElement).disabled))
 }
 
+// No keys to press on a touch screen.
 const Kbd = ({ children }: { children: string }) => (
-  <kbd className="ml-1.5 font-sans text-[12px] font-normal tracking-[0.02em] text-current opacity-55">{children}</kbd>
+  <kbd className="ml-1.5 font-sans text-[12px] font-normal tracking-[0.02em] text-current opacity-55 touch:hidden">{children}</kbd>
 )
 
 export default function RequestCard({

@@ -14,6 +14,8 @@ import {
 } from "@/lib/editorState";
 import { changeStyle, parseTarget } from "@/lib/gitStatus";
 import { useShortcutHint } from "@/lib/shortcuts/store";
+import { TOUCH, useMediaQuery } from "@/lib/media";
+import Button from "@/components/ui/Button";
 
 /*
  * The editor: the open file under its breadcrumbs, and a
@@ -327,7 +329,7 @@ function StatusItem({
   );
 }
 
-/** No file open: the empty editor, with its shortcuts. */
+/** No file open: the empty editor, with its shortcuts (on a touch screen, buttons instead). */
 function Welcome({
   onQuickOpen,
   onSearch,
@@ -336,6 +338,7 @@ function Welcome({
   onSearch: () => void;
 }) {
   const hints = useAppHints();
+  const touch = useMediaQuery(TOUCH);
   const rows: [string, string | undefined, (() => void) | undefined][] = [
     ["Go to File", hints.quickOpen, onQuickOpen],
     ["Search in Files", hints.search, onSearch],
@@ -349,9 +352,19 @@ function Welcome({
         <IconCode className="size-14 text-fg-faint opacity-70 [&_[stroke-width]]:[stroke-width:1]" />
         <div className="flex flex-col gap-1">
           <p className="text-[15px] font-medium text-fg-muted">No file open</p>
-          <p className="text-[13px]">Pick a file in the sidebar, or use a shortcut</p>
+          <p className="text-[13px]">{touch ? "Pick a file in the sidebar, or find one" : "Pick a file in the sidebar, or use a shortcut"}</p>
         </div>
       </div>
+      {touch ? (
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button size="sm" onClick={onQuickOpen}>
+            Go to file
+          </Button>
+          <Button size="sm" onClick={onSearch}>
+            Search in files
+          </Button>
+        </div>
+      ) : (
       <ul className="flex w-64 flex-col gap-0.5 text-[13px]">
         {rows.filter(([, keys]) => keys).map(([label, keys, action]) => {
           const inner = (
@@ -379,6 +392,7 @@ function Welcome({
           );
         })}
       </ul>
+      )}
     </div>
   );
 }
