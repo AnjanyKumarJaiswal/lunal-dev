@@ -73,6 +73,23 @@ XML
   <property name="lock" type="empty"><property name="enabled" type="bool" value="false"/></property>
 </channel>
 XML
+# A wallpaper instead of plain black: a soft dark gradient (xfdesktop draws it, no image file,
+# so there's nothing to download and little to stream). Keyed by monitor name, which differs
+# by xfdesktop version and display: KasmVNC's output is VNC-0; older xfdesktop uses monitor0.
+[ -f $X/xfce4-desktop.xml ] || {
+  backdrop() { printf '%s\\n' \\
+    "      <property name=\\"monitor$1\\" type=\\"empty\\"><property name=\\"workspace0\\" type=\\"empty\\">" \\
+    '        <property name="image-style" type="int" value="0"/>' \\
+    '        <property name="color-style" type="int" value="1"/>' \\
+    '        <property name="rgba1" type="array"><value type="double" value="0.13"/><value type="double" value="0.14"/><value type="double" value="0.22"/><value type="double" value="1"/></property>' \\
+    '        <property name="rgba2" type="array"><value type="double" value="0.05"/><value type="double" value="0.05"/><value type="double" value="0.07"/><value type="double" value="1"/></property>' \\
+    '      </property></property>'; }
+  {
+    printf '%s\\n' '<?xml version="1.0" encoding="UTF-8"?>' '<channel name="xfce4-desktop" version="1.0">' '  <property name="backdrop" type="empty">' '    <property name="screen0" type="empty">'
+    for m in VNC-0 0 screen default; do backdrop $m; done
+    printf '%s\\n' '    </property>' '  </property>' '</channel>'
+  } > $X/xfce4-desktop.xml
+}
 # No window effects (shadows, transparency): without a GPU they cost CPU, and
 # every changed pixel has to be streamed.
 [ -f $X/xfwm4.xml ] || cat > $X/xfwm4.xml <<'XML'
