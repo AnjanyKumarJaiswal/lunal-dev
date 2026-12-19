@@ -106,25 +106,120 @@ const devtoolsKey = Buffer.from(hkdfSync('sha256', key, Buffer.alloc(0), 'devtoo
  */
 export const devtoolsToken = (sandboxId: string) => createHmac('sha256', devtoolsKey).update(sandboxId).digest('base64url').slice(0, 32)
 
-const daemonKey = Buffer.from(hkdfSync('sha256', key, Buffer.alloc(0), 'daemon-v1', 32))
+/*
+ * Sandbox tokens. Two kinds, each under its own key, so neither is accepted
+ * where the other is:
+ *
+ *   daemon token  `<sandboxId>.<version>.<sig>`
+ *     Handed to the daemon (LUNAL_TOKEN) to connect, download its binary, and
+ *     key terminal tickets. Never written to disk in the sandbox.
+ *   git token     `g1.<sandboxId>.<version>.<expires (unix s)>.<sig>`
+ *     Embedded in the sandbox's git credential helper (git-login.ts). Only the
+ *     sandbox-git credential endpoint takes it, and only until it expires.
+ *
+ * `version` is the sandbox row's tokenVersion: bumping it (revokeSandboxTokens)
+ * invalidates every token issued for that sandbox. Verification therefore
+ * takes a loader for the row and checks its current version; signatures are
+ * compared in constant time before anything is loaded.
+ */
 
-const daemonSignature = (sandboxId: string) => createHmac('sha256', daemonKey).update(sandboxId).digest('base64url')
+const daemonKey = Buffer.from(hkdfSync('sha256', key, Buffer.alloc(0), 'daemon-v2', 32))
+const gitKey = Buffer.from(hkdfSync('sha256', key, Buffer.alloc(0), 'sandbox-git-v1', 32))
+
+/** How long a git helper token lasts. git-login.ts refreshes it well before then. */
+export const GIT_TOKEN_TTL_MS = 12 * 60 * 60_000
+
+const GIT_PREFIX = 'g1'
+const ID = /^[A-Za-z0-9_-]{1,64}$/
+const INT = /^(0|[1-9][0-9]{0,9})$/
+
+const sign = (secret: Buffer, payload: string) => createHmac('sha256', secret).update(payload).digest('base64url')
+
+/** Constant-time check of a base64url signature against the one expected for `payload`. */
+const signed = (secret: Buffer, payload: string, signature: string) => {
+  const given = Buffer.from(signature)
+  const expected = Buffer.from(sign(secret, payload))
+  return given.length === expected.length && timingSafeEqual(given, expected)
+}
+
+/** A sandbox row as far as token checks need it. */
+export interface TokenOwner {
+  tokenVersion: number
+}
+
+/** Loads the sandbox a token names (null if there's none). */
+export type TokenOwnerLoader<T extends TokenOwner> = (sandboxId: string) => Promise<T | null>
+
+/** The token a sandbox's daemon connects with, at the sandbox's current token version. */
+export const daemonToken = (sandboxId: string, version: number) => {
+  const payload = `${sandboxId}.${version}`
+  return `${payload}.${sign(daemonKey, payload)}`
+}
+
+/** The sandbox and version a daemon token was signed for, or null if it isn't a well-formed one of ours. */
+export const parseDaemonToken = (token: string): { sandboxId: string; version: number } | null => {
+  const parts = token.split('.')
+  if (parts.length !== 3) return null
+  const [sandboxId, version, signature] = parts as [string, string, string]
+  if (!ID.test(sandboxId) || !INT.test(version)) return null
+  return signed(daemonKey, `${sandboxId}.${version}`, signature) ? { sandboxId, version: Number(version) } : null
+}
 
 /**
- * The token a sandbox's daemon connects with: `<sandboxId>.<signature>`.
- * Derived, not stored; it stops working when its sandbox ends, since core
- * only accepts daemons of live sandboxes.
+ * The sandbox a daemon token belongs to, loaded with `load`, or null: not one
+ * of ours, an unknown sandbox, or revoked (its version isn't the sandbox's).
  */
-export const daemonToken = (sandboxId: string) => `${sandboxId}.${daemonSignature(sandboxId)}`
+export const verifyDaemonToken = async <T extends TokenOwner>(token: string, load: TokenOwnerLoader<T>): Promise<T | null> => {
+  const claims = parseDaemonToken(token)
+  if (!claims) return null
+  const sandbox = await load(claims.sandboxId)
+  return sandbox && sandbox.tokenVersion === claims.version ? sandbox : null
+}
 
-/** The sandbox a daemon token belongs to, or null if it isn't one of ours. */
-export const verifyDaemonToken = (token: string): string | null => {
-  const dot = token.lastIndexOf('.')
-  if (dot <= 0) return null
-  const sandboxId = token.slice(0, dot)
-  const given = Buffer.from(token.slice(dot + 1))
-  const expected = Buffer.from(daemonSignature(sandboxId))
-  return given.length === expected.length && timingSafeEqual(given, expected) ? sandboxId : null
+/** A token for the sandbox's git credential helper: good for the credential endpoint only, until `expiresAt`. */
+export const gitHelperToken = (sandboxId: string, version: number, now = Date.now()) => {
+  const expiresAt = Math.floor((now + GIT_TOKEN_TTL_MS) / 1000)
+  const payload = `${GIT_PREFIX}.${sandboxId}.${version}.${expiresAt}`
+  return { token: `${payload}.${sign(gitKey, payload)}`, expiresAt: expiresAt * 1000 }
+}
+
+/** The sandbox a git helper token belongs to, loaded with `load`, or null: forged, expired, unknown or revoked. */
+export const verifyGitHelperToken = async <T extends TokenOwner>(
+  token: string,
+  load: TokenOwnerLoader<T>,
+  now = Date.now(),
+): Promise<T | null> => {
+  const parts = token.split('.')
+  if (parts.length !== 5) return null
+  const [prefix, sandboxId, version, expires, signature] = parts as [string, string, string, string, string]
+  if (prefix !== GIT_PREFIX || !ID.test(sandboxId) || !INT.test(version) || !INT.test(expires)) return null
+  if (!signed(gitKey, `${prefix}.${sandboxId}.${version}.${expires}`, signature)) return null
+  if (Number(expires) * 1000 <= now) return null
+  const sandbox = await load(sandboxId)
+  return sandbox && sandbox.tokenVersion === Number(version) ? sandbox : null
+}
+
+/*
+ * Transitional: daemons started before token versions existed hold
+ * `<sandboxId>.<HMAC(daemon-v1 key, sandboxId)>`. Taken only for a daemon's
+ * connection (not the binary or git endpoints), and only while the sandbox
+ * is still at version 0, so a running daemon (and its agent runs and shells)
+ * survives the deploy. Its next restart bumps the version, which retires it.
+ * Remove once no sandbox from before the deploy is left.
+ */
+const legacyDaemonKey = Buffer.from(hkdfSync('sha256', key, Buffer.alloc(0), 'daemon-v1', 32))
+
+/** The legacy token for a sandbox: only for keying terminal tickets of a daemon that connected with one. */
+export const legacyDaemonToken = (sandboxId: string) => `${sandboxId}.${sign(legacyDaemonKey, sandboxId)}`
+
+/** The sandbox of a daemon that connected with a legacy token, if it may still: signed by us and at version 0. */
+export const verifyLegacyDaemonToken = async <T extends TokenOwner>(token: string, load: TokenOwnerLoader<T>): Promise<T | null> => {
+  const parts = token.split('.')
+  if (parts.length !== 2) return null
+  const [sandboxId, signature] = parts as [string, string]
+  if (!ID.test(sandboxId) || !signed(legacyDaemonKey, sandboxId, signature)) return null
+  const sandbox = await load(sandboxId)
+  return sandbox && sandbox.tokenVersion === 0 ? sandbox : null
 }
 
 /** How long a terminal ticket can be used for: with room for a sandbox clock that's a little off. */
@@ -133,12 +228,16 @@ const TERMINAL_TICKET_MS = 2 * 60_000
 /**
  * A ticket for a browser to open one shell straight on its sandbox's daemon
  * (DAEMON_TERMINAL_PORT): `<payload>.<signature>`, the payload base64url JSON
- * { s: sandbox id, t: shell id, e: expiry (ms), n: nonce }, signed with
- * HMAC-SHA256 under the sandbox's daemon token, which only core and that
- * daemon know. The daemon takes each once (daemon/src/direct.ts).
+ * { s: token subject, t: shell id, e: expiry (ms), n: nonce }, signed with
+ * HMAC-SHA256 under the daemon token of the connected daemon (`version` is the
+ * token version it connected with, null for a legacy token), which only core
+ * and that daemon know.
+ * `s` is the token without its signature (`<sandboxId>.<version>`, or the
+ * sandbox id for a legacy token), which is what the daemon compares it to. The daemon takes each once (daemon/src/direct.ts).
  */
-export const terminalTicket = (sandboxId: string, terminal: string) => {
-  const claims = { s: sandboxId, t: terminal, e: Date.now() + TERMINAL_TICKET_MS, n: randomBytes(12).toString('base64url') }
+export const terminalTicket = (sandboxId: string, version: number | null, terminal: string) => {
+  const token = version === null ? legacyDaemonToken(sandboxId) : daemonToken(sandboxId, version)
+  const claims = { s: version === null ? sandboxId : `${sandboxId}.${version}`, t: terminal, e: Date.now() + TERMINAL_TICKET_MS, n: randomBytes(12).toString('base64url') }
   const payload = Buffer.from(JSON.stringify(claims)).toString('base64url')
-  return `${payload}.${createHmac('sha256', daemonToken(sandboxId)).update(payload).digest('base64url')}`
+  return `${payload}.${createHmac('sha256', token).update(payload).digest('base64url')}`
 }

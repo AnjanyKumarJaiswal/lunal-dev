@@ -34,8 +34,9 @@ const used = new Map<string, number>()
 
 /**
  * The shell a ticket is for, or null. A ticket is `<payload>.<signature>`:
- * the payload base64url JSON { s: sandbox id, t: shell id, e: expiry (ms), n: nonce },
- * signed with HMAC-SHA256 under this sandbox's daemon token (core's terminalTicket).
+ * the payload base64url JSON { s: token subject, t: shell id, e: expiry (ms), n: nonce },
+ * signed with HMAC-SHA256 under this sandbox's daemon token (core's terminalTicket);
+ * `s` is the token up to its last dot (the sandbox id and token version).
  */
 const checkTicket = (ticket: string, token: string): string | null => {
   const dot = ticket.indexOf('.')

@@ -4,6 +4,7 @@ import { daemonToken } from '../lib/crypto.js'
 import { HttpError } from '../lib/http-error.js'
 import { daemonManifest } from './daemon-binary.js'
 import { callDaemon, daemonStatus, waitForDaemon } from './daemon-gateway.js'
+import { bumpTokenVersion, currentTokenVersion } from './sandbox-tokens.js'
 import { execOnProvider, withSandboxAwake } from './sandbox-service.js'
 
 /*
@@ -99,11 +100,14 @@ const start = async (userId: string, sandboxId: string, restart: boolean) => {
     throw new HttpError(503, 'sandbox_api_url_missing', 'Set SANDBOX_API_URL so sandboxes can reach this server.')
   }
   const manifest = await daemonManifest()
+  // A replaced daemon gets a fresh token, which retires the old one (and any copy of it). A start that
+  // may find one running keeps the current version, so that one can still connect.
+  const version = restart ? await bumpTokenVersion(sandboxId) : await currentTokenVersion(sandboxId)
   const result = await execOnProvider(userId, sandboxId, {
     command: START_SCRIPT,
     env: {
       LUNAL_URL: env.SANDBOX_API_URL,
-      LUNAL_TOKEN: daemonToken(sandboxId),
+      LUNAL_TOKEN: daemonToken(sandboxId, version),
       RESTART: restart ? '1' : '0',
       // Tells the agents they run in a sandbox. Claude Code won't skip permission checks as
       // root without it, and some providers (Modal) run sandboxes as root whatever the image says.
