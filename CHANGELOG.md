@@ -6,6 +6,10 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.17 - 2026-12-19
+
+- The agent list in a new task loads at once and always shows every agent, instead of sometimes coming up short while the ACP registry was slow to answer.
+
 ## web 0.1.0-beta.16 - 2026-12-19
 
 - A newly connected agent lists its models right away: Codex, OpenCode and Pi read them from your account when you add the key, instead of showing only "Default" until their first task. Agents that list models only once they run say so in the picker.
