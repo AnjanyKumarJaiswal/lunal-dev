@@ -9,7 +9,7 @@ import PlanDialog from '@/components/billing/PlanDialog'
 import { formatPrice, useBilling } from '@/hooks/useBilling'
 import Menu, { MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/Menu'
 import { SubRow } from '@/components/tasks/NestedMenu'
-import { FaXTwitter } from 'react-icons/fa6'
+import { FaDiscord, FaXTwitter } from 'react-icons/fa6'
 import { useTheme } from 'next-themes'
 import { COLOR_THEMES, setColorTheme, useColorTheme } from '@/lib/colorTheme'
 import StatusIcon from '@/components/layout/StatusIcon'
@@ -534,6 +534,7 @@ function PlanButton() {
 
 const SUPPORT_EMAIL = 'therinkit@gmail.com'
 const SUPPORT_X = 'https://x.com/damngruz'
+const SUPPORT_DISCORD = 'https://discord.gg/3jJSy3HWX9'
 
 const MODES = [
   { id: 'light', label: 'Light', icon: <IconSun /> },
@@ -666,6 +667,9 @@ export function UserRow() {
             </MenuItem>
             <MenuItem icon={<FaXTwitter className="size-3.5" />} onSelect={() => window.open(SUPPORT_X, '_blank', 'noopener')}>
               @damngruz
+            </MenuItem>
+            <MenuItem icon={<FaDiscord className="size-3.5" />} onSelect={() => window.open(SUPPORT_DISCORD, '_blank', 'noopener')}>
+              Discord
             </MenuItem>
           </SubRow>
         </div>
