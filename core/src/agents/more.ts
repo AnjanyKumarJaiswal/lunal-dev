@@ -1,3 +1,4 @@
+import { modelsForKey } from './model-list.js'
 import type { AgentDefinition } from './types.js'
 import { codexLoginLimits, copilotLimits, planLoginLimits } from './limits.js'
 import {
@@ -194,6 +195,11 @@ export const gemini: AgentDefinition = {
     isGeminiLogin(c.apiKey)
       ? verifyGeminiLogin(c.apiKey!)
       : verifyByRequest('gemini', `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=${encodeURIComponent(c.apiKey!)}`),
+  // A Google sign-in's models come from the agent's first run.
+  models: (c) =>
+    isGeminiLogin(c.apiKey)
+      ? Promise.resolve(null)
+      : modelsForKey('gemini', `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=${encodeURIComponent(c.apiKey!)}`),
 }
 
 const DASHSCOPE = 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1'
@@ -218,6 +224,7 @@ export const qwen: AgentDefinition = {
     env: (c) => ({ OPENAI_API_KEY: c.apiKey!, DASHSCOPE_API_KEY: c.apiKey!, OPENAI_BASE_URL: DASHSCOPE, OPENAI_MODEL: 'qwen3-coder-plus' }),
   },
   verify: (c) => verifyByRequest('qwen', `${DASHSCOPE}/models`, { authorization: `Bearer ${c.apiKey}` }),
+  models: (c) => modelsForKey('qwen', `${DASHSCOPE}/models`, { authorization: `Bearer ${c.apiKey}` }),
 }
 
 export const copilot: AgentDefinition = {
@@ -346,6 +353,9 @@ export const kimi: AgentDefinition = {
   verify: (c) =>
     // Anything JSON is meant as a login (an API key never is).
     c.apiKey?.trimStart().startsWith('{') ? verifyKimiLogin(c.apiKey) : verifyByRequest('kimi', 'https://api.moonshot.ai/v1/models', { authorization: `Bearer ${c.apiKey}` }),
+  // A membership's models come from the agent's first run.
+  models: (c) =>
+    c.apiKey?.trimStart().startsWith('{') ? Promise.resolve(null) : modelsForKey('kimi', 'https://api.moonshot.ai/v1/models', { authorization: `Bearer ${c.apiKey}` }),
 }
 
 export const kiro: AgentDefinition = {

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { AgentModel } from '@lunal/shared'
-import { MAX_MODELS, registryModels, toModel } from './models.js'
+import { listedIds, MAX_MODELS, registryModels, toModel } from './models.js'
 
 /*
  * Every agent's models, so a new key shows the full list before the agent has
@@ -112,3 +112,18 @@ export const refreshModelList = () =>
 
 /** The models listed for an agent, or undefined when the list doesn't cover it. */
 export const listedModels = (agentId: string): AgentModel[] | undefined => current.agents[agentId] ?? catalogModels[agentId]
+
+/**
+ * The shared list for an agent, cut to the models a key can use: what its provider's
+ * `GET /models` (at `url`) lists. Default and aliases (ids without a dash, like Claude
+ * Code's "opus") always stay. Null when the list can't be read: the key then shows the
+ * shared list until the agent runs.
+ */
+export const modelsForKey = async (agentId: string, url: string, headers: Record<string, string> = {}): Promise<AgentModel[] | null> => {
+  const [, ids] = await Promise.all([refreshModelList(), listedIds(url, headers)])
+  const shared = listedModels(agentId)
+  if (!shared || !ids) return null
+  const usable = new Set(ids)
+  const models = shared.filter((model) => !model.id || !model.id.includes('-') || usable.has(model.id))
+  return models.some((model) => model.id) ? models : null
+}

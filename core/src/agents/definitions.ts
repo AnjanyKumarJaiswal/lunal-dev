@@ -1,4 +1,5 @@
 import { claudeLimits } from './limits.js'
+import { modelsForKey } from './model-list.js'
 import type { AgentDefinition } from './types.js'
 import { verifyAnthropicKey, verifyClaudeOAuthToken } from './verify.js'
 
@@ -54,6 +55,11 @@ export const claudeCode: AgentDefinition = {
         ? { CLAUDE_CODE_OAUTH_TOKEN: credentials.apiKey! }
         : { ANTHROPIC_API_KEY: credentials.apiKey! },
   },
+  // An API key: the shared list without models the key can't use (Fable 5.2 on some plans). A subscription token can't list them.
+  models: (credentials) =>
+    isClaudeOAuthToken(credentials.apiKey!)
+      ? Promise.resolve(null)
+      : modelsForKey('claude-code', 'https://api.anthropic.com/v1/models?limit=1000', { 'x-api-key': credentials.apiKey!, 'anthropic-version': '2023-06-01' }),
   limits: (credentials) => claudeLimits(credentials.apiKey!),
   verify: (credentials) =>
     isClaudeOAuthToken(credentials.apiKey!)

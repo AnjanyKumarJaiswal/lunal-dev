@@ -55,12 +55,13 @@ export const toModel = (id: string, model: RegistryModel | undefined, prefix = '
   ...(model?.reasoning === false && { efforts: [] }),
 })
 
-/** The ids a key can use, from an OpenAI-style `GET /models`. Null when it can't be read. */
-const listedIds = async (url: string, headers: Record<string, string>): Promise<string[] | null> => {
+/** The ids a key can use, from an OpenAI-style `GET /models` (or Google's, whose names start models/). Null when it can't be read. */
+export const listedIds = async (url: string, headers: Record<string, string>): Promise<string[] | null> => {
   try {
     const response = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) })
     if (!response.ok) return null
-    const body = (await response.json()) as { data?: { id?: unknown }[] }
+    const body = (await response.json()) as { data?: { id?: unknown }[]; models?: { name?: unknown }[] }
+    if (body.models) return body.models.flatMap((model) => (typeof model.name === 'string' ? [model.name.replace(/^models\//, '')] : []))
     return (body.data ?? []).flatMap((model) => (typeof model.id === 'string' ? [model.id] : []))
   } catch {
     return null
