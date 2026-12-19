@@ -1,12 +1,36 @@
 import { APIError, Sandbox, Snapshot } from '@vercel/sandbox'
+import { readFile } from 'node:fs/promises'
+import { promisify } from 'node:util'
+import { gzip } from 'node:zlib'
+import { execFile } from 'node:child_process'
+import { daemonManifest } from '../../services/daemon-binary.js'
+import { DEFAULT_RUNTIME, vercelSource } from './vercel-source.js'
 import { env } from '../../config/env.js'
 import { sizeOptions, type Credentials, type MachineSize, type SandboxProvider, type SandboxState } from '../types.js'
 import { statusToKind, truncateOutput, withProviderErrors } from '../util.js'
 
 const ID = 'vercel'
-const DEFAULT_RUNTIME = 'node24'
-/** Our sandbox image, with the daemon. */
-const DEFAULT_IMAGE = env.SANDBOX_IMAGE
+const compress = promisify(gzip)
+const daemonDir = new URL('../../../../daemon/', import.meta.url)
+const localDaemon = new URL('dist/lunal-daemon-linux-x64', daemonDir)
+let building: Promise<unknown> | undefined
+
+async function prepareDaemon() {
+  if ((await daemonManifest())?.sha256['linux-x64']) return
+  try {
+    const binary = await readFile(localDaemon).catch(async (error) => {
+      if (error.code !== 'ENOENT' || env.NODE_ENV !== 'development') throw error
+      building ??= promisify(execFile)('pnpm', ['run', 'compile:linux-x64'], { cwd: daemonDir })
+        .finally(() => { building = undefined })
+      await building
+      return readFile(localDaemon)
+    })
+    return await compress(binary, { level: 1 })
+  } catch (cause) {
+    throw new Error('Vercel needs the Linux x64 daemon. Publish it to R2 or run pnpm --filter daemon compile:linux-x64.', { cause })
+  }
+}
+
 /** Vercel's cap on a single session; longer requests are clamped. */
 const MAX_TIMEOUT_MS = 5 * 60 * 60_000
 
@@ -55,10 +79,6 @@ const PLAN_LIMITS: Record<string, { maxCpus: number; maxMemoryGB: number }> = {
 const get = (credentials: Credentials, externalId: string, resume = true) =>
   Sandbox.get({ ...auth(credentials), name: externalId, resume })
 
-/** Treats anything containing a `/` as an image, otherwise a managed runtime (node24, python3.13, …). */
-const source = (template: string | undefined) =>
-  template?.includes('/') ? { image: template } : { runtime: template || DEFAULT_RUNTIME }
-
 export const vercelProvider: SandboxProvider = {
   info: {
     id: ID,
@@ -80,7 +100,7 @@ export const vercelProvider: SandboxProvider = {
     ],
     primaryField: 'token',
     templateLabel: 'Runtime or image',
-    defaultTemplate: DEFAULT_IMAGE,
+    defaultTemplate: DEFAULT_RUNTIME,
     capabilities: { portsAtCreate: true, pauseWhenIdle: false, snapshots: true },
     sizes: sizeOptions((id) => {
       const vcpus = VCPUS[id]
@@ -106,11 +126,11 @@ export const vercelProvider: SandboxProvider = {
 
   create: (credentials, input) =>
     call(async () => {
+      const source = vercelSource(input.template, input.snapshot)
+      const content = source.runtime === DEFAULT_RUNTIME ? await prepareDaemon() : undefined
       const sandbox = await Sandbox.create({
         ...auth(credentials),
-        ...(input.snapshot
-          ? { source: { type: 'snapshot' as const, snapshotId: input.snapshot } }
-          : source(input.template || DEFAULT_IMAGE)),
+        ...source,
         ...(input.size && VCPUS[input.size] && { resources: { vcpus: VCPUS[input.size]! } }),
         // Our id makes the name unique within the project and traceable back to us.
         name: `lunal-${input.sandboxId}`,
@@ -119,7 +139,17 @@ export const vercelProvider: SandboxProvider = {
         ports: input.ports,
         timeout: Math.min(input.timeoutMs, MAX_TIMEOUT_MS),
       })
-      return { externalId: sandbox.name, state: toState(sandbox.status) }
+      if (content) {
+        try {
+          await sandbox.writeFiles([{ path: '/tmp/lunal-daemon.gz', content }])
+          const install = await sandbox.runCommand('bash', ['-ec', 'mkdir -p "$HOME/.lunal/bin"; gzip -dc /tmp/lunal-daemon.gz > "$HOME/.lunal/bin/lunal-daemon"; chmod 755 "$HOME/.lunal/bin/lunal-daemon"; rm /tmp/lunal-daemon.gz'])
+          if (install.exitCode) throw new Error(await install.stderr())
+        } catch (error) {
+          await sandbox.stop().catch(() => {})
+          throw error
+        }
+      }
+      return { externalId: sandbox.name, state: toState(sandbox.status), template: source.runtime ?? source.image }
     }),
 
   snapshot: (credentials, externalId) =>
