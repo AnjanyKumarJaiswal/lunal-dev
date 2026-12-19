@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { IconDesktop, IconFullScreen, IconPaste, IconReload } from '@/icons'
+import { IconDesktop, IconFullScreen, IconPaste, IconPower, IconReload } from '@/icons'
 import Spinner from '@/components/ui/Spinner'
 import Button from '@/components/ui/Button'
 import type { Task } from '@/hooks/useTasks'
@@ -121,21 +121,14 @@ export default function DesktopView({ task, visible }: { task: Task; visible: bo
             <IconReload />
           </ToolbarButton>
         )}
-        {/* Turns the desktop on and off. */}
-        <button
-          type="button"
-          role="switch"
-          aria-checked={status.state !== 'idle'}
-          aria-label="Desktop"
-          title={status.state === 'idle' ? (task.sandbox ? 'Start desktop' : 'Send a message first to start the sandbox') : 'Stop desktop'}
+        {/* Turns the desktop on and off: green while it's on. */}
+        <ToolbarButton
+          label={status.state === 'idle' ? (task.sandbox ? 'Start desktop' : 'Send a message first to start the sandbox') : 'Stop desktop'}
           onClick={() => void (status.state === 'idle' ? start() : stop())}
           disabled={!task.sandbox || stopping || status.state === 'starting'}
-          className="group/switch mx-1.5 flex h-8 shrink-0 items-center px-1 disabled:opacity-50"
         >
-          <span className="relative h-[18px] w-8 rounded-full bg-wash-strong transition-colors duration-150 group-aria-checked/switch:bg-success">
-            <span className="absolute top-0.5 left-0.5 size-3.5 rounded-full bg-white shadow-control transition-transform duration-150 group-aria-checked/switch:translate-x-3.5" />
-          </span>
-        </button>
+          <IconPower className={status.state === 'idle' ? undefined : 'text-success'} />
+        </ToolbarButton>
       </div>
 
       {pasting && connected && (

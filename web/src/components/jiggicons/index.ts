@@ -63,6 +63,7 @@ export { Pin } from './pin';
 export { PinOff } from './pin-off';
 export { Play } from './play';
 export { PlugConnected } from './plug-connected';
+export { Power } from './power';
 export { Rename } from './rename';
 export { RotateLeft } from './rotate-left';
 export { Save } from './save';
