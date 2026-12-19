@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import Dialog from '@/components/ui/Dialog'
+import { fieldClass } from '@/components/ui/classes'
 import { IconDesktop, IconFullScreen, IconPaste, IconPower, IconReload } from '@/icons'
 import Spinner from '@/components/ui/Spinner'
 import Button from '@/components/ui/Button'
@@ -131,26 +133,50 @@ export default function DesktopView({ task, visible }: { task: Task; visible: bo
         </ToolbarButton>
       </div>
 
-      {pasting && connected && (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            paste()
+      <Dialog
+        open={pasting && connected}
+        onClose={() => {
+          setPasting(false)
+          setPasteText('')
+        }}
+        width="md"
+        title="Paste into the desktop"
+        description="Puts the text on the desktop's clipboard; press Ctrl+V there to paste it."
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setPasting(false)
+                setPasteText('')
+              }}
+            >
+              Cancel
+            </Button>
+            <Button variant="primary" size="sm" onClick={paste} disabled={!pasteText}>
+              Send
+            </Button>
+          </>
+        }
+      >
+        <textarea
+          autoFocus
+          value={pasteText}
+          onChange={(event) => setPasteText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault()
+              paste()
+            }
           }}
-          className="flex shrink-0 animate-fade-up items-center gap-2 border-b border-border bg-tray px-3 py-2"
-        >
-          <input
-            autoFocus
-            value={pasteText}
-            onChange={(event) => setPasteText(event.target.value)}
-            placeholder="Text for the desktop's clipboard, then press Ctrl+V there"
-            className="h-8 min-w-0 flex-1 rounded-full bg-wash px-3.5 text-[13px] outline-none placeholder:text-fg-faint focus:bg-background focus:ring-2 focus:ring-info/60"
-          />
-          <Button type="submit" size="sm" variant="primary">
-            Send
-          </Button>
-        </form>
-      )}
+          rows={6}
+          placeholder="Text for the desktop's clipboard"
+          aria-label="Text to paste"
+          className={fieldClass('md', 'h-auto min-h-32 resize-y py-2.5 font-mono text-[12.5px] leading-5')}
+        />
+        <p className="mt-2 px-0.5 text-[12px] text-fg-subtle">⌘Enter to send</p>
+      </Dialog>
 
       <div className={`relative min-h-0 flex-1 ${connected ? 'bg-black' : ''}`}>
         {url && (
