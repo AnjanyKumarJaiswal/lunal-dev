@@ -418,7 +418,8 @@ export default function BrowserView({
         >
           <IconBug />
         </ToolbarButton>
-        {page && (
+        {/* Always there; usable once a page is open. */}
+        {page ? (
           <a
             href={page.url}
             target="_blank"
@@ -429,6 +430,10 @@ export default function BrowserView({
           >
             <IconOpen />
           </a>
+        ) : (
+          <ToolbarButton label="Open in a new tab" onClick={() => {}} disabled>
+            <IconOpen />
+          </ToolbarButton>
         )}
 
         {/* Loading: a thin bar sweeping along the bottom edge, like a browser. */}
