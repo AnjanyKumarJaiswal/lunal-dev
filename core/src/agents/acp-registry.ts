@@ -1,6 +1,7 @@
 import type { Credentials } from '../sandbox/types.js'
 import { ProviderError } from '../sandbox/types.js'
 import { verifyByRequest } from './verify.js'
+import { REGISTRY_SNAPSHOT } from './acp-registry-snapshot.js'
 import type { AgentDefinition, AgentRuntime } from './types.js'
 
 /*
@@ -11,10 +12,12 @@ import type { AgentDefinition, AgentRuntime } from './types.js'
  * through its ACP driver, on the command the run's environment carries.
  */
 
-const REGISTRY_URL = 'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json'
+export const REGISTRY_URL = 'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json'
 const REFRESH_MS = 60 * 60_000
+/** After a failed fetch, wait this long before trying again (the copy we have keeps serving). */
+const RETRY_MS = 60_000
 /** Sandboxes are Linux on x86-64. */
-const PLATFORMS = ['linux-x86_64', 'linux-x86_64-musl']
+export const PLATFORMS = ['linux-x86_64', 'linux-x86_64-musl']
 /** The environment variable that carries the command to the daemon. */
 export const ACP_COMMAND_ENV = 'LUNAL_ACP_COMMAND'
 
@@ -36,11 +39,20 @@ export interface RegistryAgent {
   }
 }
 
-let agents: RegistryAgent[] = []
+export const runnable = (agent: RegistryAgent) =>
+  Boolean(agent.distribution.npx || agent.distribution.uvx || PLATFORMS.some((platform) => agent.distribution.binary?.[platform]))
+
+const toOptions = (list: RegistryAgent[]) => list.map((agent) => ({ value: agent.id, label: agent.name }))
+
+/** Starts from the copy shipped with the server, so the list is there before any fetch. */
+let agents: RegistryAgent[] = REGISTRY_SNAPSHOT.filter(runnable)
 let fetchedAt = 0
 let loading: Promise<void> | null = null
 
-/** Fetches the registry when it's older than an hour; keeps the last good copy if that fails. */
+/**
+ * Fetches the registry when it's older than an hour; keeps the copy it has if that fails, and
+ * waits a minute before trying again. Never needed for the agent list: that serves what it has.
+ */
 export const refreshAcpRegistry = () =>
   Date.now() - fetchedAt < REFRESH_MS
     ? Promise.resolve()
@@ -49,18 +61,18 @@ export const refreshAcpRegistry = () =>
           const res = await fetch(REGISTRY_URL, { signal: AbortSignal.timeout(10_000) })
           if (!res.ok) throw new Error(`registry ${res.status}`)
           const body = (await res.json()) as { agents?: RegistryAgent[] }
-          agents = (body.agents ?? []).filter((agent) => runnable(agent))
+          const fetched = (body.agents ?? []).filter(runnable)
+          if (!fetched.length) throw new Error('registry listed no agents')
+          agents = fetched
           fetchedAt = Date.now()
-          acpRegistry.info.fields[0]!.options = agents.map((agent) => ({ value: agent.id, label: agent.name }))
+          acpRegistry.info.fields[0]!.options = toOptions(agents)
         } catch (error) {
+          fetchedAt = Date.now() - REFRESH_MS + RETRY_MS
           console.warn('ACP registry fetch failed:', error)
         } finally {
           loading = null
         }
       })())
-
-const runnable = (agent: RegistryAgent) =>
-  Boolean(agent.distribution.npx || agent.distribution.uvx || PLATFORMS.some((platform) => agent.distribution.binary?.[platform]))
 
 export const findRegistryAgent = (id: string) => agents.find((agent) => agent.id === id)
 
@@ -157,7 +169,7 @@ export const acpRegistry: AgentDefinition = {
     website: 'https://agentclientprotocol.com/registry',
     keysUrl: 'https://agentclientprotocol.com/registry',
     fields: [
-      { key: 'agent', label: 'Agent', secret: false, required: true, options: [] },
+      { key: 'agent', label: 'Agent', secret: false, required: true, options: toOptions(agents) },
       {
         key: 'env',
         label: 'Environment',

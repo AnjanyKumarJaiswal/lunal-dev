@@ -12,8 +12,9 @@ catalogRouter.get('/providers', requireAuth, (_req, res) => {
   res.json({ data: listProviders() })
 })
 
-catalogRouter.get('/agents', requireAuth, async (_req, res) => {
-  // The ACP registry's agents are the options of one of its fields.
-  await refreshAcpRegistry()
+catalogRouter.get('/agents', requireAuth, (_req, res) => {
+  // Answers at once with what the server has; the ACP registry (the options of one of its fields)
+  // refreshes in the background and shows from the next request.
+  void refreshAcpRegistry()
   res.json({ data: listAgents() })
 })

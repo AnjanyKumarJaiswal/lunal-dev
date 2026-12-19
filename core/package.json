@@ -22,7 +22,8 @@
     "db:studio": "prisma studio",
     "postinstall": "PRISMA_GENERATE_ONLY=1 prisma generate",
     "template:e2b": "tsx src/scripts/build-e2b-template.ts",
-    "daemon:token": "tsx src/scripts/daemon-token.ts"
+    "daemon:token": "tsx src/scripts/daemon-token.ts",
+    "registry:snapshot": "tsx src/scripts/acp-registry-snapshot.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.11.0",
