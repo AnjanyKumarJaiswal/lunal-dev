@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { desktopPassword } from '../lib/crypto.js'
 import { conflict, HttpError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
@@ -110,29 +111,42 @@ if ! pgrep -x xfce4-session >/dev/null 2>&1; then
   rm -f $D/wm.pid; start wm dbus-launch --exit-with-session xfce4-session
 fi
 for i in $(seq 100); do pgrep -x xfwm4 >/dev/null 2>&1 && break; sleep 0.1; done
-# A wallpaper instead of plain black, once per sandbox (it's the user's after that): a soft
-# dark gradient xfdesktop draws itself, so no image to fetch and little to stream. Set on the
-# running desktop, through its session's bus.
-[ -f $D/wallpaper.set ] || {
-cat > $D/wallpaper.sh <<'SH'
+# Lunal's look, once per sandbox (it's the user's after that): its wallpaper (copied in before
+# this runs), over a soft dark gradient in case the image is missing, and the Applications menu
+# as "Lunal" with its logo. Set on the running desktop, through its session's bus.
+[ -f $D/brand.set ] || {
+cat > $D/brand.sh <<'SH'
 D=$1
   pid=$(pgrep -x xfce4-session | head -1); [ -n "$pid" ] || exit 0
   export $(tr '\\0' '\\n' < /proc/$pid/environ | grep '^DBUS_SESSION_BUS_ADDRESS=')
+  for i in $(seq 40); do pgrep -x xfdesktop >/dev/null && pgrep -x xfce4-panel >/dev/null && break; sleep 0.5; done
   # xfdesktop keeps no settings until one is changed, so create them for every name its monitor
   # could have: the display's own outputs, KasmVNC's VNC-0, and the generic names older ones use.
-  for i in $(seq 40); do pgrep -x xfdesktop >/dev/null && break; sleep 0.5; done
   names="$(xrandr --listmonitors 2>/dev/null | awk 'NR > 1 {print $NF}') VNC-0 0 screen default"
   for m in $names; do
     p=/backdrop/screen0/monitor$m/workspace0
-    xfconf-query -c xfce4-desktop -p $p/image-style -n -t int -s 0
     xfconf-query -c xfce4-desktop -p $p/color-style -n -t int -s 1
     xfconf-query -c xfce4-desktop -p $p/rgba1 -n -t double -s 0.13 -t double -s 0.14 -t double -s 0.22 -t double -s 1
     xfconf-query -c xfce4-desktop -p $p/rgba2 -n -t double -s 0.05 -t double -s 0.05 -t double -s 0.07 -t double -s 1
+    if [ -s $D/brand/wallpaper.jpg ]; then
+      xfconf-query -c xfce4-desktop -p $p/last-image -n -t string -s $D/brand/wallpaper.jpg
+      xfconf-query -c xfce4-desktop -p $p/image-style -n -t int -s 5
+    else
+      xfconf-query -c xfce4-desktop -p $p/image-style -n -t int -s 0
+    fi
   done
-  touch $D/wallpaper.set
+  if [ -s $D/brand/logo.png ]; then
+    for plugin in $(xfconf-query -c xfce4-panel -l 2>/dev/null | grep -E '^/plugins/plugin-[0-9]+$'); do
+      [ "$(xfconf-query -c xfce4-panel -p $plugin 2>/dev/null)" = applicationsmenu ] || continue
+      xfconf-query -c xfce4-panel -p $plugin/button-title -n -t string -s Lunal
+      xfconf-query -c xfce4-panel -p $plugin/button-icon -n -t string -s $D/brand/logo.png
+      xfconf-query -c xfce4-panel -p $plugin/show-button-title -n -t bool -s true
+    done
+  fi
+  touch $D/brand.set
 SH
 # Its own session, so it outlives this script.
-setsid nohup sh $D/wallpaper.sh $D > $D/wallpaper.log 2>&1 < /dev/null &
+setsid nohup sh $D/brand.sh $D > $D/brand.log 2>&1 < /dev/null &
 }
 # No app opens by itself: the desktop starts at its home screen (the browser is in the dock).
 for i in $(seq 50); do (echo > /dev/tcp/127.0.0.1/${DESKTOP_PORT}) 2>/dev/null && { echo READY; exit 0; }; sleep 0.1; done
@@ -178,8 +192,34 @@ const viewerParams = (prefix: string) =>
   })
 
 /** Starts the task's desktop if needed and returns the link to its viewer. */
+/** Lunal's wallpaper and logo for the desktop, read once. */
+let brandFiles: Promise<{ name: string; base64: string }[]> | null = null
+const BRAND_FILES = ['wallpaper.jpg', 'logo.png']
+const readBrandFiles = () =>
+  (brandFiles ??= Promise.all(
+    BRAND_FILES.map(async (name) => ({
+      name,
+      base64: (await readFile(new URL(`../../assets/desktop-${name}`, import.meta.url))).toString('base64'),
+    })),
+  ).catch((error) => {
+    brandFiles = null
+    throw error
+  }))
+
+/** Copies the wallpaper and logo into the sandbox for the start script. Without them it keeps its gradient. */
+const copyBrandFiles = async (userId: string, sandboxId: string) => {
+  try {
+    for (const file of await readBrandFiles()) {
+      await callSandbox(userId, sandboxId, 'fs.write', { path: `${DIR}/brand/${file.name}`, base64: file.base64 }, { timeoutMs: 30_000 })
+    }
+  } catch (error) {
+    console.warn('Desktop brand files not copied:', error)
+  }
+}
+
 export const startDesktop = async (userId: string, taskId: string): Promise<DesktopSession> => {
   const sandbox = await liveSandbox(userId, taskId)
+  await copyBrandFiles(userId, sandbox.id)
   const started = await exec(userId, sandbox.id, startCommand(desktopPassword(sandbox.id)), START_TIMEOUT_MS)
   if (started.exitCode !== 0 || !started.stdout.includes('READY')) {
     throw new HttpError(502, 'desktop_failed', (started.stderr || started.stdout).trim().slice(-600) || "Couldn't start the desktop.")
