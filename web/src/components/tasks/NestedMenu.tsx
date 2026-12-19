@@ -55,6 +55,7 @@ export default function NestedMenu({
   return (
     <Menu
       align="start"
+      className="min-w-0"
       width="w-64"
       onOpenChange={(open) => !open && setSub(null)}
       trigger={(props) => (
@@ -173,7 +174,8 @@ export function SubRow({
     const row = rowRef.current
     if (!open || !side || !list || !row) return
     const margin = 8
-    const rowTop = row.getBoundingClientRect().top
+    const rowRect = row.getBoundingClientRect()
+    const rowTop = rowRect.top
     const height = scrolls ? Math.min(list.scrollHeight, MAX_LIST_PX, window.innerHeight - margin * 2) : list.scrollHeight
     if (scrolls) list.style.maxHeight = `${height}px`
     const top = Math.max(margin, Math.min(rowTop + (dense ? -4 : -5), window.innerHeight - margin - height))
@@ -187,6 +189,13 @@ export function SubRow({
         paddingLeft: '0',
         paddingRight: '0.5rem',
       })
+      // No room on either side (a phone): over the menu instead, just under its row, kept on the screen.
+      if (side.getBoundingClientRect().left < margin) {
+        Object.assign(side.style, { right: 'auto', paddingRight: '0' })
+        const left = Math.max(margin, Math.min(rowRect.left, window.innerWidth - margin - side.offsetWidth))
+        const below = Math.max(margin, Math.min(rowRect.bottom + 2, window.innerHeight - margin - height))
+        Object.assign(side.style, { left: `${left - rowRect.left}px`, top: `${below - rowTop}px` })
+      }
     }
   }, [open, dense, scrolls])
 
@@ -253,7 +262,14 @@ export function SubRow({
             // The left padding bridges the gap, so the pointer can cross to it without closing it.
             className={cx('absolute left-full z-10', dense ? 'top-[-4px] pl-1' : 'top-[-5px] pl-2')}
           >
-            <div className={cx(width, 'relative bg-surface shadow-popover', scrolls && 'overflow-hidden', dense ? 'rounded-[6px]' : 'rounded-[11px]')}>
+            <div
+              className={cx(
+                width,
+                'relative max-w-[calc(100vw-16px)] bg-surface shadow-popover',
+                scrolls && 'overflow-hidden',
+                dense ? 'rounded-[6px]' : 'rounded-[11px]',
+              )}
+            >
               <div
                 ref={listRef}
                 onScroll={measureMore}

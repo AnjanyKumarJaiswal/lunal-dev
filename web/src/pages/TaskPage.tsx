@@ -80,6 +80,8 @@ import { apiErrorMessage, apiErrorCode } from '@/lib/apiError'
 import { useLiveRun } from '@/lib/liveRun'
 import { duration } from '@/lib/time'
 import { readSidebarWidth } from '@/lib/sidebarWidth'
+import { matches, PHONE, useMediaQuery } from '@/lib/media'
+import { MenuButton, type ShellContext } from '@/components/layout/AppShell'
 import { toast } from '@/lib/toast'
 import { confirm } from '@/components/ui/ConfirmDialog'
 
@@ -89,22 +91,36 @@ export default function TaskPage() {
   // The file tree's icon map, loading before the tree opens.
   useEffect(preloadFileIcons, [])
 
+  // Phones: the shell leaves the menu button to the task's header, so these show it themselves.
+  const phoneBar = (
+    <div className="flex h-12 shrink-0 items-center px-2 md:hidden">
+      <MenuButton />
+    </div>
+  )
   if (task.isLoading) {
-    return <Loading className="h-full" />
+    return (
+      <div className="flex h-full flex-col">
+        {phoneBar}
+        <Loading className="min-h-0 flex-1" />
+      </div>
+    )
   }
   if (task.isError || !task.data) {
     const missing = apiErrorCode(task.error) === 'not_found'
     return (
-      <EmptyState
-        className="h-full justify-center"
-        icon={<IconError />}
-        title={missing ? 'Task not found' : "Couldn't load this task"}
-        description={missing ? "It doesn't exist or was deleted." : 'Refresh the page to try again.'}
-      >
-        <Link to="/tasks/new" className={buttonClass({ variant: 'primary', size: 'sm' })}>
-          Start a new task
-        </Link>
-      </EmptyState>
+      <div className="flex h-full flex-col">
+        {phoneBar}
+        <EmptyState
+          className="min-h-0 flex-1 justify-center"
+          icon={<IconError />}
+          title={missing ? 'Task not found' : "Couldn't load this task"}
+          description={missing ? "It doesn't exist or was deleted." : 'Refresh the page to try again.'}
+        >
+          <Link to="/tasks/new" className={buttonClass({ variant: 'primary', size: 'sm' })}>
+            Start a new task
+          </Link>
+        </EmptyState>
+      </div>
     )
   }
   // Keyed so switching tasks resets the draft and scroll position.
@@ -119,18 +135,18 @@ type View = 'chat' | 'editor' | 'browser' | 'desktop'
 type BrowserTab = { id: string; label: string; icon: string | null }
 const SIDEBAR_KEY = 'task-sidebar'
 // The sidebar reopens on the next visit, on Files or Changes; a terminal is
-// never reopened automatically.
+// never reopened automatically. Nor is it below lg, where it would cover the chat.
 const readSidebar = (): { open: boolean; tab: SidebarTab } => {
   try {
     const saved = localStorage.getItem(SIDEBAR_KEY)
-    return { open: !!saved, tab: saved === 'changes' || saved === 'search' ? saved : 'files' }
+    return { open: !!saved && matches('(min-width: 1024px)'), tab: saved === 'changes' || saved === 'search' ? saved : 'files' }
   } catch {
     return { open: false, tab: 'files' }
   }
 }
 
 function TaskView({ task }: { task: Task }) {
-  const { sidebarCollapsed } = useOutletContext<{ sidebarCollapsed: boolean }>()
+  const { sidebarCollapsed } = useOutletContext<ShellContext>()
   const queryClient = useQueryClient()
   const [view, setView] = useState<View>('chat')
   /** The editor stays mounted once opened, so switching to chat never drops unsaved edits. */
@@ -552,7 +568,7 @@ function TaskView({ task }: { task: Task }) {
               onScroll={(event) => measureScroll(event.currentTarget)}
               className="min-h-0 flex-1 overflow-y-auto"
             >
-              <ol ref={listRef} className="chat-log mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 pt-8 pb-10">
+              <ol ref={listRef} className="chat-log mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 pt-4 pb-10 sm:pt-8">
                 {messages.map((message) =>
                   message.role === 'USER' ? (
                     <UserMessage key={message.id} taskId={task.id} message={message} />
@@ -570,7 +586,7 @@ function TaskView({ task }: { task: Task }) {
               </ol>
             </div>
 
-            <div className="relative mx-auto w-full max-w-3xl px-4 pb-4">
+            <div className="relative mx-auto w-full max-w-3xl px-2 pb-2 sm:px-4 sm:pb-4">
               <AnimatePresence>
                 {farFromBottom && (
                   <motion.button
@@ -652,7 +668,7 @@ function TaskView({ task }: { task: Task }) {
                       <>
                         {task.sandbox?.workPath && <BranchPicker task={task} locked={running} />}
                         {/* At the tray's right: what the agent may do, then each agent account's limits. */}
-                        <span className="ml-auto flex items-center gap-1">
+                        <span className="ml-auto flex shrink-0 items-center gap-1">
                           <AccessChip value={access} onChange={setAccess} />
                           <UsageButton iconOnly above className="relative mr-1.5 flex h-7 items-center" />
                         </span>
@@ -777,6 +793,148 @@ function TaskHeader({
     desktop: useShortcutHint('view.desktop'),
   }
 
+  const phone = useMediaQuery(PHONE)
+
+  /** The open view's tabs: chats, open files, or pages. */
+  const viewTabs =
+    view === 'chat' ? (
+      <ChatTabs
+        chats={task.chats}
+        activeId={chatId}
+        agentOf={chatAgent}
+        onSelect={onSelectChat}
+        onNew={onNewChat}
+        onClose={onCloseChat}
+        creating={creatingChat}
+        unsaved={unsavedChat}
+        disabled={task.archived}
+      />
+    ) : view === 'editor' ? (
+      <TabStrip label="Open files" selected={tabs.active}>
+        <FileTabs tabs={tabs} showing onSelect={tabs.setActive} />
+      </TabStrip>
+    ) : view === 'browser' ? (
+      <TabStrip label="Browser tabs" addLabel="New tab" onAdd={onNewBrowser} selected={activeBrowser}>
+        {browserTabs.map((tab) => (
+          <HeaderTab
+            key={tab.id}
+            active={tab.id === activeBrowser}
+            label={tab.label}
+            title={tab.label}
+            icon={<Favicon src={tab.icon} />}
+            onSelect={() => onSelectBrowser(tab.id)}
+            onClose={() => onCloseBrowser(tab.id)}
+          />
+        ))}
+      </TabStrip>
+    ) : null
+
+  const viewSwitch = (
+    <Segmented<View>
+      label="View"
+      role="tablist"
+      size="sm"
+      variant="plain"
+      className="shrink-0 [&_svg]:size-4!"
+      value={view}
+      onChange={onViewChange}
+      options={[
+        { value: 'chat', label: 'Chat', icon: <IconChat />, iconOnly: true, shortcut: viewHints.chat },
+        { value: 'editor', label: 'Editor', icon: <IconCode />, iconOnly: true, shortcut: viewHints.editor },
+        { value: 'browser', label: 'Browser', icon: <IconGlobe />, iconOnly: true, shortcut: viewHints.browser },
+        { value: 'desktop', label: 'Desktop', icon: <IconDesktop />, iconOnly: true, shortcut: viewHints.desktop },
+      ]}
+    />
+  )
+
+  const pullRequestLinks = (
+    <>
+      {pullRequests.length === 1 && (
+        <a
+          href={pullRequests[0]!.url}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="View PR"
+          className={buttonClass({ variant: 'ghost', size: 'sm', className: 'shrink-0 text-success! hover:bg-success-soft!' })}
+        >
+          <IconPullRequest />
+          <span className="hidden sm:inline">View PR</span>
+          <IconArrowUpRight className="size-3.5!" />
+        </a>
+      )}
+      {pullRequests.length > 1 && (
+        // One per repo the agent changed.
+        <Menu
+          width="w-72"
+          className="shrink-0"
+          trigger={(props) => (
+            <button
+              type="button"
+              {...props}
+              aria-label="View PRs"
+              className={buttonClass({ variant: 'ghost', size: 'sm', className: 'text-success! hover:bg-success-soft!' })}
+            >
+              <IconPullRequest />
+              <span className="hidden sm:inline">View PRs</span>
+              <span className="tabular-nums">{pullRequests.length}</span>
+            </button>
+          )}
+        >
+          {pullRequests.map((pr) => (
+            <MenuItem
+              key={pr.url}
+              icon={<IconPullRequest />}
+              hint={<IconArrowUpRight className="size-3.5" />}
+              onSelect={() => window.open(pr.url, '_blank', 'noreferrer')}
+            >
+              <span className="truncate">{pr.repo}</span>
+            </MenuItem>
+          ))}
+        </Menu>
+      )}
+    </>
+  )
+
+  const sidebarButton = (
+    <IconButton
+      label={sidebarOpen ? 'Close sidebar (terminals keep running)' : 'Files, changes and terminals'}
+      size={phone ? 'md' : 'sm'}
+      onClick={onToggleSidebar}
+      aria-expanded={sidebarOpen}
+      pressed={sidebarOpen}
+      shortcut={panelHint}
+      className="shrink-0"
+    >
+      {sidebarOpen ? <IconPanelRightClose /> : <IconPanelRightOpen />}
+    </IconButton>
+  )
+
+  // Phones: two rows. The menu button, the title (and its repo) and the panel button;
+  // then the views beside the open view's tabs, which scroll sideways.
+  if (phone)
+    return (
+      <header className="shrink-0 px-2">
+        <div className="flex h-12 items-center gap-1">
+          <MenuButton />
+          <div className="min-w-0 flex-1 px-1">
+            <h1 className="truncate text-sm leading-5 font-medium tracking-[-0.01em]">{task.title}</h1>
+            <p className="truncate text-[12px] leading-4 text-fg-subtle">{task.repoFullName}</p>
+          </div>
+          {pullRequestLinks}
+          {sidebarButton}
+        </div>
+        <div className="flex h-10 items-center gap-2 pb-1">
+          {viewSwitch}
+          {viewTabs && (
+            <>
+              <span aria-hidden className="h-4 w-px shrink-0 bg-border" />
+              <div className="flex min-w-0 flex-1">{viewTabs}</div>
+            </>
+          )}
+        </div>
+      </header>
+    )
+
   return (
     <header className={cx('flex h-12 shrink-0 items-center gap-3 pr-2 pl-4', indent && 'md:pl-12')}>
       <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -786,108 +944,13 @@ function TaskHeader({
         >
           {task.title}
         </h1>
-        {view === 'chat' && (
-          <ChatTabs
-            chats={task.chats}
-            activeId={chatId}
-            agentOf={chatAgent}
-            onSelect={onSelectChat}
-            onNew={onNewChat}
-            onClose={onCloseChat}
-            creating={creatingChat}
-            unsaved={unsavedChat}
-            disabled={task.archived}
-          />
-        )}
-        {view === 'editor' && (
-          <TabStrip label="Open files">
-            <FileTabs tabs={tabs} showing onSelect={tabs.setActive} />
-          </TabStrip>
-        )}
-        {view === 'browser' && (
-          <TabStrip label="Browser tabs" addLabel="New tab" onAdd={onNewBrowser}>
-            {browserTabs.map((tab) => (
-              <HeaderTab
-                key={tab.id}
-                active={tab.id === activeBrowser}
-                label={tab.label}
-                title={tab.label}
-                icon={<Favicon src={tab.icon} />}
-                onSelect={() => onSelectBrowser(tab.id)}
-                onClose={() => onCloseBrowser(tab.id)}
-              />
-            ))}
-          </TabStrip>
-        )}
+        {viewTabs}
       </div>
 
       <div className="flex shrink-0 items-center justify-end gap-2">
-        <Segmented<View>
-          label="View"
-          role="tablist"
-          size="sm"
-          variant="plain"
-          className="[&_svg]:size-4!"
-          value={view}
-          onChange={onViewChange}
-          options={[
-            { value: 'chat', label: 'Chat', icon: <IconChat />, iconOnly: true, shortcut: viewHints.chat },
-            { value: 'editor', label: 'Editor', icon: <IconCode />, iconOnly: true, shortcut: viewHints.editor },
-            { value: 'browser', label: 'Browser', icon: <IconGlobe />, iconOnly: true, shortcut: viewHints.browser },
-            { value: 'desktop', label: 'Desktop', icon: <IconDesktop />, iconOnly: true, shortcut: viewHints.desktop },
-          ]}
-        />
-
-        {pullRequests.length === 1 && (
-          <a
-            href={pullRequests[0]!.url}
-            target="_blank"
-            rel="noreferrer"
-            className={buttonClass({ variant: 'ghost', size: 'sm', className: 'text-success! hover:bg-success-soft!' })}
-          >
-            <IconPullRequest />
-            <span className="hidden sm:inline">View PR</span>
-            <IconArrowUpRight className="size-3.5!" />
-          </a>
-        )}
-        {pullRequests.length > 1 && (
-          // One per repo the agent changed.
-          <Menu
-            width="w-72"
-            trigger={(props) => (
-              <button
-                type="button"
-                {...props}
-                className={buttonClass({ variant: 'ghost', size: 'sm', className: 'text-success! hover:bg-success-soft!' })}
-              >
-                <IconPullRequest />
-                <span className="hidden sm:inline">View PRs</span>
-                <span className="tabular-nums">{pullRequests.length}</span>
-              </button>
-            )}
-          >
-            {pullRequests.map((pr) => (
-              <MenuItem
-                key={pr.url}
-                icon={<IconPullRequest />}
-                hint={<IconArrowUpRight className="size-3.5" />}
-                onSelect={() => window.open(pr.url, '_blank', 'noreferrer')}
-              >
-                <span className="truncate">{pr.repo}</span>
-              </MenuItem>
-            ))}
-          </Menu>
-        )}
-
-        <IconButton
-          label={sidebarOpen ? 'Close sidebar (terminals keep running)' : 'Files, changes and terminals'}
-          onClick={onToggleSidebar}
-          aria-expanded={sidebarOpen}
-          pressed={sidebarOpen}
-          shortcut={panelHint}
-        >
-          {sidebarOpen ? <IconPanelRightClose /> : <IconPanelRightOpen />}
-        </IconButton>
+        {viewSwitch}
+        {pullRequestLinks}
+        {sidebarButton}
       </div>
     </header>
   )

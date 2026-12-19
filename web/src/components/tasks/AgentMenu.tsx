@@ -153,7 +153,8 @@ export default function AgentMenu({
         summary={
           <>
             <span className="truncate">{currentModel?.label ?? 'Default model'}</span>
-            {currentEffort && <span className="text-fg-subtle">{effortLabel(currentEffort)}</span>}
+            {/* Phones: just the model, so the box's chips fit on one line. */}
+            {currentEffort && <span className="hidden text-fg-subtle sm:inline">{effortLabel(currentEffort)}</span>}
           </>
         }
       />

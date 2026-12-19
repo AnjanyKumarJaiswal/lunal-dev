@@ -263,7 +263,8 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
                     summary={
                       <>
                         <span className="truncate">{provider?.name ?? 'Sandbox'}</span>
-                        {sizeLabel && <span className="text-fg-subtle">{sizeLabel}</span>}
+                        {/* Phones: just the provider, so the box's chips fit on one line. */}
+                        {sizeLabel && <span className="hidden text-fg-subtle sm:inline">{sizeLabel}</span>}
                       </>
                     }
                     rows={[
@@ -365,7 +366,7 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
                     />
                   )}
                   {/* At the right, as in a task: what the agent may do, then each agent account's limits. */}
-                  <div className="ml-auto flex items-center gap-1">
+                  <div className="ml-auto flex shrink-0 items-center gap-1">
                     <AccessChip value={access} onChange={setAccess} />
                     <UsageButton iconOnly above className="relative mr-1.5 flex h-7 items-center" />
                   </div>

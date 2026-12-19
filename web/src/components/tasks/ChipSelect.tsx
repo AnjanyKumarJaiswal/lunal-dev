@@ -57,8 +57,10 @@ export default function ChipSelect<T extends string>({
     : options
 
   return (
+    // min-w-0: in a row (the task box's tray) it can shrink, its label truncated.
     <Menu
       align="start"
+      className="min-w-0"
       width={menuWidth}
       onOpenChange={(open) => !open && setQuery('')}
       trigger={(props) => (

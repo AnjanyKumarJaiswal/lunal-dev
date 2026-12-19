@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import { IconMenu, IconPanelLeftOpen } from '@/icons'
 import Sidebar from '@/components/layout/Sidebar'
 import CommandPaletteHost, { openCommandPalette, openThreadSearch } from '@/components/layout/CommandPalette'
@@ -13,6 +13,26 @@ import { useCommands } from '@/lib/shortcuts/dispatcher'
 import { setKeybindingOverrides, useShortcutHint } from '@/lib/shortcuts/store'
 
 const COLLAPSED_KEY = 'sidebar-collapsed'
+
+/** What the shell gives its pages. */
+export interface ShellContext {
+  sidebarCollapsed: boolean
+  /** Opens the sidebar's drawer (phones). */
+  openMenu: () => void
+}
+
+/**
+ * Phones: the button that opens the sidebar's drawer. The shell shows it in a bar
+ * of its own above most pages; a page with a header of its own (a task) puts it there.
+ */
+export function MenuButton({ className }: { className?: string }) {
+  const { openMenu } = useOutletContext<ShellContext>()
+  return (
+    <IconButton label="Open menu" size="md" onClick={openMenu} className={cx('shrink-0 md:hidden', className)}>
+      <IconMenu />
+    </IconButton>
+  )
+}
 
 const readCollapsed = () => {
   try {
@@ -27,9 +47,12 @@ export default function AppShell() {
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
+  const openMenu = useCallback(() => setDrawerOpen(true), [])
   const location = useLocation()
   // In settings, the sidebar is settings' own; its back arrow returns to where you came from.
   const inSettings = location.pathname.startsWith('/settings')
+  // A task's header holds the menu button on phones, so the shell's bar would only waste a row.
+  const ownMenuButton = /^\/tasks\/(?!new$)[^/]+$/.test(location.pathname)
 
   // Whether the page scrolls further up or down: the fades show where it does.
   const mainRef = useRef<HTMLElement>(null)
@@ -140,12 +163,21 @@ export default function AppShell() {
               exit={{ opacity: 0 }}
               onClick={() => setDrawerOpen(false)}
             />
+            {/* Swiped left (or flicked), it shuts; the list still scrolls up and down. */}
             <motion.aside
               className="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] bg-sidebar shadow-popover select-none md:hidden"
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+              drag="x"
+              dragDirectionLock
+              dragConstraints={{ left: 0, right: 0 }}
+              dragElastic={{ left: 0.8, right: 0 }}
+              dragMomentum={false}
+              onDragEnd={(_event, info) => {
+                if (info.offset.x < -72 || info.velocity.x < -400) setDrawerOpen(false)
+              }}
             >
               {inSettings ? <SettingsSidebar backTo={backTo} /> : <Sidebar />}
             </motion.aside>
@@ -160,11 +192,13 @@ export default function AppShell() {
         )}
       >
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background md:rounded-xl md:shadow-card">
-          <div className="flex h-12 shrink-0 items-center px-2 md:hidden">
-            <IconButton label="Open menu" onClick={() => setDrawerOpen(true)}>
-              <IconMenu />
-            </IconButton>
-          </div>
+          {!ownMenuButton && (
+            <div className="flex h-12 shrink-0 items-center px-2 md:hidden">
+              <IconButton label="Open menu" size="md" onClick={openMenu}>
+                <IconMenu />
+              </IconButton>
+            </div>
+          )}
           {collapsed && (
             <IconButton
               label="Show sidebar"
@@ -177,7 +211,7 @@ export default function AppShell() {
           )}
           <div className="relative flex min-h-0 flex-1 flex-col">
             <main ref={mainRef} onScroll={measureEdges} className="min-h-0 flex-1 overflow-y-auto">
-              <Outlet context={{ sidebarCollapsed: collapsed }} />
+              <Outlet context={{ sidebarCollapsed: collapsed, openMenu } satisfies ShellContext} />
             </main>
             {/* Every page fades at an edge while there's more to scroll that way (none shows on a page that doesn't scroll). */}
             <div

@@ -6,6 +6,7 @@ import Menu, { MenuItem } from '@/components/ui/Menu'
 import { cx } from '@/components/ui/cx'
 import { useCommands } from '@/lib/shortcuts/dispatcher'
 import { useShortcutHint } from '@/lib/shortcuts/store'
+import { matches, PHONE, TOUCH, useMediaQuery } from '@/lib/media'
 import { AttachmentTray, type AttachmentsState } from '@/components/tasks/Attachments'
 import ComposerSuggest, { offeredCommands, PAGE, suggestionsFor, triggerAt, type Suggestion } from '@/components/tasks/ComposerSuggest'
 
@@ -108,16 +109,18 @@ export default function Composer({
   const showList = trigger !== null && items.length > 0
   const current = Math.min(active, Math.max(items.length - 1, 0))
 
-  // Says what / and @ do, once they do something.
+  // Says what / and @ do, once they do something. Not on a phone: it wouldn't fit on the line.
+  const phone = useMediaQuery(PHONE)
   const offers = [commands?.length ? '/ for commands' : '', loadFiles ? '@ for files' : ''].filter(Boolean)
-  const shownPlaceholder = !disabled && offers.length ? `${placeholder} Type ${offers.join(', ')}` : placeholder
+  const shownPlaceholder = !disabled && offers.length && !phone ? `${placeholder} Type ${offers.join(', ')}` : placeholder
 
   const syncCaret = () => setCaret(ref.current?.selectionStart ?? 0)
 
   // Focused on arrival with the caret after any text already there (a kept draft), not before it.
+  // Not on a touch screen, where it would open the keyboard over the page.
   useEffect(() => {
     const box = ref.current
-    if (!autoFocus || !box) return
+    if (!autoFocus || !box || matches(TOUCH)) return
     box.focus()
     box.setSelectionRange(box.value.length, box.value.length)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it arrives or becomes usable
@@ -226,7 +229,8 @@ export default function Composer({
               return
             }
           }
-          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+          // On a touch screen Enter adds a line (its keyboard has no Shift+Enter): the send button sends.
+          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !matches(TOUCH)) {
             event.preventDefault()
             if (canSend) onSubmit()
           }
@@ -249,7 +253,7 @@ export default function Composer({
                   aria-label="Upload from device"
                   title="Upload from device"
                   disabled={disabled}
-                  className="flex size-7 shrink-0 items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-wash hover:text-foreground aria-expanded:bg-wash aria-expanded:text-foreground disabled:opacity-50"
+                  className="flex size-7 shrink-0 items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-wash hover:text-foreground aria-expanded:bg-wash aria-expanded:text-foreground disabled:opacity-50 touch:size-8"
                 >
                   <IconAdd className="size-4" />
                 </button>
@@ -271,7 +275,7 @@ export default function Composer({
             size="sm"
             loading={stopping}
             onClick={onStop}
-            className="btn-round shrink-0 [--h:28px]"
+            className="btn-round shrink-0 [--h:28px] touch:[--h:32px]"
           >
             <IconStop className="size-3.5" />
           </IconButton>
@@ -283,14 +287,15 @@ export default function Composer({
             size="sm"
             loading={pending}
             disabled={!canSend && !pending}
-            className="btn-round shrink-0 [--h:28px] disabled:opacity-30"
+            className="btn-round shrink-0 [--h:28px] disabled:opacity-30 touch:[--h:32px]"
           >
             <IconChevronUp className="size-4 [&_*]:stroke-2" />
           </IconButton>
         )}
       </div>
       </div>
-      {tray && <div className="flex min-w-0 flex-wrap items-center gap-0.5 px-1.5 pt-1.5 pb-1">{tray}</div>}
+      {/* One line: a long branch name gives way (truncated) to what's beside it. */}
+      {tray && <div className="flex min-w-0 items-center gap-0.5 px-1.5 pt-1.5 pb-1">{tray}</div>}
     </form>
   )
 }

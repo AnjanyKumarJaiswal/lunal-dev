@@ -1,9 +1,11 @@
+import { useRef } from 'react'
 import { IconAdd, IconClose } from '@/icons'
 import AgentLogo from '@/components/agents/AgentLogo'
 import { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import Spinner from '@/components/ui/Spinner'
 import type { TaskChat } from '@/hooks/useTasks'
+import { useSelectedTabInView } from '@/components/tasks/WorkTabs'
 
 /** Its title (its first message's first line, then the agent's own title); a chat not yet used shows its agent's name. */
 const chatLabel = (chat: TaskChat, agentName: string) =>
@@ -38,9 +40,11 @@ export default function ChatTabs({
   /** Archived tasks can't open chats. */
   disabled?: boolean
 }) {
+  const listRef = useRef<HTMLDivElement>(null)
+  useSelectedTabInView(listRef, activeId)
   return (
     <div className="flex min-w-0 items-center gap-1">
-      <div role="tablist" aria-label="Chats" className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+      <div ref={listRef} role="tablist" aria-label="Chats" className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
         {chats.map((chat) => {
           const active = chat.id === activeId
           const agent = agentOf(chat)
@@ -70,7 +74,7 @@ export default function ChatTabs({
                 ) : (
                   <AgentLogo agent={agent.id} name={agent.name} className="size-3.5" />
                 )}
-                <span className="max-w-40 truncate">{label}</span>
+                <span className="max-w-28 truncate md:max-w-40">{label}</span>
               </button>
               {closable && (
                 <IconButton
