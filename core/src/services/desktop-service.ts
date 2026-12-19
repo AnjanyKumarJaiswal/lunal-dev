@@ -112,18 +112,18 @@ fi
 for i in $(seq 100); do pgrep -x xfwm4 >/dev/null 2>&1 && break; sleep 0.1; done
 # A wallpaper instead of plain black, once per sandbox (it's the user's after that): a soft
 # dark gradient xfdesktop draws itself, so no image to fetch and little to stream. Set on the
-# running desktop, through its session's bus, on whatever monitors xfdesktop lists.
+# running desktop, through its session's bus.
 [ -f $D/wallpaper.set ] || {
 cat > $D/wallpaper.sh <<'SH'
 D=$1
   pid=$(pgrep -x xfce4-session | head -1); [ -n "$pid" ] || exit 0
   export $(tr '\\0' '\\n' < /proc/$pid/environ | grep '^DBUS_SESSION_BUS_ADDRESS=')
-  for i in $(seq 40); do
-    spots=$(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep '/workspace0/' | sed 's|/[^/]*$||' | sort -u)
-    [ -n "$spots" ] && break; sleep 0.5
-  done
-  [ -n "$spots" ] || exit 0
-  for p in $spots; do
+  # xfdesktop keeps no settings until one is changed, so create them for every name its monitor
+  # could have: the display's own outputs, KasmVNC's VNC-0, and the generic names older ones use.
+  for i in $(seq 40); do pgrep -x xfdesktop >/dev/null && break; sleep 0.5; done
+  names="$(xrandr --listmonitors 2>/dev/null | awk 'NR > 1 {print $NF}') VNC-0 0 screen default"
+  for m in $names; do
+    p=/backdrop/screen0/monitor$m/workspace0
     xfconf-query -c xfce4-desktop -p $p/image-style -n -t int -s 0
     xfconf-query -c xfce4-desktop -p $p/color-style -n -t int -s 1
     xfconf-query -c xfce4-desktop -p $p/rgba1 -n -t double -s 0.13 -t double -s 0.14 -t double -s 0.22 -t double -s 1
