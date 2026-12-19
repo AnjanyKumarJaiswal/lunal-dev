@@ -117,7 +117,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
               label="Threads"
               action={<ThreadsActions />}
               tasks={rest}
-              empty={{ title: 'No threads yet', hint: 'Start one with New task.' }}
+              empty={{ title: 'No threads yet', hint: 'Start one with New task' }}
             />
             {hasMore && (
               <button
