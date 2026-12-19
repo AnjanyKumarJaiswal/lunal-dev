@@ -17,6 +17,10 @@
 
 ---
 
+## Contributing
+
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers local setup, tests and pull requests.
+
 ## Star History
 
 <a href="https://star-history.com/#rinkitadhana/lunal&Date">
