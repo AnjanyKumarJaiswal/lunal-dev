@@ -344,35 +344,41 @@ function Welcome({
     ["Find in File", `${MOD}F`, undefined],
   ];
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-6 text-fg-subtle select-none">
-      <div className="flex flex-col items-center gap-3">
-        <IconCode className="size-8 text-fg-faint" />
-        <p className="text-[13px]">Pick a file in the sidebar, or:</p>
+    <div className="flex h-full flex-col items-center justify-center gap-7 px-6 text-fg-subtle select-none">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <IconCode className="size-14 text-fg-faint opacity-70" />
+        <div className="flex flex-col gap-1">
+          <p className="text-[15px] font-medium text-fg-muted">No file open</p>
+          <p className="text-[13px]">Pick a file in the sidebar, or use a shortcut</p>
+        </div>
       </div>
-      <dl className="grid grid-cols-[auto_auto] gap-x-6 gap-y-2 text-[13px]">
-        {rows.filter(([, keys]) => keys).map(([label, keys, action]) => (
-          <div key={label} className="contents">
-            <dt className="text-right">
+      <ul className="flex w-64 flex-col gap-0.5 text-[13px]">
+        {rows.filter(([, keys]) => keys).map(([label, keys, action]) => {
+          const inner = (
+            <>
+              <span>{label}</span>
+              <kbd className="ml-auto rounded-[4px] border border-border bg-wash px-1.5 py-0.5 font-mono text-[11.5px] text-fg-muted">
+                {keys}
+              </kbd>
+            </>
+          );
+          return (
+            <li key={label}>
               {action ? (
                 <button
                   type="button"
                   onClick={action}
-                  className="hover:text-foreground hover:underline"
+                  className="flex h-8 w-full items-center rounded-[6px] px-2.5 transition-colors duration-150 hover:bg-wash hover:text-foreground"
                 >
-                  {label}
+                  {inner}
                 </button>
               ) : (
-                label
+                <div className="flex h-8 items-center px-2.5">{inner}</div>
               )}
-            </dt>
-            <dd>
-              <kbd className="rounded-[4px] border border-border bg-wash px-1.5 py-0.5 font-mono text-[11.5px] text-fg-muted">
-                {keys}
-              </kbd>
-            </dd>
-          </div>
-        ))}
-      </dl>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
