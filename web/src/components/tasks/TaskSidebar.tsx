@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { IconBranch, IconFolder, IconPanelRightClose, IconSearch, IconTerminal } from '@/icons'
+import PanelNote from '@/components/tasks/PanelNote'
 import { FileTree } from '@/components/tasks/FileEditor'
 import SearchPanel from '@/components/tasks/SearchPanel'
 import { IconButton } from '@/components/ui/Button'
@@ -92,7 +93,12 @@ export default function TaskSidebar({
         <SearchPanel task={task} focusNonce={searchNonce} onOpen={onOpenFile} />
       </div>
 
-      {terminalStarted && (
+      {tab === 'terminal' && !task.sandbox && (
+        <div className="min-h-0 flex-1">
+          <PanelNote icon={<IconTerminal />} title="No sandbox yet" hint="A terminal opens once the task's sandbox starts" />
+        </div>
+      )}
+      {terminalStarted && !!task.sandbox && (
         <div className={`min-h-0 flex-1 ${tab === 'terminal' ? '' : 'hidden'}`}>
           <Suspense fallback={<Loading className="h-full" />}>
             <TerminalPanel taskId={task.id} visible={visible && tab === 'terminal'} onKill={onTerminalKill} />

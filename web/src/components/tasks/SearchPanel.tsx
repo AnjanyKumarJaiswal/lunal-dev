@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { IconChevronRight, IconClose, IconMore, IconReload } from '@/icons'
+import { IconChevronRight, IconClose, IconError, IconFileSearch, IconMore, IconReload, IconSearch } from '@/icons'
+import PanelNote from '@/components/tasks/PanelNote'
 import { EntryIcon } from '@/components/tasks/fileBits'
 import UiSpinner from '@/components/ui/Spinner'
 import type { OpenOptions } from '@/hooks/useEditorTabs'
@@ -216,6 +217,13 @@ export default function SearchPanel({
       )}
 
       <div className="min-h-0 flex-1 overflow-auto pb-2">
+        {!settled ? (
+          <PanelNote icon={<IconSearch />} title="Search the repo" hint="Type above to find text in every file" />
+        ) : search.isError ? (
+          <PanelNote icon={<IconError />} title="Search failed" hint={apiErrorMessage(search.error, 'Try again in a moment')} />
+        ) : search.data && !files.length ? (
+          <PanelNote icon={<IconFileSearch />} title="No results" hint="Try other words, or loosen the filters" />
+        ) : null}
         {files.map((file) => {
           const slash = file.path.lastIndexOf('/')
           const name = file.path.slice(slash + 1)

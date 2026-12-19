@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { IconChevronRight, IconCopy, IconDelete, IconReload, IconRename } from '@/icons'
+import { IconBranch, IconChevronRight, IconCopy, IconDelete, IconError, IconFolder, IconReload, IconRename } from '@/icons'
+import PanelNote from '@/components/tasks/PanelNote'
 import UiSpinner from '@/components/ui/Spinner'
 import { ContextMenu, MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import {
@@ -63,10 +64,15 @@ export function FileTree({
 
   // While the sandbox starts and clones, or the first listing loads: the tree's shape.
   if (!task.sandbox?.workPath) {
-    return task.status === 'RUNNING' ? <TreeSkeleton /> : <Empty>Files show up here once the agent has cloned the repo.</Empty>
+    if (task.status === 'RUNNING') return <TreeSkeleton />
+    return mode === 'changes' ? (
+      <PanelNote icon={<IconBranch />} title="No repo yet" hint="Changes show up once the agent clones the repo" />
+    ) : (
+      <PanelNote icon={<IconFolder />} title="No files yet" hint="They show up once the agent clones the repo" />
+    )
   }
   if (root.isLoading) return <TreeSkeleton />
-  if (root.isError) return <Empty>{apiErrorMessage(root.error, "Couldn't load files.")}</Empty>
+  if (root.isError) return <PanelNote icon={<IconError />} title="Couldn't load files" hint={apiErrorMessage(root.error, 'Try again in a moment')} />
   if (mode === 'changes') return <SourceControl task={task} changes={changes} selected={selected} onOpen={onOpen} />
   return (
     <Explorer task={task} listing={root.data!} changes={changes} selected={selected} onOpen={onOpen} onRemoved={onRemoved} />
@@ -541,6 +547,3 @@ function FileRow({
   )
 }
 
-export function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="px-6 py-12 text-center text-[13px] leading-5 text-balance text-fg-muted">{children}</p>
-}

@@ -16,8 +16,10 @@ import {
   IconReload,
   IconRotate,
   IconSync,
+  IconError,
 } from '@/icons'
 import { EntryIcon, TreeSkeleton } from '@/components/tasks/fileBits'
+import PanelNote from '@/components/tasks/PanelNote'
 import { SubRow } from '@/components/tasks/NestedMenu'
 import Dialog from '@/components/ui/Dialog'
 import Menu, { MenuItem, MenuSeparator } from '@/components/ui/Menu'
@@ -69,7 +71,7 @@ export default function SourceControl({
   const graphRef = useRef<HTMLDivElement>(null)
 
   if (git.isLoading) return <TreeSkeleton />
-  if (git.isError) return <Note>{apiErrorMessage(git.error, "Couldn't read the repo.")}</Note>
+  if (git.isError) return <PanelNote icon={<IconError />} title="Couldn't read the repo" hint={apiErrorMessage(git.error, 'Try again in a moment')} />
 
   const showGraph = () => {
     setGraphOpen(true)
@@ -1229,6 +1231,3 @@ function RefBadge({ name }: { name: string }) {
   )
 }
 
-function Note({ children }: { children: ReactNode }) {
-  return <p className="px-6 py-12 text-center text-[13px] leading-5 text-balance text-fg-muted">{children}</p>
-}
