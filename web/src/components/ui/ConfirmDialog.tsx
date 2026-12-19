@@ -13,7 +13,11 @@ export interface ConfirmOptions {
 
 type Request = ConfirmOptions & { resolve: (yes: boolean) => void }
 
-let show: ((request: Request) => void) | null = null
+/**
+ * The mounted host's opener. Kept on globalThis so a hot-reloaded copy of this module (in dev)
+ * still finds the host the page mounted, instead of falling back to the browser's dialog.
+ */
+const registry = globalThis as typeof globalThis & { __lunalConfirm?: ((request: Request) => void) | null }
 
 /**
  * Asks before doing something, in the app's own dialog (not the browser's):
@@ -23,6 +27,7 @@ let show: ((request: Request) => void) | null = null
 export const confirm = (options: ConfirmOptions) =>
   new Promise<boolean>((resolve) => {
     // Before the app has mounted its host (it always has, in practice): the browser's own.
+    const show = registry.__lunalConfirm
     if (!show) return resolve(window.confirm(options.title))
     show({ ...options, resolve })
   })
@@ -35,14 +40,15 @@ export function ConfirmHost() {
   if (request && request !== shown) setShown(request)
 
   useEffect(() => {
-    show = (next) =>
+    const open = (next: Request) =>
       setRequest((current) => {
         // A new question while one is open: the open one counts as cancelled.
         current?.resolve(false)
         return next
       })
+    registry.__lunalConfirm = open
     return () => {
-      show = null
+      if (registry.__lunalConfirm === open) registry.__lunalConfirm = null
     }
   }, [])
 
