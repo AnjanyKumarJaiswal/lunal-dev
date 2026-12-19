@@ -73,23 +73,6 @@ XML
   <property name="lock" type="empty"><property name="enabled" type="bool" value="false"/></property>
 </channel>
 XML
-# A wallpaper instead of plain black: a soft dark gradient (xfdesktop draws it, no image file,
-# so there's nothing to download and little to stream). Keyed by monitor name, which differs
-# by xfdesktop version and display: KasmVNC's output is VNC-0; older xfdesktop uses monitor0.
-[ -f $X/xfce4-desktop.xml ] || {
-  backdrop() { printf '%s\\n' \\
-    "      <property name=\\"monitor$1\\" type=\\"empty\\"><property name=\\"workspace0\\" type=\\"empty\\">" \\
-    '        <property name="image-style" type="int" value="0"/>' \\
-    '        <property name="color-style" type="int" value="1"/>' \\
-    '        <property name="rgba1" type="array"><value type="double" value="0.13"/><value type="double" value="0.14"/><value type="double" value="0.22"/><value type="double" value="1"/></property>' \\
-    '        <property name="rgba2" type="array"><value type="double" value="0.05"/><value type="double" value="0.05"/><value type="double" value="0.07"/><value type="double" value="1"/></property>' \\
-    '      </property></property>'; }
-  {
-    printf '%s\\n' '<?xml version="1.0" encoding="UTF-8"?>' '<channel name="xfce4-desktop" version="1.0">' '  <property name="backdrop" type="empty">' '    <property name="screen0" type="empty">'
-    for m in VNC-0 0 screen default; do backdrop $m; done
-    printf '%s\\n' '    </property>' '  </property>' '</channel>'
-  } > $X/xfce4-desktop.xml
-}
 # No window effects (shadows, transparency): without a GPU they cost CPU, and
 # every changed pixel has to be streamed.
 [ -f $X/xfwm4.xml ] || cat > $X/xfwm4.xml <<'XML'
@@ -127,15 +110,31 @@ if ! pgrep -x xfce4-session >/dev/null 2>&1; then
   rm -f $D/wm.pid; start wm dbus-launch --exit-with-session xfce4-session
 fi
 for i in $(seq 100); do pgrep -x xfwm4 >/dev/null 2>&1 && break; sleep 0.1; done
-# The browser, unless it's open: /usr/bin/chromium is a launcher that exits, so
-# look for the browser itself. No sandbox (containers lack the namespaces it
-# needs), small /dev/shm. Maximized, so the window manager fits it on screen
-# (an explicit 0,0 position put its title bar above the top edge).
-if ! pgrep -f -- "--user-data-dir=$D/chromium" >/dev/null 2>&1; then
-  rm -f $D/chromium/Singleton*
-  setsid nohup chromium --no-sandbox --test-type --disable-dev-shm-usage --disable-gpu --no-first-run \\
-    --no-default-browser-check --user-data-dir=$D/chromium --start-maximized about:blank > $D/browser.log 2>&1 < /dev/null &
-fi
+# A wallpaper instead of plain black, once per sandbox (it's the user's after that): a soft
+# dark gradient xfdesktop draws itself, so no image to fetch and little to stream. Set on the
+# running desktop, through its session's bus, on whatever monitors xfdesktop lists.
+[ -f $D/wallpaper.set ] || {
+cat > $D/wallpaper.sh <<'SH'
+D=$1
+  pid=$(pgrep -x xfce4-session | head -1); [ -n "$pid" ] || exit 0
+  export $(tr '\\0' '\\n' < /proc/$pid/environ | grep '^DBUS_SESSION_BUS_ADDRESS=')
+  for i in $(seq 40); do
+    spots=$(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep '/workspace0/' | sed 's|/[^/]*$||' | sort -u)
+    [ -n "$spots" ] && break; sleep 0.5
+  done
+  [ -n "$spots" ] || exit 0
+  for p in $spots; do
+    xfconf-query -c xfce4-desktop -p $p/image-style -n -t int -s 0
+    xfconf-query -c xfce4-desktop -p $p/color-style -n -t int -s 1
+    xfconf-query -c xfce4-desktop -p $p/rgba1 -n -t double -s 0.13 -t double -s 0.14 -t double -s 0.22 -t double -s 1
+    xfconf-query -c xfce4-desktop -p $p/rgba2 -n -t double -s 0.05 -t double -s 0.05 -t double -s 0.07 -t double -s 1
+  done
+  touch $D/wallpaper.set
+SH
+# Its own session, so it outlives this script.
+setsid nohup sh $D/wallpaper.sh $D > $D/wallpaper.log 2>&1 < /dev/null &
+}
+# No app opens by itself: the desktop starts at its home screen (the browser is in the dock).
 for i in $(seq 50); do (echo > /dev/tcp/127.0.0.1/${DESKTOP_PORT}) 2>/dev/null && { echo READY; exit 0; }; sleep 0.1; done
 echo "The desktop stream didn't start: $(tail -c 300 $D/xvnc.log)" >&2; exit 1
 `
