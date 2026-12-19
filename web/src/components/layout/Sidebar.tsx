@@ -237,7 +237,7 @@ function TaskGroup({
         empty && (
           <div className="flex flex-col items-center gap-2 px-4 pt-6 pb-2 text-center">
             <span className="flex text-fg-subtle">
-              <IconChat className="size-4.5" />
+              <IconChat className="size-5.5" />
             </span>
             <p className="text-[13px] font-medium text-fg-muted">{empty.title}</p>
             {empty.hint && <p className="-mt-1.5 text-[12.5px] text-fg-faint">{empty.hint}</p>}
