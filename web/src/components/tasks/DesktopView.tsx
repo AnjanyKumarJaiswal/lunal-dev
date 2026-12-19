@@ -215,7 +215,7 @@ export default function DesktopView({ task, visible }: { task: Task; visible: bo
                     disabled={!task.sandbox}
                     aria-label={status.state === 'closed' ? 'Reconnect' : 'Start desktop'}
                     title={task.sandbox ? (status.state === 'closed' ? 'Reconnect' : 'Start desktop') : 'Send a message first to start the sandbox'}
-                    className="mt-2 size-9 px-0"
+                    className="mt-2 size-11 rounded-[10px] px-0 [&_svg]:size-5"
                   />
                 </>
               )}
