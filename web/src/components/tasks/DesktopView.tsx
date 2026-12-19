@@ -208,16 +208,15 @@ export default function DesktopView({ task, visible }: { task: Task; visible: bo
                     </p>
                   </div>
                   <Button
-                    className="mt-2"
                     variant="primary"
                     size="sm"
                     icon={status.state === 'closed' ? <IconReload /> : <IconPower />}
                     onClick={() => void start()}
                     disabled={!task.sandbox}
-                    title={task.sandbox ? undefined : 'Send a message first to start the sandbox'}
-                  >
-                    {status.state === 'closed' ? 'Reconnect' : 'Start'}
-                  </Button>
+                    aria-label={status.state === 'closed' ? 'Reconnect' : 'Start desktop'}
+                    title={task.sandbox ? (status.state === 'closed' ? 'Reconnect' : 'Start desktop') : 'Send a message first to start the sandbox'}
+                    className="mt-2 size-9 px-0"
+                  />
                 </>
               )}
             </div>
