@@ -6,6 +6,11 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.20 - 2026-12-19
+
+- Every agent's full model list shows on a new key, before its first task: Claude Code's (now with Fable 5.2), and Codex, Gemini, Copilot, Qwen and Kimi from the public models.dev catalog. New models appear without a release.
+- When you add a key, Claude Code (API key), Gemini, Qwen and Kimi show only the models that key can use.
+
 ## web 0.1.0-beta.19 - 2026-12-19
 
 - The desktop has Lunal's wallpaper and logo, opens at its home screen instead of a browser, and has a power button (with a confirm before it stops) and a paste dialog.
