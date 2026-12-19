@@ -200,6 +200,12 @@ What the app actually does. Where these differ from the general notes below, **t
 - No theme switch on this page: it follows the system or the saved choice.
 - Top right: GitHub Sponsors, Discord and the GitHub repo as 32px icon links (16px glyph, `--fg-muted`, hover `--surface-hover` and `--foreground`), opening in a new tab.
 
+**Phones and touch**
+- Two queries, in `lib/media.ts`: **phone** is below Tailwind's `md` (768px), the one-column layout; **touch** is a screen with nothing to hover (`(hover: none) and (pointer: coarse)`), Tailwind's `touch:` variant. Use `useMediaQuery` only where the markup has to differ; otherwise breakpoints.
+- `hover:` never applies on touch, so **anything shown only on hover also gets `touch:`** (a row's actions, a close button), or it can't be reached.
+- On touch screens, fields are **16px** (below that iOS zooms into a focused field), and taps have no gray flash. Android's keyboard shrinks the page (`interactive-widget=resizes-content`), so the task box stays above it.
+- **Menus** stay on screen: never wider than the window, 8px from its edges. On touch their rows are 40px (36px dense), a search field in a menu isn't focused on opening (that would bring up the keyboard over the list), and the keyboard opening doesn't close them (only a change of the window's width does). A side list (NestedMenu) with no room on either side opens over its menu, just under its row.
+
 ---
 
 ## 1. The look in one paragraph

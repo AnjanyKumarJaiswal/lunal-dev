@@ -2,6 +2,9 @@
 
 /* Theme is a class on <html> (set by next-themes), not the OS media query. */
 @custom-variant dark (&:where(.dark, .dark *));
+/* A touch screen with no mouse (phones, tablets): `hover:` never applies there, so
+   anything shown on hover needs `touch:` too. Same query as TOUCH in lib/media.ts. */
+@custom-variant touch (@media (hover: none) and (pointer: coarse));
 
 :root {
   /* Calm grayscale; color only for meaning. See design.md. */
@@ -332,6 +335,20 @@
 ::selection {
   background: var(--foreground);
   color: var(--background);
+}
+
+/* Touch screens: no gray flash on tap (every control has its own pressed look), and
+   fields at 16px, below which iOS zooms the page into a focused field. Outside any
+   layer, so it wins over size utilities. */
+@media (pointer: coarse) {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']),
+  textarea,
+  select {
+    font-size: 16px;
+  }
 }
 
 

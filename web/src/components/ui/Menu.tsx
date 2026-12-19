@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { matches, TOUCH } from '@/lib/media'
 import { cx } from './cx'
 
 const EASE = [0.22, 1, 0.36, 1] as const
@@ -36,6 +37,23 @@ type Position = { side: 'top' | 'bottom'; y: number; x: number }
 
 /** Roughly how tall a menu gets; below this much room it opens upward. */
 const FLIP_ROOM = 220
+/** The least room kept between a menu and the window's edges. */
+const EDGE = 8
+
+/**
+ * Calls `onChange` when the window gets narrower or wider, not when only its
+ * height changes: a phone's keyboard opening (to type in a menu's search) does that.
+ */
+const onWidthChange = (onChange: () => void) => {
+  let width = window.innerWidth
+  const listener = () => {
+    if (window.innerWidth === width) return
+    width = window.innerWidth
+    onChange()
+  }
+  window.addEventListener('resize', listener)
+  return () => window.removeEventListener('resize', listener)
+}
 
 /**
  * A dropdown: a white panel that scales in from the trigger's corner, with
@@ -90,18 +108,19 @@ export default function Menu({
     setPosition({
       side: opensUp ? 'top' : 'bottom',
       y: opensUp ? window.innerHeight - rect.top + 6 : rect.bottom + 6,
-      x: align === 'end' ? window.innerWidth - rect.right : rect.left,
+      x: Math.max(EDGE, align === 'end' ? window.innerWidth - rect.right : rect.left),
     })
     setOpen(true)
   }
 
   useEffect(() => {
     if (!open) return
-    // A search field (marked data-autofocus) takes focus first; otherwise the first row.
+    // A search field (marked data-autofocus) takes focus first; otherwise the first row. Not on a
+    // touch screen, where focusing the field would open the keyboard over the list.
     ;(
-      panelRef.current?.querySelector<HTMLElement>('[data-autofocus]') ??
+      (!matches(TOUCH) && panelRef.current?.querySelector<HTMLElement>('[data-autofocus]')) ||
       panelRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')
-    )?.focus()
+    )?.focus({ preventScroll: true })
     const shut = () => {
       setOpenState(false)
       setHovered(null)
@@ -114,11 +133,11 @@ export default function Menu({
     // It's placed against the trigger: anything that moves the trigger closes it.
     const onScroll = (event: Event) => !panelRef.current?.contains(event.target as Node) && shut()
     document.addEventListener('mousedown', onDown)
-    window.addEventListener('resize', shut)
+    const offResize = onWidthChange(shut)
     window.addEventListener('scroll', onScroll, true)
     return () => {
       document.removeEventListener('mousedown', onDown)
-      window.removeEventListener('resize', shut)
+      offResize()
       window.removeEventListener('scroll', onScroll, true)
     }
   }, [open, onOpenChange])
@@ -172,6 +191,8 @@ export default function Menu({
               [position.side === 'top' ? 'bottom' : 'top']: position.y,
               [align === 'end' ? 'right' : 'left']: position.x,
               transformOrigin: `${position.side} ${align === 'end' ? 'right' : 'left'}`,
+              // Never wider than the window (a phone). Not clipped: side lists (NestedMenu) sit outside it.
+              maxWidth: `calc(100vw - ${position.x + EDGE}px)`,
             }}
             className={cx('z-50 bg-surface shadow-popover', dense ? 'rounded-[6px] p-1' : 'rounded-[11px] p-[5px]', width)}
           >
@@ -224,7 +245,8 @@ export function MenuItem({
       }}
       className={cx(
         'relative flex w-full items-center text-left outline-none focus-visible:outline-none disabled:opacity-50',
-        ctx.dense ? 'h-6 gap-2 rounded-[4px] px-2 text-[13px]' : 'h-8 gap-[9px] rounded-[6px] px-2.5 text-[13.5px] font-medium',
+        // Taller on touch screens, to hit with a finger.
+        ctx.dense ? 'h-6 gap-2 rounded-[4px] px-2 text-[13px] touch:h-9' : 'h-8 gap-[9px] rounded-[6px] px-2.5 text-[13.5px] font-medium touch:h-10',
         danger ? 'text-danger' : 'text-text',
       )}
     >
@@ -289,14 +311,14 @@ export function ContextMenu({
     const onDown = (event: MouseEvent) => !panelRef.current?.contains(event.target as Node) && onClose()
     const onScroll = (event: Event) => !panelRef.current?.contains(event.target as Node) && onClose()
     document.addEventListener('mousedown', onDown)
-    window.addEventListener('resize', onClose)
+    const offResize = onWidthChange(onClose)
     window.addEventListener('scroll', onScroll, true)
     window.addEventListener('blur', onClose)
     return () => {
       setPlace(null)
       setHovered(null)
       document.removeEventListener('mousedown', onDown)
-      window.removeEventListener('resize', onClose)
+      offResize()
       window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('blur', onClose)
     }
@@ -322,8 +344,15 @@ export function ContextMenu({
       onKeyDown={onKeyDown}
       onMouseLeave={() => setHovered(null)}
       onContextMenu={(event) => event.preventDefault()}
-      style={{ position: 'fixed', left: place?.left ?? at.x, top: place?.top ?? at.y, visibility: place ? 'visible' : 'hidden' }}
-      className={cx('z-50 rounded-[6px] bg-surface p-1 shadow-popover', width)}
+      style={{
+        position: 'fixed',
+        left: place?.left ?? at.x,
+        top: place?.top ?? at.y,
+        visibility: place ? 'visible' : 'hidden',
+        maxWidth: 'calc(100vw - 8px)',
+        maxHeight: 'calc(100dvh - 8px)',
+      }}
+      className={cx('z-50 overflow-y-auto overscroll-contain rounded-[6px] bg-surface p-1 shadow-popover', width)}
     >
       <Ctx.Provider value={{ close: onClose, highlightId: `${id}-hl`, hovered, setHovered, dense: true }}>{children}</Ctx.Provider>
     </div>,
