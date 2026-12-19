@@ -121,13 +121,13 @@ export default function DesktopView({ task, visible }: { task: Task; visible: bo
             <IconReload />
           </ToolbarButton>
         )}
-        {/* Turns the desktop on and off: green while it's on. */}
+        {/* Turns the desktop on and off: red while it's on, as clicking stops it. */}
         <ToolbarButton
           label={status.state === 'idle' ? (task.sandbox ? 'Start desktop' : 'Send a message first to start the sandbox') : 'Stop desktop'}
           onClick={() => void (status.state === 'idle' ? start() : stop())}
           disabled={!task.sandbox || stopping || status.state === 'starting'}
         >
-          <IconPower className={status.state === 'idle' ? undefined : 'text-success'} />
+          <IconPower className={status.state === 'idle' ? undefined : 'text-danger'} />
         </ToolbarButton>
       </div>
 
