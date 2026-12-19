@@ -1,5 +1,5 @@
 import { memo, useCallback, type ReactNode } from "react";
-import { IconCheck, IconMore } from "@/icons";
+import { IconCheck, IconCode, IconMore } from "@/icons";
 import DiffViewer from "@/components/tasks/DiffViewer";
 import { EditorActionsContext } from "@/components/tasks/editorActions";
 import FileViewer from "@/components/tasks/FileViewer";
@@ -345,7 +345,10 @@ function Welcome({
   ];
   return (
     <div className="flex h-full flex-col items-center justify-center gap-6 text-fg-subtle select-none">
-      <p className="text-[13px]">Pick a file in the sidebar, or:</p>
+      <div className="flex flex-col items-center gap-3">
+        <IconCode className="size-8 text-fg-faint" />
+        <p className="text-[13px]">Pick a file in the sidebar, or:</p>
+      </div>
       <dl className="grid grid-cols-[auto_auto] gap-x-6 gap-y-2 text-[13px]">
         {rows.filter(([, keys]) => keys).map(([label, keys, action]) => (
           <div key={label} className="contents">
