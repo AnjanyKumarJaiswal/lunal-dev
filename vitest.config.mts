@@ -1,0 +1,39 @@
+import { fileURLToPath } from 'node:url'
+import { defineConfig } from 'vitest/config'
+
+/*
+ * One test run for the whole repo: `pnpm test` from the root.
+ *
+ * Each package is a project, so its tests run with its own root and
+ * environment. Tests live in each package's `test/` folder, outside `src`, so
+ * no build (tsc, Vite, Bun's compile) ever ships them.
+ *
+ * `@lunal/shared` resolves to its source, so tests never need it built first.
+ */
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+const shared = here('./shared/src/index.ts')
+const alias = { '@lunal/shared': shared }
+
+export default defineConfig({
+  test: {
+    projects: [
+      { resolve: { alias }, test: { name: 'shared', root: here('./shared'), environment: 'node' } },
+      {
+        resolve: { alias },
+        test: {
+          name: 'core',
+          root: here('./core'),
+          environment: 'node',
+          setupFiles: ['./test/setup.ts'],
+          // vercel-source.test.mjs is a node:test file that CI runs on its own;
+          // vercel-source.test.ts covers the same cases here.
+          exclude: ['**/node_modules/**', 'test/**/*.test.mjs'],
+        },
+      },
+      { resolve: { alias }, test: { name: 'web', root: here('./web'), environment: 'node' } },
+      // The daemon runs on Bun. Its tests run here under Node, so they cover
+      // modules that don't call Bun's own APIs (Bun.spawn, Bun.serve, ...).
+      { resolve: { alias }, test: { name: 'daemon', root: here('./daemon'), environment: 'node' } },
+    ],
+  },
+})
