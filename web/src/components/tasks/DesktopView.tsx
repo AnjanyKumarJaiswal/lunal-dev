@@ -101,7 +101,7 @@ export default function DesktopView({ task, visible }: { task: Task; visible: bo
   return (
     <div className="flex h-full flex-col bg-background">
       <div className="flex h-11 shrink-0 items-center gap-0.5 border-b border-border bg-tray px-1.5">
-        <span className="ml-1.5 flex h-7 items-center gap-2 rounded-full bg-wash px-3 text-[12.5px] text-fg-muted">
+        <span className="ml-1.5 flex h-7 items-center gap-2 rounded-[6px] bg-wash px-2.5 text-[12.5px] text-fg-muted">
           <span className={`size-1.5 rounded-full ${tone}`} />
           <span className="font-medium text-foreground">Desktop</span>
           <span className="text-fg-faint">·</span>
