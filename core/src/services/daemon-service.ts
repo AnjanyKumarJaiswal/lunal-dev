@@ -154,10 +154,11 @@ echo started
 `
 
 /** Where sandboxes download the daemon: this server's daemon route, over http(s). */
-const downloadBase = () => {
+const downloadBase = (build?: string) => {
   const url = new URL(env.SANDBOX_API_URL!)
   url.protocol = url.protocol === 'wss:' ? 'https:' : url.protocol === 'ws:' ? 'http:' : url.protocol
-  return `${url.origin}${url.pathname.replace(/\/$/, '')}/daemon/binary`
+  const base = `${url.origin}${url.pathname.replace(/\/$/, '')}/daemon/binary`
+  return build ? `${base}/${build}` : base
 }
 
 const start = async (userId: string, sandboxId: string, restart: boolean) => {
@@ -178,7 +179,7 @@ const start = async (userId: string, sandboxId: string, restart: boolean) => {
       // root without it, and some providers (Modal) run sandboxes as root whatever the image says.
       IS_SANDBOX: '1',
       ...(manifest && {
-        LUNAL_DOWNLOAD: downloadBase(),
+        LUNAL_DOWNLOAD: downloadBase(manifest.versioned ? manifest.build : undefined),
         LUNAL_SHA_LINUX_X64: manifest.sha256['linux-x64'] ?? '',
         LUNAL_SHA_LINUX_ARM64: manifest.sha256['linux-arm64'] ?? '',
         LUNAL_SHA_LINUX_X64_MUSL: manifest.sha256['linux-x64-musl'] ?? '',

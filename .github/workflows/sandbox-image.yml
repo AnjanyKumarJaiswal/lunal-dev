@@ -21,13 +21,14 @@ on:
 
 concurrency:
   group: sandbox-image
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -57,12 +58,21 @@ jobs:
           pnpm --filter daemon compile:darwin-x64
           pnpm --filter daemon compile:windows-x64
 
+      - name: Verify the publish revision
+        run: |
+          main=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [[ "$GITHUB_SHA" != "$main" ]]; then
+            echo "::error::Publish from the current main revision. Dispatch the workflow again on main."
+            exit 1
+          fi
+
       - name: Publish the daemon to R2
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          VERSIONED_DAEMON: ${{ vars.R2_VERSIONED_DAEMON }}
           AWS_DEFAULT_REGION: auto
           # R2 takes only the checksums it asks for.
           AWS_REQUEST_CHECKSUM_CALCULATION: when_required
@@ -70,17 +80,37 @@ jobs:
         run: |
           if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_BUCKET" ]; then echo "No R2 secrets: skipping."; exit 0; fi
           endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
-          hashes=""
+          prefix="daemon/$GITHUB_SHA"
+          manifest="$RUNNER_TEMP/daemon-manifest.json"
+          jq -n --arg build "$GITHUB_SHA" '{build: $build, sha256: {}}' > "$manifest"
           for target in linux-x64 linux-arm64 linux-x64-musl linux-arm64-musl darwin-arm64 darwin-x64 windows-x64; do
-            # Bun names the Windows one .exe; it's stored without, like the rest.
-            file="daemon/dist/lunal-daemon-$target"
-            [ -f "$file" ] || file="$file.exe"
-            aws s3 cp "$file" "s3://$R2_BUCKET/daemon/lunal-daemon-$target" --endpoint-url "$endpoint" --content-type application/octet-stream
-            hashes="$hashes${hashes:+,}\"$target\":\"$(sha256sum "$file" | cut -c1-64)\""
+            binary="daemon/dist/lunal-daemon-$target"
+            if [[ "$target" == windows-* ]]; then binary="$binary.exe"; fi
+            key="$prefix/lunal-daemon-$target"
+            if [[ "$VERSIONED_DAEMON" != true ]]; then
+              hash=$(sha256sum "$binary" | cut -c1-64)
+              aws s3 cp "$binary" "s3://$R2_BUCKET/daemon/lunal-daemon-$target" --endpoint-url "$endpoint" --content-type application/octet-stream
+            elif ! hash=$(aws s3api head-object --bucket "$R2_BUCKET" --endpoint-url "$endpoint" \
+              --key "$key" --query Metadata.sha256 --output text); then
+              hash=$(sha256sum "$binary" | cut -c1-64)
+              aws s3api put-object --bucket "$R2_BUCKET" --endpoint-url "$endpoint" \
+                --key "$key" --body "$binary" --if-none-match '*' \
+                --content-type application/octet-stream --metadata "sha256=$hash"
+            fi
+            if [[ ! "$hash" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "::error::Missing SHA-256 metadata for $key."
+              exit 1
+            fi
+            jq --arg target "$target" --arg hash "$hash" '.sha256[$target] = $hash' "$manifest" > "$manifest.tmp"
+            mv "$manifest.tmp" "$manifest"
           done
-          # The manifest last, so it never names binaries that aren't there yet.
-          printf '{"build":"%s","sha256":{%s}}' "$GITHUB_SHA" "$hashes" > manifest.json
-          aws s3 cp manifest.json "s3://$R2_BUCKET/daemon/manifest.json" --endpoint-url "$endpoint" --content-type application/json
+          if [[ "$VERSIONED_DAEMON" != true ]]; then
+            aws s3 cp "$manifest" "s3://$R2_BUCKET/daemon/manifest.json" --endpoint-url "$endpoint" --content-type application/json
+            exit 0
+          fi
+          # The first manifest marks this bundle complete. Publish the current pointer last.
+          aws s3 cp "$manifest" "s3://$R2_BUCKET/$prefix/manifest.json" --endpoint-url "$endpoint" --content-type application/json
+          aws s3 cp "$manifest" "s3://$R2_BUCKET/daemon/manifest-v2.json" --endpoint-url "$endpoint" --content-type application/json
 
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
