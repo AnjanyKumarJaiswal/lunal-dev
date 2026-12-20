@@ -25,14 +25,17 @@
     "dev:daemon": "pnpm --filter daemon dev",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "pnpm --filter web lint",
-    "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "lint": "oxlint .",
+    "format:check": "node scripts/format-check.mjs",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
     "dev:setup": "node scripts/setup.mjs",
     "dev:doctor": "node scripts/doctor.mjs"
   },
   "devDependencies": {
     "concurrently": "^10.0.7",
     "dotenv": "^18.0.10",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.93.0",
     "vitest": "^5.1.2"
   },
   "license": "FSL-1.1-MIT"

@@ -193,22 +193,28 @@ const start = async (userId: string, sandboxId: string, restart: boolean) => {
     timeoutMs: 240_000,
   })
   if (result.exitCode === 127) {
-    throw new HttpError(422, 'daemon_missing', (result.stderr || result.stdout).trim().split('\n').at(-1) || 'This sandbox has no Lunal daemon.')
+    throw new HttpError(
+      422,
+      'daemon_missing',
+      (result.stderr || result.stdout).trim().split('\n').at(-1) || 'This sandbox has no Lunal daemon.',
+    )
   }
   if (result.exitCode === 126) {
     throw new HttpError(422, 'daemon_unsupported', result.stderr.trim() || 'Lunal’s daemon doesn’t run on this machine.')
   }
   if (result.exitCode !== 0) {
-    throw new HttpError(502, 'daemon_start_failed', `Couldn’t start the Lunal daemon: ${(result.stderr || result.stdout).trim().slice(-500)}`)
+    throw new HttpError(
+      502,
+      'daemon_start_failed',
+      `Couldn’t start the Lunal daemon: ${(result.stderr || result.stdout).trim().slice(-500)}`,
+    )
   }
   return result.stdout.trim().split('\n').at(-1) === 'running' ? 'running' : 'started'
 }
 
 /** The daemon's own log, for an error message when it doesn't connect. */
 const logTail = async (userId: string, sandboxId: string) => {
-  const result = await execOnProvider(userId, sandboxId, { command: `tail -c 800 ${LOG} 2>/dev/null`, timeoutMs: 15_000 }).catch(
-    () => null,
-  )
+  const result = await execOnProvider(userId, sandboxId, { command: `tail -c 800 ${LOG} 2>/dev/null`, timeoutMs: 15_000 }).catch(() => null)
   return result?.stdout.trim() ?? ''
 }
 
