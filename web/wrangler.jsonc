@@ -2,7 +2,7 @@
 // Any path that isn't a file (/tasks/…, /settings/…) gets index.html, so the app's
 // own router handles it.
 {
-  "name": "lunal-web",
+  "name": "lunal",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
