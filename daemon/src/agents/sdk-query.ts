@@ -1,5 +1,5 @@
 import { claudePlanLimits, withFullName, type AccessMode, type AgentCommand, type AgentLimits, type AgentModel, type PromptPart, type RequestReply, type StepBody, type StepKind } from '@lunal/shared'
-import { reason, Requests, StderrTail, type Driver, type DriverFactory, type Emit, type RunOutcome, type RunRequest } from './driver.ts'
+import { DISCOVER_WAIT_MS, reason, Requests, StderrTail, type Driver, type DriverFactory, type Emit, type RunOutcome, type RunRequest } from './driver.ts'
 
 /*
  * Agents whose SDK works like Claude’s Agent SDK (Claude Code):
@@ -420,21 +420,21 @@ export const queryDriver = (agent: QueryAgent): DriverFactory => (setup) => {
       .map((command) => ({ name: command.name.replace(/^\//, ''), description: command.description || undefined, hint: command.argumentHint || undefined }))
     if (commands.length) emit({ type: 'commands', commands })
   }
-  const readCommands = async () => {
+  const readCommands = async (waitMs = 5_000) => {
     const query = conversation?.query
     if (commandsRead || !query?.supportedCommands) return
     commandsRead = true
-    const listed = await Promise.race([query.supportedCommands().catch(() => null), Bun.sleep(5_000).then(() => null)])
+    const listed = await Promise.race([query.supportedCommands().catch(() => null), Bun.sleep(waitMs).then(() => null)])
     if (listed) sendCommands(listed)
   }
 
   /** Once per conversation: the models the agent offers, for the model picker. */
   let modelsRead = false
-  const readModels = async () => {
+  const readModels = async (waitMs = 5_000) => {
     const query = conversation?.query
     if (modelsRead || !query?.supportedModels) return
     modelsRead = true
-    const listed = await Promise.race([query.supportedModels().catch(() => null), Bun.sleep(5_000).then(() => null)])
+    const listed = await Promise.race([query.supportedModels().catch(() => null), Bun.sleep(waitMs).then(() => null)])
     const models: AgentModel[] = (listed ?? []).filter((model) => model.value).map((model) => ({
       id: model.value,
       label: model.displayName || model.value,
@@ -509,6 +509,13 @@ export const queryDriver = (agent: QueryAgent): DriverFactory => (setup) => {
     close() {
       requests.drop()
       end()
+    },
+    async discover(report) {
+      emit = report
+      // Opened with nothing in its inbox: the agent starts and answers questions, but has no turn to take.
+      if (!conversation) start({ runId: 'discover', parts: [], access: 'plan', emit: report })
+      // A cold start (the CLI loading, signing in) takes longer than a warm conversation's answer.
+      await Promise.all([readModels(DISCOVER_WAIT_MS), readCommands(DISCOVER_WAIT_MS)])
     },
   }
   return driver

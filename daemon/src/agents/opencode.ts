@@ -443,6 +443,13 @@ export const opencodeDriver: DriverFactory = (setup) => {
       proc?.kill()
       proc = null
     },
+    async discover(report) {
+      emit = report
+      // Its server, signed in: it lists models and commands without a session.
+      if (!proc || !ready) ready = start()
+      await ready
+      await Promise.all([readModels(), readCommands()])
+    },
   }
   return driver
 }

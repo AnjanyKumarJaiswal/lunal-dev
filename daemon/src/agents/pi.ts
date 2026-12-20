@@ -303,6 +303,13 @@ export const piDriver: DriverFactory = (setup) => {
       session?.dispose()
       session = null
     },
+    async discover(report) {
+      emit = report
+      // A session with Pi's own default model: its registry knows what the keys can use.
+      if (!session) await open(undefined)
+      readModels()
+      readCommands()
+    },
   }
   return driver
 }

@@ -82,6 +82,7 @@ export const providerModels = async (
     registryModels(provider),
     options.listUrl ? listedIds(options.listUrl, options.headers ?? {}) : Promise.resolve(null),
   ])
+  if (options.listUrl && !listed) return null
   const usable = listed ? new Set(listed) : null
   const models = known.filter((model) => !usable || usable.has(model.id)).map((model) => toModel(model.id, model, options.prefix))
   if (options.keepUnknown && listed) {
@@ -129,6 +130,18 @@ export const chatgptCodexModels = async (accessToken: string, accountId?: string
         }
       })
     return models.length ? models.slice(0, MAX_MODELS) : null
+  } catch {
+    return null
+  }
+}
+
+/** Models for ChatGPT sign-ins stored by OpenCode or Pi, using their model ID prefix. */
+export const planChatgptModels = async (content: string, provider: 'openai' | 'openai-codex'): Promise<AgentModel[] | null> => {
+  try {
+    const entry = (JSON.parse(content) as Record<string, { access?: unknown; accountId?: unknown }>)[provider]
+    if (typeof entry?.access !== 'string' || !entry.access) return null
+    const models = await chatgptCodexModels(entry.access, typeof entry.accountId === 'string' ? entry.accountId : undefined)
+    return models?.map((model) => ({ ...model, id: `${provider}/${model.id}` })) ?? null
   } catch {
     return null
   }

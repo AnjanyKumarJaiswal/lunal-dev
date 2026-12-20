@@ -15,16 +15,14 @@ import {
   verifyCodexLogin,
   verifyGeminiLogin,
 } from './logins.js'
-import { chatgptCodexModels, providerModels } from './models.js'
+import { chatgptCodexModels, planChatgptModels, providerModels } from './models.js'
 import { verifyAnthropicKey, verifyByRequest, verifyShape } from './verify.js'
 
 /*
  * The agents besides Claude Code. Each signs in with a key the user pastes;
  * where a provider lets us, the key is checked with a cheap read, otherwise
- * just its shape. Agents whose CLI picks its own model offer "Default".
+ * just its shape.
  */
-
-const DEFAULT_MODEL = [{ id: '', label: 'Default' }]
 
 /** Where a key's provider lists what it can use (an OpenAI-style `GET /models`), with the key. */
 const LISTS = {
@@ -65,7 +63,7 @@ export const codex: AgentDefinition = {
     fields: [key('API key', 'sk-…')],
     primaryField: 'apiKey',
     modelPlaceholder: '',
-    models: DEFAULT_MODEL,
+    models: [],
     efforts: ['minimal', 'low', 'medium', 'high'],
     defaultEffort: 'medium',
     subscription: planLogin('codex', 'ChatGPT plan', 'Codex login', '{"auth_mode":"chatgpt","tokens":{…}}'),
@@ -126,7 +124,7 @@ export const opencode: AgentDefinition = {
     ],
     primaryField: 'apiKey',
     modelPlaceholder: 'provider/model',
-    models: DEFAULT_MODEL,
+    models: [],
     efforts: [],
     commands: [
       { name: 'init', description: 'Write an AGENTS.md for this repo' },
@@ -158,9 +156,9 @@ export const opencode: AgentDefinition = {
   },
   // A ChatGPT or Copilot sign-in's limits. OpenCode Go and Zen have no endpoint for theirs.
   limits: (c) => (opencodePlans.isLogin(c.apiKey) ? planLoginLimits(c.apiKey!) : Promise.resolve(null)),
-  // A plan sign-in's models come from OpenCode's first run.
+  // ChatGPT can list its models before OpenCode starts.
   models: (c) => {
-    if (opencodePlans.isLogin(c.apiKey)) return Promise.resolve(null)
+    if (opencodePlans.isLogin(c.apiKey)) return planChatgptModels(c.apiKey!, 'openai')
     const provider = (c.provider as OpenCodeProvider) in OPENCODE_PROVIDERS ? (c.provider as OpenCodeProvider) : 'openrouter'
     const own = OPENCODE_MODELS_URL[provider]
     // Go and Zen: what the key lists, named from the registry where it knows them.
@@ -179,7 +177,7 @@ export const gemini: AgentDefinition = {
     fields: [key('API key', 'AIza…')],
     primaryField: 'apiKey',
     modelPlaceholder: '',
-    models: DEFAULT_MODEL,
+    models: [],
     efforts: [],
     subscription: planLogin('gemini', 'Google account', 'Gemini login', '{"access_token":"…","refresh_token":"…"}'),
   },
@@ -237,7 +235,7 @@ export const copilot: AgentDefinition = {
     fields: [key('Token', 'github_pat_…', 'A fine-grained token owned by your account, with the “Copilot Requests” permission. Classic tokens (ghp_) don’t work.')],
     primaryField: 'apiKey',
     modelPlaceholder: '',
-    models: DEFAULT_MODEL,
+    models: [],
     efforts: [],
     // A GitHub CLI sign-in's token: it doesn't expire, so there's nothing to refresh.
     subscription: {
@@ -261,7 +259,7 @@ export const cursor: AgentDefinition = {
     fields: [key('API key', 'Your Cursor API key')],
     primaryField: 'apiKey',
     modelPlaceholder: '',
-    models: DEFAULT_MODEL,
+    models: [],
     efforts: [],
   },
   // Its SDK runs the agent itself (no CLI); the daemon loads it from the global npm packages.
@@ -301,7 +299,7 @@ export const goose: AgentDefinition = {
     ],
     primaryField: 'apiKey',
     modelPlaceholder: '',
-    models: DEFAULT_MODEL,
+    models: [],
     efforts: [],
   },
   runtime: {
@@ -335,7 +333,7 @@ export const kimi: AgentDefinition = {
     fields: [key('API key', 'sk-…', 'A Moonshot platform key: it runs Kimi K3.1 Pro.')],
     primaryField: 'apiKey',
     modelPlaceholder: '',
-    models: DEFAULT_MODEL,
+    models: [],
     efforts: [],
     subscription: planLogin('kimi', 'Kimi membership', 'Kimi login', '{"kimi-code":{"access_token":…}'),
   },
@@ -368,7 +366,7 @@ export const kiro: AgentDefinition = {
     fields: [key('API key', 'ksk_…', 'Made in the Kiro console (Pro, Pro+ and Power plans).')],
     primaryField: 'apiKey',
     modelPlaceholder: '',
-    models: DEFAULT_MODEL,
+    models: [],
     efforts: [],
   },
   runtime: { kind: 'kiro', command: 'kiro-cli', install: 'curl -fsSL https://cli.kiro.dev/install | bash', env: (c) => ({ KIRO_API_KEY: c.apiKey! }) },
@@ -401,7 +399,7 @@ export const pi: AgentDefinition = {
     ],
     primaryField: 'apiKey',
     modelPlaceholder: 'provider/model',
-    models: DEFAULT_MODEL,
+    models: [],
     efforts: ['off', 'low', 'medium', 'high'],
     defaultEffort: 'medium',
     subscription: planLogin('pi', 'ChatGPT or Copilot plan', 'Pi login', '{"openai-codex":{"type":"oauth",…}}'),
@@ -423,8 +421,8 @@ export const pi: AgentDefinition = {
     return verifyByRequest('pi', 'https://openrouter.ai/api/v1/key', { authorization: `Bearer ${c.apiKey}` })
   },
   limits: (c) => (piPlans.isLogin(c.apiKey) ? planLoginLimits(c.apiKey!) : Promise.resolve(null)),
-  // A plan sign-in's models come from Pi's first run.
-  models: (c) => (piPlans.isLogin(c.apiKey) ? Promise.resolve(null) : prefixedModels((c.provider as PiProvider) ?? 'openrouter', c.apiKey!)),
+  // ChatGPT can list its models before Pi starts.
+  models: (c) => (piPlans.isLogin(c.apiKey) ? planChatgptModels(c.apiKey!, 'openai-codex') : prefixedModels((c.provider as PiProvider) ?? 'openrouter', c.apiKey!)),
 }
 
 export const muse: AgentDefinition = {
@@ -437,7 +435,7 @@ export const muse: AgentDefinition = {
     fields: [key('API key', 'Your Meta API key')],
     primaryField: 'apiKey',
     modelPlaceholder: '',
-    models: DEFAULT_MODEL,
+    models: [],
     efforts: ['low', 'medium', 'high'],
     defaultEffort: 'medium',
   },

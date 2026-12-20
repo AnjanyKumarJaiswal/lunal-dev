@@ -44,5 +44,8 @@ export const useHarnesses = () => {
     return hasListedModels(key, agents.data?.find((a) => a.id === key?.provider))
   }
 
-  return { keys, harnesses, agentOf, commandsOf, modelsListed }
+  /** Whether Lunal is finding the models of the account behind a key (its agent started in a short-lived sandbox). */
+  const modelsDiscovering = (credentialId: string | null | undefined) => !!credentials.data?.find((c) => c.id === credentialId)?.modelsDiscovering
+
+  return { keys, harnesses, agentOf, commandsOf, modelsListed, modelsDiscovering }
 }

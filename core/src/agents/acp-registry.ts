@@ -181,7 +181,7 @@ export const acpRegistry: AgentDefinition = {
     ],
     primaryField: 'env',
     modelPlaceholder: '',
-    models: [{ id: '', label: 'Default' }],
+    models: [],
     efforts: [],
   },
   runtime: registryRuntime((c) => c.agent, (c) => parseEnv(c.env)),
@@ -202,7 +202,7 @@ export const antigravity: AgentDefinition = {
     fields: [{ key: 'apiKey', label: 'API key', secret: true, required: true, placeholder: 'AIza…' }],
     primaryField: 'apiKey',
     modelPlaceholder: '',
-    models: [{ id: '', label: 'Default' }],
+    models: [],
     efforts: [],
   },
   runtime: registryRuntime(

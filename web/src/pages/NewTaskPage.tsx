@@ -17,6 +17,7 @@ import { useGithubStatus } from '@/hooks/useGithub'
 import {
   useAgentCatalog,
   withKeyModels,
+  resolveModel,
   hasListedModels,
   effortChoices,
   machineLabel,
@@ -117,7 +118,7 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
     ''
   const chosenKey = agentKeys.find((k) => k.id === chosenAgentKey)
   const agent = withKeyModels(agents.data?.find((a) => a.id === chosenKey?.provider), chosenKey)
-  const chosenModel = model || defaults?.model || ''
+  const chosenModel = resolveModel(agent, model || defaults?.model || '')
   const chosenEffort = effort || defaults?.effort || ''
   const provider = providers.data?.find((p) => p.id === sandboxKeys.find((k) => k.id === chosenSandboxKey)?.provider)
   // This key's sizes (locked past its account's limits), or the provider's until they load.
@@ -255,6 +256,17 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
               attachments={attachments}
               placeholder="Describe a change, a bug to fix, or a question about the code…"
               commands={chosenKey?.commands?.length ? chosenKey.commands : agent?.commands}
+              modelPicker={{
+                agent,
+                model: chosenModel,
+                effort: chosenEffort,
+                modelsListed: hasListedModels(chosenKey, agent),
+                modelsDiscovering: !!chosenKey?.modelsDiscovering,
+                onSelect: ({ model, effort }) => {
+                  if (model !== undefined) setModel(model)
+                  if (effort !== undefined) setEffort(effort)
+                },
+              }}
               footer={
                 <>
                   <NestedMenu
@@ -342,6 +354,7 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
                     effort={chosenEffort}
                     onEffortChange={setEffort}
                     modelsListed={hasListedModels(chosenKey, agent)}
+                    modelsDiscovering={!!chosenKey?.modelsDiscovering}
                   />
                 </>
               }

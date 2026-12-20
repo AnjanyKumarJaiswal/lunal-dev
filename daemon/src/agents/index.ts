@@ -1,4 +1,4 @@
-import type { AccessMode, AgentEvent, AgentEventEnvelope, AgentKind, PromptPart, RequestReply, SteerShown } from '@lunal/shared'
+import type { AccessMode, AgentCommand, AgentEvent, AgentEventEnvelope, AgentKind, AgentModel, PromptPart, RequestReply, SteerShown } from '@lunal/shared'
 import { withLoginPath } from '../login-path.ts'
 import { log } from '../log.ts'
 import * as p from '../params.ts'
@@ -59,6 +59,8 @@ const KEEP_ENDED_MS = 10 * 60_000
 const LOGIN_CHECK_MS = 30_000
 const MAX_EVENTS_PER_RUN = 20_000
 const MAX_CHATS = 20
+/** How long a discovery may take, a cold start included. */
+const DISCOVER_TIMEOUT_MS = 90_000
 
 interface Chat {
   agent: AgentKind
@@ -261,6 +263,45 @@ export const registerAgents = (rpc: Rpc) => {
       })
       .catch((error: unknown) => log.error('agent run', { runId, error: String(error) }))
     return { started: true as const }
+  })
+
+  /*
+   * The agent's models and commands for this account, before any task: it
+   * starts without a prompt, answers, and goes. Its own process, apart from
+   * every chat's, so a discovery never disturbs a run.
+   */
+  rpc.on('agent.discover', async (raw) => {
+    const params = p.object(raw)
+    const agent = p.string(params, 'agent', 40) as AgentKind
+    if (!(agent in DRIVERS)) throw new MethodError('invalid_params', `Lunal can’t run "${agent}".`)
+    const cwd = p.path(params, 'cwd')
+    const env = Object.fromEntries(Object.entries(p.env(params) ?? {}).map(([key, value]) => [key, expandHome(value)]))
+    const login = parseLogin(params)
+    await withLoginPath()
+    const reportLogin = (content: string) => login && rpc.emit('agent.login', { id: login.id, content })
+    if (login) await placeLogin(login, reportLogin)
+    const driver = DRIVERS[agent]({ cwd, env })
+    if (!driver.discover) {
+      driver.close()
+      throw new MethodError('unsupported', `${agent} can’t list its models before it runs.`)
+    }
+    let models: AgentModel[] = []
+    let commands: AgentCommand[] = []
+    try {
+      const listed = driver.discover((event) => {
+        if (event.type === 'models') models = event.models
+        else if (event.type === 'commands') commands = event.commands
+      })
+      const timedOut = Bun.sleep(DISCOVER_TIMEOUT_MS).then(() => {
+        throw new MethodError('timeout', `${agent} didn’t list its models in time.`)
+      })
+      await Promise.race([listed, timedOut])
+    } finally {
+      driver.close()
+      // Signing in may have refreshed the login: core keeps the new one.
+      if (login) await checkLogin(login, reportLogin).catch(() => {})
+    }
+    return { models: models.slice(0, 500), commands: commands.slice(0, 500) }
   })
 
   rpc.on('agent.replay', async (raw) => {

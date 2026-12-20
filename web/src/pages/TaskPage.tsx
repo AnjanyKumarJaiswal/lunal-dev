@@ -74,7 +74,7 @@ import {
   useNewChats,
 } from '@/hooks/useTasks'
 import { useHarnesses } from '@/hooks/useHarnesses'
-import { effortChoices } from '@/hooks/useProviders'
+import { effortChoices, resolveModel } from '@/hooks/useProviders'
 import { useAccessMode } from '@/lib/accessMode'
 import { apiErrorMessage, apiErrorCode } from '@/lib/apiError'
 import { useLiveRun } from '@/lib/liveRun'
@@ -297,18 +297,18 @@ function TaskView({ task }: { task: Task }) {
   const setPrompt = (text: string) => chat && setDrafts((all) => ({ ...all, [chat.id]: text }))
   /** Each chat's picks before they're sent: its harness (while it has no messages), model and effort. */
   const [picks, setPicks] = useState<Record<string, { harness?: string; model?: string; effort?: string }>>({})
-  const { harnesses, agentOf, commandsOf, modelsListed } = useHarnesses()
+  const { harnesses, agentOf, commandsOf, modelsListed, modelsDiscovering } = useHarnesses()
   // For "@" in the prompt: every file in the task's repo (cached for a while).
   const loadFiles = useCallback(async () => (await queryClient.fetchQuery(fileIndexQuery(task.id))).paths, [queryClient, task.id])
   const harnessOf = (c: TaskChat) => picks[c.id]?.harness ?? c.agentCredentialId ?? task.agentCredentialId
   const pick = chat ? (picks[chat.id] ?? {}) : {}
   const harness = chat ? harnessOf(chat) : task.agentCredentialId
   const ownHarness = harness === task.agentCredentialId
-  const model = pick.model ?? chat?.model ?? (ownHarness ? task.model : null) ?? ''
+  const agentInfo = agentOf(harness).info
+  const model = resolveModel(agentInfo, pick.model ?? chat?.model ?? (ownHarness ? task.model : null) ?? '')
   const effort = pick.effort ?? chat?.effort ?? (ownHarness ? task.effort : null) ?? ''
   const setPick = (patch: { harness?: string; model?: string; effort?: string }) =>
     chat && setPicks((all) => ({ ...all, [chat.id]: { ...all[chat.id], ...patch } }))
-  const agentInfo = agentOf(harness).info
   /** The other accounts (keys) for the chat's agent, to switch to mid-chat: none to show with just the one. */
   const sameAgent = harnesses.filter((h) => !h.disabled && h.agent === agentOf(harness).id)
   const accounts = sameAgent.length > 1 ? sameAgent : undefined
@@ -636,6 +636,7 @@ function TaskView({ task }: { task: Task }) {
                     />
                   )}
                   <Composer
+                    key={chat?.id}
                     value={prompt}
                     onChange={setPrompt}
                     onSubmit={submit}
@@ -646,6 +647,14 @@ function TaskView({ task }: { task: Task }) {
                     disabled={isPendingChat(chat?.id)}
                     placeholder={running ? 'The agent is working. Send a message to steer it…' : 'Ask for a follow-up…'}
                     commands={commandsOf(harness)}
+                    modelPicker={{
+                      agent: agentInfo,
+                      model,
+                      effort,
+                      onSelect: setPick,
+                      modelsListed: modelsListed(harness),
+                      modelsDiscovering: modelsDiscovering(harness),
+                    }}
                     loadFiles={loadFiles}
                     attachments={attachments}
                     footer={
@@ -663,6 +672,7 @@ function TaskView({ task }: { task: Task }) {
                           effort={effort}
                           onEffortChange={(value) => setPick({ effort: value })}
                           modelsListed={modelsListed(harness)}
+                          modelsDiscovering={modelsDiscovering(harness)}
                         />
                       </>
                     }

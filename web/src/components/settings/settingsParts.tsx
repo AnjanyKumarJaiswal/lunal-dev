@@ -7,7 +7,7 @@ import { rowClass, rowsClass, rowTextClass, SettingsSection } from '@/components
 import Segmented from '@/components/ui/Segmented'
 import Spinner from '@/components/ui/Spinner'
 import { fieldClass } from '@/components/ui/classes'
-import { machineLabel, useAgentCatalog, useCredentialSizes, useCredentials, useProviderCatalog, withKeyModels } from '@/hooks/useProviders'
+import { machineLabel, resolveModel, useAgentCatalog, useCredentialSizes, useCredentials, useProviderCatalog, withKeyModels } from '@/hooks/useProviders'
 import {
   useBackgroundImage,
   useRemoveBackground,
@@ -136,7 +136,8 @@ export function TaskDefaults({ settings }: { settings: Settings }) {
   const key = keys.find((k) => k.id === settings.defaults.agentCredentialId) ?? keys[0]
   // With the models listed for that key, like the task box.
   const agent = withKeyModels(agents.data?.find((a) => a.id === key?.provider), key)
-  const model = agent?.models.some((m) => m.id === settings.defaults.model) ? settings.defaults.model! : (agent?.models[0]?.id ?? '')
+  const savedModel = resolveModel(agent, settings.defaults.model ?? '')
+  const model = agent?.models.some((m) => m.id === savedModel) ? savedModel : resolveModel(agent, '')
   const effort = agent?.efforts.includes(settings.defaults.effort ?? '') ? settings.defaults.effort! : (agent?.defaultEffort ?? '')
 
   // The sandbox key, and the sizes it can start (those past its account's limits left out).
@@ -194,7 +195,7 @@ export function TaskDefaults({ settings }: { settings: Settings }) {
                 }))}
               />,
             )}
-            {row(
+            {agent.models.length > 0 && row(
               'Model',
               'Bigger models are better at hard problems, smaller ones are faster.',
               <ChipSelect

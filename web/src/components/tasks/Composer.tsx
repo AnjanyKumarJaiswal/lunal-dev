@@ -9,6 +9,10 @@ import { useShortcutHint } from '@/lib/shortcuts/store'
 import { matches, PHONE, TOUCH, useMediaQuery } from '@/lib/media'
 import { AttachmentTray, type AttachmentsState } from '@/components/tasks/Attachments'
 import ComposerSuggest, { offeredCommands, PAGE, suggestionsFor, triggerAt, type Suggestion } from '@/components/tasks/ComposerSuggest'
+import ModelPicker, { type ModelPickerOptions } from '@/components/tasks/ModelPicker'
+
+const MODEL_COMMAND = { name: 'model', description: 'Choose a model' }
+const MODEL_COMMAND_TEXT = '/model'
 
 /**
  * Prompt box. Enter sends, Shift+Enter adds a line. "/" at the start lists the
@@ -28,6 +32,7 @@ export default function Composer({
   footer,
   tray,
   commands,
+  modelPicker,
   loadFiles,
   autoFocus,
   minRows = 1,
@@ -47,6 +52,7 @@ export default function Composer({
   tray?: React.ReactNode
   /** The agent's slash commands, for "/". */
   commands?: AgentCommand[]
+  modelPicker?: ModelPickerOptions
   /** The task's file paths, for "@"; left out where there are no files yet. */
   loadFiles?: () => Promise<string[]>
   autoFocus?: boolean
@@ -55,6 +61,7 @@ export default function Composer({
   attachments?: AttachmentsState
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   // ⌘U: attach files (lib/shortcuts).
   useCommands({
@@ -65,6 +72,7 @@ export default function Composer({
   })
   const attachHint = useShortcutHint('chat.attach')
   const [dragging, setDragging] = useState(false)
+  const [modelPickerOpen, setModelPickerOpen] = useState(false)
 
   // Grow with the content, up to a cap.
   useLayoutEffect(() => {
@@ -96,7 +104,10 @@ export default function Composer({
     }
   }, [fileTrigger, loadFiles])
   // Only a page of matches at a time, found without blocking the typing: there can be 100,000 files.
-  const offered = useMemo(() => offeredCommands(commands ?? []), [commands])
+  const hasModelPicker = !!modelPicker
+  const offered = useMemo(() => offeredCommands(hasModelPicker
+    ? [...(commands ?? []).filter((command) => command.name.toLowerCase() !== MODEL_COMMAND.name), MODEL_COMMAND]
+    : commands ?? []), [commands, hasModelPicker])
   const [limit, setLimit] = useState(PAGE)
   const query = useDeferredValue(trigger ? `${trigger.kind}${trigger.query}` : null)
   useEffect(() => setLimit(PAGE), [query])
@@ -106,12 +117,12 @@ export default function Composer({
   )
   const showMore = useCallback(() => setLimit((shown) => shown + PAGE), [])
   // Only when there's something to pick: nothing shows for an agent that hasn't listed its commands yet.
-  const showList = trigger !== null && items.length > 0
+  const showList = !modelPickerOpen && trigger !== null && items.length > 0
   const current = Math.min(active, Math.max(items.length - 1, 0))
 
   // Says what / and @ do, once they do something. Not on a phone: it wouldn't fit on the line.
   const phone = useMediaQuery(PHONE)
-  const offers = [commands?.length ? '/ for commands' : '', loadFiles ? '@ for files' : ''].filter(Boolean)
+  const offers = [offered.length ? '/ for commands' : '', loadFiles ? '@ for files' : ''].filter(Boolean)
   const shownPlaceholder = !disabled && offers.length && !phone ? `${placeholder} Type ${offers.join(', ')}` : placeholder
 
   const syncCaret = () => setCaret(ref.current?.selectionStart ?? 0)
@@ -131,8 +142,28 @@ export default function Composer({
     input.value = ''
     ref.current?.focus()
   }
+  const openModelPicker = (draft: string) => {
+    onChange(draft)
+    setCaret(0)
+    setActive(0)
+    if (!matches(TOUCH)) ref.current?.focus()
+    setModelPickerOpen(true)
+  }
+  const isModelCommand = hasModelPicker && value.trim().toLowerCase() === MODEL_COMMAND_TEXT
+  const submit = () => {
+    if (disabled || modelPickerOpen) return
+    if (isModelCommand) openModelPicker('')
+    else if (canSend) onSubmit()
+  }
   const pick = (item: Suggestion) => {
     if (!trigger) return
+    if (hasModelPicker && item.key === MODEL_COMMAND_TEXT) {
+      // Suggestions use a deferred query. Only consume a slash token that still matches.
+      if (trigger.kind === '/' && MODEL_COMMAND.name.includes(trigger.query.toLowerCase())) {
+        openModelPicker(value.replace(/^\/\S*[ \t]*/, ''))
+      }
+      return
+    }
     const end = trigger.start + 1 + trigger.query.length
     const next = value.slice(0, trigger.start) + item.insert + value.slice(end).replace(/^ /, '')
     const at = trigger.start + item.insert.length
@@ -146,10 +177,12 @@ export default function Composer({
   }
 
   return (
+    <>
     <form
+      ref={formRef}
       onSubmit={(event) => {
         event.preventDefault()
-        if (canSend) onSubmit()
+        submit()
       }}
       data-composer
       className="relative rounded-[16px] bg-tray p-1"
@@ -206,6 +239,11 @@ export default function Composer({
         onBlur={() => setDismissed(trigger?.start ?? null)}
         onFocus={() => setDismissed(null)}
         onKeyDown={(event) => {
+          if (isModelCommand && !event.shiftKey && !event.nativeEvent.isComposing && ['Enter', 'Tab'].includes(event.key)) {
+            event.preventDefault()
+            submit()
+            return
+          }
           if (showList && !event.nativeEvent.isComposing) {
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault()
@@ -232,7 +270,7 @@ export default function Composer({
           // On a touch screen Enter adds a line (its keyboard has no Shift+Enter): the send button sends.
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !matches(TOUCH)) {
             event.preventDefault()
-            if (canSend) onSubmit()
+            submit()
           }
           // Escape leaves the box, so single-key shortcuts ("c", "g c") work; while the agent works it stops it (lib/shortcuts).
           if (event.key === 'Escape' && !event.shiftKey && !onStop && !event.nativeEvent.isComposing) event.currentTarget.blur()
@@ -297,5 +335,16 @@ export default function Composer({
       {/* One line: a long branch name gives way (truncated) to what's beside it. */}
       {tray && <div className="flex min-w-0 items-center gap-0.5 px-1.5 pt-1.5 pb-1">{tray}</div>}
     </form>
+    {modelPicker && modelPickerOpen && (
+      <ModelPicker
+        options={modelPicker}
+        anchorRef={formRef}
+        onClose={(restoreFocus) => {
+          setModelPickerOpen(false)
+          if (restoreFocus && !matches(TOUCH)) ref.current?.focus({ preventScroll: true })
+        }}
+      />
+    )}
+    </>
   )
 }
