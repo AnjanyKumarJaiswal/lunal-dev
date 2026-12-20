@@ -1,0 +1,90 @@
+name: Release CLI
+
+on:
+  push:
+    tags: ['cli-v*']
+
+concurrency:
+  group: release-cli-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.repository == 'lunal-cloud/lunal'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Verify the tag and release notes
+        id: version
+        run: |
+          version=$(node scripts/release-info.mjs cli "$RUNNER_TEMP/cli-release-notes.md")
+          if [[ "$GITHUB_REF_NAME" != "cli-v$version" ]]; then
+            echo "::error::Tag '$GITHUB_REF_NAME' does not match cli-v$version."
+            exit 1
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+      - name: Build and smoke-test the tarball
+        run: |
+          pnpm install --frozen-lockfile --filter lunal-cli...
+          pnpm --filter lunal-cli typecheck
+          pnpm --filter lunal-cli build
+          # Node 22 can ship with npm 10. npm 11 is needed for trusted publishing.
+          npm install --global npm@11.21.3 --ignore-scripts
+          npm pack ./cli --pack-destination "$RUNNER_TEMP" --json > "$RUNNER_TEMP/cli-pack.json"
+          tarball="$RUNNER_TEMP/$(jq -er '.[0].filename' "$RUNNER_TEMP/cli-pack.json")"
+          install_dir=$(mktemp -d)
+          npm install --prefix "$install_dir" --offline --ignore-scripts --no-audit --no-fund "$tarball"
+          "$install_dir/node_modules/.bin/lunal-cli" --help 2>&1 | grep -F 'Usage: lunal-cli login'
+          "$install_dir/node_modules/.bin/lunal" --help 2>&1 | grep -F 'Usage: lunal-cli login'
+      - name: Publish the verified CLI package
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          metadata="$RUNNER_TEMP/cli-registry.json"
+          status=$(curl --silent --show-error --retry 2 --max-time 20 \
+            --output "$metadata" --write-out '%{http_code}' \
+            "https://registry.npmjs.org/lunal-cli/$VERSION")
+          case "$status" in
+            200)
+              integrity=$(jq -er '.[0].integrity' "$RUNNER_TEMP/cli-pack.json")
+              if [[ "$(jq -er '.dist.integrity' "$metadata")" != "$integrity" ]]; then
+                echo "::error::lunal-cli@$VERSION already exists with a different tarball."
+                exit 1
+              fi
+              echo "lunal-cli@$VERSION already published with the expected integrity."
+              ;;
+            404)
+              tarball="$RUNNER_TEMP/$(jq -er '.[0].filename' "$RUNNER_TEMP/cli-pack.json")"
+              dist_tag=latest
+              if [[ "$VERSION" == *-* ]]; then dist_tag=next; fi
+              npm publish "$tarball" --registry https://registry.npmjs.org/ --access public --provenance --tag "$dist_tag"
+              ;;
+            *)
+              echo "::error::Could not verify lunal-cli@$VERSION in npm (HTTP $status)."
+              exit 1
+              ;;
+          esac
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then exit 0; fi
+          prerelease=()
+          if [[ "$VERSION" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "CLI v$VERSION" \
+            --notes-file "$RUNNER_TEMP/cli-release-notes.md" "${prerelease[@]}"
