@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import { test } from 'vitest'
 import { inspect } from 'node:util'
 import { MAX_CHARS, redactSecrets } from '../src/lib/redact-logs.ts'
 
@@ -12,7 +12,7 @@ const SECRETS = [
   'hunter2pass',
   'qs-token-value-99',
 ]
-const leaks = (text) => SECRETS.filter((secret) => text.includes(secret))
+const leaks = (text: string) => SECRETS.filter((secret) => text.includes(secret))
 
 test('an SDK error carrying its request (axios-style) loses its credentials', () => {
   const error = Object.assign(new Error('Request failed with status code 401'), {

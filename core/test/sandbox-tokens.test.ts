@@ -1,30 +1,29 @@
 import assert from 'node:assert/strict'
-import { createHmac, randomBytes } from 'node:crypto'
-import test from 'node:test'
-
-process.env.DATABASE_URL ??= 'postgresql://test@localhost/test'
-process.env.CREDENTIALS_ENCRYPTION_KEY = randomBytes(32).toString('base64')
-const {
+import { createHmac } from 'node:crypto'
+import { test } from 'vitest'
+import {
   daemonToken,
   gitHelperToken,
   GIT_TOKEN_TTL_MS,
-  LEGACY_DAEMON_TOKENS_UNTIL,
+  LEGACY_DAEMON_TOKEN_GRACE_MS,
+  legacyDaemonTokensUntil,
   legacyDaemonToken,
   parseDaemonToken,
+  setLegacyDeployTime,
   terminalTicket,
   verifyDaemonToken,
   verifyGitHelperToken,
   verifyLegacyDaemonToken,
-} = await import('../src/lib/crypto.ts')
+} from '../src/lib/crypto.ts'
 
 const A = 'cmabc123sandboxa'
 const B = 'cmabc123sandboxb'
 /** A fake database: sandbox id → current token version. */
-const loader = (versions) => async (id) => (id in versions ? { id, tokenVersion: versions[id] } : null)
+const loader = (versions: Record<string, number>) => async (id: string) => (id in versions ? { id, tokenVersion: versions[id] } : null)
 const db = loader({ [A]: 0, [B]: 0 })
 
 /** Same length, last signature character changed: reaches the constant-time compare. */
-const flipLast = (token) => token.slice(0, -1) + (token.at(-1) === 'A' ? 'B' : 'A')
+const flipLast = (token: string) => token.slice(0, -1) + (token.at(-1) === 'A' ? 'B' : 'A')
 
 test('a daemon token verifies for its own sandbox at the current version', async () => {
   const token = daemonToken(A, 0)
@@ -94,13 +93,17 @@ test('bumping the version invalidates tokens issued before', async () => {
   assert.equal(await verifyDaemonToken(daemon.replace(`${A}.0.`, `${A}.1.`), bumped), null)
 })
 
-test('legacy daemon tokens connect only at version 0, and only until the cutoff', async () => {
+test('legacy daemon tokens connect only at version 0, and only until a week after the deploy', async () => {
+  const deployedAt = Date.parse('2026-12-21T10:00:00Z')
+  setLegacyDeployTime(deployedAt)
+  assert.equal(legacyDaemonTokensUntil(), deployedAt + LEGACY_DAEMON_TOKEN_GRACE_MS)
+  assert.equal(LEGACY_DAEMON_TOKEN_GRACE_MS, 7 * 24 * 60 * 60_000)
   const legacy = legacyDaemonToken(A)
-  const before = LEGACY_DAEMON_TOKENS_UNTIL - 1
+  const before = legacyDaemonTokensUntil() - 1
   assert.deepEqual(await verifyLegacyDaemonToken(legacy, db, before), { id: A, tokenVersion: 0 })
   assert.equal(await verifyDaemonToken(legacy, db), null)
   assert.equal(await verifyLegacyDaemonToken(flipLast(legacy), db, before), null)
-  assert.equal(await verifyLegacyDaemonToken(legacy, db, LEGACY_DAEMON_TOKENS_UNTIL), null)
+  assert.equal(await verifyLegacyDaemonToken(legacy, db, legacyDaemonTokensUntil()), null)
 })
 
 test('forged and malformed tokens are rejected on both compare paths', async () => {
@@ -121,7 +124,7 @@ test('forged and malformed tokens are rejected on both compare paths', async () 
 
 test('no database lookup for a token that fails its signature', async () => {
   let lookups = 0
-  const counting = async (id) => (lookups++, { id, tokenVersion: 0 })
+  const counting = async (id: string) => (lookups++, { id, tokenVersion: 0 })
   await verifyDaemonToken(flipLast(daemonToken(A, 0)), counting)
   await verifyGitHelperToken(flipLast(gitHelperToken(A, 0).token), counting)
   await verifyGitHelperToken(gitHelperToken(A, 0, 0).token, counting)
@@ -129,8 +132,8 @@ test('no database lookup for a token that fails its signature', async () => {
 })
 
 /** The daemon's check (daemon/src/direct.ts checkTicket), minus the nonce bookkeeping. */
-const daemonChecks = (ticket, token) => {
-  const [payload, signature] = ticket.split('.')
+const daemonChecks = (ticket: string, token: string) => {
+  const [payload = '', signature] = ticket.split('.')
   if (createHmac('sha256', token).update(payload).digest('base64url') !== signature) return null
   const claims = JSON.parse(Buffer.from(payload, 'base64url').toString())
   return claims.s === token.slice(0, token.lastIndexOf('.')) && claims.e > Date.now() ? claims.t : null

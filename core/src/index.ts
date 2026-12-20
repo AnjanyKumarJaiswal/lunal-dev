@@ -8,12 +8,14 @@ import { refreshModelList } from './agents/model-list.js'
 import { env } from './config/env.js'
 import { prisma } from './lib/prisma.js'
 import { closeDaemonConnections, handleDaemonUpgrade } from './services/daemon-gateway.js'
+import { loadLegacyTokenCutoff } from './services/sandbox-tokens.js'
 import { startSandboxSweeper } from './services/sandbox-cleanup.js'
 import { recoverInterruptedRuns } from './services/task-service.js'
 import { createTerminalServer } from './services/terminal-service.js'
 import { createDevtoolsServer } from './services/devtools-service.js'
 import { handlePreviewUpgrade, usePreviewDevtools } from './services/preview-gateway.js'
 
+await loadLegacyTokenCutoff()
 await recoverInterruptedRuns()
 startSandboxSweeper()
 void refreshAcpRegistry()

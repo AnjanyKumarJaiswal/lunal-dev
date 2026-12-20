@@ -207,11 +207,24 @@ export const verifyGitHelperToken = async <T extends TokenOwner>(
  * survives the deploy. Its next restart bumps the version, which retires it.
  *
  * Old git helpers held this token, so copies of it can be lying around in a
- * sandbox. So it's taken only until LEGACY_DAEMON_TOKENS_UNTIL, after which a
- * daemon still holding one is turned away and started over with a new token
- * (daemon-service.ts) on next use. Remove this once that date has passed.
+ * sandbox. So it's taken only for LEGACY_DAEMON_TOKEN_GRACE_MS after the
+ * deploy that brought token versions in (services/sandbox-tokens.ts sets the
+ * cutoff from it at startup), after which a daemon still holding one is
+ * turned away and started over with a new token (daemon-service.ts) on next
+ * use. Remove this once that week has passed everywhere.
  */
-export const LEGACY_DAEMON_TOKENS_UNTIL = Date.parse('2027-01-31T00:00:00Z')
+export const LEGACY_DAEMON_TOKEN_GRACE_MS = 7 * 24 * 60 * 60_000
+
+/** Until the deploy time is known: a week from now, so nothing is cut off early. */
+let legacyCutoff = Date.now() + LEGACY_DAEMON_TOKEN_GRACE_MS
+
+/** When legacy daemon tokens stop being taken (ms since the epoch). */
+export const legacyDaemonTokensUntil = () => legacyCutoff
+
+/** Sets the cutoff to a week after the deploy (ms since the epoch) that brought token versions in. */
+export const setLegacyDeployTime = (deployedAt: number) => {
+  legacyCutoff = deployedAt + LEGACY_DAEMON_TOKEN_GRACE_MS
+}
 
 const legacyDaemonKey = Buffer.from(hkdfSync('sha256', key, Buffer.alloc(0), 'daemon-v1', 32))
 
@@ -224,7 +237,7 @@ export const verifyLegacyDaemonToken = async <T extends TokenOwner>(
   load: TokenOwnerLoader<T>,
   now = Date.now(),
 ): Promise<T | null> => {
-  if (now >= LEGACY_DAEMON_TOKENS_UNTIL) return null
+  if (now >= legacyCutoff) return null
   const parts = token.split('.')
   if (parts.length !== 2) return null
   const [sandboxId, signature] = parts as [string, string]

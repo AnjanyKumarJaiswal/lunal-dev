@@ -77,17 +77,19 @@ describe('desktop tickets', () => {
   })
 })
 
+// Versions, git tokens and the legacy format: sandbox-tokens.test.ts.
 describe('daemon tokens', () => {
-  test('name the sandbox they belong to', () => {
-    expect(verifyDaemonToken(daemonToken('sbx_123'))).toBe('sbx_123')
-    expect(verifyDaemonToken(daemonToken('id.with.dots'))).toBe('id.with.dots')
+  const load = async (id: string) => ({ id, tokenVersion: 0 })
+
+  test('name the sandbox they belong to', async () => {
+    expect(await verifyDaemonToken(daemonToken('sbx_123', 0), load)).toEqual({ id: 'sbx_123', tokenVersion: 0 })
   })
 
-  test("refuse another sandbox's signature and malformed tokens", () => {
-    const signature = daemonToken('sbx_a').split('.')[1]
-    expect(verifyDaemonToken(`sbx_b.${signature}`)).toBeNull()
-    expect(verifyDaemonToken('no-dot')).toBeNull()
-    expect(verifyDaemonToken('.leading')).toBeNull()
+  test("refuse another sandbox's signature and malformed tokens", async () => {
+    const signature = daemonToken('sbx_a', 0).split('.')[2]
+    expect(await verifyDaemonToken(`sbx_b.0.${signature}`, load)).toBeNull()
+    expect(await verifyDaemonToken('no-dot', load)).toBeNull()
+    expect(await verifyDaemonToken('.0.leading', load)).toBeNull()
   })
 })
 

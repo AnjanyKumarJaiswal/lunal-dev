@@ -19,7 +19,7 @@ import {
   type DaemonNotifications,
 } from '@lunal/shared'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
-import { verifyDaemonToken, verifyLegacyDaemonToken, LEGACY_DAEMON_TOKENS_UNTIL } from '../lib/crypto.js'
+import { verifyDaemonToken, verifyLegacyDaemonToken, legacyDaemonTokensUntil } from '../lib/crypto.js'
 import { HttpError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
 
@@ -309,7 +309,7 @@ export const closeDaemonConnections = () => {
 // Drops daemons that went silent without closing (a dead network, a frozen sandbox).
 setInterval(() => {
   const cutoff = Date.now() - SILENCE_LIMIT_MS
-  const legacyOver = Date.now() >= LEGACY_DAEMON_TOKENS_UNTIL
+  const legacyOver = Date.now() >= legacyDaemonTokensUntil()
   for (const connection of connections.values()) {
     if (connection.lastSeenAt < cutoff) {
       console.warn('[daemon] silent, dropping', connection.sandboxId)
