@@ -4,9 +4,9 @@ export const tagline = 'An open-source platform to run your coding agents in the
 
 // Link previews and search results. The image is public/og.png (scripts/og.mjs
 // renders it); the alt text says what is on it.
-export const title = 'Lunal: run your coding agents in the cloud'
+export const title = 'Lunal: run Claude Code, Codex and Gemini in the cloud'
 export const description =
-  'Run Claude Code, Codex, Gemini and more in cloud sandboxes on your own subscriptions and keys. Open source. Start tasks, close your laptop, come back to diffs.'
+  'Run Claude Code, Codex, Gemini and 10+ coding agents in the background, each in its own cloud sandbox, on your own subscriptions. Open source and self-hostable.'
 export const ogAlt = 'Lunal: open-source platform to run your coding agents in the cloud on your own subscriptions.'
 export const xHandle = '@uselunal'
 // The page's colour in the browser's chrome, and the preview image's background.
@@ -62,6 +62,10 @@ export const selfHostPerks = [
 
 // The home page's FAQ. Every answer is shown, nothing opens or closes.
 export const faq = [
+  {
+    q: 'How is Lunal different from Claude Code on the web or Codex cloud?',
+    a: "Those run one company's agent on that company's machines. Lunal runs any of them side by side, in the sandbox provider you choose, on the subscriptions you already pay for. And it's open source.",
+  },
   {
     q: 'What is Lunal?',
     a: 'Lunal runs your coding agents in cloud sandboxes, on your own subscriptions and keys. Start a few tasks, close your laptop, and come back to diffs.',
