@@ -1,6 +1,6 @@
 import { emptyRun, finalReply, foldRun, mergeLimits, type AccessMode, type AgentEvent, type AgentEventEnvelope, type AgentCommand, type AgentLimits, type AgentModel, type PromptPart, type RequestReply, type RunState, type SteerShown } from '@lunal/shared'
 import { randomUUID } from 'node:crypto'
-import type { Prisma } from '../generated/prisma/client.js'
+import type { Prisma, ProviderCredential } from '../generated/prisma/client.js'
 import { HttpError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
 import { agentSetup, getCredential, keepRefreshedLogin, requireAgent, revealCredentials } from './credential-service.js'
@@ -341,16 +341,20 @@ export const chatHistory = async (chatId: string, leaveOut: string[]) => {
 /** Agents found installed in a sandbox ("sandboxId:kind"): asked once per sandbox, not on every message. */
 const installedIn = new Set<string>()
 
-/** Starts the agent on the prompt in the chat's sandbox. Its run then carries on by itself. */
-export const startAgentRun = async (input: StartAgentInput) => {
-  // Failing here is handled where it's awaited, below.
-  input.message.catch(() => {})
-  const credential = await getCredential(input.userId, input.agentCredentialId, 'AGENT')
-  timeMark(input.messageId, 'key')
-  const agent = requireAgent(credential.provider)
+/** Installs the key's agent in the sandbox unless it's there already. */
+export const ensureAgentInstalled = async (input: {
+  userId: string
+  sandboxId: string
+  credential: ProviderCredential
+  /** What's already done in the sandbox (its row's `setup`). */
+  setup?: SandboxSetup
+  /** Called before a fresh install, which takes a while. */
+  onInstall?: (name: string) => Promise<unknown>
+}) => {
+  const agent = requireAgent(input.credential.provider)
   const { runtime } = agent
   await runtime.prepare?.()
-  const credentials = revealCredentials(credential)
+  const credentials = revealCredentials(input.credential)
   const forCredentials = (value: string | ((c: typeof credentials) => string)) => (typeof value === 'function' ? value(credentials) : value)
 
   const installedKey = `${input.sandboxId}:${runtime.kind}:${runtime.installed ? forCredentials(runtime.installed) : ''}`
@@ -363,12 +367,29 @@ export const startAgentRun = async (input: StartAgentInput) => {
         timeoutMs: 15_000,
       })
   if (check.exitCode !== 0) {
-    await input.setPhase(`Installing ${agent.info.name}`)
+    await input.onInstall?.(agent.info.name)
     const install = await callSandbox(input.userId, input.sandboxId, 'exec', { command: forCredentials(runtime.install), timeoutMs: INSTALL_TIMEOUT_MS }, { timeoutMs: INSTALL_TIMEOUT_MS + 10_000 })
     if (install.exitCode !== 0) throw new HttpError(502, 'agent_install_failed', `Couldn’t install ${agent.info.name}: ${(install.stderr || install.stdout).trim().slice(-500)}`)
   }
   if (!installedIn.has(installedKey) && !input.setup?.[noted]) void markSetup(input.sandboxId, { [noted]: true })
   installedIn.add(installedKey)
+}
+
+/** Starts the agent on the prompt in the chat's sandbox. Its run then carries on by itself. */
+export const startAgentRun = async (input: StartAgentInput) => {
+  // Failing here is handled where it's awaited, below.
+  input.message.catch(() => {})
+  const credential = await getCredential(input.userId, input.agentCredentialId, 'AGENT')
+  timeMark(input.messageId, 'key')
+  const agent = requireAgent(credential.provider)
+  const { runtime } = agent
+  await ensureAgentInstalled({
+    userId: input.userId,
+    sandboxId: input.sandboxId,
+    credential,
+    setup: input.setup,
+    onInstall: (name) => input.setPhase(`Installing ${name}`),
+  })
   timeMark(input.messageId, 'installed')
 
   // A follow-up goes to the agent already running in the chat: no "Starting" for that.

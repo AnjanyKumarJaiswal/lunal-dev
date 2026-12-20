@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentInput } from './agent-stream.js'
+import type { AgentCommand, AgentEvent, AgentInput, AgentModel } from './agent-stream.js'
 /*
  * How core and the daemon talk. The daemon runs inside a sandbox and dials
  * out to core over one WebSocket; core never connects to the sandbox.
@@ -164,7 +164,15 @@ export interface DaemonMethods {
    * 'steer'). Not taken when that run is over or ending: core starts a new one then.
    */
   'agent.steer': { params: { chatId: string; input: Extract<AgentInput, { type: 'steer' }> }; result: { taken: boolean } }
+  /**
+   * Starts the agent without a prompt, reads the models and slash commands it
+   * offers this account, and closes it. A refreshed login still comes back as
+   * `agent.login`. Fails with `unsupported` for an agent that can't be asked.
+   */
+  'agent.discover': { params: AgentDiscoverParams; result: { models: AgentModel[]; commands: AgentCommand[] } }
 }
+
+export type AgentDiscoverParams = Pick<AgentStartParams, 'agent' | 'cwd' | 'env' | 'login'>
 
 /** The agents the daemon has a driver for. */
 export type AgentKind = 'claude-code' | 'codex' | 'opencode' | 'gemini' | 'qwen' | 'copilot' | 'cursor' | 'goose' | 'kimi' | 'kiro' | 'pi' | 'muse' | 'acp'

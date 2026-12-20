@@ -41,8 +41,10 @@ export type CredentialKind = 'SANDBOX' | 'AGENT'
 
 export interface AgentInfo extends ConnectorInfo {
   modelPlaceholder: string
-  /** The first is the default. */
+  /** Models listed by the agent or the key's provider. */
   models: { id: string; label: string; description?: string; efforts?: string[]; defaultEffort?: string }[]
+  /** Legacy routing aliases omitted from the picker, and the concrete model they named when available. */
+  modelAliases?: { ids: string[]; replacement?: string }
   /** The shared model list covers this agent: every model shows before its first task. */
   modelsComplete?: boolean
   /** Built-in slash commands, until the agent lists its own. */
@@ -94,6 +96,8 @@ export interface Credential {
   models?: AgentModel[] | null
   /** Agent keys: the slash commands the agent listed, once it has run. */
   commands?: AgentCommand[] | null
+  /** Agent keys: Lunal is starting the agent in a short-lived sandbox to list this account's models. */
+  modelsDiscovering?: boolean
   createdAt: string
 }
 
@@ -136,12 +140,32 @@ export const useProviderCatalog = () =>
     staleTime: Infinity,
   })
 
-/** An agent as a key sees it: with the models listed for that account (by its provider or the agent itself), where there are. */
-export const withKeyModels = (agent: AgentInfo | undefined, key: Credential | undefined): AgentInfo | undefined =>
-  agent && key?.models?.length ? { ...agent, models: key.models } : agent
+const defaultModelId = (id: string) => /^(?:default)?$/i.test(id.trim())
+const defaultModelAlias = (model: AgentModel) => defaultModelId(model.id) || /^default(?:\s*\(.+\))?$/i.test(model.label.trim())
+
+/** A connected account uses only models listed for that account. */
+export const withKeyModels = (agent: AgentInfo | undefined, key: Credential | undefined): AgentInfo | undefined => {
+  if (!agent) return undefined
+  const accountModels = key?.models ?? []
+  const listed = accountModels.filter((model) => !defaultModelAlias(model))
+  const models = key ? listed : agent.models.filter((model) => !defaultModelAlias(model))
+  const aliases = (key ? accountModels : agent.models).filter(defaultModelAlias)
+  const replacement = aliases
+    .map((alias) => /^default\s*\((.+)\)$/i.exec(alias.label.trim())?.[1]?.toLowerCase())
+    .map((name) => models.find((model) => model.label.toLowerCase() === name)?.id)
+    .find(Boolean)
+  return { ...agent, models, modelAliases: { ids: aliases.map((model) => model.id), replacement } }
+}
+
+/** Resolve an unset or saved Default choice once the agent's models are available. */
+export const resolveModel = (agent: AgentInfo | undefined, id: string) =>
+  !agent ? id
+    : agent.models.some((model) => model.id === id) ? id
+      : (agent.modelAliases?.replacement ?? agent.models[0]?.id ?? '')
 
 /** Whether a key has a model list of its own yet (from its provider or the agent), not just the agent's built-in few. */
-export const hasListedModels = (key: Credential | undefined, agent?: AgentInfo) => !!key?.models?.length || !!agent?.modelsComplete
+export const hasListedModels = (key: Credential | undefined, agent?: AgentInfo) =>
+  key ? !!key.models?.some((model) => !defaultModelAlias(model)) : !!agent?.modelsComplete
 
 /**
  * The efforts a model takes and the one it starts at: the model's own, as its
@@ -150,7 +174,6 @@ export const hasListedModels = (key: Credential | undefined, agent?: AgentInfo) 
 export const effortChoices = (agent: AgentInfo | undefined, modelId: string) => {
   const model = agent?.models.find((m) => m.id === modelId) ?? agent?.models[0]
   const efforts = model?.efforts ?? agent?.efforts ?? []
-  // Only a default the model itself reports: the picker marks that one "(Default)".
   const modelDefault = model?.defaultEffort && efforts.includes(model.defaultEffort) ? model.defaultEffort : undefined
   const wanted = model?.defaultEffort ?? agent?.defaultEffort
   const defaultEffort = wanted && efforts.includes(wanted) ? wanted : efforts.includes('medium') ? 'medium' : (efforts[0] ?? '')
@@ -172,7 +195,8 @@ export const useCredentials = () =>
     // Agent keys' usage keeps itself current: the server reads it again when it's a few minutes
     // old, and this picks the new numbers up, while the page is open and when you come back to it.
     staleTime: 30_000,
-    refetchInterval: 60_000,
+    // Sooner while an agent's models are being found, so the picker fills in as soon as they are.
+    refetchInterval: (query) => (query.state.data?.some((key) => key.modelsDiscovering) ? 5_000 : 60_000),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
   })

@@ -77,8 +77,7 @@ const readCatalog = async (list: ModelList) => {
         .filter((model) => (!keep || keep.test(model.id)) && !drop?.test(model.id))
         .slice(0, MAX_MODELS)
         .map((model) => toModel(model.id, model, prefix))
-      // First, the agent's own default, as before the list: picking a model stays a choice.
-      if (models.length) next[agent] = [{ id: '', label: 'Default' }, ...models]
+      if (models.length) next[agent] = models
     }),
   )
   catalogModels = next

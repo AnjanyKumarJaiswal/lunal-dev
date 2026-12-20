@@ -44,6 +44,12 @@ export interface Driver {
   reply(requestId: string, reply: RequestReply): void
   /** Ends the conversation: the agent's process goes. */
   close(): void
+  /**
+   * Starts the agent without sending anything and reports the models and
+   * commands it offers (as `models` and `commands` events). For agents whose
+   * list depends on the account (a subscription), read before the first task.
+   */
+  discover?(emit: Emit): Promise<void>
 }
 
 export interface DriverSetup {
@@ -70,6 +76,9 @@ export const historyPreamble = (history: string) =>
   ].join('\n')
 
 export type DriverFactory = (setup: DriverSetup) => Driver
+
+/** How long `discover` waits on a cold agent for its lists. */
+export const DISCOVER_WAIT_MS = 30_000
 
 /**
  * The requests a run is waiting on. A driver asks with `ask` and awaits the

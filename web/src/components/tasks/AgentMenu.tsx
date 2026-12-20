@@ -50,6 +50,7 @@ export default function AgentMenu({
   effort,
   onEffortChange,
   modelsListed = true,
+  modelsDiscovering = false,
 }: {
   agent: AgentInfo | undefined
   /** Left out where the harness is fixed (an existing task). */
@@ -66,6 +67,8 @@ export default function AgentMenu({
   onEffortChange: (effort: string) => void
   /** False while the key has no models of its own listed yet (only the agent's few built-in ones): says the rest come later. */
   modelsListed?: boolean
+  /** The account's models are being found right now (its agent started in a short-lived sandbox). */
+  modelsDiscovering?: boolean
 }) {
   const models = agent?.models ?? []
   const currentModel = models.find((m) => m.id === model) ?? models[0]
@@ -120,8 +123,7 @@ export default function AgentMenu({
       value: currentModel?.label,
       choices: [
         ...models.map((m) => ({ id: m.id, label: m.label })),
-        // Before the agent has listed its models (it does on its first task), it has only these few.
-        ...(!modelsListed ? [{ id: NOTE, label: 'More after its first task', disabled: true }] : []),
+        ...(!modelsListed ? [{ id: NOTE, label: modelsDiscovering ? 'Finding this account’s models…' : 'Models available after its first task', disabled: true }] : []),
       ],
       width: 'w-64',
       selected: currentModel?.id,
@@ -152,7 +154,7 @@ export default function AgentMenu({
         rows={rows}
         summary={
           <>
-            <span className="truncate">{currentModel?.label ?? 'Default model'}</span>
+            <span className="truncate">{currentModel?.label ?? agent?.name ?? 'Agent'}</span>
             {/* Phones: just the model, so the box's chips fit on one line. */}
             {currentEffort && <span className="hidden text-fg-subtle sm:inline">{effortLabel(currentEffort)}</span>}
           </>

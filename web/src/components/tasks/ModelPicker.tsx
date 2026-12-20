@@ -11,6 +11,8 @@ export interface ModelPickerOptions {
   model: string
   effort: string
   modelsListed: boolean
+  /** The account's models are being found right now: they'll fill in shortly. */
+  modelsDiscovering?: boolean
   onSelect: (selection: { model?: string; effort?: string }) => void
 }
 
@@ -31,7 +33,7 @@ export default function ModelPicker({ options, anchorRef, onClose }: {
   const effortTitleId = useId()
   const highlightId = useId()
   const reduceMotion = useReducedMotion()
-  const { agent, model, effort, modelsListed, onSelect } = options
+  const { agent, model, effort, modelsListed, modelsDiscovering, onSelect } = options
   const models = agent?.models ?? []
   const selected = (models.find((choice) => choice.id === model) ?? models[0])?.id
   const { efforts, defaultEffort, modelDefault } = effortChoices(agent, selected ?? '')
@@ -229,14 +231,16 @@ export default function ModelPicker({ options, anchorRef, onClose }: {
                 ? 'No matching models.'
                 : !agent
                   ? 'Connect an agent to choose a model.'
-                  : !modelsListed
-                    ? 'Models will appear when available for this account.'
-                    : 'No models available.'}
+                  : modelsDiscovering
+                    ? 'Finding the models this account can use…'
+                    : !modelsListed
+                      ? 'Models will appear when available for this account.'
+                      : 'No models available.'}
             </p>
           )}
           {!modelsListed && !query && shown.length > 0 && (
             <p className="flex h-[34px] select-none items-center px-2.5 text-[13px] text-fg-faint touch:h-10">
-              More after its first task
+              {modelsDiscovering ? 'Finding more for this account…' : 'More after its first task'}
             </p>
           )}
         </div>

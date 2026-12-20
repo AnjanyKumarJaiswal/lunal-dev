@@ -9,6 +9,7 @@ import { prisma } from '../lib/prisma.js'
 import { toHttpError } from '../sandbox/errors.js'
 import { getProvider } from '../sandbox/registry.js'
 import { errorReason } from '../lib/error-reason.js'
+import { discovering } from './model-discovery-state.js'
 import {
   ProviderError,
   withinCap,
@@ -141,6 +142,8 @@ export const toCredentialDto = (credential: ProviderCredential) => ({
   // Full names ("Opus 5.5"), also on lists saved before they were named so.
   models: Array.isArray(credential.models) ? (credential.models as unknown as AgentModel[]).map(withFullName) : credential.models,
   commands: credential.commands,
+  /** Its agent is being started in a short-lived sandbox to list this account's models. */
+  modelsDiscovering: discovering.has(credential.id),
   createdAt: credential.createdAt,
 })
 
@@ -212,7 +215,11 @@ const refreshModels = (credential: ProviderCredential, force = false) => {
   modelsTriedAt.set(credential.id, Date.now())
   const read = (async () => {
     const models = await agent.models!(revealCredentials(credential)).catch(() => null)
-    if (!models?.length) return
+    if (!models?.length) {
+      // Only the agent knows this account's models (a subscription login): ask it, in a short-lived sandbox.
+      const { discoverModels } = await import('./model-discovery.js')
+      return discoverModels(credential, { force })
+    }
     const previous = modelsOf(credential)
     await prisma.providerCredential
       .updateMany({
