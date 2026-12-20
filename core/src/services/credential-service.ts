@@ -142,8 +142,11 @@ export const toCredentialDto = (credential: ProviderCredential) => ({
   // Full names ("Opus 5.5"), also on lists saved before they were named so.
   models: Array.isArray(credential.models) ? (credential.models as unknown as AgentModel[]).map(withFullName) : credential.models,
   commands: credential.commands,
-  /** Its agent is being started in a short-lived sandbox to list this account's models. */
-  modelsDiscovering: discovering.has(credential.id),
+  /**
+   * This account's models are being read: from its provider, or by starting its agent in a
+   * short-lived sandbox. Set as the read starts, so the listing that started it already says so.
+   */
+  modelsDiscovering: modelReads.has(credential.id) || discovering.has(credential.id),
   createdAt: credential.createdAt,
 })
 
