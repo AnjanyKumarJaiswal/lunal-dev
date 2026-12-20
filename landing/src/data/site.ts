@@ -26,11 +26,12 @@ export const tryUrl = appUrl
 // The landing page is at the site root. Section links include it so they also
 // work from other pages (the changelog).
 export const home = '/'
-export const changelog = '/changelog'
-export const pricing = '/pricing'
-export const terms = '/terms'
-export const privacy = '/privacy'
-export const refund = '/refund'
+// With the trailing slash: that is where each page lives, so no redirect.
+export const changelog = '/changelog/'
+export const pricing = '/pricing/'
+export const terms = '/terms/'
+export const privacy = '/privacy/'
+export const refund = '/refund/'
 // The core API. The pricing page reads the live Self-host price from it.
 export const api = import.meta.env.PUBLIC_API_URL || 'https://api.lunal.cloud/api'
 

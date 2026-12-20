@@ -7,14 +7,16 @@ import Footer from '../components/Footer.astro'
 import Community from '../components/sections/Community.astro'
 import Nav from '../components/Nav.astro'
 import Reveal from '../components/Reveal.astro'
-import { description as siteDescription, discord, github, ogAlt, selfHostPrice, tagline, themeColor, title as siteTitle, x, xHandle } from '../data/site'
+import { description as siteDescription, discord, faq, github, instagram, ogAlt, selfHostPrice, tagline, themeColor, title as siteTitle, x, xHandle } from '../data/site'
 
 interface Props {
   title?: string
   description?: string
+  /** Keep the page out of search results (the 404 page). */
+  noindex?: boolean
 }
 
-const { title = siteTitle, description = siteDescription } = Astro.props
+const { title = siteTitle, description = siteDescription, noindex = false } = Astro.props
 
 // Link previews need absolute URLs. They come from `site` in astro.config.mjs;
 // until that is set, the tags fall back to root-relative paths.
@@ -23,18 +25,36 @@ const ogImage = absolute('/og.png')
 const pageUrl = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : undefined
 const home = Astro.site?.href
 
-// What search engines read about the product.
+// What search engines read about Lunal, on the home page: who makes it (with
+// the logo search results show), the site, the product and the FAQ.
 const structuredData = {
   '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  name: 'Lunal',
-  description: tagline,
-  url: home,
-  image: ogImage,
-  applicationCategory: 'DeveloperApplication',
-  operatingSystem: 'Web',
-  offers: { '@type': 'Offer', price: (selfHostPrice.amount / 100).toFixed(2), priceCurrency: selfHostPrice.currency.toUpperCase() },
-  sameAs: [github, x, discord],
+  '@graph': [
+    {
+      '@type': 'Organization',
+      '@id': `${home}#organization`,
+      name: 'Lunal',
+      url: home,
+      logo: absolute('/logo.png'),
+      sameAs: [github, x, instagram, discord],
+    },
+    { '@type': 'WebSite', '@id': `${home}#website`, name: 'Lunal', url: home, publisher: { '@id': `${home}#organization` } },
+    {
+      '@type': 'SoftwareApplication',
+      name: 'Lunal',
+      description: tagline,
+      url: home,
+      image: ogImage,
+      applicationCategory: 'DeveloperApplication',
+      operatingSystem: 'Web',
+      publisher: { '@id': `${home}#organization` },
+      offers: { '@type': 'Offer', price: (selfHostPrice.amount / 100).toFixed(2), priceCurrency: selfHostPrice.currency.toUpperCase() },
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: faq.map(({ q, a }) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })),
+    },
+  ],
 }
 ---
 
@@ -47,7 +67,9 @@ const structuredData = {
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="description" content={description} />
     <meta name="theme-color" content={themeColor} />
-    {pageUrl && <link rel="canonical" href={pageUrl} />}
+    {noindex && <meta name="robots" content="noindex, follow" />}
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    {pageUrl && !noindex && <link rel="canonical" href={pageUrl} />}
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Lunal" />
     <meta property="og:locale" content="en_US" />
