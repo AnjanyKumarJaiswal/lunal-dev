@@ -2,17 +2,22 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { lstatSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
+process.chdir(execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim())
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' })
 
 function defaultBase() {
   try {
     return execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
   } catch {
+    console.log('No origin/main merge base. Formatting will consider local changes since HEAD.')
     return 'HEAD'
   }
 }
 
-const base = process.argv[2] || process.env.FORMAT_BASE || defaultBase()
+const args = process.argv.slice(2)
+const mode = args.includes('--write') ? '--write' : '--check'
+const requested = args.find((arg) => arg !== '--write') || process.env.FORMAT_BASE
+const base = requested && !/^0+$/.test(requested) ? requested : defaultBase()
 const commit = git('rev-parse', '--verify', '--end-of-options', `${base}^{commit}`).trim()
 const changed = git('diff', '--name-only', '--diff-filter=ACMRT', '-z', commit, '--')
 const untracked = git('ls-files', '--others', '--exclude-standard', '-z')
@@ -25,7 +30,7 @@ if (sources.length === 0) {
 } else {
   const formatter = fileURLToPath(new URL('../node_modules/oxfmt/bin/oxfmt', import.meta.url))
   const files = sources.map((path) => `./${path}`)
-  const result = spawnSync(process.execPath, [formatter, '--check', '--no-error-on-unmatched-pattern', '--', ...files], {
+  const result = spawnSync(process.execPath, [formatter, mode, '--no-error-on-unmatched-pattern', '--', ...files], {
     stdio: 'inherit',
   })
   if (result.error) throw result.error

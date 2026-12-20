@@ -23,7 +23,7 @@ const server = Bun.serve({
     return new Response(page, { headers: { 'content-type': 'text/html' } })
   },
 })
-const within = <T>(what: string, promise: Promise<T>, ms = 30_000) =>
+const within = <T,>(what: string, promise: Promise<T>, ms = 30_000) =>
   Promise.race([promise, Bun.sleep(ms).then(() => Promise.reject(new Error(`Timed out: ${what}`)))])
 
 // As core starts it (core/src/services/desktop-service.ts).
