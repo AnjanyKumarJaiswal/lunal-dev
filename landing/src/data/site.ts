@@ -6,6 +6,7 @@ export const repo = 'rinkitadhana/lunal'
 export const github = `https://github.com/${repo}`
 export const discord = 'https://discord.gg/3jJSy3HWX9'
 export const x = 'https://x.com/uselunal'
+export const instagram = 'https://www.instagram.com/uselunal'
 // The web app: app.lunal.cloud in production, localhost:3000 in dev (set by
 // PUBLIC_APP_URL in landing/.env). "Try on Web" goes here, and so does the
 // sign-in and dashboard hand-off for "Buy lifetime".

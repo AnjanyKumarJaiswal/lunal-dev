@@ -1,7 +1,7 @@
 ---
 import Icon from './Icon.astro'
 import JiggIcon from './JiggIcon.astro'
-import { changelog, discord, github, home, pricing, privacy, refund, tagline, terms, tryUrl, x } from '../data/site'
+import { changelog, discord, github, home, instagram, pricing, privacy, refund, tagline, terms, tryUrl, x } from '../data/site'
 import type { JiggName } from '../lib/jigg'
 
 const columns = [
@@ -20,6 +20,7 @@ const columns = [
       { label: 'GitHub', href: github },
       { label: 'Discord', href: discord },
       { label: 'X', href: x },
+      { label: 'Instagram', href: instagram },
       { label: 'Try on Web', href: tryUrl, sameTab: true },
     ],
   },
@@ -54,6 +55,7 @@ const external = (href: string) => /^https?:/.test(href)
           <a class="social" href={github} target="_blank" rel="noopener" aria-label="GitHub"><Icon name="github" class="size-4" /></a>
           <a class="social" href={discord} target="_blank" rel="noopener" aria-label="Discord"><Icon name="discord" class="size-4" /></a>
           <a class="social" href={x} target="_blank" rel="noopener" aria-label="X"><Icon name="x" class="size-4" /></a>
+          <a class="social" href={instagram} target="_blank" rel="noopener" aria-label="Instagram"><Icon name="instagram" class="size-4" /></a>
         </div>
       </div>
       {
