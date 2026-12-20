@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { verifyDaemonToken } from '../lib/crypto.js'
+import { prisma } from '../lib/prisma.js'
 import { getObject, presignGet, r2Enabled } from '../lib/r2.js'
 
 /*
@@ -62,7 +63,10 @@ export const daemonBinaryRouter = Router()
 daemonBinaryRouter.get('/binary/:target', async (req, res, next) => {
   try {
     const token = req.get('authorization')?.replace(/^Bearer\s+/i, '') ?? ''
-    if (!verifyDaemonToken(token)) {
+    const sandbox = await verifyDaemonToken(token, (id) =>
+      prisma.sandbox.findUnique({ where: { id }, select: { status: true, tokenVersion: true } }),
+    )
+    if (!sandbox || sandbox.status === 'TERMINATED' || sandbox.status === 'ERROR') {
       res.status(401).json({ error: { code: 'unauthorized', message: 'Not a sandbox token.' } })
       return
     }

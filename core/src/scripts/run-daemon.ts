@@ -9,6 +9,10 @@
  * never printed, so it can't end up in the terminal, its scrollback or your
  * shell history. The daemon removes it from its own environment once read
  * (daemon/src/config.ts), so the agents and shells it starts don't get it.
+ *
+ * The token is issued at the sandbox's current token version (read from the
+ * database), so it stops working when core restarts that sandbox's daemon or
+ * revokes its tokens: run this again then.
  */
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -26,12 +30,20 @@ if (!sandboxId) {
 
 const { env } = await import('../config/env.js')
 const { daemonToken } = await import('../lib/crypto.js')
+const { prisma } = await import('../lib/prisma.js')
+
+const sandbox = await prisma.sandbox.findUnique({ where: { id: sandboxId }, select: { tokenVersion: true } })
+await prisma.$disconnect()
+if (!sandbox) {
+  console.error(`No sandbox ${sandboxId}.`)
+  process.exit(1)
+}
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const child = spawn('pnpm', ['--filter', 'daemon', 'dev'], {
   cwd: root,
   stdio: 'inherit',
-  env: { ...shellEnv, LUNAL_URL: url ?? `http://localhost:${env.PORT}`, LUNAL_TOKEN: daemonToken(sandboxId) },
+  env: { ...shellEnv, LUNAL_URL: url ?? `http://localhost:${env.PORT}`, LUNAL_TOKEN: daemonToken(sandboxId, sandbox.tokenVersion) },
 })
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => child.kill(signal))
 child.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)))

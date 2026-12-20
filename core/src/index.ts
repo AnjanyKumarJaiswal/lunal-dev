@@ -1,4 +1,6 @@
-// First: every connection after this falls back to public DNS when the system's fails.
+// First: nothing the server logs from here on carries a secret (src/lib/redact-logs.ts).
+import './lib/redact-logs-install.js'
+// Then: every connection after this falls back to public DNS when the system's fails.
 import './lib/dns-fallback.js'
 import { app } from './app.js'
 import { refreshAcpRegistry } from './agents/acp-registry.js'
@@ -6,12 +8,14 @@ import { refreshModelList } from './agents/model-list.js'
 import { env } from './config/env.js'
 import { prisma } from './lib/prisma.js'
 import { closeDaemonConnections, handleDaemonUpgrade } from './services/daemon-gateway.js'
+import { loadLegacyTokenCutoff } from './services/sandbox-tokens.js'
 import { startSandboxSweeper } from './services/sandbox-cleanup.js'
 import { recoverInterruptedRuns } from './services/task-service.js'
 import { createTerminalServer } from './services/terminal-service.js'
 import { createDevtoolsServer } from './services/devtools-service.js'
 import { handlePreviewUpgrade, usePreviewDevtools } from './services/preview-gateway.js'
 
+await loadLegacyTokenCutoff()
 await recoverInterruptedRuns()
 startSandboxSweeper()
 void refreshAcpRegistry()

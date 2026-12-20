@@ -10,8 +10,9 @@ import { terminalTicket } from '../lib/crypto.js'
 import { HttpError } from '../lib/http-error.js'
 import { authorizedPartiesFor, isAllowedOrigin } from '../lib/origins.js'
 import { prisma } from '../lib/prisma.js'
-import { callDaemon, daemonStatus, followDaemon, notifyDaemon, waitForDaemon } from './daemon-gateway.js'
+import { callDaemon, daemonStatus, daemonTokenVersion, followDaemon, notifyDaemon, waitForDaemon } from './daemon-gateway.js'
 import { ensureDaemon } from './daemon-service.js'
+import { freshenGitLogin } from './git-login.js'
 import { getSandboxBrowserUrl, sandboxToucher, withSandboxAwake } from './sandbox-service.js'
 import { taskSandbox } from './task-service.js'
 import { getOrProvisionUser } from './user-service.js'
@@ -419,12 +420,14 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
     const daemon = sandboxId ? daemonStatus(sandboxId) : null
     if (!sandboxId || !daemon?.connected || !daemon.terminalPort) return
     const base = await getSandboxBrowserUrl(shell.userId, sandboxId, daemon.terminalPort).catch(() => null)
-    if (!base || shell.dead || shell.socket !== socket || shell.sandboxId !== sandboxId) return
+    // The daemon that will check the ticket: it may have changed while the URL was fetched.
+    const version = daemonTokenVersion(sandboxId)
+    if (!base || version === undefined || shell.dead || shell.socket !== socket || shell.sandboxId !== sandboxId) return
     const url = new URL(base)
     url.protocol = url.protocol === 'http:' ? 'ws:' : 'wss:'
     url.pathname = `${url.pathname.replace(/\/+$/, '')}${DAEMON_TERMINAL_PATH}`
     shell.offeredTo = socket
-    send(socket, { type: 'direct', url: url.toString(), ticket: terminalTicket(sandboxId, shell.id) })
+    send(socket, { type: 'direct', url: url.toString(), ticket: terminalTicket(sandboxId, version, shell.id) })
   }
 
   /** Hands the shell to this browser: replays what it has missed, then goes live. */
@@ -437,6 +440,9 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
         await withSandboxAwake(shell.userId, shell.sandboxId!, 60_000, () => ensureDaemon(shell.userId, shell.sandboxId!))
         await link(shell)
       }
+      // A push from this terminal logs in with the git helper's token: freshened here if it's getting
+      // old, on opening and on coming back to it, maybe hours later.
+      if (shell.sandboxId && !shell.dead) await freshenGitLogin(shell.userId, shell.sandboxId)
     } catch (error) {
       return fail(socket, errorMessage(error))
     }

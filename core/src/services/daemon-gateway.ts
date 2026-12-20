@@ -19,7 +19,7 @@ import {
   type DaemonNotifications,
 } from '@lunal/shared'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
-import { verifyDaemonToken } from '../lib/crypto.js'
+import { verifyDaemonToken, verifyLegacyDaemonToken, legacyDaemonTokensUntil } from '../lib/crypto.js'
 import { HttpError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
 
@@ -52,6 +52,8 @@ interface DaemonConnection {
   protocol: number
   /** The port it serves shells on straight to browsers, if it does. */
   terminalPort: number | null
+  /** The token version it connected with (null: a legacy token), to key its terminal tickets. */
+  tokenVersion: number | null
   connectedAt: Date
   lastSeenAt: number
   pending: Map<string, Pending>
@@ -145,9 +147,10 @@ const accept = (socket: WebSocket) => {
 
 /** Checks a hello and registers the daemon. Null when it was turned away (the socket is closed). */
 const greet = async (socket: WebSocket, token: string, protocol: number, version: string, terminalPort?: number) => {
-  const sandboxId = verifyDaemonToken(token)
-  const sandbox = sandboxId ? await prisma.sandbox.findUnique({ where: { id: sandboxId }, select: { status: true } }) : null
-  if (!sandboxId || !sandbox || !isLive(sandbox.status)) {
+  const load = (id: string) => prisma.sandbox.findUnique({ where: { id }, select: { id: true, status: true, tokenVersion: true } })
+  const current = await verifyDaemonToken(token, load)
+  const sandbox = current ?? (await verifyLegacyDaemonToken(token, load))
+  if (!sandbox || !isLive(sandbox.status)) {
     socket.close(CloseCode.Unauthorized, 'unknown sandbox')
     return null
   }
@@ -157,14 +160,28 @@ const greet = async (socket: WebSocket, token: string, protocol: number, version
   }
   // Closed while the database answered.
   if (socket.readyState !== socket.OPEN) return null
+  const sandboxId = sandbox.id
+  // The version moved on while the database answered (a revocation or a restart; it read the one
+  // before): turned away here. Nothing is awaited between this check and registering, so a bump either
+  // came before and raised the floor this checks, or comes after and its disconnect finds this one.
+  if ((current ? sandbox.tokenVersion : 0) < (minimumVersion.get(sandboxId) ?? 0)) {
+    socket.close(CloseCode.Unauthorized, 'tokens revoked')
+    return null
+  }
 
   const previous = connections.get(sandboxId)
+  // A legacy token (one an old git helper held, so maybe copied) never takes over a live connection.
+  if (!current && previous) {
+    socket.close(CloseCode.Unauthorized, 'token retired')
+    return null
+  }
   const connection: DaemonConnection = {
     sandboxId,
     socket,
     version,
     protocol,
     terminalPort: terminalPort ?? null,
+    tokenVersion: current ? sandbox.tokenVersion : null,
     connectedAt: new Date(),
     lastSeenAt: Date.now(),
     pending: new Map(),
@@ -186,6 +203,14 @@ export const daemonStatus = (sandboxId: string) => {
     ? { connected: true as const, version: connection.version, connectedAt: connection.connectedAt, terminalPort: connection.terminalPort }
     : { connected: false as const }
 }
+
+/**
+ * The token version the sandbox's connected daemon holds (null: a legacy
+ * token), or undefined when none is connected. Terminal tickets are keyed
+ * with it, so they match the daemon that will check them even right after
+ * a bump.
+ */
+export const daemonTokenVersion = (sandboxId: string) => connections.get(sandboxId)?.tokenVersion
 
 /** Calls a method on the sandbox's daemon. Rejects with an HttpError if it isn't connected, fails or times out. */
 export const callDaemon = <M extends DaemonMethod>(
@@ -259,9 +284,21 @@ export const followDaemon = (
   return stop
 }
 
-/** Drops the sandbox's daemon, if connected: its sandbox has ended. */
-export const disconnectDaemon = (sandboxId: string) => {
-  connections.get(sandboxId)?.socket.close(CloseCode.Unauthorized, 'sandbox ended')
+/** Drops the sandbox's daemon, if connected: its sandbox has ended, or its tokens were revoked. The daemon exits. */
+export const disconnectDaemon = (sandboxId: string, reason = 'sandbox ended') => {
+  connections.get(sandboxId)?.socket.close(CloseCode.Unauthorized, reason)
+}
+
+/**
+ * The lowest token version a sandbox's daemon may still connect with, after a
+ * revocation. A daemon whose hello was being checked as the version moved on
+ * read the old one; this turns it away (greet). Only for this instance.
+ */
+const minimumVersion = new Map<string, number>()
+
+/** Turns away any daemon still connecting with a token from before `version`. For every bump (sandbox-tokens.ts). */
+export const raiseTokenFloor = (sandboxId: string, version: number) => {
+  minimumVersion.set(sandboxId, Math.max(version, minimumVersion.get(sandboxId) ?? 0))
 }
 
 /** Closes every daemon connection so they reconnect to the next instance. For shutdown. */
@@ -272,10 +309,14 @@ export const closeDaemonConnections = () => {
 // Drops daemons that went silent without closing (a dead network, a frozen sandbox).
 setInterval(() => {
   const cutoff = Date.now() - SILENCE_LIMIT_MS
+  const legacyOver = Date.now() >= legacyDaemonTokensUntil()
   for (const connection of connections.values()) {
     if (connection.lastSeenAt < cutoff) {
       console.warn('[daemon] silent, dropping', connection.sandboxId)
       connection.socket.terminate()
+    } else if (legacyOver && connection.tokenVersion === null) {
+      // Past the cutoff, a daemon still on a legacy token goes; its next use starts one with a current token.
+      connection.socket.close(CloseCode.Unauthorized, 'token retired')
     }
   }
 }, HEARTBEAT_MS).unref()
