@@ -150,9 +150,11 @@ export const hasListedModels = (key: Credential | undefined, agent?: AgentInfo) 
 export const effortChoices = (agent: AgentInfo | undefined, modelId: string) => {
   const model = agent?.models.find((m) => m.id === modelId) ?? agent?.models[0]
   const efforts = model?.efforts ?? agent?.efforts ?? []
+  // Only a default the model itself reports: the picker marks that one "(Default)".
+  const modelDefault = model?.defaultEffort && efforts.includes(model.defaultEffort) ? model.defaultEffort : undefined
   const wanted = model?.defaultEffort ?? agent?.defaultEffort
   const defaultEffort = wanted && efforts.includes(wanted) ? wanted : efforts.includes('medium') ? 'medium' : (efforts[0] ?? '')
-  return { efforts, defaultEffort }
+  return { efforts, defaultEffort, modelDefault }
 }
 
 export const useAgentCatalog = () =>

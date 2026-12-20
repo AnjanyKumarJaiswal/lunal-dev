@@ -255,6 +255,16 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
               attachments={attachments}
               placeholder="Describe a change, a bug to fix, or a question about the code…"
               commands={chosenKey?.commands?.length ? chosenKey.commands : agent?.commands}
+              modelPicker={{
+                agent,
+                model: chosenModel,
+                effort: chosenEffort,
+                modelsListed: hasListedModels(chosenKey, agent),
+                onSelect: ({ model, effort }) => {
+                  if (model !== undefined) setModel(model)
+                  if (effort !== undefined) setEffort(effort)
+                },
+              }}
               footer={
                 <>
                   <NestedMenu

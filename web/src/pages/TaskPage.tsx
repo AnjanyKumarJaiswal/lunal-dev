@@ -636,6 +636,7 @@ function TaskView({ task }: { task: Task }) {
                     />
                   )}
                   <Composer
+                    key={chat?.id}
                     value={prompt}
                     onChange={setPrompt}
                     onSubmit={submit}
@@ -646,6 +647,13 @@ function TaskView({ task }: { task: Task }) {
                     disabled={isPendingChat(chat?.id)}
                     placeholder={running ? 'The agent is working. Send a message to steer it…' : 'Ask for a follow-up…'}
                     commands={commandsOf(harness)}
+                    modelPicker={{
+                      agent: agentInfo,
+                      model,
+                      effort,
+                      onSelect: setPick,
+                      modelsListed: modelsListed(harness),
+                    }}
                     loadFiles={loadFiles}
                     attachments={attachments}
                     footer={
