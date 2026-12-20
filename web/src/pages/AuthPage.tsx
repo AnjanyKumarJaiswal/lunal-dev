@@ -11,7 +11,7 @@ import { peekAuthReturnTo, rememberAuthReturnTo, takeAuthReturnTo } from '@/lib/
 const LINKS = [
   { label: 'Sponsor on GitHub', href: 'https://github.com/sponsors/rinkitadhana', Icon: SiGithubsponsors },
   { label: 'Join the Discord', href: 'https://discord.gg/3jJSy3HWX9', Icon: FaDiscord },
-  { label: 'Lunal on GitHub', href: 'https://github.com/rinkitadhana/lunal', Icon: FaGithub },
+  { label: 'Lunal on GitHub', href: 'https://github.com/lunal-cloud/lunal', Icon: FaGithub },
 ]
 
 export default function AuthPage() {

@@ -2,7 +2,7 @@
 
 Thanks for helping out. This guide covers how to get Lunal running locally, how the repo is laid out, and what a pull request needs before it's merged.
 
-For anything bigger than a small fix, please [open an issue](https://github.com/Lunal-Cloud/lunal/issues/new/choose) first so we can agree on the approach before you put time into it.
+For anything bigger than a small fix, please [open an issue](https://github.com/lunal-cloud/lunal/issues/new/choose) first so we can agree on the approach before you put time into it.
 
 ## Prerequisites
 
@@ -122,7 +122,7 @@ Commit the schema and the new folder under `core/prisma/migrations/` together. D
 
 ## Reporting bugs
 
-Open bugs and feature requests with the [issue templates](https://github.com/Lunal-Cloud/lunal/issues/new/choose).
+Open bugs and feature requests with the [issue templates](https://github.com/lunal-cloud/lunal/issues/new/choose).
 
 ## License
 

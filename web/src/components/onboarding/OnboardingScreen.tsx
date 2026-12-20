@@ -24,7 +24,7 @@ import { toast } from '@/lib/toast'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
-const REPO = 'rinkitadhana/lunal'
+const REPO = 'lunal-cloud/lunal'
 const REPO_URL = `https://github.com/${REPO}`
 
 

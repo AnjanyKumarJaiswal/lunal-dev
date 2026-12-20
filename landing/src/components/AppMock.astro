@@ -656,7 +656,7 @@ const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
       const scroll = log.parentElement!
       scroll.scrollTo({ top: scroll.scrollHeight, behavior: 'smooth' })
       setTimeout(() => {
-        agent.innerHTML = `<p class="meta"><span class="meta-btn">Worked for 2s</span><span class="rule"></span></p><div class="answer"><p>This is a preview with demo data, so I can't touch a real repo here. In Lunal, <strong>${escape(state.agent)}</strong> would pick this up in its own cloud sandbox, on your own subscription, and you could close the tab while it works.</p><p><a href="https://github.com/Lunal-Cloud/lunal" target="_blank" rel="noopener">Try Lunal for real →</a></p></div>`
+        agent.innerHTML = `<p class="meta"><span class="meta-btn">Worked for 2s</span><span class="rule"></span></p><div class="answer"><p>This is a preview with demo data, so I can't touch a real repo here. In Lunal, <strong>${escape(state.agent)}</strong> would pick this up in its own cloud sandbox, on your own subscription, and you could close the tab while it works.</p><p><a href="https://github.com/lunal-cloud/lunal" target="_blank" rel="noopener">Try Lunal for real →</a></p></div>`
         scroll.scrollTo({ top: scroll.scrollHeight, behavior: 'smooth' })
       }, 1400)
     }

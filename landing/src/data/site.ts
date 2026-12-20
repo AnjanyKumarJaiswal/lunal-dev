@@ -12,7 +12,7 @@ export const xHandle = '@uselunal'
 // The page's colour in the browser's chrome, and the preview image's background.
 export const themeColor = '#131315'
 
-export const repo = 'Lunal-Cloud/lunal'
+export const repo = 'lunal-cloud/lunal'
 export const github = `https://github.com/${repo}`
 export const discord = 'https://discord.gg/3jJSy3HWX9'
 export const x = 'https://x.com/uselunal'

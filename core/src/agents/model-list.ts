@@ -13,7 +13,7 @@ import { listedIds, MAX_MODELS, registryModels, toModel } from './models.js'
  * first. One missing from both keeps the models its definition names.
  */
 
-const REMOTE_URL = 'https://raw.githubusercontent.com/rinkitadhana/lunal/main/core/assets/model-list.json'
+const REMOTE_URL = 'https://raw.githubusercontent.com/lunal-cloud/lunal/main/core/assets/model-list.json'
 const REFRESH_MS = 60 * 60_000
 /** After a failed fetch, wait this long before trying again (the list we have keeps serving). */
 const RETRY_MS = 5 * 60_000
