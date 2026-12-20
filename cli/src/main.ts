@@ -163,6 +163,69 @@ const kimiCode = () => {
   return version.status === 0 && /^([2-9]|[1-9]\d)/.test(version.stdout.trim()) ? ['kimi'] : ['npx', '--yes', '@moonshot-ai/kimi-code']
 }
 
+/** Escapes a single argument for `cmd.exe` when spawning through a Windows shell. */
+const escapeCmdArg = (arg: string): string => {
+  const doubleQuoted = `"${arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/g, '$1$1')}"`
+  return doubleQuoted.replace(/([()%!^<>&|])/g, '^$1')
+}
+
+const spawnCommand = (
+  fullArgs: string[],
+  env: Record<string, string>,
+  stdio: ['inherit' | 'pipe', 'inherit' | 'pipe', 'inherit' | 'pipe'],
+  cwd?: string,
+): ChildProcess => {
+  const [command, ...rest] = fullArgs
+  if (process.platform === 'win32') {
+    const commandLine = fullArgs.map(escapeCmdArg).join(' ')
+    return spawn(commandLine, [], {
+      stdio,
+      env: { ...process.env, ...env },
+      cwd,
+      shell: true,
+      windowsVerbatimArguments: true,
+    })
+  }
+  return spawn(command!, rest, {
+    stdio,
+    env: { ...process.env, ...env },
+    cwd,
+  })
+}
+
+const waitForExit = (child: ChildProcess): Promise<number | null> => {
+  if (child.exitCode !== null || child.killed) {
+    return new Promise((resolve) => {
+      if (child.exitCode !== null) return resolve(child.exitCode)
+      child.once('close', (code) => resolve(code))
+      child.once('exit', (code) => resolve(code))
+    })
+  }
+  return new Promise((resolve) => {
+    child.once('close', (code) => resolve(code))
+  })
+}
+
+const stopChild = async (child: ChildProcess | null, timeoutMs = 2000): Promise<void> => {
+  if (!child || child.exitCode !== null) return
+  child.kill('SIGTERM')
+  let killTimer: ReturnType<typeof setTimeout> | undefined
+  const exited = waitForExit(child).finally(() => {
+    if (killTimer) clearTimeout(killTimer)
+  })
+  const timedOut = new Promise<void>((resolve) => {
+    killTimer = setTimeout(() => {
+      if (child.exitCode === null) {
+        child.kill('SIGKILL')
+      }
+      resolve()
+    }, timeoutMs)
+    killTimer.unref?.()
+  })
+  await Promise.race([exited, timedOut])
+  await exited
+}
+
 /** The agent's sign-in running now, stopped with this CLI. */
 let running: ChildProcess | null = null
 
@@ -172,32 +235,50 @@ let running: ChildProcess | null = null
  */
 const run = ([command, ...pre]: string[], args: string[], env: Record<string, string>, options: { cwd?: string; until?: () => Promise<boolean> } = {}) =>
   new Promise<void>((resolve, reject) => {
-    const child = spawn(command!, [...pre, ...args], {
-      stdio: ['inherit', 'inherit', 'inherit'],
-      env: { ...process.env, ...env },
-      cwd: options.cwd,
-      shell: process.platform === 'win32',
-    })
+    const child = spawnCommand([command!, ...pre, ...args], env, ['inherit', 'inherit', 'inherit'], options.cwd)
     running = child
-    let done = false
-    const watch = options.until
-      ? setInterval(() => {
-          void options.until!().then((ready) => {
-            if (!ready || done) return
-            done = true
-            clearInterval(watch!)
-            child.kill('SIGTERM')
-            resolve()
-          })
-        }, 500)
-      : null
-    child.on('error', reject)
-    child.on('exit', (code) => {
-      running = null
+    let settled = false
+    let stopping = false
+    let watch: ReturnType<typeof setInterval> | null = null
+
+    const finish = (fn: () => void) => {
+      if (settled) return
+      settled = true
       if (watch) clearInterval(watch)
-      if (done) return
-      done = true
-      return code === 0 ? resolve() : reject(new Error(`Sign-in didn’t finish (exit ${code}).`))
+      if (running === child) running = null
+      fn()
+    }
+
+    if (options.until) {
+      watch = setInterval(() => {
+        if (stopping || settled) return
+        void options.until!()
+          .then(async (ready) => {
+            if (!ready || stopping || settled) return
+            stopping = true
+            if (watch) {
+              clearInterval(watch)
+              watch = null
+            }
+            await stopChild(child)
+            finish(resolve)
+          })
+          .catch(() => {
+            // Ignore transient read/parse errors while polling for the login file.
+          })
+      }, 500)
+    }
+
+    child.on('error', (err) => {
+      finish(() => reject(err))
+    })
+
+    child.on('close', (code) => {
+      if (stopping) {
+        finish(resolve)
+        return
+      }
+      finish(() => (code === 0 ? resolve() : reject(new Error(`Sign-in didn’t finish (exit ${code}).`))))
     })
   })
 
@@ -217,14 +298,24 @@ const runInTerminal = ([command, ...pre]: string[], args: string[]) =>
     const child = spawn(bin, scriptArgs as string[], { stdio: ['inherit', 'pipe', 'inherit'] })
     running = child
     let output = ''
+    let settled = false
+
+    const finish = (fn: () => void) => {
+      if (settled) return
+      settled = true
+      if (running === child) running = null
+      fn()
+    }
+
     child.stdout!.on('data', (chunk: Buffer) => {
       process.stderr.write(chunk)
       output += chunk.toString('utf8')
     })
-    child.on('error', reject)
-    child.on('exit', (code) => {
-      running = null
-      return code === 0 ? resolve(output) : reject(new Error(`Sign-in didn’t finish (exit ${code}).`))
+    child.on('error', (err) => {
+      finish(() => reject(err))
+    })
+    child.on('close', (code) => {
+      finish(() => (code === 0 ? resolve(output) : reject(new Error(`Sign-in didn’t finish (exit ${code}).`))))
     })
   })
 
@@ -276,14 +367,16 @@ const choose = async (question: string, options: [value: string, label: string][
 const withTempDir = async <T>(use: (dir: string) => Promise<T>) => {
   const dir = await mkdtemp(join(tmpdir(), 'lunal-login-'))
   const cleanUp = () => rm(dir, { recursive: true, force: true })
+  let handlingSignal = false
   // Stopped: the agent first, so it can't write to the folder after it's gone.
   const onExit = () => {
-    const child = running
-    if (child && child.exitCode === null) {
-      child.once('exit', () => void cleanUp().finally(() => process.exit(130)))
-      child.kill('SIGTERM')
-      setTimeout(() => child.kill('SIGKILL'), 2000).unref()
-    } else void cleanUp().finally(() => process.exit(130))
+    if (handlingSignal) return
+    handlingSignal = true
+    void (async () => {
+      await stopChild(running)
+      await cleanUp()
+      process.exit(130)
+    })()
   }
   process.once('SIGINT', onExit)
   process.once('SIGTERM', onExit)
@@ -292,6 +385,7 @@ const withTempDir = async <T>(use: (dir: string) => Promise<T>) => {
   } finally {
     process.off('SIGINT', onExit)
     process.off('SIGTERM', onExit)
+    await stopChild(running)
     await cleanUp()
   }
 }
@@ -347,7 +441,7 @@ const main = async () => {
   say(paint('2', 'Keep it private: it signs in to your plan.'))
 }
 
-/** Colored text when the terminal shows color (not with NO_COLOR). */
+
 const paint = (code: string, text: string) => (process.stdout.isTTY && !process.env.NO_COLOR ? `\x1b[${code}m${text}\x1b[0m` : text)
 
 main().catch((error: unknown) => {
