@@ -21,10 +21,18 @@
     "db:migrate": "pnpm --filter core db:migrate",
     "db:studio": "pnpm --filter core db:studio",
     "dev:landing": "pnpm --filter landing dev",
-    "dev:daemon": "pnpm --filter daemon dev"
+    "dev:daemon": "pnpm --filter daemon dev",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "pnpm --filter web lint",
+    "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "dev:setup": "node scripts/setup.mjs",
+    "dev:doctor": "node scripts/doctor.mjs"
   },
   "devDependencies": {
-    "concurrently": "^10.0.7"
+    "concurrently": "^10.0.7",
+    "dotenv": "^18.0.10",
+    "vitest": "^5.1.2"
   },
   "license": "FSL-1.1-MIT"
 }
