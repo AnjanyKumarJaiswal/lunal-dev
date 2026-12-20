@@ -1,5 +1,5 @@
 import { prisma } from '../lib/prisma.js'
-import { disconnectDaemon } from './daemon-gateway.js'
+import { disconnectDaemon, raiseTokenFloor } from './daemon-gateway.js'
 
 /*
  * The generation of a sandbox's tokens (Sandbox.tokenVersion; see the token
@@ -11,10 +11,16 @@ import { disconnectDaemon } from './daemon-gateway.js'
 export const currentTokenVersion = async (sandboxId: string) =>
   (await prisma.sandbox.findUniqueOrThrow({ where: { id: sandboxId }, select: { tokenVersion: true } })).tokenVersion
 
-/** Moves the sandbox to a new token version, so tokens issued before stop working. Returns the new version. */
-export const bumpTokenVersion = async (sandboxId: string) =>
-  (await prisma.sandbox.update({ where: { id: sandboxId }, data: { tokenVersion: { increment: 1 } }, select: { tokenVersion: true } }))
-    .tokenVersion
+/**
+ * Moves the sandbox to a new token version, so tokens issued before stop
+ * working, including for a daemon whose hello is being checked right now.
+ * Returns the new version.
+ */
+export const bumpTokenVersion = async (sandboxId: string) => {
+  const { tokenVersion } = await prisma.sandbox.update({ where: { id: sandboxId }, data: { tokenVersion: { increment: 1 } }, select: { tokenVersion: true } })
+  raiseTokenFloor(sandboxId, tokenVersion)
+  return tokenVersion
+}
 
 /**
  * Revokes every token issued for the sandbox: its daemon's and its git

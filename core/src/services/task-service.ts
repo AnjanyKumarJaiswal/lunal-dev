@@ -15,7 +15,7 @@ import { environmentRepos, environmentVars, getEnvironment, repoEnvironmentVars 
 import type { RepoRef } from './github-service.js'
 import { prepareRepos, sandboxRepos, writeRepoEnvFiles } from './repo-service.js'
 import { environmentScriptsDone, runEnvironmentScripts } from './script-service.js'
-import { ensureGitLogin } from './git-login.js'
+import { ensureGitLogin, freshenGitLogin } from './git-login.js'
 import { createSandbox, destroySandbox, refreshSandbox, toSandboxDto } from './sandbox-service.js'
 import { deleteTaskSnapshots, restoreSnapshot, snapshotsEnabled } from './snapshot-service.js'
 import { setupOf } from './sandbox-setup.js'
@@ -823,8 +823,8 @@ const runSetup = async (userId: string, taskId: string, chatId: string, messageI
     let sandbox: Sandbox
     if (quick) {
       sandbox = quick
-      // Git sign-in is no part of the send: noted done, or done now alongside.
-      void ensureGitLogin(userId, quick).catch(() => {})
+      // Git sign-in: noted done (a database read), or done now, before the agent could push.
+      await freshenGitLogin(userId, quick.id)
       await send(quick).catch(async (error: unknown) => {
         if (stoppedSetups.has(messageId) || (error instanceof HttpError && error.code === 'agent_install_failed')) throw error
         console.warn('[task] quick send failed, setting up', taskId, error instanceof Error ? error.message : error)

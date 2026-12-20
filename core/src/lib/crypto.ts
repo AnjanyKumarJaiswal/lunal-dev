@@ -205,15 +205,26 @@ export const verifyGitHelperToken = async <T extends TokenOwner>(
  * connection (not the binary or git endpoints), and only while the sandbox
  * is still at version 0, so a running daemon (and its agent runs and shells)
  * survives the deploy. Its next restart bumps the version, which retires it.
- * Remove once no sandbox from before the deploy is left.
+ *
+ * Old git helpers held this token, so copies of it can be lying around in a
+ * sandbox. So it's taken only until LEGACY_DAEMON_TOKENS_UNTIL, after which a
+ * daemon still holding one is turned away and started over with a new token
+ * (daemon-service.ts) on next use. Remove this once that date has passed.
  */
+export const LEGACY_DAEMON_TOKENS_UNTIL = Date.parse('2027-01-31T00:00:00Z')
+
 const legacyDaemonKey = Buffer.from(hkdfSync('sha256', key, Buffer.alloc(0), 'daemon-v1', 32))
 
 /** The legacy token for a sandbox: only for keying terminal tickets of a daemon that connected with one. */
 export const legacyDaemonToken = (sandboxId: string) => `${sandboxId}.${sign(legacyDaemonKey, sandboxId)}`
 
 /** The sandbox of a daemon that connected with a legacy token, if it may still: signed by us and at version 0. */
-export const verifyLegacyDaemonToken = async <T extends TokenOwner>(token: string, load: TokenOwnerLoader<T>): Promise<T | null> => {
+export const verifyLegacyDaemonToken = async <T extends TokenOwner>(
+  token: string,
+  load: TokenOwnerLoader<T>,
+  now = Date.now(),
+): Promise<T | null> => {
+  if (now >= LEGACY_DAEMON_TOKENS_UNTIL) return null
   const parts = token.split('.')
   if (parts.length !== 2) return null
   const [sandboxId, signature] = parts as [string, string]

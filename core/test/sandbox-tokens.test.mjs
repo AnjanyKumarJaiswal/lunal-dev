@@ -8,6 +8,7 @@ const {
   daemonToken,
   gitHelperToken,
   GIT_TOKEN_TTL_MS,
+  LEGACY_DAEMON_TOKENS_UNTIL,
   legacyDaemonToken,
   parseDaemonToken,
   terminalTicket,
@@ -93,11 +94,13 @@ test('bumping the version invalidates tokens issued before', async () => {
   assert.equal(await verifyDaemonToken(daemon.replace(`${A}.0.`, `${A}.1.`), bumped), null)
 })
 
-test('legacy daemon tokens connect only at version 0', async () => {
+test('legacy daemon tokens connect only at version 0, and only until the cutoff', async () => {
   const legacy = legacyDaemonToken(A)
-  assert.deepEqual(await verifyLegacyDaemonToken(legacy, db), { id: A, tokenVersion: 0 })
+  const before = LEGACY_DAEMON_TOKENS_UNTIL - 1
+  assert.deepEqual(await verifyLegacyDaemonToken(legacy, db, before), { id: A, tokenVersion: 0 })
   assert.equal(await verifyDaemonToken(legacy, db), null)
-  assert.equal(await verifyLegacyDaemonToken(flipLast(legacy), db), null)
+  assert.equal(await verifyLegacyDaemonToken(flipLast(legacy), db, before), null)
+  assert.equal(await verifyLegacyDaemonToken(legacy, db, LEGACY_DAEMON_TOKENS_UNTIL), null)
 })
 
 test('forged and malformed tokens are rejected on both compare paths', async () => {

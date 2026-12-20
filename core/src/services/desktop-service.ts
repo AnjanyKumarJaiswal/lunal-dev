@@ -37,7 +37,6 @@ const WIDTH = 1280
 const HEIGHT = 800
 const START_TIMEOUT_MS = 300_000
 
-/** Installs what's missing, then starts each piece that isn't already running. Idempotent. */
 /** Where the start script finds the desktop's password: never in the script itself. */
 const PASSWORD_VAR = 'LUNAL_DESKTOP_PASSWORD'
 
@@ -48,9 +47,20 @@ const PASSWORD_VAR = 'LUNAL_DESKTOP_PASSWORD'
  * for as long as it runs, and the provider may log. The password comes in the
  * environment instead, and is unset as soon as it's read, so nothing the
  * script starts (the desktop, the browser) inherits it.
+ *
+ * DESKTOP_PASSWORD itself must not be exported either: it would be if the
+ * sandbox's environment already exported one (unset clears that), or if a
+ * login file turned on allexport (set +a).
+ *
+ * What this doesn't hide: the shell's own starting environment
+ * (/proc/<pid>/environ) still holds the password while the script runs, and
+ * the login files bash -l reads run before it's unset. Both are open only to
+ * the sandbox's own user, which can read KasmVNC's password file anyway.
  */
+/** Installs what's missing, then starts each piece that isn't already running. Idempotent. */
 const startCommand = () => `
-set -u
+set -u +a
+unset DESKTOP_PASSWORD
 DESKTOP_PASSWORD="\${${PASSWORD_VAR}}"
 unset ${PASSWORD_VAR}
 ${installCommand()}

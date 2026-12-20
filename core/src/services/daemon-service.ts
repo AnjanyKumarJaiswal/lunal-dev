@@ -5,6 +5,7 @@ import { HttpError } from '../lib/http-error.js'
 import { daemonManifest } from './daemon-binary.js'
 import { callDaemon, daemonStatus, waitForDaemon } from './daemon-gateway.js'
 import { bumpTokenVersion, currentTokenVersion } from './sandbox-tokens.js'
+import { renewGitLogin } from './git-login.js'
 import { execOnProvider, withSandboxAwake } from './sandbox-service.js'
 
 /*
@@ -59,9 +60,11 @@ if [ -n "$WANT" ] && [ -n "$LUNAL_DOWNLOAD" ]; then
     # errors, so a blip (an "unexpected eof" in the handshake) is retried here instead.
     fetch_daemon() {
       if command -v curl >/dev/null 2>&1; then
-        LINK="$(curl -fsS --connect-timeout 15 -H "Authorization: Bearer $LUNAL_TOKEN" "$LUNAL_DOWNLOAD/$TARGET")" &&
+        # The header goes in on stdin (printf is built in): on curl's command line, anything in the sandbox could list it.
+        LINK="$(printf 'Authorization: Bearer %s\\n' "$LUNAL_TOKEN" | curl -fsS --connect-timeout 15 -H @- "$LUNAL_DOWNLOAD/$TARGET")" &&
           curl -fsSL --connect-timeout 15 -o "$TMP" "$LINK"
       elif command -v wget >/dev/null 2>&1; then
+        # wget can't take a header from stdin, so here the token is on its command line while it runs.
         LINK="$(wget -qO- --timeout=15 --header="Authorization: Bearer $LUNAL_TOKEN" "$LUNAL_DOWNLOAD/$TARGET")" &&
           wget -q --timeout=15 -O "$TMP" "$LINK"
       else
@@ -150,7 +153,11 @@ const connect = async (userId: string, sandboxId: string) => {
   // Running but not connecting: likely dialing an old URL. Start it over.
   if (how === 'running') {
     await start(userId, sandboxId, true)
-    if (await waitForDaemon(sandboxId, CONNECT_TIMEOUT_MS)) return
+    if (await waitForDaemon(sandboxId, CONNECT_TIMEOUT_MS)) {
+      // Started over with a new token version, which retired the git helper's token: give it a new one.
+      void renewGitLogin(userId, sandboxId).catch(() => {})
+      return
+    }
   }
   const log = await logTail(userId, sandboxId)
   throw new HttpError(

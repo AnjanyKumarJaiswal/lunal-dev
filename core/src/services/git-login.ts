@@ -2,6 +2,7 @@ import { env } from '../config/env.js'
 import type { Sandbox } from '../generated/prisma/client.js'
 import { GIT_TOKEN_TTL_MS, gitHelperToken } from '../lib/crypto.js'
 import { prisma } from '../lib/prisma.js'
+import { daemonStatus } from './daemon-gateway.js'
 import { callSandbox } from './daemon-service.js'
 import { quote } from './repo-service.js'
 import { markSetup, setupOf } from './sandbox-setup.js'
@@ -36,6 +37,15 @@ const parseSetup = (value: unknown) => {
 /** Setups in flight, by sandbox: concurrent callers share one. */
 const inflight = new Map<string, Promise<void>>()
 
+/** Refreshes due, by sandbox: a terminal left open for hours still gets a fresh token in time. */
+const refreshes = new Map<string, NodeJS.Timeout>()
+
+/** How soon a refresh that failed is tried again. */
+const RETRY_MS = 5 * 60_000
+
+/** How long a caller waits for git to be set up before going on without it. */
+const WAIT_MS = 5_000
+
 /** The helper: git runs it with "get" and the host and path on stdin; it prints the login, or nothing. */
 export const helperScript = (url: string, token: string) =>
   [
@@ -48,8 +58,10 @@ export const helperScript = (url: string, token: string) =>
     '[ "$host" = github.com ] && [ -n "$path" ] || exit 0',
     `url=${quote(`${url.replace(/\/$/, '')}/sandbox-git/credential`)}`,
     `auth=${quote(`Authorization: Bearer ${token}`)}`,
+    // The header goes to curl on stdin (printf is built in), not on its command line, where anything in
+    // the sandbox could list it. wget can't take one that way: there it's on the command line while it runs.
     'if command -v curl >/dev/null 2>&1; then',
-    '  curl -fsS --max-time 20 -G -H "$auth" --data-urlencode "path=$path" "$url" 2>/dev/null',
+    '  printf "%s\\n" "$auth" | curl -fsS --max-time 20 -G -H @- --data-urlencode "path=$path" "$url" 2>/dev/null',
     'else',
     '  enc=$(printf "%s" "$path" | sed "s/[^A-Za-z0-9._~/-]/%&/g")',
     '  wget -qO- --timeout=20 --header="$auth" "$url?path=$enc" 2>/dev/null',
@@ -71,21 +83,64 @@ export const ensureGitLogin = (userId: string, sandbox: Pick<Sandbox, 'id'>) => 
   return job
 }
 
-const setUp = async (userId: string, sandboxId: string, apiUrl: string) => {
+/**
+ * ensureGitLogin, waited for at most WAIT_MS and never failing: for a caller
+ * about to hand the sandbox to someone who may push (a terminal, an agent run).
+ */
+export const freshenGitLogin = (userId: string, sandboxId: string) =>
+  Promise.race([ensureGitLogin(userId, { id: sandboxId }).catch(() => {}), new Promise<void>((resolve) => setTimeout(resolve, WAIT_MS).unref())])
+
+/**
+ * After the sandbox's token version moved on (its daemon was started over),
+ * gives its helper a token at the new version, if git was set up there: the
+ * old one stopped working with the bump.
+ */
+export const renewGitLogin = async (userId: string, sandboxId: string) => {
+  // A setup already running read the old version: let it finish, then set up again at the new one.
+  await inflight.get(sandboxId)?.catch(() => {})
+  const row = await prisma.sandbox.findUnique({ where: { id: sandboxId }, select: { setup: true } })
+  if (row && parseSetup(setupOf(row)[SETUP_KEY])) await freshenGitLogin(userId, sandboxId)
+}
+
+/**
+ * Runs ensureGitLogin again in `delayMs` (when the token there is due a
+ * refresh, or to retry one that failed), if the sandbox's daemon is still
+ * connected then. A sandbox whose daemon left is set up again on next use.
+ */
+const scheduleRefresh = (userId: string, sandboxId: string, delayMs: number) => {
+  clearTimeout(refreshes.get(sandboxId))
+  const timer = setTimeout(() => {
+    refreshes.delete(sandboxId)
+    if (daemonStatus(sandboxId).connected) void ensureGitLogin(userId, { id: sandboxId }).catch(() => {})
+  }, Math.max(delayMs, 60_000))
+  timer.unref()
+  refreshes.set(sandboxId, timer)
+}
+
+const setUp = async (userId: string, sandboxId: string, apiUrl: string, tries = 2): Promise<void> => {
   // Read now, not from the caller's row: a daemon restart just before may have moved the version on.
   const row = await prisma.sandbox.findUnique({ where: { id: sandboxId }, select: { tokenVersion: true, setup: true } })
   if (!row) return
   const there = parseSetup(setupOf(row)[SETUP_KEY])
-  if (there && there.version === row.tokenVersion && there.expiresAt - Date.now() > REFRESH_WITHIN_MS) return
+  if (there && there.version === row.tokenVersion && there.expiresAt - Date.now() > REFRESH_WITHIN_MS) {
+    // Current: make sure a refresh is due before it runs out (this server may have restarted since it was written).
+    if (!refreshes.has(sandboxId)) scheduleRefresh(userId, sandboxId, there.expiresAt - REFRESH_WITHIN_MS - Date.now() + 60_000)
+    return
+  }
 
   const { token, expiresAt } = gitHelperToken(sandboxId, row.tokenVersion)
   const command = [
     'set -e',
+    // Nothing written here is for anyone else: the helper holds a token.
+    'umask 077',
     'mkdir -p "$HOME/.lunal/bin"',
-    // Written aside and moved into place, so git never runs a half-written helper.
-    `printf %s "$LUNAL_HELPER" | base64 -d > "${HELPER}.tmp"`,
-    `chmod 700 "${HELPER}.tmp"`,
-    `mv -f "${HELPER}.tmp" "${HELPER}"`,
+    // Written aside and moved into place, so git never runs a half-written helper. The file aside is
+    // a new one with a name nobody can guess (mktemp), so it can't be read or swapped in the meantime.
+    'tmp=$(mktemp "$HOME/.lunal/bin/.git-credential-lunal.XXXXXXXX")',
+    'trap \'rm -f "$tmp"\' EXIT',
+    'printf %s "$LUNAL_HELPER" | base64 -d > "$tmp"',
+    'chmod 700 "$tmp"',
+    `mv -f "$tmp" "${HELPER}"`,
     // Only for github.com, with the repo's path, so the token asked for is that repo's.
     'git config --global --replace-all credential.https://github.com.helper ""',
     `git config --global --add credential.https://github.com.helper "${HELPER}"`,
@@ -96,5 +151,12 @@ const setUp = async (userId: string, sandboxId: string, apiUrl: string) => {
     env: { LUNAL_HELPER: Buffer.from(helperScript(apiUrl, token)).toString('base64') },
     timeoutMs: 20_000,
   }).catch(() => null)
-  if (result?.exitCode === 0) await markSetup(sandboxId, { [SETUP_KEY]: `${row.tokenVersion}.${expiresAt}` })
+  if (result?.exitCode !== 0) return scheduleRefresh(userId, sandboxId, RETRY_MS)
+  // The version may have moved on while the helper was written (getting the daemon connected can start it
+  // over): then its token is already dead, so write it again at the new one.
+  const now = await prisma.sandbox.findUnique({ where: { id: sandboxId }, select: { tokenVersion: true } })
+  if (!now) return
+  if (now.tokenVersion !== row.tokenVersion) return tries > 1 ? setUp(userId, sandboxId, apiUrl, tries - 1) : scheduleRefresh(userId, sandboxId, RETRY_MS)
+  await markSetup(sandboxId, { [SETUP_KEY]: `${row.tokenVersion}.${expiresAt}` })
+  scheduleRefresh(userId, sandboxId, expiresAt - REFRESH_WITHIN_MS - Date.now() + 60_000)
 }

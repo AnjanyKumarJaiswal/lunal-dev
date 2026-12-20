@@ -12,7 +12,7 @@ import { authorizedPartiesFor, isAllowedOrigin } from '../lib/origins.js'
 import { prisma } from '../lib/prisma.js'
 import { callDaemon, daemonStatus, daemonTokenVersion, followDaemon, notifyDaemon, waitForDaemon } from './daemon-gateway.js'
 import { ensureDaemon } from './daemon-service.js'
-import { ensureGitLogin } from './git-login.js'
+import { freshenGitLogin } from './git-login.js'
 import { getSandboxBrowserUrl, sandboxToucher, withSandboxAwake } from './sandbox-service.js'
 import { taskSandbox } from './task-service.js'
 import { getOrProvisionUser } from './user-service.js'
@@ -389,8 +389,6 @@ const createShell = (userId: string, taskId: string, id: string, cols: number, r
 
     // Wakes it if paused and gets its daemon connected, before the shell opens.
     await withSandboxAwake(userId, sandbox.id, 60_000, () => ensureDaemon(userId, sandbox.id))
-    // A push from this terminal logs in with the git helper's token: freshened here if it's getting old.
-    void ensureGitLogin(userId, sandbox).catch(() => {})
     shell.touch = await sandboxToucher(userId, sandbox.id)
     if (shell.dead) return
     shell.sandboxId = sandbox.id
@@ -442,6 +440,9 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
         await withSandboxAwake(shell.userId, shell.sandboxId!, 60_000, () => ensureDaemon(shell.userId, shell.sandboxId!))
         await link(shell)
       }
+      // A push from this terminal logs in with the git helper's token: freshened here if it's getting
+      // old, on opening and on coming back to it, maybe hours later.
+      if (shell.sandboxId && !shell.dead) await freshenGitLogin(shell.userId, shell.sandboxId)
     } catch (error) {
       return fail(socket, errorMessage(error))
     }
