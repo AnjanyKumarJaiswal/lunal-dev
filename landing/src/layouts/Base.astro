@@ -7,20 +7,35 @@ import Footer from '../components/Footer.astro'
 import Community from '../components/sections/Community.astro'
 import Nav from '../components/Nav.astro'
 import Reveal from '../components/Reveal.astro'
-import { tagline } from '../data/site'
+import { description as siteDescription, discord, github, ogAlt, selfHostPrice, tagline, themeColor, title as siteTitle, x, xHandle } from '../data/site'
 
 interface Props {
   title?: string
   description?: string
 }
 
-const { title = 'Lunal: coding agents in the cloud', description = tagline } = Astro.props
+const { title = siteTitle, description = siteDescription } = Astro.props
 
 // Link previews need absolute URLs. They come from `site` in astro.config.mjs;
 // until that is set, the tags fall back to root-relative paths.
 const absolute = (path: string) => (Astro.site ? new URL(path, Astro.site).href : path)
 const ogImage = absolute('/og.png')
 const pageUrl = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : undefined
+const home = Astro.site?.href
+
+// What search engines read about the product.
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Lunal',
+  description: tagline,
+  url: home,
+  image: ogImage,
+  applicationCategory: 'DeveloperApplication',
+  operatingSystem: 'Web',
+  offers: { '@type': 'Offer', price: (selfHostPrice.amount / 100).toFixed(2), priceCurrency: selfHostPrice.currency.toUpperCase() },
+  sameAs: [github, x, discord],
+}
 ---
 
 <!doctype html>
@@ -31,9 +46,11 @@ const pageUrl = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : unde
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="description" content={description} />
+    <meta name="theme-color" content={themeColor} />
     {pageUrl && <link rel="canonical" href={pageUrl} />}
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Lunal" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     {pageUrl && <meta property="og:url" content={pageUrl} />}
@@ -41,13 +58,16 @@ const pageUrl = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : unde
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Lunal: run your coding agents in the cloud on your own subscriptions" />
+    <meta property="og:image:alt" content={ogAlt} />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content={xHandle} />
+    <meta name="twitter:creator" content={xHandle} />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
-    <meta name="twitter:image:alt" content="Lunal: run your coding agents in the cloud on your own subscriptions" />
+    <meta name="twitter:image:alt" content={ogAlt} />
     <title>{title}</title>
+    {Astro.url.pathname === '/' && <script is:inline type="application/ld+json" set:html={JSON.stringify(structuredData)} />}
     <!-- Lets Reveal hide [data-reveal] elements until they enter. Without JS nothing is hidden. -->
     <script is:inline>document.documentElement.classList.add('motion')</script>
     <!-- The theme, set before first paint so nothing flashes: the visitor's pick

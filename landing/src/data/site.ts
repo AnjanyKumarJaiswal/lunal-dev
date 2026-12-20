@@ -2,7 +2,17 @@
 
 export const tagline = 'An open-source platform to run your coding agents in the cloud on your own subscriptions.'
 
-export const repo = 'rinkitadhana/lunal'
+// Link previews and search results. The image is public/og.png (scripts/og.mjs
+// renders it); the alt text says what is on it.
+export const title = 'Lunal: run your coding agents in the cloud'
+export const description =
+  'Run Claude Code, Codex, Gemini and more in cloud sandboxes on your own subscriptions and keys. Open source. Start tasks, close your laptop, come back to diffs.'
+export const ogAlt = 'Lunal: open-source platform to run your coding agents in the cloud on your own subscriptions.'
+export const xHandle = '@uselunal'
+// The page's colour in the browser's chrome, and the preview image's background.
+export const themeColor = '#131315'
+
+export const repo = 'Lunal-Cloud/lunal'
 export const github = `https://github.com/${repo}`
 export const discord = 'https://discord.gg/3jJSy3HWX9'
 export const x = 'https://x.com/uselunal'
