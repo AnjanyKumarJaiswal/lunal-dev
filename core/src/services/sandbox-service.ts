@@ -181,13 +181,21 @@ const preflight = async (provider: SandboxProvider, credential: Parameters<typeo
   await providerCall({ provider, credentialId: credential.id }, () => provider.preflight!(revealCredentials(credential)))
 }
 
-/** For a new task: the sandbox key's account can run Lunal's sandboxes, and its provider runs this OS. */
+/** Throws when this key's plan doesn't run the OS (Instabox's free plan: no Macs or Windows), as the OS menu shows it locked. */
+const requirePlatformAllowed = async (userId: string, credentialId: string, provider: SandboxProvider, os?: SandboxOs) => {
+  if (!os || os === 'linux') return
+  const reason = (await credentialSizes(userId, credentialId)).lockedPlatforms?.[os]
+  if (reason) throw badRequest('os_unavailable', `${osName(os)} on ${provider.info.name}: ${reason}.`)
+}
+
+/** For a new task: the sandbox key's account can run Lunal's sandboxes, and its provider and plan run this OS. */
 export const checkSandboxKey = async (userId: string, credentialId: string, os?: SandboxOs) => {
   const credential = await getCredential(userId, credentialId, 'SANDBOX')
   const provider = requireProvider(credential.provider)
   if (os && os !== 'linux' && !provider.info.platforms?.some((platform) => platform.os === os)) {
     throw badRequest('os_unavailable', `${provider.info.name} doesn’t run ${osName(os)} sandboxes.`)
   }
+  await requirePlatformAllowed(userId, credential.id, provider, os)
   await preflight(provider, credential)
 }
 
@@ -209,6 +217,7 @@ export const createSandbox = async (userId: string, input: CreateSandboxRequest)
   const os = input.os && input.os !== 'linux' ? input.os : undefined
   const platform = os ? provider.info.platforms?.find((candidate) => candidate.os === os) : undefined
   if (os && !platform) throw badRequest('os_unavailable', `${provider.info.name} doesn’t run ${osName(os)} sandboxes.`)
+  await requirePlatformAllowed(userId, credential.id, provider, os)
   if (os && input.snapshot) throw badRequest('os_unavailable', `A ${osName(os)} sandbox can’t start from a snapshot.`)
 
   const template = input.snapshot ? `snapshot:${input.snapshot}` : input.template?.trim() || provider.info.defaultTemplate || null

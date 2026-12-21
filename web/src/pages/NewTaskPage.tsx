@@ -134,8 +134,9 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
   // This key's sizes (locked past its account's limits), or the provider's until they load.
   const keySizes = useCredentialSizes(chosenSandboxKey)
   const keyed = keySizes.data ?? provider ?? { sizes: [] }
-  // Another OS only where this provider runs it: picking a provider that doesn't goes back to Linux.
-  const platform = os === 'linux' ? undefined : provider?.platforms?.find((p) => p.os === os)
+  // Another OS only where this provider runs it and the key's plan allows it: otherwise it's back to Linux.
+  const lockedPlatforms = keySizes.data?.lockedPlatforms ?? {}
+  const platform = os === 'linux' || lockedPlatforms[os] ? undefined : provider?.platforms?.find((p) => p.os === os)
   const chosenOs: SandboxOs = platform ? os : 'linux'
   // On another OS: only its sizes, or its one machine.
   const sizes = !platform
@@ -293,12 +294,15 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
                   menuWidth="w-56"
                   options={(['linux', 'macos', 'windows'] as const).map((value) => {
                     const offered = value === 'linux' || provider?.platforms?.find((p) => p.os === value)
+                    // The provider runs it, but this key's plan doesn't (Instabox's free plan).
+                    const locked = value === 'linux' ? undefined : lockedPlatforms[value]
                     return {
                       value,
                       label: OS_NAMES[value],
                       icon: OS_ICONS[value],
-                      disabled: !offered,
-                      hint: offered ? undefined : provider ? `Not on ${provider.name}` : undefined,
+                      disabled: !offered || !!locked,
+                      hint: !offered ? (provider ? `Not on ${provider.name}` : undefined) : locked,
+                      // Its plan and price, also when locked: what the upgrade gets.
                       detail: typeof offered === 'object' && provider ? <PlatformDetail platform={offered} provider={provider.name} /> : undefined,
                     }
                   })}

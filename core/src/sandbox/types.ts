@@ -57,6 +57,8 @@ export interface SizeLimits {
   maxMemoryGB: number | null
   /** The only machines this account may start, where the provider lists them (Instabox's free plan: 4 CPU / 8 GB). */
   allowed?: Machine[]
+  /** Operating systems the provider runs but this account's plan doesn't, each with why, short ("Needs Pro plan"). */
+  lockedPlatforms?: Partial<Record<Exclude<SandboxOs, 'linux'>, string>>
 }
 
 /** Machine sizes users pick per task, smallest first; each provider maps them to its own resources. */

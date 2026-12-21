@@ -508,5 +508,5 @@ export const credentialSizes = async (userId: string, id: string) => {
     limits = await provider.sizeLimits(revealCredentials(credential)).catch(() => ({ maxCpus: null, maxMemoryGB: null }))
     limitsCache.set(key, { at: Date.now(), limits })
   }
-  return { sizes: withinLimits(sizes, limits), fixedSize }
+  return { sizes: withinLimits(sizes, limits), fixedSize, lockedPlatforms: limits.lockedPlatforms }
 }

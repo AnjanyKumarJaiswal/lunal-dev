@@ -76,6 +76,8 @@ export interface ProviderSizes {
   sizes: SizeOption[]
   /** The one machine every sandbox gets, when the size is fixed. */
   fixedSize?: Machine
+  /** A key's: operating systems the provider runs but its plan doesn't, each with why ("Needs Pro plan"). */
+  lockedPlatforms?: Partial<Record<Exclude<SandboxOs, 'linux'>, string>>
 }
 
 export type SandboxOs = 'linux' | 'macos' | 'windows'

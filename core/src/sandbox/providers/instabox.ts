@@ -236,13 +236,18 @@ export const instaboxProvider: SandboxProvider = {
   // The sizes this key's workspace may create: on the free plan, 4 CPU / 8 GB alone, so the rest lock and it's picked.
   sizeLimits: async (credentials) => {
     try {
-      const me = await api(credentials)<{ allowedSpecs?: { vcpus: number; memMiB: number }[] }>('GET', '/me', { timeoutMs: 10_000 })
+      const me = await api(credentials)<{ allowedSpecs?: { vcpus: number; memMiB: number }[]; org?: { tier?: string } }>('GET', '/me', {
+        timeoutMs: 10_000,
+      })
       const specs = me.allowedSpecs ?? []
-      if (!specs.length) return { maxCpus: null, maxMemoryGB: null }
+      // Macs and Windows machines are for Pro and up: the free plan's are locked before a start, not refused at one.
+      const lockedPlatforms = me.org?.tier === 'free' ? { macos: 'Needs Pro plan', windows: 'Needs Pro plan' } : undefined
+      if (!specs.length) return { maxCpus: null, maxMemoryGB: null, lockedPlatforms }
       return {
         maxCpus: Math.max(...specs.map((spec) => spec.vcpus)),
         maxMemoryGB: Math.max(...specs.map((spec) => spec.memMiB)) / 1024,
         allowed: specs.map((spec) => ({ cpus: spec.vcpus, memoryGB: spec.memMiB / 1024 })),
+        lockedPlatforms,
       }
     } catch {
       return { maxCpus: null, maxMemoryGB: null }
