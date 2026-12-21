@@ -34,6 +34,7 @@ import PlanDialog from '@/components/billing/PlanDialog'
 import { useBilling } from '@/hooks/useBilling'
 import { toast } from '@/lib/toast'
 import AccessChip from '@/components/tasks/AccessChip'
+import SizeTag from '@/components/tasks/SizeTag'
 import { accessPicker, agentPicker } from '@/lib/commandPickers'
 import DotColorPicker from '@/components/ui/DotColorPicker'
 import DotField from '@/components/ui/DotField'
@@ -342,15 +343,21 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
                                 ? sizes.map((s) => ({
                                     id: s.id,
                                     label: machineLabel(s),
+                                    icon: <SizeTag size={s.id} />,
                                     disabled: !!s.unavailable,
                                     hint: s.unavailable ? <LockHint reason={s.unavailable} /> : undefined,
                                   }))
                                 : // The provider's template fixes the size: that one machine, then every other size, locked.
                                   [
-                                    { id: 'fixed', label: machineLabel(fixedSize!) },
+                                    {
+                                      id: 'fixed',
+                                      label: machineLabel(fixedSize!),
+                                      icon: <SizeTag size={ALL_SIZES.find((s) => s.cpus === fixedSize!.cpus && s.memoryGB === fixedSize!.memoryGB)?.id ?? ''} />,
+                                    },
                                     ...ALL_SIZES.filter((s) => s.cpus !== fixedSize!.cpus || s.memoryGB !== fixedSize!.memoryGB).map((s) => ({
                                       id: `locked:${s.cpus}-${s.memoryGB}`,
                                       label: machineLabel(s),
+                                      icon: <SizeTag size={s.id} />,
                                       disabled: true,
                                       hint: <LockHint reason={`${provider?.name ?? 'It'}: needs a template at this size`} />,
                                     })),
@@ -413,11 +420,11 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
 
 /** Every machine size, as the providers that can pick one offer them (4 GB per CPU). */
 const ALL_SIZES = [
-  { cpus: 1, memoryGB: 4 },
-  { cpus: 2, memoryGB: 8 },
-  { cpus: 4, memoryGB: 16 },
-  { cpus: 8, memoryGB: 32 },
-  { cpus: 16, memoryGB: 64 },
+  { id: 'xsmall', cpus: 1, memoryGB: 4 },
+  { id: 'small', cpus: 2, memoryGB: 8 },
+  { id: 'medium', cpus: 4, memoryGB: 16 },
+  { id: 'large', cpus: 8, memoryGB: 32 },
+  { id: 'xlarge', cpus: 16, memoryGB: 64 },
 ]
 
 /** Why a size can't be picked, as a lock chip. */
