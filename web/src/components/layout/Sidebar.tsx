@@ -22,6 +22,7 @@ import { apiErrorMessage } from '@/lib/apiError'
 import { useCommands } from '@/lib/shortcuts/dispatcher'
 import { useKeys, useShortcutHint } from '@/lib/shortcuts/store'
 import Shortcut from '@/components/ui/Shortcut'
+import Spinner from '@/components/ui/Spinner'
 import { shortAge } from '@/lib/time'
 import { toast } from '@/lib/toast'
 import BetaTag from '@/components/shared/BetaTag'
@@ -38,15 +39,28 @@ const rowClass = (active: boolean) =>
 const navClass = ({ isActive }: { isActive: boolean }) => rowClass(isActive)
 
 export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () => void; onNavigate?: () => void }) {
-  // Threads load a page at a time; pinned and running ones always come back.
+  // Threads load a page at a time as the list is scrolled; pinned and running ones always come back.
   const [shown, setShown] = useState(THREADS_PAGE)
+  const [moreFailed, setMoreFailed] = useState(false)
   const tasks = useTasks(false, shown + 1)
+  // The next page couldn't load: back to the threads already there, with a note under them.
+  if (tasks.isError && !tasks.data && shown > THREADS_PAGE) {
+    setShown(shown - THREADS_PAGE)
+    setMoreFailed(true)
+  }
   const pinned = (tasks.data ?? []).filter((t) => t.pinned)
   // Running threads sit in the list like any other (their spinner marks them), always shown, newest first.
   const running = (tasks.data ?? []).filter((t) => !t.pinned && t.status === 'RUNNING')
   const others = (tasks.data ?? []).filter((t) => !t.pinned && t.status !== 'RUNNING')
-  const rest = [...running, ...others.slice(0, shown)].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))
-  const hasMore = others.length > shown
+  // While a page loads, the list is still the shorter one before it: the same rows, so its spinner stays in view.
+  const loadingMore = tasks.isPlaceholderData
+  const rest = [...running, ...others.slice(0, loadingMore ? shown - THREADS_PAGE : shown)].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))
+  const hasMore = loadingMore || (others.length > shown && shown + THREADS_PAGE < THREADS_MAX)
+  const loadMore = () => {
+    setMoreFailed(false)
+    if (loadingMore) void tasks.refetch()
+    else setShown(shown + THREADS_PAGE)
+  }
 
   // ⌘⇧[ / ⌘⇧]: the task above or below the open one, as listed here.
   const navigate = useNavigate()
@@ -121,20 +135,12 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
               tasks={rest}
               empty={{ title: 'No threads yet', hint: 'Start one with New task' }}
             />
-            {hasMore && (
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  setShown((n) => n + THREADS_PAGE)
-                }}
-                disabled={tasks.isPlaceholderData}
-                className="-mt-3 mb-4 flex h-8 w-full items-center rounded-[6px] px-2.5 text-[13px] text-fg-subtle transition-colors hover:bg-wash hover:text-foreground disabled:opacity-60"
-              >
-                {tasks.isPlaceholderData ? 'Loading…' : 'Show more'}
-              </button>
+            {/* Archived comes after the last thread, so it isn't pushed down as more load. */}
+            {hasMore ? (
+              <MoreThreads shown={shown} loading={loadingMore && tasks.isFetching} failed={moreFailed} onLoad={loadMore} />
+            ) : (
+              <ArchivedGroup />
             )}
-            <ArchivedGroup />
           </>
         )}
       </div>
@@ -187,8 +193,10 @@ function NewTaskButton() {
   )
 }
 
-/** Threads shown at first, and added by each Show more. */
+/** Threads shown at first, and added each time the list is scrolled to its end. */
 const THREADS_PAGE = 20
+/** The most the server lists at once; older ones are found with search. */
+const THREADS_MAX = 500
 
 /** Title widths of the placeholder rows while threads load, so they don't look like one block. */
 const SKELETON_ROWS = [72, 54, 80, 62, 46, 68, 58]
@@ -253,6 +261,49 @@ function TaskGroup({
         </ul>
       )}
     </section>
+  )
+}
+
+/** The end of a list with more to come: loads the next page as it scrolls into view, a spinner in the middle meanwhile. */
+function MoreThreads({ shown, loading, failed, onLoad }: { shown: number; loading: boolean; failed: boolean; onLoad: () => void }) {
+  const end = useRef<HTMLDivElement>(null)
+  const load = useRef(onLoad)
+  useEffect(() => {
+    load.current = onLoad
+  })
+  // Watches again after each page (`shown`): on a tall screen the end can still be in view, which is no change to report.
+  useEffect(() => {
+    if (!end.current || loading || failed) return
+    const observer = new IntersectionObserver(([entry]) => entry?.isIntersecting && load.current(), {
+      root: end.current.parentElement,
+      rootMargin: '0px 0px 80px',
+    })
+    observer.observe(end.current)
+    return () => observer.disconnect()
+  }, [shown, loading, failed])
+  return (
+    <div ref={end} className="-mt-2 mb-2 flex h-9 items-center justify-center gap-2.5 text-fg-subtle">
+      {failed ? (
+        <>
+          <p role="alert" className="text-[12.5px] text-fg-faint">
+            Couldn’t load more
+          </p>
+          <Button
+            size="sm"
+            icon={<IconReload />}
+            onClick={(event) => {
+              // Not a click on the list, which closes the phone drawer.
+              event.stopPropagation()
+              onLoad()
+            }}
+          >
+            Refresh
+          </Button>
+        </>
+      ) : (
+        <Spinner label="Loading more threads" />
+      )}
+    </div>
   )
 }
 
