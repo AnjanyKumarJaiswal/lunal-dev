@@ -286,6 +286,7 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
                         value: provider?.name,
                         valueIcon: provider && <SandboxLogo provider={provider.id} className="size-3.5" />,
                         width: 'w-64',
+                        searchable: true,
                         // Like the agent menu: your keys, then every other provider to connect.
                         choices: [
                           ...sandboxKeys.map((k, index) => ({
