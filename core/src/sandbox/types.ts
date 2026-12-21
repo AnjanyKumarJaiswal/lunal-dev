@@ -19,7 +19,8 @@ export interface CredentialField {
   placeholder?: string
   help?: string
   /** Renders a select instead of a text input. */
-  options?: { value: string; label: string }[]
+  /** `keysUrl`: where to get a key when this option is picked (a provider), in place of the connector's. */
+  options?: { value: string; label: string; keysUrl?: string }[]
   /** Something long pasted whole, like a login file: a text box, up to 32 KB. */
   long?: boolean
 }

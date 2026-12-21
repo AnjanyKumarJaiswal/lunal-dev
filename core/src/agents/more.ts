@@ -90,12 +90,12 @@ export const codex: AgentDefinition = {
 }
 
 const OPENCODE_PROVIDERS = {
-  anthropic: { label: 'Anthropic', env: 'ANTHROPIC_API_KEY' },
-  openai: { label: 'OpenAI', env: 'OPENAI_API_KEY' },
-  openrouter: { label: 'OpenRouter', env: 'OPENROUTER_API_KEY' },
+  anthropic: { label: 'Anthropic', env: 'ANTHROPIC_API_KEY', keysUrl: 'https://console.anthropic.com/settings/keys' },
+  openai: { label: 'OpenAI', env: 'OPENAI_API_KEY', keysUrl: 'https://platform.openai.com/api-keys' },
+  openrouter: { label: 'OpenRouter', env: 'OPENROUTER_API_KEY', keysUrl: 'https://openrouter.ai/settings/keys' },
   // OpenCode's own: the Go subscription and Zen (pay as you go). One console key for both.
-  'opencode-go': { label: 'OpenCode Go', env: 'OPENCODE_API_KEY' },
-  opencode: { label: 'OpenCode Zen', env: 'OPENCODE_API_KEY' },
+  'opencode-go': { label: 'OpenCode Go', env: 'OPENCODE_API_KEY', keysUrl: 'https://opencode.ai/auth' },
+  opencode: { label: 'OpenCode Zen', env: 'OPENCODE_API_KEY', keysUrl: 'https://opencode.ai/auth' },
 } as const
 type OpenCodeProvider = keyof typeof OPENCODE_PROVIDERS
 
@@ -118,7 +118,7 @@ export const opencode: AgentDefinition = {
         label: 'Provider',
         secret: false,
         required: true,
-        options: Object.entries(OPENCODE_PROVIDERS).map(([value, provider]) => ({ value, label: provider.label })),
+        options: Object.entries(OPENCODE_PROVIDERS).map(([value, provider]) => ({ value, label: provider.label, keysUrl: provider.keysUrl })),
       },
       key('API key', 'Your provider’s key', 'For OpenCode Go or Zen, the key from opencode.ai/auth.'),
     ],
@@ -274,9 +274,9 @@ export const cursor: AgentDefinition = {
 }
 
 const GOOSE_PROVIDERS = {
-  anthropic: { label: 'Anthropic', env: 'ANTHROPIC_API_KEY', model: 'claude-sonnet-4-5' },
-  openai: { label: 'OpenAI', env: 'OPENAI_API_KEY', model: 'gpt-5' },
-  openrouter: { label: 'OpenRouter', env: 'OPENROUTER_API_KEY', model: 'anthropic/claude-sonnet-4.5' },
+  anthropic: { label: 'Anthropic', env: 'ANTHROPIC_API_KEY', model: 'claude-sonnet-4-5', keysUrl: 'https://console.anthropic.com/settings/keys' },
+  openai: { label: 'OpenAI', env: 'OPENAI_API_KEY', model: 'gpt-5', keysUrl: 'https://platform.openai.com/api-keys' },
+  openrouter: { label: 'OpenRouter', env: 'OPENROUTER_API_KEY', model: 'anthropic/claude-sonnet-4.5', keysUrl: 'https://openrouter.ai/settings/keys' },
 } as const
 type GooseProvider = keyof typeof GOOSE_PROVIDERS
 
@@ -293,7 +293,7 @@ export const goose: AgentDefinition = {
         label: 'Provider',
         secret: false,
         required: true,
-        options: Object.entries(GOOSE_PROVIDERS).map(([value, provider]) => ({ value, label: provider.label })),
+        options: Object.entries(GOOSE_PROVIDERS).map(([value, provider]) => ({ value, label: provider.label, keysUrl: provider.keysUrl })),
       },
       key('API key', 'Your provider’s key'),
     ],

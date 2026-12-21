@@ -9,7 +9,8 @@ export interface CredentialField {
   required: boolean
   placeholder?: string
   help?: string
-  options?: { value: string; label: string }[]
+  /** `keysUrl`: where to get a key when this option is picked, in place of the connector's. */
+  options?: { value: string; label: string; keysUrl?: string }[]
   /** Something long pasted whole, like a login file: a text box. */
   long?: boolean
 }
