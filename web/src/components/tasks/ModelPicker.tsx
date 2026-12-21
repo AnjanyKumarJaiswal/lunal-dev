@@ -166,7 +166,7 @@ export default function ModelPicker({ options, anchorRef, onClose }: {
       transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
       className="@container fixed z-50 flex min-h-0 flex-col rounded-[14px] bg-surface p-[5px] shadow-popover outline-none"
     >
-      <div className="-mx-[5px] -mt-[5px] mb-[5px] flex h-11 shrink-0 items-center gap-2 border-b border-border px-[15px]">
+      <div className="-mx-[5px] -mt-[5px] flex h-11 shrink-0 items-center gap-2 border-b border-border px-[15px]">
         <h2 id={titleId} className="min-w-0 flex-1 text-[13px] font-semibold">Model and effort</h2>
         {agent && (
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-fg-subtle">
@@ -176,7 +176,7 @@ export default function ModelPicker({ options, anchorRef, onClose }: {
         )}
       </div>
       {searchable && (
-        <label className="field field-sm mb-[5px] flex shrink-0 items-center gap-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-solid has-[:focus-visible]:outline-focus">
+        <label className="field field-sm my-[5px] flex shrink-0 items-center gap-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-solid has-[:focus-visible]:outline-focus">
           <IconSearch className="size-3.5 shrink-0 text-fg-subtle" aria-hidden />
           <input
             className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-fg-subtle focus-visible:outline-none touch:text-base"
