@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { IconAdd, IconArchive, IconSearch, IconBot, IconChat, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconError, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
+import { IconAdd, IconArchive, IconSearch, IconBot, IconChat, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconError, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconReload, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
 import Button, { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import Dialog from '@/components/ui/Dialog'
@@ -256,7 +256,7 @@ function TaskGroup({
   )
 }
 
-/** The threads couldn't load: why, and a way to try again, where "No threads yet" would be. */
+/** The threads couldn't load: why, and a refresh button, where "No threads yet" would be. */
 function ThreadsError({ error, retrying, onRetry }: { error: unknown; retrying: boolean; onRetry: () => void }) {
   // A retry clears the error: the last one is shown until there's another.
   const [last, setLast] = useState(error)
@@ -277,6 +277,7 @@ function ThreadsError({ error, retrying, onRetry }: { error: unknown; retrying: 
         </p>
         <Button
           size="sm"
+          icon={<IconReload />}
           loading={retrying}
           onClick={(event) => {
             // Not a click on the list, which closes the phone drawer.
@@ -285,7 +286,7 @@ function ThreadsError({ error, retrying, onRetry }: { error: unknown; retrying: 
           }}
           className="mt-1"
         >
-          Try again
+          Refresh
         </Button>
       </div>
     </section>
