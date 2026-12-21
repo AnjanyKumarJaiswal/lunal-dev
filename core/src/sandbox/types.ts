@@ -141,6 +141,23 @@ export const withinCap = (sizes: SizeOption[], cap: SizeCap | null): SizeOption[
       )
     : sizes
 
+/** The operating systems a sandbox can run. Every provider runs Linux; some also offer others (`ProviderInfo.platforms`). */
+export const SANDBOX_OSES = ['linux', 'macos', 'windows'] as const
+export type SandboxOs = (typeof SANDBOX_OSES)[number]
+
+/** An operating system besides Linux that a provider's sandboxes can run, and how it differs. */
+export interface PlatformInfo {
+  os: Exclude<SandboxOs, 'linux'>
+  /** The sizes it runs, of the provider's `sizes`. Absent: one fixed machine (`fixedLabel`). */
+  sizes?: MachineSize[]
+  /** The one machine it runs when the size is fixed, as the size menu shows it ("Mac, 24 GB"). */
+  fixedLabel?: string
+  /** False where it can't pause when idle, though the provider's Linux sandboxes can: Lunal saves its work and removes it instead. */
+  pauseWhenIdle?: boolean
+  /** What to know before picking it, short: its plan and price ("Pro plan · $0.50/hour, 24-hour minimum"). */
+  note: string
+}
+
 export interface ProviderInfo extends ConnectorInfo {
   description: string
   website: string
@@ -163,6 +180,8 @@ export interface ProviderInfo extends ConnectorInfo {
   fixedSize?: Machine
   /** Not yet run against a real account: shown as Beta. */
   beta?: boolean
+  /** Operating systems besides Linux its sandboxes can run. */
+  platforms?: PlatformInfo[]
   /**
    * The longest a sandbox can live, for one with a fixed lifetime (no
    * `keepAwake`, can't pause): task sandboxes get all of it, and Lunal saves
@@ -181,6 +200,8 @@ export interface CreateSandboxInput {
   snapshot?: string
   /** One of the provider's `sizes`; its default size when left out. */
   size?: MachineSize
+  /** The operating system, one of the provider's `platforms`; Linux when left out. */
+  os?: Exclude<SandboxOs, 'linux'>
   env?: Record<string, string>
   /**
    * How long the provider keeps it alive before stopping/killing it. With

@@ -33,29 +33,51 @@ const CONNECT_TIMEOUT_MS = 20_000
  * Installs or updates the daemon when a published one is given (LUNAL_SHA_*,
  * LUNAL_DOWNLOAD), then starts it unless one is running. With RESTART=1, or
  * after an update, replaces a running one (it may be dialing a URL that
- * changed). Prints what it did, last.
+ * changed). Prints what it did, last. On macOS and Windows (Git Bash) it's
+ * always downloaded, and Node is installed for the agents where there's none.
  */
 const START_SCRIPT = `
+OS="$(uname -s)"
+case "$OS" in
+  Darwin) PLATFORM=darwin ;;
+  MINGW*|MSYS*|CYGWIN*) PLATFORM=windows ;;
+  *) PLATFORM=linux ;;
+esac
 case "$(uname -m)" in
-  x86_64|amd64) TARGET=linux-x64; WANT="$LUNAL_SHA_LINUX_X64"; WANT_MUSL="$LUNAL_SHA_LINUX_X64_MUSL" ;;
-  aarch64|arm64) TARGET=linux-arm64; WANT="$LUNAL_SHA_LINUX_ARM64"; WANT_MUSL="$LUNAL_SHA_LINUX_ARM64_MUSL" ;;
+  x86_64|amd64) ARCH=x64 ;;
+  aarch64|arm64) ARCH=arm64 ;;
   *) echo "Lunal's daemon doesn't run on $(uname -m) machines." >&2; exit 126 ;;
 esac
+TARGET="$PLATFORM-$ARCH"
+case "$TARGET" in
+  linux-x64) WANT="$LUNAL_SHA_LINUX_X64"; WANT_MUSL="$LUNAL_SHA_LINUX_X64_MUSL" ;;
+  linux-arm64) WANT="$LUNAL_SHA_LINUX_ARM64"; WANT_MUSL="$LUNAL_SHA_LINUX_ARM64_MUSL" ;;
+  darwin-arm64) WANT="$LUNAL_SHA_DARWIN_ARM64" ;;
+  darwin-x64) WANT="$LUNAL_SHA_DARWIN_X64" ;;
+  windows-x64) WANT="$LUNAL_SHA_WINDOWS_X64" ;;
+  *) echo "Lunal's daemon doesn't run on $OS $(uname -m) machines." >&2; exit 126 ;;
+esac
 # Alpine and other musl systems can't start a glibc binary ("No such file or directory"): they get the musl build.
-if ls /lib/ld-musl-* >/dev/null 2>&1; then
+if [ "$PLATFORM" = linux ] && ls /lib/ld-musl-* >/dev/null 2>&1; then
   if [ -n "$LUNAL_DOWNLOAD" ] && [ -z "$WANT_MUSL" ]; then echo "This sandbox's image uses musl (Alpine), and no daemon for it is published yet." >&2; exit 126; fi
   TARGET="$TARGET-musl"; WANT="$WANT_MUSL"
 fi
+# No image of ours has it built in on macOS or Windows: it's always downloaded there.
+if [ "$PLATFORM" != linux ] && { [ -z "$LUNAL_DOWNLOAD" ] || [ -z "$WANT" ]; }; then
+  echo "No Lunal daemon for $OS is published on this server yet." >&2; exit 126
+fi
+NAME=${BINARY}
+[ "$PLATFORM" = windows ] && NAME=${BINARY}.exe
 DIR="${INSTALL_DIR}"
 BIN=""
-if [ -x "$DIR/${BINARY}" ]; then BIN="$DIR/${BINARY}"; elif command -v ${BINARY} >/dev/null 2>&1; then BIN="$(command -v ${BINARY})"; fi
+if [ -x "$DIR/$NAME" ]; then BIN="$DIR/$NAME"; elif command -v $NAME >/dev/null 2>&1; then BIN="$(command -v $NAME)"; fi
 sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -c1-64; else shasum -a 256 "$1" | cut -c1-64; fi; }
 if [ -n "$WANT" ] && [ -n "$LUNAL_DOWNLOAD" ]; then
   HAVE=""
   [ -n "$BIN" ] && HAVE="$(sha "$BIN")"
   if [ "$HAVE" != "$WANT" ]; then
     mkdir -p "$DIR"
-    TMP="$DIR/${BINARY}.download"
+    TMP="$DIR/$NAME.download"
     # One try: a fresh link, then the file. curl's own --retry skips TLS and connection
     # errors, so a blip (an "unexpected eof" in the handshake) is retried here instead.
     fetch_daemon() {
@@ -79,15 +101,55 @@ if [ -n "$WANT" ] && [ -n "$LUNAL_DOWNLOAD" ]; then
     done
     rm -f "$TMP.err"
     if [ "$(sha "$TMP")" != "$WANT" ]; then rm -f "$TMP"; echo "The downloaded daemon didn't match its checksum." >&2; exit 1; fi
-    chmod 0755 "$TMP" && mv -f "$TMP" "$DIR/${BINARY}"
-    BIN="$DIR/${BINARY}"
+    # Windows can't replace a running program's file: stop it first (it's restarted below anyway).
+    [ "$PLATFORM" = windows ] && taskkill //F //IM "$NAME" >/dev/null 2>&1 && sleep 1
+    chmod 0755 "$TMP" && mv -f "$TMP" "$DIR/$NAME"
+    BIN="$DIR/$NAME"
     RESTART=1
   fi
 fi
-[ -n "$BIN" ] || { echo "${BINARY} isn't installed in this sandbox's image." >&2; exit 127; }
-if [ "$RESTART" != 1 ] && command -v pgrep >/dev/null 2>&1 && pgrep -x ${BINARY} >/dev/null 2>&1; then echo running; exit 0; fi
-pkill -x ${BINARY} 2>/dev/null && sleep 0.3
-if command -v setsid >/dev/null 2>&1; then setsid nohup "$BIN" > ${LOG} 2>&1 < /dev/null & else nohup "$BIN" > ${LOG} 2>&1 < /dev/null & fi
+[ -n "$BIN" ] || { echo "$NAME isn't installed in this sandbox's image." >&2; exit 127; }
+# Agents install with npm, which a Mac or Windows machine may not have: Node goes in Lunal's own folder.
+if [ "$PLATFORM" != linux ]; then
+  NODE_DIR="$HOME/.lunal/node"
+  if [ "$PLATFORM" = windows ]; then NODE_BIN="$NODE_DIR"; else NODE_BIN="$NODE_DIR/bin"; fi
+  export PATH="$NODE_BIN:$PATH"
+  if [ -x "$NODE_BIN/npm" ] || [ -f "$NODE_BIN/npm.cmd" ]; then export NPM_CONFIG_PREFIX="$NODE_DIR"; fi
+  if ! command -v npm >/dev/null 2>&1; then
+    case "$TARGET" in windows-x64) PACKAGE=win-x64.zip ;; *) PACKAGE="$TARGET.tar.gz" ;; esac
+    NODE_URL=https://nodejs.org/dist/latest-v22.x
+    LINE="$(curl -fsSL --connect-timeout 15 "$NODE_URL/SHASUMS256.txt" | grep " node-v[0-9.]*-$PACKAGE\\$")" || { echo "Couldn't find Node to install." >&2; exit 1; }
+    FILE="\${LINE##* }"
+    mkdir -p "$HOME/.lunal" && curl -fsSL --retry 4 --retry-all-errors --connect-timeout 15 -o "$HOME/.lunal/$FILE" "$NODE_URL/$FILE" || { echo "Couldn't download Node." >&2; exit 1; }
+    if [ "$(sha "$HOME/.lunal/$FILE")" != "\${LINE%% *}" ]; then rm -f "$HOME/.lunal/$FILE"; echo "Node's download didn't match its checksum." >&2; exit 1; fi
+    rm -rf "$NODE_DIR" "$NODE_DIR.unpack" && mkdir -p "$NODE_DIR.unpack"
+    if [ "$PLATFORM" = windows ]; then
+      powershell -NoProfile -Command "Expand-Archive -Force -Path '$(cygpath -w "$HOME/.lunal/$FILE")' -DestinationPath '$(cygpath -w "$NODE_DIR.unpack")'" >/dev/null || { echo "Couldn't unpack Node." >&2; exit 1; }
+    else
+      tar -xzf "$HOME/.lunal/$FILE" -C "$NODE_DIR.unpack" || { echo "Couldn't unpack Node." >&2; exit 1; }
+    fi
+    mv "$NODE_DIR.unpack"/node-v* "$NODE_DIR" && rm -rf "$NODE_DIR.unpack" "$HOME/.lunal/$FILE"
+    export NPM_CONFIG_PREFIX="$NODE_DIR"
+  fi
+fi
+is_running() {
+  if [ "$PLATFORM" = windows ]; then tasklist //FI "IMAGENAME eq $NAME" //NH 2>/dev/null | grep -qi "$NAME"
+  elif command -v pgrep >/dev/null 2>&1; then pgrep -x "$NAME" >/dev/null 2>&1
+  else return 1; fi
+}
+if [ "$RESTART" != 1 ] && is_running; then echo running; exit 0; fi
+if [ "$PLATFORM" = windows ]; then taskkill //F //IM "$NAME" >/dev/null 2>&1 && sleep 1; else pkill -x "$NAME" 2>/dev/null && sleep 0.3; fi
+if [ "$PLATFORM" = windows ]; then
+  # Windows' SSH server ends what a session started when it closes. A process WMI starts outside the session,
+  # with none of its variables: a script it runs sets them, then deletes itself (it holds the token).
+  LAUNCH="$DIR/start.sh"
+  { export -p | grep -E ' (LUNAL_URL|LUNAL_TOKEN|IS_SANDBOX|PATH|NPM_CONFIG_PREFIX)='; echo 'rm -f "$0"'; printf 'exec %q > %q 2>&1 < /dev/null\\n' "$BIN" "${LOG}"; } > "$LAUNCH"
+  COMMAND="\\"$(cygpath -w "$(command -v bash)")\\" \\"$(cygpath -w "$LAUNCH")\\""
+  powershell -NoProfile -Command "\\$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '$COMMAND' }; exit \\$r.ReturnValue" >/dev/null ||
+    { rm -f "$LAUNCH"; nohup "$BIN" > ${LOG} 2>&1 < /dev/null & }
+elif command -v setsid >/dev/null 2>&1; then setsid nohup "$BIN" > ${LOG} 2>&1 < /dev/null &
+else nohup "$BIN" > ${LOG} 2>&1 < /dev/null &
+fi
 echo started
 `
 
@@ -121,10 +183,13 @@ const start = async (userId: string, sandboxId: string, restart: boolean) => {
         LUNAL_SHA_LINUX_ARM64: manifest.sha256['linux-arm64'] ?? '',
         LUNAL_SHA_LINUX_X64_MUSL: manifest.sha256['linux-x64-musl'] ?? '',
         LUNAL_SHA_LINUX_ARM64_MUSL: manifest.sha256['linux-arm64-musl'] ?? '',
+        LUNAL_SHA_DARWIN_ARM64: manifest.sha256['darwin-arm64'] ?? '',
+        LUNAL_SHA_DARWIN_X64: manifest.sha256['darwin-x64'] ?? '',
+        LUNAL_SHA_WINDOWS_X64: manifest.sha256['windows-x64'] ?? '',
       }),
     },
-    // Room for a download on a slow link.
-    timeoutMs: 120_000,
+    // Room for a download on a slow link (and Node's, on a Mac or Windows).
+    timeoutMs: 240_000,
   })
   if (result.exitCode === 127) {
     throw new HttpError(422, 'daemon_missing', (result.stderr || result.stdout).trim().split('\n').at(-1) || 'This sandbox has no Lunal daemon.')

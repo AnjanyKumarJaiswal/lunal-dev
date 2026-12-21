@@ -10,6 +10,9 @@ import { truncateOutput, withProviderErrors } from '../util.js'
  * Lifecycle calls return an operation to wait on. Its HTTP API directly. A
  * sandbox starts from the agent-browser template; the daemon is installed at
  * start.
+ *
+ * It also runs macOS (a leased Mac, one size, never paused) and Windows
+ * Server (pauses like Linux; commands run in Git Bash), on its Pro plan and up.
  */
 
 const ID = 'instabox'
@@ -20,7 +23,14 @@ const IDLE_PAUSE_S = 30 * 60
 /** Lunal's one lease per sandbox, renewed by each keepAwake. */
 const LEASE = 'lunal'
 const READY_TIMEOUT_MS = 5 * 60_000
+/** A Mac takes longer to come up than a microVM. */
+const MAC_READY_TIMEOUT_MS = 15 * 60_000
 const MAX_EXEC_S = 600
+
+/** The template each operating system starts from. */
+const OS_TEMPLATES = { macos: 'macos', windows: 'windows' } as const
+/** Windows comes in 4/8 (its default), 8/16 and 16/32: Lunal's sizes with the same machine. */
+const WINDOWS_SIZES: MachineSize[] = ['small', 'medium', 'large']
 
 /**
  * Instabox's sizes have 2 GB per CPU (2/4 up to 32/64): each of Lunal's
@@ -53,6 +63,8 @@ interface Machine {
   state: MachineStatus
   operationId?: string | null
   storage?: { synced?: boolean }
+  /** False for a Mac, which is never paused: no lease to keep it up. */
+  suspendable?: boolean
 }
 
 interface Operation {
@@ -167,11 +179,33 @@ const transition = async (credentials: Credentials, id: string, action: 'start' 
     await whenFree(() => lifecycle(credentials)<Operation>('POST', `${machinePath(id)}/${action}`, { body: body ?? {} })),
   )
 
-/** Brings a paused or stopped sandbox back up; one already up is left alone. */
+/** Brings a paused or stopped sandbox back up; one already up is left alone. Says what it found. */
 const ensureRunning = async (credentials: Credentials, id: string) => {
-  const { state } = await getMachine(credentials, id)
+  const machine = await getMachine(credentials, id)
+  const { state } = machine
   if (state === 'suspended' || state === 'suspending') await transition(credentials, id, 'resume')
-  else if (state === 'stopped' || state === 'stopping') await transition(credentials, id, 'start')
+  // A Mac's start may open a new lease of it, which needs the consent its create gave.
+  else if (state === 'stopped' || state === 'stopping') {
+    await transition(credentials, id, 'start', machine.suspendable === false ? { acceptMinimumLease: true } : undefined)
+  }
+  return machine
+}
+
+/** A single-quoted shell word. */
+const shellQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`
+
+/**
+ * Windows takes no variables at create: they go in the profile Git Bash's
+ * login shells read, which exec's are, so the daemon and agents get them.
+ */
+const writeWindowsEnv = async (credentials: Credentials, id: string, env: Record<string, string>) => {
+  const lines = Object.entries(env).map(([name, value]) => `export ${name}=${shellQuote(value)}\n`)
+  if (!lines.length) return
+  const result = await api(credentials)<{ exitCode: number; stderr?: string }>('POST', `${machinePath(id)}/exec`, {
+    body: { cmd: 'cat >> "$HOME/.bash_profile"', stdin: lines.join(''), timeoutSeconds: 60 },
+    timeoutMs: 90_000,
+  })
+  if (result.exitCode !== 0) throw new Error(`Couldn't set the sandbox's variables: ${(result.stderr ?? '').trim().slice(-300)}`)
 }
 
 export const instaboxProvider: SandboxProvider = {
@@ -188,6 +222,10 @@ export const instaboxProvider: SandboxProvider = {
     capabilities: { portsAtCreate: false, pauseWhenIdle: true, snapshots: true },
     sizes: sizeOptions((id) => SIZES[id]),
     beta: true,
+    platforms: [
+      { os: 'macos', fixedLabel: 'Mac, 24 GB', pauseWhenIdle: false, note: 'Pro plan · $0.50/hour, 24-hour minimum' },
+      { os: 'windows', sizes: WINDOWS_SIZES, note: 'Pro plan · license $0.04/CPU-hour' },
+    ],
   },
 
   verify: (credentials) =>
@@ -213,7 +251,9 @@ export const instaboxProvider: SandboxProvider = {
 
   create: (credentials, input) =>
     call(async () => {
-      const spec = SIZES[input.size ?? 'small']
+      const { os } = input
+      // A Mac has one size; Windows only some, each the same machine as Linux's.
+      const spec = os === 'macos' ? SIZES.small : SIZES[input.size ?? 'small']
       const lifetimeS = Math.ceil(input.timeoutMs / 1000)
       const operation = await lifecycle(credentials)<Operation>('POST', '/machines', {
         body: {
@@ -222,20 +262,23 @@ export const instaboxProvider: SandboxProvider = {
           ...(input.snapshot
             ? { snapshotId: input.snapshot }
             : {
-                templateId: input.template || TEMPLATE,
+                templateId: os ? OS_TEMPLATES[os] : input.template || TEMPLATE,
                 // The default size goes unnamed: the free plan refuses any size named, even this one.
                 ...(spec !== SIZES.small && { vcpus: spec.cpus, memMiB: spec.memoryGB * 1024 }),
               }),
-          env: input.env,
+          // A Mac is leased whole for at least a day: Instabox asks to agree to that.
+          ...(os === 'macos' && { acceptMinimumLease: true }),
+          ...(os !== 'windows' && { env: input.env }),
           metadata: input.labels,
-          // One with a fixed lifetime is deleted at its end; one that pauses lives until Lunal deletes it.
-          ...(!input.pauseWhenIdle && lifetimeS <= 86_400 && { deleteAfterSeconds: Math.max(60, lifetimeS) }),
+          // One with a fixed lifetime is deleted at its end; one that pauses, or a Mac, lives until Lunal deletes it.
+          ...(!input.pauseWhenIdle && !os && lifetimeS <= 86_400 && { deleteAfterSeconds: Math.max(60, lifetimeS) }),
         },
         timeoutMs: 60_000,
       })
-      const done = await settle(credentials, operation)
+      const done = await settle(credentials, operation, os === 'macos' ? MAC_READY_TIMEOUT_MS : READY_TIMEOUT_MS)
       const externalId = done.machineId ?? operation.machineId
       if (!externalId) throw new Error('Instabox made no sandbox.')
+      if (os === 'windows' && input.env) await writeWindowsEnv(credentials, externalId, input.env)
       return { externalId, state: 'RUNNING' as const }
     }),
 
@@ -271,7 +314,9 @@ export const instaboxProvider: SandboxProvider = {
   // Instabox pauses a full idle period after the lease ends, so the lease is that much shorter than the time asked for.
   keepAwake: (credentials, externalId, timeoutMs) =>
     call(async () => {
-      await ensureRunning(credentials, externalId)
+      const machine = await ensureRunning(credentials, externalId)
+      // A Mac is never paused, so there's nothing to hold off.
+      if (machine.suspendable === false) return
       const ttlSeconds = Math.min(3600, Math.max(30, Math.ceil(timeoutMs / 1000) - IDLE_PAUSE_S))
       await api(credentials)('PUT', `${machinePath(externalId)}/activity-leases/${LEASE}`, { body: { ttlSeconds } })
     }),

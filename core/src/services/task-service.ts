@@ -6,7 +6,7 @@ import { badRequest, conflict, HttpError, notFoundError } from '../lib/http-erro
 import { prisma } from '../lib/prisma.js'
 import { timeEnd, timeMark, timeStart } from '../lib/timing.js'
 import { requireLicense } from './billing-service.js'
-import type { MachineSize } from '../sandbox/types.js'
+import type { MachineSize, SandboxOs } from '../sandbox/types.js'
 import { chatHistory, closeAwaiting, dropHeldSteers, replyToAgent, resumeAgentRun, startAgentRun, steerChat, stopAgentRun, titleFromAgent } from './agent-run-service.js'
 import { agentSetup, getCredential } from './credential-service.js'
 import { callDaemon, daemonStatus } from './daemon-gateway.js'
@@ -131,6 +131,7 @@ export const toTaskDto = (task: TaskWithSandbox & { chats: TaskChat[]; messages:
   effort: task.effort,
   environmentId: task.environmentId,
   size: task.size,
+  os: (task.os ?? 'linux') as SandboxOs,
   sandbox: task.sandbox ? toSandboxDto(task.sandbox) : null,
   chats: task.chats.map(toChatDto),
   messages: task.messages.map(toMessageDto),
@@ -234,6 +235,7 @@ export interface CreateTaskRequest {
   repo?: string
   branch?: string
   size?: MachineSize
+  os?: SandboxOs
   effort?: string
   prompt: string
   sandboxCredentialId?: string
@@ -263,9 +265,9 @@ export const createTask = async (userId: string, input: CreateTaskRequest, user?
   // A branch given with an environment applies to its first repo.
   if (environment && input.branch && repos[0]) repos[0] = { ...repos[0], baseBranch: input.branch }
   if (!repos.length) throw badRequest('no_environment', 'Pick an environment.')
-  // Now, not when its sandbox starts: an account that can't run Lunal's sandboxes (Daytona's
-  // lower tiers) would only fail later, in the background, after a VM was made.
-  await checkSandboxKey(userId, sandboxCredentialId)
+  // Now, not when its sandbox starts: an OS the provider doesn't run, or an account that can't run Lunal's
+  // sandboxes (Daytona's lower tiers), would only fail later, in the background, after a VM was made.
+  await checkSandboxKey(userId, sandboxCredentialId, input.os)
 
   // The task, its first chat, the prompt and the "Starting" reply, written at once and already running.
   const taskId = input.id ?? newId()
@@ -285,6 +287,7 @@ export const createTask = async (userId: string, input: CreateTaskRequest, user?
         repos: repos as unknown as Prisma.InputJsonValue,
         environmentId: environment?.id ?? null,
         size: input.size ?? null,
+        os: input.os && input.os !== 'linux' ? input.os : null,
         sandboxCredentialId,
         agentCredentialId,
         model: input.model || null,
@@ -565,6 +568,7 @@ const ensureSandbox = async (userId: string, task: Task & { sandbox?: Sandbox | 
     timeoutMs: TASK_SANDBOX_TIMEOUT_MS,
     pauseWhenIdle: true,
     size: (task.size as MachineSize | null) ?? undefined,
+    os: (task.os as SandboxOs | null) ?? undefined,
     env: environment ? environmentVars(environment) : undefined,
     // Where a provider opens ports only when a sandbox is made: for terminals straight from the daemon.
     ports: [DAEMON_TERMINAL_PORT],

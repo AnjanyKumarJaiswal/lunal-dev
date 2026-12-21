@@ -164,6 +164,8 @@ model Sandbox {
   status        SandboxStatus      @default(STARTING)
   /// Template / snapshot / image / runtime the sandbox was started from.
   template      String?
+  /// Its operating system (macos, windows). Null = Linux.
+  os            String?
   /// Pauses after the owner's idle timeout and resumes on use, instead of being
   /// killed when its lifetime ends. Our calls keep it awake while they run.
   pauseWhenIdle Boolean            @default(false)
@@ -253,6 +255,8 @@ model Task {
   environment         Environment? @relation(fields: [environmentId], references: [id], onDelete: SetNull)
   /// Machine size new sandboxes start with (xsmall … xlarge, see MACHINE_SIZES). Null = the provider's default.
   size                String?
+  /// Operating system its sandboxes run (macos, windows: see SANDBOX_OSES). Null = Linux.
+  os                  String?
   /// Current sandbox. Null before the first run or after it's discarded.
   sandboxId           String?
   sandbox             Sandbox?     @relation(fields: [sandboxId], references: [id], onDelete: SetNull)

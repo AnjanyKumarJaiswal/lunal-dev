@@ -9,7 +9,7 @@ import { discardFiles, getGitState, gitOperation, readGitVersion, runGit, stageF
 import { openPreview } from '../services/preview-service.js'
 import { listTaskTerminals } from '../services/terminal-service.js'
 import { BRANCH_PATTERN, REPO_PATTERN } from '../services/github-service.js'
-import { MACHINE_SIZES } from '../sandbox/types.js'
+import { MACHINE_SIZES, SANDBOX_OSES } from '../sandbox/types.js'
 import { watchChat } from '../services/agent-run-service.js'
 import {
   getAttachment,
@@ -76,6 +76,7 @@ tasksRouter.post('/', async (req, res) => {
       repo: z.string().regex(REPO_PATTERN, 'Use the owner/name form.').optional(),
       branch: z.string().regex(BRANCH_PATTERN, 'Invalid branch name.').optional(),
       size: z.enum(MACHINE_SIZES).optional(),
+      os: z.enum(SANDBOX_OSES).optional(),
       prompt,
       sandboxCredentialId: z.string().min(1).max(64).optional(),
       agentCredentialId: z.string().min(1).max(64).optional(),

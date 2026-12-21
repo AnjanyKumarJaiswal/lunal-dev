@@ -10,6 +10,7 @@ import {
   type Credentials,
   type ExecInput,
   type MachineSize,
+  type SandboxOs,
   type SandboxProvider,
   type SandboxState,
 } from '../sandbox/types.js'
@@ -28,6 +29,9 @@ const DEFAULT_TIMEOUT_MS = 30 * 60_000
 
 const isTerminal = (status: SandboxState) => status === 'TERMINATED' || status === 'ERROR'
 
+/** An operating system's name, for messages. */
+export const osName = (os: SandboxOs) => ({ linux: 'Linux', macos: 'macOS', windows: 'Windows' })[os]
+
 export const toSandboxDto = (sandbox: Sandbox) => ({
   id: sandbox.id,
   provider: sandbox.provider,
@@ -35,6 +39,8 @@ export const toSandboxDto = (sandbox: Sandbox) => ({
   externalId: sandbox.externalId,
   status: sandbox.status,
   template: sandbox.template,
+  /** Its operating system: linux, macos or windows. */
+  os: (sandbox.os ?? 'linux') as SandboxOs,
   pauseWhenIdle: sandbox.pauseWhenIdle,
   lastActiveAt: sandbox.lastActiveAt,
   lastError: sandbox.lastError,
@@ -111,6 +117,8 @@ export interface CreateSandboxRequest {
   snapshot?: string
   /** Ignored where the provider has no sizes. */
   size?: MachineSize
+  /** Another operating system than Linux, where the provider offers it. */
+  os?: SandboxOs
   env?: Record<string, string>
   /** Lifetime. Also the fallback when `pauseWhenIdle` is asked of a provider that can't pause. */
   timeoutMs?: number
@@ -173,10 +181,14 @@ const preflight = async (provider: SandboxProvider, credential: Parameters<typeo
   await providerCall({ provider, credentialId: credential.id }, () => provider.preflight!(revealCredentials(credential)))
 }
 
-/** For a new task: the sandbox key's account can run Lunal's sandboxes. */
-export const checkSandboxKey = async (userId: string, credentialId: string) => {
+/** For a new task: the sandbox key's account can run Lunal's sandboxes, and its provider runs this OS. */
+export const checkSandboxKey = async (userId: string, credentialId: string, os?: SandboxOs) => {
   const credential = await getCredential(userId, credentialId, 'SANDBOX')
-  await preflight(requireProvider(credential.provider), credential)
+  const provider = requireProvider(credential.provider)
+  if (os && os !== 'linux' && !provider.info.platforms?.some((platform) => platform.os === os)) {
+    throw badRequest('os_unavailable', `${provider.info.name} doesn’t run ${osName(os)} sandboxes.`)
+  }
+  await preflight(provider, credential)
 }
 
 export const createSandbox = async (userId: string, input: CreateSandboxRequest) => {
@@ -194,18 +206,27 @@ export const createSandbox = async (userId: string, input: CreateSandboxRequest)
     throw conflict('sandbox_limit', `You can run up to ${env.MAX_ACTIVE_SANDBOXES_PER_USER} sandboxes at once.`)
   }
 
+  const os = input.os && input.os !== 'linux' ? input.os : undefined
+  const platform = os ? provider.info.platforms?.find((candidate) => candidate.os === os) : undefined
+  if (os && !platform) throw badRequest('os_unavailable', `${provider.info.name} doesn’t run ${osName(os)} sandboxes.`)
+  if (os && input.snapshot) throw badRequest('os_unavailable', `A ${osName(os)} sandbox can’t start from a snapshot.`)
+
   const template = input.snapshot ? `snapshot:${input.snapshot}` : input.template?.trim() || provider.info.defaultTemplate || null
-  // With this account's limits: those the provider tells us, and sizes it turned down before.
-  const option = input.size
-    ? (await credentialSizes(userId, credential.id)).sizes.find((candidate) => candidate.id === input.size)
-    : undefined
+  // With this account's limits: those the provider tells us, and sizes it turned down before. One OS's fixed machine has no size.
+  const option =
+    input.size && (!platform || platform.sizes)
+      ? (await credentialSizes(userId, credential.id)).sizes.find((candidate) => candidate.id === input.size)
+      : undefined
+  if (option && platform?.sizes && !platform.sizes.includes(option.id)) {
+    throw badRequest('size_unavailable', `${osName(platform.os)} on ${provider.info.name} doesn’t come in this size. Pick another.`)
+  }
   if (option?.unavailable) {
     const cap = credential.sizeCap as { reason?: string } | null
     const why = option.unavailable === OVER_ACCOUNT_LIMIT && cap?.reason ? `${provider.info.name}: ${cap.reason}` : option.unavailable
     throw badRequest('size_unavailable', `${why}. Pick a smaller size.`)
   }
   const size = option?.id
-  const pauseWhenIdle = !!input.pauseWhenIdle && provider.info.capabilities.pauseWhenIdle
+  const pauseWhenIdle = !!input.pauseWhenIdle && provider.info.capabilities.pauseWhenIdle && platform?.pauseWhenIdle !== false
   // Pausing ones: the idle time. Ones Lunal pauses or saves when idle, and keeps up while used: the idle time and room for that.
   // The rest have a fixed lifetime: a task's gets the provider's longest (Lunal saves the work before it ends).
   const fixedLifetime = !pauseWhenIdle && !(input.pauseWhenIdle && provider.keepAwake)
@@ -222,7 +243,7 @@ export const createSandbox = async (userId: string, input: CreateSandboxRequest)
   // Record first, so the provider-side sandbox can be tagged with our id and
   // a crash mid-create leaves a traceable row rather than an invisible VM.
   const sandbox = await prisma.sandbox.create({
-    data: { userId, credentialId: credential.id, provider: provider.info.id, template, pauseWhenIdle, expiresAt },
+    data: { userId, credentialId: credential.id, provider: provider.info.id, template, os: os ?? null, pauseWhenIdle, expiresAt },
   })
 
   try {
@@ -233,6 +254,7 @@ export const createSandbox = async (userId: string, input: CreateSandboxRequest)
           template: input.snapshot ? undefined : (template ?? undefined),
           snapshot: input.snapshot,
           size,
+          os,
           env: input.env,
           timeoutMs,
           pauseWhenIdle,
