@@ -115,7 +115,7 @@ export default function NestedMenu({
               onClose={() => openSub(null)}
               header={
                 row.searchable && (
-                  <div className="flex h-[39px] items-center gap-2 border-b border-border px-2.5 pt-[5px]">
+                  <div className="flex h-11 items-center gap-2 border-b border-border px-2.5">
                     <IconSearch className="size-3.5 shrink-0 text-fg-subtle" />
                     <input
                       data-autofocus
