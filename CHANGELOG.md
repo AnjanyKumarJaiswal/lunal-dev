@@ -6,6 +6,11 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.23 - 2026-12-21
+
+- Run a task on macOS or Windows: with Instabox as the sandbox, pick it in the new task's OS menu. Both need Instabox's Pro plan, and are locked on the free one.
+- Hover a system in the OS menu to see the plan it needs and its price before you start, like a Mac's 24-hour minimum.
+
 ## web 0.1.0-beta.22 - 2026-12-21
 
 - New sandbox provider: Instabox. Its sandboxes pause with their memory when idle and wake on the next command. Sizes your plan doesn't include are locked, and on the free plan 4 CPU / 8 GB is picked for you.
