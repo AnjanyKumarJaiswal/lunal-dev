@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { clampSidebar, SIDEBAR_DEFAULT, SIDEBAR_MIN, SIDEBAR_WIDTH_KEY } from '@/lib/sidebarWidth'
 
 /**
@@ -12,15 +13,33 @@ export default function SidebarResizer({
 }: {
   width: number
   onResize: (width: number) => void
-  /** True while dragging: the sidebar shouldn't animate its width then. */
+  /** True while its width changes here: the sidebar shouldn't animate it then. */
   onDragChange?: (dragging: boolean) => void
 }) {
+  const settling = useRef(0)
+  const start = () => {
+    cancelAnimationFrame(settling.current)
+    onDragChange?.(true)
+  }
+  // Two frames on, once the new width is painted: any sooner and the last step would animate.
+  const settle = () => {
+    settling.current = requestAnimationFrame(() => {
+      settling.current = requestAnimationFrame(() => onDragChange?.(false))
+    })
+  }
   const save = (value: number) => {
     try {
       localStorage.setItem(SIDEBAR_WIDTH_KEY, String(value))
     } catch {
       // Storage blocked: the width just doesn't persist.
     }
+  }
+  /** Straight to a width, for the keys and the double-click. */
+  const jump = (value: number) => {
+    start()
+    onResize(value)
+    save(value)
+    settle()
   }
   return (
     <div
@@ -44,7 +63,7 @@ export default function SidebarResizer({
         const sized = handle.closest<HTMLElement>('[data-sidebar-width]')
         let latest = width
         let frame = 0
-        onDragChange?.(true)
+        start()
         const move = (e: PointerEvent) => {
           latest = clampSidebar(right - e.clientX)
           if (!sized) return onResize(latest)
@@ -64,7 +83,7 @@ export default function SidebarResizer({
           document.body.style.removeProperty('cursor')
           document.body.style.removeProperty('user-select')
           onResize(latest)
-          onDragChange?.(false)
+          settle()
           save(latest)
         }
         document.body.style.cursor = 'col-resize'
@@ -73,16 +92,11 @@ export default function SidebarResizer({
         handle.addEventListener('pointerup', up)
         handle.addEventListener('pointercancel', up)
       }}
-      onDoubleClick={() => {
-        onResize(SIDEBAR_DEFAULT)
-        save(SIDEBAR_DEFAULT)
-      }}
+      onDoubleClick={() => jump(SIDEBAR_DEFAULT)}
       onKeyDown={(event) => {
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
         event.preventDefault()
-        const next = clampSidebar(width + (event.key === 'ArrowLeft' ? 24 : -24))
-        onResize(next)
-        save(next)
+        jump(clampSidebar(width + (event.key === 'ArrowLeft' ? 24 : -24)))
       }}
     >
       {/* A line that shows on hover, while dragging and on keyboard focus. */}

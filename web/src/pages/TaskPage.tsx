@@ -721,7 +721,8 @@ function TaskView({ task }: { task: Task }) {
       <aside
         className={cx(
           'fixed inset-y-0 right-0 z-40 w-full border-border bg-background duration-300 ease-soft motion-reduce:transition-none sm:w-(--sidebar-width) sm:max-w-full sm:shadow-popover lg:relative lg:inset-auto lg:z-auto lg:shrink-0 lg:translate-x-0 lg:shadow-none',
-          !resizing && 'transition-[translate,width,visibility]',
+          // Only opening and closing slide. `transition-none`, not just no transition class: the duration alone animates everything.
+          resizing ? 'transition-none' : 'transition-[translate,width,visibility]',
           sidebar.open ? 'border-l lg:w-(--sidebar-width)' : 'invisible translate-x-full lg:w-0',
         )}
         style={{ '--sidebar-width': `${sidebarWidth}px` } as React.CSSProperties}
