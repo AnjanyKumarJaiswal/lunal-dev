@@ -78,13 +78,14 @@ export default function UsageButton({
           role="tooltip"
           className="rounded-[14px] bg-tray p-1 shadow-popover"
         >
-          <div className="flex flex-col gap-1 rounded-[11px] bg-surface/50 p-1 shadow-card">
+          {/* Many keys scroll here, so the card never grows past the screen's edge; Manage agents stays put under them. */}
+          <div className="flex max-h-[min(24rem,40dvh)] flex-col gap-1 overflow-y-auto overscroll-contain rounded-[11px] bg-surface/50 p-1 shadow-card">
             {connected.map((h) => {
               const limits = h.limits;
               return (
                 <div
                   key={h.id}
-                  className="flex flex-col gap-2 rounded-[8px] px-2.5 py-2"
+                  className="flex shrink-0 flex-col gap-2 rounded-[8px] px-2.5 py-2"
                 >
                   <div className="flex items-center gap-2">
                     <AgentLogo
