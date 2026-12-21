@@ -31,6 +31,9 @@ import { useTabState } from '@/hooks/useTabState'
 import { newTaskDraft, saveNewTaskDraft } from '@/lib/newTaskDraft'
 import { apiErrorCode, apiErrorMessage } from '@/lib/apiError'
 import PlanDialog from '@/components/billing/PlanDialog'
+import Dialog from '@/components/ui/Dialog'
+import Button from '@/components/ui/Button'
+import { buttonClass } from '@/components/ui/classes'
 import { useBilling } from '@/hooks/useBilling'
 import { toast } from '@/lib/toast'
 import AccessChip from '@/components/tasks/AccessChip'
@@ -47,7 +50,7 @@ import { useGetMe } from '@/hooks/useMe'
 export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }) {
   const navigate = useNavigate()
   // Back from a task that couldn't be started: its prompt, to try again.
-  const returned = useLocation().state as { prompt?: string; planNeeded?: boolean } | null
+  const returned = useLocation().state as { prompt?: string; planNeeded?: boolean; sandboxBlocked?: string } | null
   const github = useGithubStatus()
   const githubReady = github.data?.configured === true && github.data.connected && !github.data.needsReconnect
   const environments = useEnvironments()
@@ -67,6 +70,8 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
   const billing = useBilling(checkedOut)
   const needsPlan = billing.data?.enabled === true && !billing.data.licensed
   const [planOpen, setPlanOpen] = useState(() => !!returned?.planNeeded)
+  /** Why the sandbox key's account can't run Lunal's sandboxes (Daytona's lower tiers), when a start was stopped for it. */
+  const [sandboxBlocked, setSandboxBlocked] = useState(() => returned?.sandboxBlocked ?? null)
   useEffect(() => {
     if (!checkedOut) return
     setParams({}, { replace: true })
@@ -182,10 +187,14 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
       await saving
     } catch (error) {
       // Back to a new task with the prompt as it was, if the task's page is still the one open. (Attached files aren't kept.)
-      if (window.location.pathname === `/tasks/${id}`) {
-        navigate('/tasks/new', { replace: true, state: { prompt: text, planNeeded: apiErrorCode(error) === 'license_required' } })
+      const code = apiErrorCode(error)
+      const stillOpen = window.location.pathname === `/tasks/${id}`
+      // An account that can't run Lunal's sandboxes gets a dialog there, not a toast.
+      const blocked = code === 'provider_network_limited' && stillOpen ? apiErrorMessage(error) : undefined
+      if (stillOpen) {
+        navigate('/tasks/new', { replace: true, state: { prompt: text, planNeeded: code === 'license_required', sandboxBlocked: blocked } })
       }
-      if (apiErrorCode(error) !== 'license_required') toast.error("Couldn't start the task", { description: apiErrorMessage(error) })
+      if (code !== 'license_required' && !blocked) toast.error("Couldn't start the task", { description: apiErrorMessage(error) })
     }
   }
 
@@ -234,6 +243,7 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
       )}
       <ConnectProviderDialog provider={connectingProvider} kind="SANDBOX" onClose={() => setConnectingProvider(null)} />
       <PlanDialog open={planOpen} onClose={() => setPlanOpen(false)} />
+      <SandboxBlockedDialog reason={sandboxBlocked} provider={provider} onClose={() => setSandboxBlocked(null)} />
       <div className="relative z-10 w-full max-w-2xl" inert={backdrop} aria-hidden={backdrop || undefined}>
         <h1 className="sr-only">New task</h1>
         {/* No loader: the box shows at once and its menus fill in as the data arrives. It's always
@@ -417,6 +427,31 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
   )
 }
 
+
+/** A start stopped before any sandbox was made, because this key's account can't run Lunal's: why, and the way to the provider. */
+function SandboxBlockedDialog({ reason, provider, onClose }: { reason: string | null; provider?: ProviderInfo; onClose: () => void }) {
+  return (
+    <Dialog
+      open={!!reason}
+      onClose={onClose}
+      width="sm"
+      title={`${provider?.name ?? 'Your sandbox provider'} can’t run this task`}
+      description={reason}
+      footer={
+        <>
+          <Button variant="ghost" size="sm" onClick={onClose}>
+            Close
+          </Button>
+          {provider && (
+            <a href={provider.website} target="_blank" rel="noreferrer" onClick={onClose} className={buttonClass({ variant: 'primary', size: 'sm' })}>
+              Open {provider.name}
+            </a>
+          )}
+        </>
+      }
+    />
+  )
+}
 
 /** Every machine size, as the providers that can pick one offer them (4 GB per CPU). */
 const ALL_SIZES = [

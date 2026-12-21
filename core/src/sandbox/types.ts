@@ -44,6 +44,12 @@ export interface Connector {
   hint?(credentials: Credentials): string
   /** The biggest sandbox this account may start, where the provider says (null: no limit given). */
   sizeLimits?(credentials: Credentials): Promise<SizeLimits>
+  /**
+   * Before a sandbox is made: throws a ProviderError when this account can't
+   * run Lunal's at all (Daytona's lower tiers cut the internet the daemon needs).
+   * Says nothing when it can't tell: only a known problem stops a start.
+   */
+  preflight?(credentials: Credentials): Promise<void>
 }
 
 export interface SizeLimits {
@@ -271,6 +277,8 @@ export type ProviderErrorKind =
   | 'unavailable'
   /** This machine couldn't look up the provider's address (DNS). */
   | 'dns'
+  /** The account's sandboxes can't reach the internet, which Lunal's daemon needs to connect. */
+  | 'network_limited'
   | 'unknown'
 
 /** Normalized error every adapter throws, whatever its SDK throws. */
