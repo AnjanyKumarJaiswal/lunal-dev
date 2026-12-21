@@ -102,7 +102,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
       <div
         // Marked once scrolled, so the fade under the sticky headings shows only when there's something above.
         onScroll={(event) => (event.currentTarget.dataset.scrolled = String(event.currentTarget.scrollTop > 0))}
-        className="group/list mt-5 min-h-0 flex-1 overflow-y-auto px-2 pb-4 [mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)]"
+        className="group/list mt-2 min-h-0 flex-1 overflow-y-auto px-2 pb-4 [mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)]"
         onClick={onNavigate}
       >
         {!tasks.data && tasks.errorUpdateCount > 0 ? (
