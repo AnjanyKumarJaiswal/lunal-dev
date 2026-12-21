@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
+import crossSpawn from 'cross-spawn'
 
 /*
  * `lunal-cli login <agent>`: signs a coding agent in with your own plan and
@@ -163,63 +164,47 @@ const kimiCode = () => {
   return version.status === 0 && /^([2-9]|[1-9]\d)/.test(version.stdout.trim()) ? ['kimi'] : ['npx', '--yes', '@moonshot-ai/kimi-code']
 }
 
-/** Escapes a single argument for `cmd.exe` when spawning through a Windows shell. */
-const escapeCmdArg = (arg: string): string => {
-  const doubleQuoted = `"${arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/g, '$1$1')}"`
-  return doubleQuoted.replace(/([()%!^<>&|])/g, '^$1')
+const isStopped = (child: ChildProcess) => child.exitCode !== null || child.signalCode !== null
+
+const killTree = (child: ChildProcess, signal: NodeJS.Signals) => {
+  if (process.platform === 'win32' && child.pid !== undefined) {
+    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+    return
+  }
+  child.kill(signal)
 }
 
-const spawnCommand = (
-  fullArgs: string[],
-  env: Record<string, string>,
-  stdio: ['inherit' | 'pipe', 'inherit' | 'pipe', 'inherit' | 'pipe'],
-  cwd?: string,
-): ChildProcess => {
-  const [command, ...rest] = fullArgs
-  if (process.platform === 'win32') {
-    const commandLine = fullArgs.map(escapeCmdArg).join(' ')
-    return spawn(commandLine, [], {
-      stdio,
-      env: { ...process.env, ...env },
-      cwd,
-      shell: true,
-      windowsVerbatimArguments: true,
-    })
-  }
-  return spawn(command!, rest, {
-    stdio,
-    env: { ...process.env, ...env },
-    cwd,
-  })
-}
-
-const waitForExit = (child: ChildProcess): Promise<number | null> => {
-  if (child.exitCode !== null || child.killed) {
-    return new Promise((resolve) => {
-      if (child.exitCode !== null) return resolve(child.exitCode)
-      child.once('close', (code) => resolve(code))
-      child.once('exit', (code) => resolve(code))
-    })
-  }
+const waitForExit = (child: ChildProcess): Promise<void> => {
+  if (isStopped(child)) return Promise.resolve()
   return new Promise((resolve) => {
-    child.once('close', (code) => resolve(code))
+    let settled = false
+    const done = () => {
+      if (settled) return
+      settled = true
+      child.off('close', done)
+      child.off('exit', done)
+      resolve()
+    }
+    child.once('close', done)
+    child.once('exit', done)
+    if (isStopped(child)) done()
   })
 }
 
-const stopChild = async (child: ChildProcess | null, timeoutMs = 2000): Promise<void> => {
-  if (!child || child.exitCode !== null) return
-  child.kill('SIGTERM')
+const stopChild = async (child: ChildProcess | null): Promise<void> => {
+  if (!child || isStopped(child)) return
+  killTree(child, 'SIGTERM')
   let killTimer: ReturnType<typeof setTimeout> | undefined
   const exited = waitForExit(child).finally(() => {
     if (killTimer) clearTimeout(killTimer)
   })
   const timedOut = new Promise<void>((resolve) => {
     killTimer = setTimeout(() => {
-      if (child.exitCode === null) {
-        child.kill('SIGKILL')
+      if (!isStopped(child)) {
+        killTree(child, 'SIGKILL')
       }
       resolve()
-    }, timeoutMs)
+    }, 2000)
     killTimer.unref?.()
   })
   await Promise.race([exited, timedOut])
@@ -235,7 +220,11 @@ let running: ChildProcess | null = null
  */
 const run = ([command, ...pre]: string[], args: string[], env: Record<string, string>, options: { cwd?: string; until?: () => Promise<boolean> } = {}) =>
   new Promise<void>((resolve, reject) => {
-    const child = spawnCommand([command!, ...pre, ...args], env, ['inherit', 'inherit', 'inherit'], options.cwd)
+    const child = crossSpawn(command!, [...pre, ...args], {
+      stdio: 'inherit',
+      env: { ...process.env, ...env },
+      cwd: options.cwd,
+    })
     running = child
     let settled = false
     let stopping = false
@@ -373,9 +362,12 @@ const withTempDir = async <T>(use: (dir: string) => Promise<T>) => {
     if (handlingSignal) return
     handlingSignal = true
     void (async () => {
-      await stopChild(running)
-      await cleanUp()
-      process.exit(130)
+      try {
+        await stopChild(running)
+        await cleanUp()
+      } finally {
+        process.exit(130)
+      }
     })()
   }
   process.once('SIGINT', onExit)
@@ -441,7 +433,7 @@ const main = async () => {
   say(paint('2', 'Keep it private: it signs in to your plan.'))
 }
 
-
+/** Colored text when the terminal shows color (not with NO_COLOR). */
 const paint = (code: string, text: string) => (process.stdout.isTTY && !process.env.NO_COLOR ? `\x1b[${code}m${text}\x1b[0m` : text)
 
 main().catch((error: unknown) => {
