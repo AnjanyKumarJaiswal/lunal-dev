@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
+import { DESKTOP_DISPLAY as DISPLAY, xdotoolArgs, type DesktopAction } from '@lunal/shared'
+import { errorReason } from '../lib/error-reason.js'
 import { desktopPassword } from '../lib/crypto.js'
 import { conflict, HttpError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
@@ -7,6 +9,7 @@ import { taskSandbox } from './task-service.js'
 import { DESKTOP_PORT, DESKTOP_USER, desktopLinkPrefix } from './desktop-access.js'
 import { DESKTOP_DIR as DIR, installCommand } from './desktop-install.js'
 import { previewOrigin } from './preview-gateway.js'
+import { notifyDaemon, onDaemonEvent } from './daemon-gateway.js'
 import { callSandbox } from './daemon-service.js'
 
 export { DESKTOP_PORT }
@@ -31,7 +34,6 @@ export { DESKTOP_PORT }
  * seconds to start); other images install it on first use, about a minute.
  */
 
-const DISPLAY = ':99'
 /** The starting size; the viewer resizes the screen to fit its panel. */
 const WIDTH = 1280
 const HEIGHT = 800
@@ -214,7 +216,6 @@ const viewerParams = (prefix: string) =>
     idle_disconnect: '480',
   })
 
-/** Starts the task's desktop if needed and returns the link to its viewer. */
 /** Lunal's wallpaper and logo for the desktop, read once. */
 let brandFiles: Promise<{ name: string; base64: string }[]> | null = null
 const BRAND_FILES = ['wallpaper.jpg', 'logo.png']
@@ -240,13 +241,46 @@ const copyBrandFiles = async (userId: string, sandboxId: string) => {
   }
 }
 
+/** Desktops being started, by sandbox: the user and an agent asking at once share one start. */
+const starting = new Map<string, Promise<void>>()
+
+/** Installs what's missing and gets the sandbox's desktop running. Quick when it already is. */
+const bringUp = (userId: string, sandboxId: string) => {
+  const inflight = starting.get(sandboxId)
+  if (inflight) return inflight
+  const job = (async () => {
+    await copyBrandFiles(userId, sandboxId)
+    const started = await exec(userId, sandboxId, startCommand(), START_TIMEOUT_MS, { [PASSWORD_VAR]: desktopPassword(sandboxId) })
+    if (started.exitCode !== 0 || !started.stdout.includes('READY')) {
+      throw new HttpError(502, 'desktop_failed', (started.stderr || started.stdout).trim().slice(-600) || "Couldn't start the desktop.")
+    }
+  })().finally(() => starting.delete(sandboxId))
+  starting.set(sandboxId, job)
+  return job
+}
+
+/** Starts a sandbox's desktop when an agent in it asks (its desktop tools, in the daemon). */
+export const serveAgentDesktops = () =>
+  onDaemonEvent('desktop.start', (sandboxId, data) => {
+    const id = (data as { id?: unknown } | null)?.id
+    if (typeof id !== 'string' || !id || id.length > 64) return
+    void (async () => {
+      const sandbox = await prisma.sandbox.findUniqueOrThrow({ where: { id: sandboxId }, select: { userId: true } })
+      await bringUp(sandbox.userId, sandboxId)
+    })().then(
+      () => notifyDaemon(sandboxId, 'desktop.started', { id }),
+      (error: unknown) => {
+        const reason = error instanceof HttpError ? error.message : "Couldn't start the desktop."
+        if (!(error instanceof HttpError)) console.warn('[desktop] agent start failed', sandboxId, errorReason(error))
+        notifyDaemon(sandboxId, 'desktop.started', { id, error: reason })
+      },
+    )
+  })
+
+/** Starts the task's desktop if needed and returns the link to its viewer. */
 export const startDesktop = async (userId: string, taskId: string): Promise<DesktopSession> => {
   const sandbox = await liveSandbox(userId, taskId)
-  await copyBrandFiles(userId, sandbox.id)
-  const started = await exec(userId, sandbox.id, startCommand(), START_TIMEOUT_MS, { [PASSWORD_VAR]: desktopPassword(sandbox.id) })
-  if (started.exitCode !== 0 || !started.stdout.includes('READY')) {
-    throw new HttpError(502, 'desktop_failed', (started.stderr || started.stdout).trim().slice(-600) || "Couldn't start the desktop.")
-  }
+  await bringUp(userId, sandbox.id)
   const prefix = desktopLinkPrefix(userId, sandbox.id)
   return { url: `${previewOrigin(sandbox.id, DESKTOP_PORT)}${prefix}/vnc.html?${viewerParams(prefix)}` }
 }
@@ -304,44 +338,9 @@ export const desktopScreenshot = async (userId: string, taskId: string) => {
   return { mime: 'image/jpeg', base64, width, height }
 }
 
-export type DesktopAction =
-  | { type: 'click'; x: number; y: number; button?: 'left' | 'middle' | 'right'; double?: boolean }
-  | { type: 'move'; x: number; y: number }
-  | { type: 'drag'; x: number; y: number; toX: number; toY: number }
-  | { type: 'scroll'; x: number; y: number; dy: number }
-  | { type: 'type'; text: string }
-  | { type: 'key'; keys: string }
-
-const BUTTONS = { left: 1, middle: 2, right: 3 } as const
-
-/** xdotool for one action. It keeps the pointer on screen, whatever its size. */
-const actionCommand = (action: DesktopAction) => {
-  const xy = (x: number, y: number) => `${Math.round(Math.max(0, x))} ${Math.round(Math.max(0, y))}`
-  switch (action.type) {
-    case 'click':
-      return `xdotool mousemove ${xy(action.x, action.y)} click ${action.double ? '--repeat 2 ' : ''}${BUTTONS[action.button ?? 'left']}`
-    case 'move':
-      return `xdotool mousemove ${xy(action.x, action.y)}`
-    case 'drag':
-      return `xdotool mousemove ${xy(action.x, action.y)} mousedown 1 mousemove ${xy(action.toX, action.toY)} mouseup 1`
-    case 'scroll': {
-      const clicks = Math.min(50, Math.max(1, Math.round(Math.abs(action.dy))))
-      return `xdotool mousemove ${xy(action.x, action.y)} click --repeat ${clicks} ${action.dy < 0 ? 4 : 5}`
-    }
-    case 'type':
-      return `xdotool type --delay 8 -- ${shellQuote(action.text)}`
-    case 'key':
-      return `xdotool key -- ${action.keys
-        .split(/\s+/)
-        .filter(Boolean)
-        .map(shellQuote)
-        .join(' ')}`
-  }
-}
-
 export const desktopAction = async (userId: string, taskId: string, action: DesktopAction) => {
   const sandbox = await liveSandbox(userId, taskId)
-  const result = await exec(userId, sandbox.id, onDisplay(actionCommand(action)), 30_000)
+  const result = await exec(userId, sandbox.id, onDisplay(`xdotool ${xdotoolArgs(action).map(shellQuote).join(' ')}`), 30_000)
   if (result.exitCode !== 0) {
     const reason = (result.stderr || result.stdout).trim()
     if (/Can't open display|cannot open display/i.test(reason)) throw conflict('desktop_not_running', 'Start the desktop first.')

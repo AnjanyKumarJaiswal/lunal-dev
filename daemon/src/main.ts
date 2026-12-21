@@ -3,6 +3,7 @@ import { registerAgents } from './agents/index.ts'
 import { loadConfig, VERSION } from './config.ts'
 import { Connection } from './connection.ts'
 import { serveTerminals } from './direct.ts'
+import { registerDesktop } from './desktop.ts'
 import { registerExec } from './exec.ts'
 import { registerFiles } from './files.ts'
 import { registerHealth } from './health.ts'
@@ -25,6 +26,7 @@ registerExec(rpc)
 registerFiles(rpc)
 registerTerminal(rpc)
 registerPorts(rpc)
+registerDesktop(rpc)
 registerAgents(rpc)
 
 const terminalPort = serveTerminals(config.token) ?? undefined

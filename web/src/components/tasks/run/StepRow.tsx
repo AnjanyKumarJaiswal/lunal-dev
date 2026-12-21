@@ -16,6 +16,41 @@ const CHANGE_VERB: Record<FileChange['op'], [string, string]> = {
   move: ['Moving', 'Moved'],
 }
 
+/** Lunal's own tools (the daemon's agents/lunal-tools.ts), said as what they do: [while it runs, after, on what]. Null for any other tool. */
+const lunalTool = (step: Extract<WorkStep, { kind: 'tool' }>): [string, string, string] | null => {
+  const input = (typeof step.input === 'object' && step.input !== null ? step.input : {}) as Record<string, unknown>
+  const text = (key: string) => (input[key] === undefined ? '' : String(input[key]))
+  const at = `${text('x')}, ${text('y')}`
+  switch (`${step.source}.${step.name}`) {
+    case 'terminal.list':
+      return ['Checking your terminals', 'Checked your terminals', '']
+    case 'terminal.read':
+      return ['Reading your terminal', 'Read your terminal', '']
+    case 'terminal.type':
+      return ['Typing in your terminal', 'Typed in your terminal', text('text')]
+    case 'terminal.press_key':
+      return ['Pressing in your terminal', 'Pressed in your terminal', text('key')]
+    case 'desktop.start':
+      return ['Starting the desktop', 'Started the desktop', '']
+    case 'desktop.screenshot':
+      return ['Looking at the desktop', 'Looked at the desktop', '']
+    case 'desktop.open_url':
+      return ['Opening on the desktop', 'Opened on the desktop', text('url')]
+    case 'desktop.click':
+      return ['Clicking on the desktop', 'Clicked on the desktop', at]
+    case 'desktop.drag':
+      return ['Dragging on the desktop', 'Dragged on the desktop', `${at} → ${text('to_x')}, ${text('to_y')}`]
+    case 'desktop.scroll':
+      return ['Scrolling the desktop', 'Scrolled the desktop', Number(input.notches) < 0 ? 'up' : 'down']
+    case 'desktop.type':
+      return ['Typing on the desktop', 'Typed on the desktop', text('text')]
+    case 'desktop.press_key':
+      return ['Pressing on the desktop', 'Pressed on the desktop', text('keys')]
+    default:
+      return null
+  }
+}
+
 /** What a step did, as a verb (present while it runs, past after) and what it did it to. */
 const describe = (step: WorkStep, running: boolean): { verb: string; subject: string; icon: IconComponent } => {
   const tense = (now: string, past: string) => (running ? now : past)
@@ -40,6 +75,8 @@ const describe = (step: WorkStep, running: boolean): { verb: string; subject: st
       return { verb: tense('Delegating', 'Delegated'), subject: step.task, icon: IconBot }
     case 'tool': {
       const desktop = step.source === 'desktop' || step.source === 'computer'
+      const ours = lunalTool(step)
+      if (ours) return { verb: tense(ours[0], ours[1]), subject: ours[2], icon: desktop ? IconClick : IconConsole }
       return { verb: step.name.replace(/_/g, ' '), subject: step.source ?? '', icon: desktop ? IconClick : IconWrench }
     }
   }

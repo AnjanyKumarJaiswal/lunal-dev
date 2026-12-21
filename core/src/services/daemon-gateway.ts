@@ -13,6 +13,7 @@ import {
   PROTOCOL_VERSION,
   type CoreMessage,
   type DaemonError,
+  type DaemonEvent,
   type DaemonMethod,
   type DaemonMethods,
   type DaemonNotification,
@@ -115,7 +116,11 @@ const accept = (socket: WebSocket) => {
 
     connection.lastSeenAt = Date.now()
     if (message.type === 'ping') return send(socket, { type: 'pong', at: message.at })
-    if (message.type === 'event') return void bus.emit(`event:${connection.sandboxId}`, message.event, message.data)
+    if (message.type === 'event') {
+      bus.emit(`event:${connection.sandboxId}`, message.event, message.data)
+      bus.emit(`any:${message.event}`, connection.sandboxId, message.data)
+      return
+    }
     if (message.type === 'response') {
       const pending = connection.pending.get(message.id)
       if (!pending) return
@@ -188,7 +193,7 @@ const greet = async (socket: WebSocket, token: string, protocol: number, version
   }
   connections.set(sandboxId, connection)
   previous?.socket.close(CloseCode.Replaced, 'another daemon connected')
-  send(socket, { type: 'welcome', sandboxId, heartbeatMs: HEARTBEAT_MS, binaryTerminal: true })
+  send(socket, { type: 'welcome', sandboxId, heartbeatMs: HEARTBEAT_MS, binaryTerminal: true, desktopStart: true })
   console.log('[daemon] connected', sandboxId, `v${version}`)
   bus.emit(`connect:${sandboxId}`)
   return connection
@@ -282,6 +287,11 @@ export const followDaemon = (
   bus.on(`event:${sandboxId}`, onEvent)
   bus.on(`disconnect:${sandboxId}`, onDisconnect)
   return stop
+}
+
+/** Listens for one event from every sandbox's daemon, for as long as core runs. Its data comes from inside a sandbox: check it. */
+export const onDaemonEvent = (event: DaemonEvent, listener: (sandboxId: string, data: unknown) => void) => {
+  bus.on(`any:${event}`, listener)
 }
 
 /** Drops the sandbox's daemon, if connected: its sandbox has ended, or its tokens were revoked. The daemon exits. */

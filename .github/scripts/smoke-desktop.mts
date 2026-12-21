@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict'
+import { act, openPage, screenSize, screenshot, shownSize } from '../../daemon/src/desktop.ts'
+
+// The daemon's desktop tools on the image's own screen, browser and input:
+// open a page that is one big button, look at it, click it, type in it.
+const clicked = Promise.withResolvers<void>()
+const typed = Promise.withResolvers<void>()
+const opened = Promise.withResolvers<void>()
+const page = `<body style="margin:0;height:100vh;background:#0a0"><script>
+  onload = () => fetch('/opened')
+  onclick = () => fetch('/clicked')
+  let keys = ''
+  onkeydown = (event) => (keys += event.key).includes('hi') && fetch('/typed')
+</script>`
+const server = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 0,
+  fetch(request) {
+    const { pathname } = new URL(request.url)
+    if (pathname === '/opened') opened.resolve()
+    if (pathname === '/clicked') clicked.resolve()
+    if (pathname === '/typed') typed.resolve()
+    return new Response(page, { headers: { 'content-type': 'text/html' } })
+  },
+})
+const within = <T>(what: string, promise: Promise<T>, ms = 30_000) =>
+  Promise.race([promise, Bun.sleep(ms).then(() => Promise.reject(new Error(`Timed out: ${what}`)))])
+
+// As core starts it (core/src/services/desktop-service.ts).
+const screen = Bun.spawn(
+  [
+    'bash',
+    '-c',
+    `printf 'smoke\\nsmoke\\n' | kasmvncpasswd -u smoke -w /tmp/kasmpasswd >/dev/null 2>&1
+exec Xvnc :99 -geometry 1600x1000 -depth 24 -interface 127.0.0.1 -websocketPort 6901 -httpd /usr/share/kasmvnc/www \\
+  -sslOnly 0 -SecurityTypes None -KasmPasswordFile /tmp/kasmpasswd -AlwaysShared -nolisten tcp`,
+  ],
+  { stdout: 'inherit', stderr: 'inherit' },
+)
+try {
+  let size: Awaited<ReturnType<typeof screenSize>> | null = null
+  for (let i = 0; i < 100 && !size; i++) size = await screenSize().catch(() => Bun.sleep(100).then(() => null))
+  assert.deepEqual(size, { width: 1600, height: 1000 })
+  await openPage(`http://127.0.0.1:${server.port}`)
+  await within('the page opening', opened.promise)
+  await Bun.sleep(1000)
+  const { base64, shown } = await screenshot()
+  assert.deepEqual(shown, shownSize({ width: 1600, height: 1000 }))
+  const image = Buffer.from(base64, 'base64')
+  assert.ok(image.length > 1000 && image[0] === 0xff && image[1] === 0xd8, 'Expected a JPEG of the screen')
+  await act({ type: 'click', x: 400, y: 400 })
+  await within('the click', clicked.promise)
+  await act({ type: 'type', text: 'hi' })
+  await within('the typing', typed.promise)
+  console.log('Desktop screenshot, click and typing passed')
+} finally {
+  screen.kill('SIGKILL')
+  await server.stop(true)
+}
+process.exit(0)

@@ -42,7 +42,7 @@ jobs:
 
           workspace=(.npmrc .node-version package.json pnpm-lock.yaml pnpm-workspace.yaml patches .github/workflows/ci.yml)
           migrations=$(changed "${workspace[@]}" core/package.json core/prisma.config.ts core/prisma)
-          sandbox=$(changed "${workspace[@]}" daemon shared core/sandbox-image .github/scripts/smoke-sandbox.mts .github/workflows/sandbox-image.yml)
+          sandbox=$(changed "${workspace[@]}" daemon shared core/sandbox-image .github/scripts/smoke-sandbox.mts .github/scripts/smoke-desktop.mts .github/workflows/sandbox-image.yml)
           echo "migrations=$migrations" >> "$GITHUB_OUTPUT"
           echo "sandbox=$sandbox" >> "$GITHUB_OUTPUT"
 
@@ -149,6 +149,13 @@ jobs:
         run: |
           smoke="$RUNNER_TEMP/lunal-sandbox-smoke.js"
           bun build .github/scripts/smoke-sandbox.mts --target bun --outfile "$smoke"
+          docker run --rm --network none \
+            --mount "type=bind,source=$smoke,target=/smoke.js,readonly" \
+            lunal-sandbox:ci bun /smoke.js
+      - name: Verify the agent's desktop tools
+        run: |
+          smoke="$RUNNER_TEMP/lunal-desktop-smoke.js"
+          bun build .github/scripts/smoke-desktop.mts --target bun --outfile "$smoke"
           docker run --rm --network none \
             --mount "type=bind,source=$smoke,target=/smoke.js,readonly" \
             lunal-sandbox:ci bun /smoke.js

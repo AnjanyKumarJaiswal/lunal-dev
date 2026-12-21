@@ -257,6 +257,8 @@ export interface DaemonNotifications {
   'ws.close': { id: string; code?: number; reason?: string }
   /** Stop, or a reply to something the agent asked, for a conversation's current run. */
   'agent.input': { chatId: string; input: Exclude<AgentInput, { type: 'prompt' | 'steer' }> }
+  /** Answers `desktop.start`: the desktop is on, or why it isn't. */
+  'desktop.started': { id: string; error?: string }
 }
 
 export type DaemonNotification = keyof DaemonNotifications
@@ -284,6 +286,12 @@ export interface DaemonEvents {
   'agent.event': AgentEventEnvelope
   /** The agent refreshed its login: the new file, for core to keep (the old one stops working). */
   'agent.login': { id: string; content: string }
+  /**
+   * An agent wants the sandbox's desktop on. Core starts it (it has the
+   * install and start script, and the password) and answers with
+   * `desktop.started`. Only for a core whose `welcome` says `desktopStart`.
+   */
+  'desktop.start': { id: string }
 }
 
 export type DaemonEvent = keyof DaemonEvents
@@ -330,6 +338,8 @@ export interface WelcomeMessage {
   heartbeatMs: number
   /** Core takes terminal output as binary frames (see encodeTerminalData). Older cores leave it out. */
   binaryTerminal?: boolean
+  /** Core starts the desktop when an agent asks (`desktop.start`). Older cores leave it out. */
+  desktopStart?: boolean
 }
 
 export interface PongMessage {
@@ -411,7 +421,7 @@ export const parseCoreMessage = (raw: string): CoreMessage | null => {
   switch (message.type) {
     case 'welcome':
       return isString(message.sandboxId, 64) && isNumber(message.heartbeatMs) && message.heartbeatMs >= 1000
-        ? { type: 'welcome', sandboxId: message.sandboxId, heartbeatMs: message.heartbeatMs, binaryTerminal: message.binaryTerminal === true }
+        ? { type: 'welcome', sandboxId: message.sandboxId, heartbeatMs: message.heartbeatMs, binaryTerminal: message.binaryTerminal === true, desktopStart: message.desktopStart === true }
         : null
     case 'pong':
       return isNumber(message.at) ? { type: 'pong', at: message.at } : null

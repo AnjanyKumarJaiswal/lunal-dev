@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Subprocess } from 'bun'
+import { Terminal as Screen } from '@xterm/headless'
 import * as p from './params.ts'
 import { MethodError, type Rpc } from './rpc.ts'
 
@@ -56,6 +57,10 @@ interface Session {
   terminal: Bun.Terminal
   chunks: Uint8Array[]
   bytes: number
+  cols: number
+  rows: number
+  /** When it last printed something. */
+  printedAt: number
   /** What core opened it as ('start' for an environment's start script), if anything. */
   kind: string | null
   viewer: Viewer | null
@@ -249,6 +254,58 @@ export const viewTerminal = (id: string, viewer: Viewer) => {
   }
 }
 
+const resize = (session: Session, cols: number, rows: number) => {
+  session.terminal.resize(cols, rows)
+  session.cols = cols
+  session.rows = rows
+}
+
+// The user's shells, for an agent's terminal tools (agents/lunal-tools.ts).
+
+/** Every open shell, oldest first, as `terminal.list` gives them. */
+export const listShells = () =>
+  [...sessions.entries()].map(([id, session]) => ({ id, kind: session.kind, cwd: readNote(id, 'cwd'), command: readNote(id, 'cmd') }))
+
+/** The last `lines` lines a shell shows, as text: its output drawn on a screen its size, so redraws and progress bars read as they look. */
+export const readShell = async (id: string, lines: number) => {
+  const session = sessions.get(id)
+  if (!session) return null
+  const screen = new Screen({ cols: session.cols, rows: session.rows, scrollback: 5000, allowProposedApi: true })
+  try {
+    await new Promise<void>((resolve) => screen.write(Buffer.concat(session.chunks), resolve))
+    const buffer = screen.buffer.active
+    const text: string[] = []
+    for (let row = 0; row < buffer.length; row++) {
+      const line = buffer.getLine(row)
+      if (!line) continue
+      // A line too long for the screen goes on in the next row.
+      const wrapsOn = buffer.getLine(row + 1)?.isWrapped === true
+      const part = line.translateToString(!wrapsOn)
+      if (line.isWrapped && text.length) text[text.length - 1] += part
+      else text.push(part)
+    }
+    while (text.length && !text.at(-1)!.trim()) text.pop()
+    return text.slice(-lines).join('\n')
+  } finally {
+    screen.dispose()
+  }
+}
+
+/** How long a shell must be quiet to count as done answering, and the longest to wait for that. */
+const QUIET_MS = 400
+const ANSWER_MAX_MS = 3_000
+
+/** Types into a shell, then waits for its answer to settle. False when there's no such shell. */
+export const typeInShell = async (id: string, data: string) => {
+  const session = sessions.get(id)
+  if (!session) return false
+  const typedAt = Date.now()
+  session.terminal.write(data)
+  do await sleep(50)
+  while (Date.now() - Math.max(typedAt, session.printedAt) < QUIET_MS && Date.now() - typedAt < ANSWER_MAX_MS)
+  return true
+}
+
 export const registerTerminal = (rpc: Rpc) => {
   core = rpc
   rpc.on('terminal.open', async (raw) => {
@@ -287,6 +344,7 @@ export const registerTerminal = (rpc: Rpc) => {
           if (session) {
             session.chunks.push(chunk)
             session.bytes += chunk.length
+            session.printedAt = Date.now()
             while (session.bytes > MAX_BUFFER_BYTES && session.chunks.length > 1) session.bytes -= session.chunks.shift()!.length
           }
           queueOutput(rpc, id, chunk)
@@ -294,7 +352,7 @@ export const registerTerminal = (rpc: Rpc) => {
       },
     })
     const seeded = history ? [new Uint8Array(Buffer.from(history, 'base64'))] : []
-    sessions.set(id, { proc, terminal: proc.terminal!, chunks: seeded, bytes: seeded[0]?.length ?? 0, kind, viewer: null, activeAt: 0 })
+    sessions.set(id, { proc, terminal: proc.terminal!, chunks: seeded, bytes: seeded[0]?.length ?? 0, cols, rows, printedAt: 0, kind, viewer: null, activeAt: 0 })
     if (run) void typeWhenReady(id, run, enter, waitFor)
     void proc.exited.then((exitCode) => {
       // Closed by us (close or a dropped link) is no news to core.
@@ -332,7 +390,7 @@ export const registerTerminal = (rpc: Rpc) => {
     const params = p.object(raw)
     const session = sessions.get(p.string(params, 'id', 64))
     if (!session) throw new MethodError('not_found', 'No such terminal.')
-    session.terminal.resize(p.int(params, 'cols', 10, 500), p.int(params, 'rows', 5, 200))
+    resize(session, p.int(params, 'cols', 10, 500), p.int(params, 'rows', 5, 200))
     return { pid: session.proc.pid, data: Buffer.concat(session.chunks).toString('base64') }
   })
 
@@ -343,7 +401,8 @@ export const registerTerminal = (rpc: Rpc) => {
 
   rpc.onNotify('terminal.resize', (raw) => {
     const params = p.object(raw)
-    sessions.get(p.string(params, 'id', 64))?.terminal.resize(p.int(params, 'cols', 10, 500), p.int(params, 'rows', 5, 200))
+    const session = sessions.get(p.string(params, 'id', 64))
+    if (session) resize(session, p.int(params, 'cols', 10, 500), p.int(params, 'rows', 5, 200))
   })
 
   // The link dropping doesn't end the shells (core picks them back up), unless it never returns.

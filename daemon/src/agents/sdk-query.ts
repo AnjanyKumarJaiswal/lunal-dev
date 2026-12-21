@@ -66,6 +66,8 @@ export interface QueryAgent {
   editTools: Set<string>
   /** A tool call as a step. */
   stepOf(name: string, input: Json): StepBody
+  /** What a permission request says for a tool, where its name alone wouldn't do. */
+  describeTool?(name: string, input: Json): string | null
   open(options: {
     prompt: AsyncIterable<UserMessage>
     cwd: string
@@ -210,7 +212,7 @@ export const queryDriver = (agent: QueryAgent): DriverFactory => (setup) => {
       stepId: toolId,
       kind: 'permission',
       action: agent.shellTools.has(name) ? 'shell' : agent.editTools.has(name) ? 'edit' : 'tool',
-      summary: agent.shellTools.has(name) ? str(input.command) : agent.editTools.has(name) ? str(input.file_path) || str(input.path) || name : name,
+      summary: agent.shellTools.has(name) ? str(input.command) : agent.editTools.has(name) ? str(input.file_path) || str(input.path) || name : (agent.describeTool?.(name, input) ?? name),
       detail: options.decisionReason || str(input.description) || undefined,
     })
     if (reply?.kind === 'permission' && reply.decision !== 'deny') {

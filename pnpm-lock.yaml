@@ -172,6 +172,12 @@ importers:
       '@opencode-ai/sdk':
         specifier: ^1.19.6
         version: 1.19.6
+      '@xterm/headless':
+        specifier: 5.5.0
+        version: 5.5.0
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@cursor/sdk':
         specifier: ^1.5.7

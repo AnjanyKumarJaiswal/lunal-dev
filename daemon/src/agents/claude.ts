@@ -1,5 +1,6 @@
 import { query, type CanUseTool, type EffortLevel, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { StepBody, TodoItem } from '@lunal/shared'
+import { describeLunalTool, lunalServers, READ_ONLY_TOOLS } from './lunal-tools.ts'
 import { queryDriver, type OpenQuery } from './sdk-query.ts'
 
 /* Claude Code through its Agent SDK, on the CLI installed in the sandbox (see sdk-query.ts). */
@@ -65,6 +66,7 @@ export const claudeDriver = queryDriver({
   shellTools: new Set(['Bash']),
   editTools: EDIT_TOOLS,
   stepOf,
+  describeTool: describeLunalTool,
   open: (options) =>
     query({
       prompt: options.prompt as AsyncIterable<SDKUserMessage>,
@@ -79,6 +81,9 @@ export const claudeDriver = queryDriver({
         // with root/sudo privileges" (Modal, for one, runs sandboxes as root whatever the image says).
         allowDangerouslySkipPermissions: !isRoot,
         includePartialMessages: true,
+        // The user's terminals and the sandbox's desktop. Looking never asks; typing and clicking do, unless access is full.
+        mcpServers: lunalServers(),
+        allowedTools: READ_ONLY_TOOLS,
         canUseTool: options.canUseTool as unknown as CanUseTool,
         stderr: options.stderr,
         ...(options.resume ? { resume: options.resume } : {}),

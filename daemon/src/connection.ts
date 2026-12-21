@@ -112,7 +112,7 @@ export class Connection {
         case 'welcome':
           if (this.state !== 'connecting') return
           this.clearTimer(helloTimer)
-          this.onWelcome(socket, message.sandboxId, message.heartbeatMs, message.binaryTerminal === true)
+          this.onWelcome(socket, message.sandboxId, message.heartbeatMs, message.binaryTerminal === true, message.desktopStart === true)
           return
         case 'pong':
           this.lastPongAt = Date.now()
@@ -147,11 +147,12 @@ export class Connection {
     })
   }
 
-  private onWelcome(socket: WebSocket, sandboxId: string, heartbeatMs: number, binaryTerminal: boolean) {
+  private onWelcome(socket: WebSocket, sandboxId: string, heartbeatMs: number, binaryTerminal: boolean, desktopStart: boolean) {
     this.state = 'ready'
     this.sandboxId = sandboxId
     this.lastPongAt = Date.now()
     log.info('connected', { sandboxId, binaryTerminal })
+    this.rpc.desktopStart = desktopStart
     this.rpc.attach(
       (event, data) => this.socket === socket && this.send({ type: 'event', event, data }),
       binaryTerminal ? (frame) => this.socket === socket && this.sendBinary(frame) : null,
