@@ -195,7 +195,7 @@ export const instaboxProvider: SandboxProvider = {
       await api(credentials)('GET', '/machines', { query: { limit: '1' } })
     }),
 
-  // The sizes this key's workspace may create.
+  // The sizes this key's workspace may create: on the free plan, 4 CPU / 8 GB alone, so the rest lock and it's picked.
   sizeLimits: async (credentials) => {
     try {
       const me = await api(credentials)<{ allowedSpecs?: { vcpus: number; memMiB: number }[] }>('GET', '/me', { timeoutMs: 10_000 })
@@ -204,6 +204,7 @@ export const instaboxProvider: SandboxProvider = {
       return {
         maxCpus: Math.max(...specs.map((spec) => spec.vcpus)),
         maxMemoryGB: Math.max(...specs.map((spec) => spec.memMiB)) / 1024,
+        allowed: specs.map((spec) => ({ cpus: spec.vcpus, memoryGB: spec.memMiB / 1024 })),
       }
     } catch {
       return { maxCpus: null, maxMemoryGB: null }

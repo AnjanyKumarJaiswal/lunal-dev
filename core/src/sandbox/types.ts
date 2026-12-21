@@ -49,6 +49,8 @@ export interface Connector {
 export interface SizeLimits {
   maxCpus: number | null
   maxMemoryGB: number | null
+  /** The only machines this account may start, where the provider lists them (Instabox's free plan: 4 CPU / 8 GB). */
+  allowed?: Machine[]
 }
 
 /** Machine sizes users pick per task, smallest first; each provider maps them to its own resources. */
@@ -95,6 +97,10 @@ export const sizeOptions = (
 export const withinLimits = (sizes: SizeOption[], limits: SizeLimits): SizeOption[] =>
   sizes.map((size) => {
     if (size.unavailable) return size
+    // Short: it's shown as a badge beside the size.
+    if (limits.allowed && !limits.allowed.some((machine) => machine.cpus === size.cpus && machine.memoryGB === size.memoryGB)) {
+      return { ...size, unavailable: 'Not on your plan' }
+    }
     const tooBig =
       (limits.maxCpus !== null && size.cpus > limits.maxCpus) ||
       (limits.maxMemoryGB !== null && size.memoryGB > limits.maxMemoryGB)
