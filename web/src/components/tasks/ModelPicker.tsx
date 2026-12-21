@@ -58,7 +58,8 @@ export default function ModelPicker({ options, anchorRef, onClose }: {
       const above = rect.top - top - edge * 2
       const below = top + height - rect.bottom - edge * 2
       const opensUp = above >= Math.min(below, 320)
-      const panelWidth = Math.min(rect.width, width - edge * 2, 520)
+      // Sized to its two lists, not the task box: a wide one left the models' column mostly empty.
+      const panelWidth = Math.min(rect.width, width - edge * 2, 400)
       Object.assign(panel.style, {
         left: `${Math.max(left + edge, Math.min(rect.left, left + width - panelWidth - edge))}px`,
         width: `${panelWidth}px`,
@@ -195,7 +196,7 @@ export default function ModelPicker({ options, anchorRef, onClose }: {
           />
         </label>
       )}
-      <div className="min-h-0 overflow-y-auto overscroll-contain @min-[380px]:grid @min-[380px]:grid-cols-[minmax(0,1fr)_140px] @min-[380px]:overflow-hidden">
+      <div className="min-h-0 overflow-y-auto overscroll-contain @min-[380px]:grid @min-[380px]:grid-cols-[minmax(0,1fr)_160px] @min-[380px]:overflow-hidden">
         <div ref={modelListRef} role="group" aria-label="Models" className="max-h-44 min-h-0 space-y-0.5 overflow-y-auto overscroll-contain @min-[380px]:max-h-none @min-[380px]:pr-1" onMouseLeave={() => setActive(null)}>
           {shown.map((choice) => (
             <button
