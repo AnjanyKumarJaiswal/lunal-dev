@@ -23,6 +23,7 @@ For anything bigger than a small fix, please [open an issue](https://github.com/
 | `shared/` | Types and protocol code shared by web, core and the daemon (`@lunal/shared`).                  | Anywhere             |
 | `cli/`    | `lunal-cli` on npm: signs agents in with your own plans.                                       | Node                 |
 | `landing/`| The website, lunal.cloud (Astro).                                                              | Cloudflare           |
+| `mobile/` | The mobile app (Expo, React Native). Start it with `pnpm dev:mobile`.                          | iOS and Android      |
 
 ## Local setup
 

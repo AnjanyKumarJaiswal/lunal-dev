@@ -146,6 +146,7 @@ Useful scripts, all run from the repo root:
 | --- | --- |
 | `pnpm dev` | Runs web and core together. |
 | `pnpm dev:landing` | Runs the website (Astro). |
+| `pnpm dev:mobile` | Runs the mobile app (Expo). |
 | `pnpm check` | Typechecks every package, lints web, runs the tests. |
 | `pnpm test` / `pnpm test:watch` | Runs the Vitest tests (`--project core` runs one package). |
 | `pnpm db:start` / `pnpm db:stop` | Starts or stops the local Postgres (Prisma dev). |
@@ -205,6 +206,7 @@ A pnpm workspace:
 | [`shared/`](shared) | Types and the daemon protocol shared by web, core and the daemon (`@lunal/shared`). | Anywhere |
 | [`cli/`](cli) | `lunal-cli` on npm: signs agents in with your plans. | Node |
 | [`landing/`](landing) | The website, [lunal.cloud](https://lunal.cloud) (Astro). | Cloudflare Workers |
+| [`mobile/`](mobile) | The mobile app: Expo, React Native, Expo Router. | iOS and Android |
 | [`scripts/`](scripts) | `dev:setup` and `dev:doctor` for contributors. | Node |
 
 [`design.md`](design.md) holds the app's design rules, and [`CHANGELOG.md`](CHANGELOG.md) has every release.

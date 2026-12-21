@@ -67,6 +67,8 @@ jobs:
         run: pnpm -r --filter core --filter web --filter lunal-cli --filter landing build
       - name: Typecheck daemon
         run: pnpm --filter daemon typecheck
+      - name: Typecheck mobile
+        run: pnpm --filter mobile typecheck
       - name: Lint web
         run: pnpm lint
       - name: Run workspace tests
