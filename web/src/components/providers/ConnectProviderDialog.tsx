@@ -95,12 +95,15 @@ export function CredentialForm({
 }) {
   const subscription = provider.subscription
   const [mode, setMode] = useState<'subscription' | 'apiKey'>(subscription ? 'subscription' : 'apiKey')
-  const form = mode === 'subscription' && subscription ? [subscription.field] : provider.fields
   const [label, setLabel] = useState(credential?.label ?? '')
   // Selects start on their first option so they're never submitted empty.
   const initialValues = () =>
     Object.fromEntries(provider.fields.filter((f) => f.options?.length).map((f) => [f.key, f.options![0]!.value]))
   const [values, setValues] = useState<Record<string, string>>(initialValues)
+  // A field for one provider only (a custom endpoint's base URL) shows while that one is picked.
+  const form = (mode === 'subscription' && subscription ? [subscription.field] : provider.fields).filter(
+    (field) => !field.showWhen || field.showWhen.values.includes(values[field.showWhen.field] ?? ''),
+  )
   const [revealed, setRevealed] = useState<Record<string, boolean>>({})
   const [error, setError] = useState<string | null>(null)
   const connect = useConnectProvider()
@@ -109,11 +112,9 @@ export function CredentialForm({
 
   useEffect(() => onPendingChange?.(pending), [pending, onPendingChange])
 
-  const keysUrl =
-    mode === 'subscription' && subscription
-      ? null
-      : (provider.fields.flatMap((field) => field.options?.find((option) => option.value === values[field.key])?.keysUrl ?? [])[0] ??
-        provider.keysUrl)
+  // A picked option (a provider) has its own keys page, or none (a custom endpoint).
+  const picked = provider.fields.flatMap((field) => field.options?.find((option) => option.value === values[field.key]) ?? [])[0]
+  const keysUrl = mode === 'subscription' && subscription ? null : picked ? (picked.keysUrl ?? null) : provider.keysUrl
   useEffect(() => onKeysUrlChange?.(keysUrl), [keysUrl, onKeysUrlChange])
 
   const submit = async (event: React.FormEvent) => {

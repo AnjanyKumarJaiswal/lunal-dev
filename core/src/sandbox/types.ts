@@ -23,6 +23,8 @@ export interface CredentialField {
   options?: { value: string; label: string; keysUrl?: string }[]
   /** Something long pasted whole, like a login file: a text box, up to 32 KB. */
   long?: boolean
+  /** Shown (and sent) only while another field has one of these values: the base URL of a custom provider. */
+  showWhen?: { field: string; values: string[] }
 }
 
 /** What the credential layer needs from anything users connect keys for (sandbox providers, agents). */

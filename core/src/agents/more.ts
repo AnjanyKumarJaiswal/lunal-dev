@@ -17,6 +17,7 @@ import {
 } from './logins.js'
 import { chatgptCodexModels, planChatgptModels, providerModels } from './models.js'
 import { verifyAnthropicKey, verifyByRequest, verifyShape } from './verify.js'
+import { ProviderError } from '../sandbox/types.js'
 
 /*
  * The agents besides Claude Code. Each signs in with a key the user pastes;
@@ -96,6 +97,8 @@ const OPENCODE_PROVIDERS = {
   // OpenCode's own: the Go subscription and Zen (pay as you go). One console key for both.
   'opencode-go': { label: 'OpenCode Go', env: 'OPENCODE_API_KEY', keysUrl: 'https://opencode.ai/auth' },
   opencode: { label: 'OpenCode Zen', env: 'OPENCODE_API_KEY', keysUrl: 'https://opencode.ai/auth' },
+  // Any endpoint that speaks OpenAI's API (a self-hosted model, a gateway), at the base URL given.
+  custom: { label: 'OpenAI-compatible', env: 'LUNAL_CUSTOM_API_KEY', keysUrl: undefined },
 } as const
 type OpenCodeProvider = keyof typeof OPENCODE_PROVIDERS
 
@@ -103,6 +106,19 @@ type OpenCodeProvider = keyof typeof OPENCODE_PROVIDERS
 const OPENCODE_MODELS_URL: Partial<Record<OpenCodeProvider, string>> = {
   'opencode-go': 'https://opencode.ai/inference/go/openai/v1/models',
   opencode: 'https://opencode.ai/zen/v1/models',
+}
+
+/** An OpenAI-compatible endpoint's base URL: http(s), with a host. */
+const verifyCustomEndpoint = async (baseUrl: string | undefined) => {
+  let url: URL | undefined
+  try {
+    url = baseUrl ? new URL(baseUrl) : undefined
+  } catch {
+    // Reported below.
+  }
+  if (!url || (url.protocol !== 'https:' && url.protocol !== 'http:') || !url.hostname) {
+    throw new ProviderError('auth', 'Give the endpoint’s base URL, like https://api.example.com/v1.', 'opencode')
+  }
 }
 
 export const opencode: AgentDefinition = {
@@ -121,6 +137,24 @@ export const opencode: AgentDefinition = {
         options: Object.entries(OPENCODE_PROVIDERS).map(([value, provider]) => ({ value, label: provider.label, keysUrl: provider.keysUrl })),
       },
       key('API key', 'Your provider’s key', 'For OpenCode Go or Zen, the key from opencode.ai/auth.'),
+      {
+        key: 'baseUrl',
+        label: 'Base URL',
+        secret: false,
+        required: false,
+        placeholder: 'https://api.example.com/v1',
+        help: 'Where its OpenAI-style API is: the part before /chat/completions.',
+        showWhen: { field: 'provider', values: ['custom'] },
+      },
+      {
+        key: 'model',
+        label: 'Model',
+        secret: false,
+        required: false,
+        placeholder: 'llama-3.3-70b',
+        help: 'Its models are read from /models in the sandbox. Name one here if the endpoint doesn’t list them.',
+        showWhen: { field: 'provider', values: ['custom'] },
+      },
     ],
     primaryField: 'apiKey',
     modelPlaceholder: 'provider/model',
@@ -139,9 +173,11 @@ export const opencode: AgentDefinition = {
     env: (c): Record<string, string> => {
       if (opencodePlans.isLogin(c.apiKey)) return {}
       const provider = (c.provider as OpenCodeProvider) in OPENCODE_PROVIDERS ? (c.provider as OpenCodeProvider) : 'openrouter'
+      // The daemon adds it to OpenCode's config, with the models the endpoint lists.
+      const custom = provider === 'custom' ? { LUNAL_CUSTOM_BASE_URL: c.baseUrl ?? '', ...(c.model && { LUNAL_CUSTOM_MODEL: c.model }) } : {}
       // The daemon offers only this provider's models: an OpenCode key also lists Zen's
       // paid models to a Go subscriber, and those would bill Zen credits.
-      return { [OPENCODE_PROVIDERS[provider].env]: c.apiKey!, LUNAL_OPENCODE_PROVIDER: provider }
+      return { [OPENCODE_PROVIDERS[provider].env]: c.apiKey!, LUNAL_OPENCODE_PROVIDER: provider, ...custom }
     },
     login: opencodePlans.login,
   },
@@ -149,6 +185,8 @@ export const opencode: AgentDefinition = {
   verify: (c) => {
     if (opencodePlans.isLogin(c.apiKey)) return opencodePlans.verify(c.apiKey!)
     if (c.provider === 'anthropic') return verifyAnthropicKey('opencode', c.apiKey!)
+    // Not called from here: it may be on the user's own network. The sandbox reaches it.
+    if (c.provider === 'custom') return verifyCustomEndpoint(c.baseUrl)
     const own = OPENCODE_MODELS_URL[c.provider as OpenCodeProvider]
     if (own) return verifyByRequest('opencode', own, { authorization: `Bearer ${c.apiKey}` })
     if (c.provider === 'openai') return verifyByRequest('opencode', 'https://api.openai.com/v1/models', { authorization: `Bearer ${c.apiKey}` })
@@ -160,6 +198,8 @@ export const opencode: AgentDefinition = {
   models: (c) => {
     if (opencodePlans.isLogin(c.apiKey)) return planChatgptModels(c.apiKey!, 'openai')
     const provider = (c.provider as OpenCodeProvider) in OPENCODE_PROVIDERS ? (c.provider as OpenCodeProvider) : 'openrouter'
+    // An OpenAI-compatible endpoint's models are read in the sandbox; the one named, until then.
+    if (provider === 'custom') return Promise.resolve(c.model ? [{ id: `custom/${c.model}`, label: c.model }] : null)
     const own = OPENCODE_MODELS_URL[provider]
     // Go and Zen: what the key lists, named from the registry where it knows them.
     if (own) return providerModels(provider, { prefix: `${provider}/`, listUrl: own, headers: { authorization: `Bearer ${c.apiKey}` }, keepUnknown: true })
