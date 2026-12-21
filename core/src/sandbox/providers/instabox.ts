@@ -220,7 +220,11 @@ export const instaboxProvider: SandboxProvider = {
           // A snapshot keeps the size it was saved at.
           ...(input.snapshot
             ? { snapshotId: input.snapshot }
-            : { templateId: input.template || TEMPLATE, vcpus: spec.cpus, memMiB: spec.memoryGB * 1024 }),
+            : {
+                templateId: input.template || TEMPLATE,
+                // The default size goes unnamed: the free plan refuses any size named, even this one.
+                ...(spec !== SIZES.small && { vcpus: spec.cpus, memMiB: spec.memoryGB * 1024 }),
+              }),
           env: input.env,
           metadata: input.labels,
           // One with a fixed lifetime is deleted at its end; one that pauses lives until Lunal deletes it.
