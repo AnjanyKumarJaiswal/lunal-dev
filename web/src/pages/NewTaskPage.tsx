@@ -479,7 +479,7 @@ function SandboxBlockedDialog({ reason, provider, onClose }: { reason: string | 
 
 const OS_ICONS: Record<SandboxOs, ReactNode> = { linux: <FaLinux />, macos: <FaApple />, windows: <FaWindows /> }
 
-/** What to know before picking an OS: where it runs, its plan and price (one per line), and how it differs. */
+/** What to know before picking an OS: where it runs, its plan and price (one per line), and its one size if it has one. */
 function PlatformDetail({ platform, provider }: { platform: PlatformInfo; provider: string }) {
   return (
     <>
@@ -490,7 +490,6 @@ function PlatformDetail({ platform, provider }: { platform: PlatformInfo; provid
         <p key={line}>{line}</p>
       ))}
       {platform.fixedLabel && <p>One size: {platform.fixedLabel}</p>}
-      {platform.pauseWhenIdle === false && <p>Doesn’t pause when idle: Lunal saves the work and removes it.</p>}
     </>
   )
 }
