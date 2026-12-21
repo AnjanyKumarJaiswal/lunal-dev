@@ -15,7 +15,10 @@ export interface ModelPickerOptions {
   onSelect: (selection: { model?: string; effort?: string }) => void
 }
 
-/** `/model` lists the models, `/effort` the effort levels; picking one closes it. */
+/**
+ * `/model`: the models, with the effort levels beside them when the agent has
+ * any. `/effort`: only the effort levels, closing on a pick.
+ */
 export default function ModelPicker({ options, mode, anchorRef, onClose }: {
   options: ModelPickerOptions
   mode: 'model' | 'effort'
@@ -29,7 +32,9 @@ export default function ModelPicker({ options, mode, anchorRef, onClose }: {
   const modelListRef = useRef<HTMLDivElement>(null)
   const effortListRef = useRef<HTMLDivElement>(null)
   const selectedRef = useRef<HTMLButtonElement>(null)
+  const focusEffort = useRef(false)
   const titleId = useId()
+  const effortTitleId = useId()
   const highlightId = useId()
   const reduceMotion = useReducedMotion()
   const { agent, model, effort, modelsListed, modelsDiscovering, onSelect } = options
@@ -37,7 +42,10 @@ export default function ModelPicker({ options, mode, anchorRef, onClose }: {
   const selected = (models.find((choice) => choice.id === model) ?? models[0])?.id
   const { efforts, defaultEffort, modelDefault } = effortChoices(agent, selected ?? '')
   const selectedEffort = efforts.includes(effort) ? effort : defaultEffort
-  const searchable = mode === 'model' && models.length > 8
+  const showModels = mode === 'model'
+  const showEfforts = mode === 'effort' || efforts.length > 0
+  const twoColumns = showModels && showEfforts
+  const searchable = showModels && models.length > 8
   const query = search.trim().toLowerCase()
   const shown = models.filter((choice) => choice.label.toLowerCase().includes(query) || choice.id.toLowerCase().includes(query))
   const tabStop = shown.find((choice) => choice.id === (focusedModel ?? selected)) ?? shown[0]
@@ -58,7 +66,7 @@ export default function ModelPicker({ options, mode, anchorRef, onClose }: {
       const below = top + height - rect.bottom - edge * 2
       const opensUp = above >= Math.min(below, 320)
       // Sized to its two lists, not the task box: a wide one left the models' column mostly empty.
-      const panelWidth = Math.min(rect.width, width - edge * 2, 280)
+      const panelWidth = Math.min(rect.width, width - edge * 2, twoColumns ? 400 : 280)
       Object.assign(panel.style, {
         left: `${Math.max(left + edge, Math.min(rect.left, left + width - panelWidth - edge))}px`,
         width: `${panelWidth}px`,
@@ -82,26 +90,40 @@ export default function ModelPicker({ options, mode, anchorRef, onClose }: {
       viewport?.removeEventListener('resize', place)
       viewport?.removeEventListener('scroll', place)
     }
-  }, [anchorRef])
+  }, [anchorRef, twoColumns])
 
-  // Opens on the current choice.
   useLayoutEffect(() => {
+    if (focusEffort.current) {
+      focusEffort.current = false
+      effortListRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus()
+      return
+    }
     const panel = panelRef.current
-    if (!panel) return
-    const current =
-      mode === 'model' ? selectedRef.current : effortListRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
+    if (!panel || (panel.contains(document.activeElement) && document.activeElement !== panel)) return
+    const current = showModels
+      ? selectedRef.current
+      : effortListRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
     ;(current ?? panel).focus({ preventScroll: true })
     current?.scrollIntoView({ block: 'nearest' })
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it opens
-  }, [])
+  }, [selected])
 
   const chooseModel = (id: string) => {
-    if (id !== selected) onSelect({ model: id })
-    onClose(true)
+    // Without effort levels beside it, a pick is all there is to do.
+    if (!showEfforts) {
+      if (id !== selected) onSelect({ model: id })
+      onClose(true)
+      return
+    }
+    if (id === selected) {
+      effortListRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus()
+      return
+    }
+    focusEffort.current = true
+    onSelect({ model: id })
   }
   const chooseEffort = (level: string) => {
-    if (level !== selectedEffort) onSelect({ effort: level })
-    onClose(true)
+    onSelect({ effort: level })
+    if (!showModels) onClose(true)
   }
 
   useEffect(() => {
@@ -124,6 +146,15 @@ export default function ModelPicker({ options, mode, anchorRef, onClose }: {
       event.preventDefault()
       event.stopPropagation()
       onClose(true)
+      return
+    }
+    if ((inModels && event.key === 'ArrowRight') || (inEfforts && event.key === 'ArrowLeft')) {
+      const group = inModels ? effortListRef.current : modelListRef.current
+      const row = group?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]') ?? group?.querySelector('button')
+      if (row) {
+        event.preventDefault()
+        row.focus()
+      }
       return
     }
     const arrow = event.key === 'ArrowDown' || event.key === 'ArrowUp'
@@ -155,7 +186,7 @@ export default function ModelPicker({ options, mode, anchorRef, onClose }: {
       transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
       className="@container fixed z-50 flex min-h-0 flex-col rounded-[14px] bg-surface p-[5px] shadow-popover outline-none"
     >
-      <h2 id={titleId} className="sr-only">{mode === 'model' ? 'Model' : 'Effort'}</h2>
+      <h2 id={titleId} className="sr-only">{twoColumns ? 'Model and effort' : showModels ? 'Model' : 'Effort'}</h2>
       {searchable && (
         <label className="field field-sm mb-[5px] flex shrink-0 items-center gap-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-solid has-[:focus-visible]:outline-focus">
           <IconSearch className="size-3.5 shrink-0 text-fg-subtle" aria-hidden />
@@ -177,8 +208,9 @@ export default function ModelPicker({ options, mode, anchorRef, onClose }: {
           />
         </label>
       )}
-      {mode === 'model' ? (
-        <div ref={modelListRef} role="group" aria-label="Models" className="min-h-0 space-y-0.5 overflow-y-auto overscroll-contain" onMouseLeave={() => setActive(null)}>
+      <div className={`-mx-[5px] -mb-[5px] min-h-0 ${searchable ? '' : '-mt-[5px]'} overflow-y-auto overscroll-contain ${twoColumns ? '@min-[380px]:grid @min-[380px]:grid-cols-[minmax(0,1fr)_160px] @min-[380px]:overflow-hidden' : ''}`}>
+        {showModels && (
+        <div ref={modelListRef} role="group" aria-label="Models" className="max-h-52 min-h-0 space-y-0.5 overflow-y-auto overscroll-contain p-[5px] @min-[380px]:max-h-none" onMouseLeave={() => setActive(null)}>
           <h3 className="px-2.5 py-1 text-xs font-medium text-fg-subtle">Model</h3>
           {shown.map((choice) => (
             <button
@@ -227,9 +259,10 @@ export default function ModelPicker({ options, mode, anchorRef, onClose }: {
             </p>
           )}
         </div>
-      ) : (
-        <div ref={effortListRef} role="group" aria-label="Effort" className="min-h-0 space-y-0.5 overflow-y-auto overscroll-contain">
-          <h3 className="px-2.5 py-1 text-xs font-medium text-fg-subtle">Effort</h3>
+        )}
+        {showEfforts && (
+        <div ref={effortListRef} role="group" aria-labelledby={effortTitleId} className={`min-h-0 space-y-0.5 overflow-y-auto p-[5px] ${twoColumns ? 'border-t border-border @min-[380px]:border-t-0 @min-[380px]:border-l' : ''}`}>
+          <h3 id={effortTitleId} className="px-2.5 py-1 text-xs font-medium text-fg-subtle">Effort</h3>
           {efforts.map((level) => (
             <button
               key={level}
@@ -244,7 +277,8 @@ export default function ModelPicker({ options, mode, anchorRef, onClose }: {
           ))}
           {!efforts.length && <p className="px-2.5 py-2 text-sm text-fg-muted">This model has no effort levels.</p>}
         </div>
-      )}
+        )}
+      </div>
     </motion.div>,
     document.body,
   )
