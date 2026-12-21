@@ -1,4 +1,5 @@
-import { sizeOptions, type Credentials, type MachineSize, type SandboxProvider, type SandboxState } from '../types.js'
+import { errorReason } from '../../lib/error-reason.js'
+import { sizeOptions, type Credentials, type ExecInput, type ExecResult, type MachineSize, type SandboxProvider, type SandboxState } from '../types.js'
 import { classifyHttp, ProviderHttpError, restClient, waitFor } from '../rest.js'
 import { truncateOutput, withProviderErrors } from '../util.js'
 
@@ -7,15 +8,47 @@ import { truncateOutput, withProviderErrors } from '../util.js'
  * memory, and resume in milliseconds on the next request. Its HTTP API
  * directly: the SDK keeps one global login, which won't do with many users'
  * keys. Commands run through the sandbox's own process API, so custom images
- * need Blaxel's binary: new sandboxes use its base image and get the daemon
- * at start.
+ * need Blaxel's binary: new sandboxes use one of its images, get the tools it
+ * lacks right after they boot, and the daemon at start.
  */
 
 const ID = 'blaxel'
 const API = 'https://api.blaxel.ai/v0'
 const API_VERSION = '2026-09-22'
-const BASE_IMAGE = 'blaxel/base-image:latest'
+/**
+ * Blaxel's Debian image, with Node and git. Not its base image, which is Alpine:
+ * the desktop can't run there, and npm packages with native code often have no build for it.
+ */
+const IMAGE = 'blaxel/ts-app:latest'
 const READY_TIMEOUT_MS = 3 * 60_000
+const TOOLS_TIMEOUT_MS = 2 * 60_000
+
+/**
+ * Adds the tools our own image has and Blaxel's lacks: the ones the daemon,
+ * the agents' installers and the desktop call (curl, pgrep), the usual command
+ * line ones, and pnpm and yarn. Only what's missing, and only on Debian or Ubuntu.
+ */
+export const TOOLS_COMMAND = `
+command -v apt-get >/dev/null 2>&1 || exit 0
+has() { command -v "$1" >/dev/null 2>&1; }
+system() {
+  has curl && has pgrep && has rg && has jq && has python3 && has pip3 && has unzip && has xz && has lsof && has less && return 0
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get -o Acquire::Retries=3 update -qq &&
+    apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends ca-certificates curl procps ripgrep jq python3 python3-pip python3-venv unzip xz-utils lsof less
+}
+managers() {
+  has npm || return 0
+  has pnpm && has yarn && return 0
+  npm install -g --no-fund --no-audit --loglevel=error pnpm yarn
+}
+system >/tmp/lunal-tools.log 2>&1 & system_job=$!
+managers >/tmp/lunal-managers.log 2>&1 & managers_job=$!
+failed=0
+wait $system_job || { tail -c 400 /tmp/lunal-tools.log >&2; failed=1; }
+wait $managers_job || { tail -c 400 /tmp/lunal-managers.log >&2; failed=1; }
+exit $failed
+`
 
 interface BlaxelSandbox {
   metadata: { name: string; url?: string }
@@ -89,6 +122,26 @@ const sandboxApi = async (credentials: Credentials, name: string) => {
   return restClient(url, headers(credentials))
 }
 
+/** Runs a command in the sandbox and waits for it to end. */
+const runProcess = async (credentials: Credentials, name: string, input: ExecInput): Promise<ExecResult> => {
+  const run = await sandboxApi(credentials, name)
+  const result = await run<{ exitCode: number; stdout?: string; stderr?: string; logs?: string }>('POST', '/process', {
+    body: {
+      command: input.command,
+      env: input.env,
+      workingDir: input.cwd,
+      waitForCompletion: true,
+      timeout: Math.ceil(input.timeoutMs / 1000),
+    },
+    timeoutMs: input.timeoutMs + 30_000,
+  })
+  return {
+    exitCode: result.exitCode,
+    stdout: truncateOutput(result.stdout ?? result.logs ?? ''),
+    stderr: truncateOutput(result.stderr ?? ''),
+  }
+}
+
 export const blaxelProvider: SandboxProvider = {
   info: {
     id: ID,
@@ -113,7 +166,7 @@ export const blaxelProvider: SandboxProvider = {
     ],
     primaryField: 'apiKey',
     templateLabel: 'Image',
-    defaultTemplate: BASE_IMAGE,
+    defaultTemplate: IMAGE,
     capabilities: { portsAtCreate: false, pauseWhenIdle: true, snapshots: false },
     sizes: sizeOptions((id) => ({ cpus: memoryMb(id) / 2048, memoryGB: memoryMb(id) / 1024 })),
     beta: true,
@@ -134,7 +187,7 @@ export const blaxelProvider: SandboxProvider = {
           spec: {
             region: credentials.region || 'us-pdx-1',
             runtime: {
-              image: input.template || BASE_IMAGE,
+              image: input.template || IMAGE,
               memory: memoryMb(input.size),
               envs: Object.entries(input.env ?? {}).map(([key, value]) => ({ name: key, value })),
               generation: 'mk3',
@@ -152,6 +205,12 @@ export const blaxelProvider: SandboxProvider = {
         if (sandbox.status === 'FAILED') throw new Error('Blaxel couldn’t start the sandbox.')
         return sandbox.status === 'DEPLOYED'
       }, READY_TIMEOUT_MS)
+      // A sandbox without them still runs a task: worth a warning, not a failed start.
+      const tools = await runProcess(credentials, name, { command: TOOLS_COMMAND, timeoutMs: TOOLS_TIMEOUT_MS }).catch((error: unknown) => ({
+        exitCode: null,
+        stderr: errorReason(error),
+      }))
+      if (tools.exitCode !== 0) console.warn('[blaxel] tools not installed', name, tools.stderr.slice(-800))
       return { externalId: name, state: 'RUNNING' as const }
     }),
 
@@ -165,25 +224,7 @@ export const blaxelProvider: SandboxProvider = {
       }
     }),
 
-  exec: (credentials, externalId, input) =>
-    call(async () => {
-      const run = await sandboxApi(credentials, externalId)
-      const result = await run<{ exitCode: number; stdout?: string; stderr?: string; logs?: string }>('POST', '/process', {
-        body: {
-          command: input.command,
-          env: input.env,
-          workingDir: input.cwd,
-          waitForCompletion: true,
-          timeout: Math.ceil(input.timeoutMs / 1000),
-        },
-        timeoutMs: input.timeoutMs + 30_000,
-      })
-      return {
-        exitCode: result.exitCode,
-        stdout: truncateOutput(result.stdout ?? result.logs ?? ''),
-        stderr: truncateOutput(result.stderr ?? ''),
-      }
-    }),
+  exec: (credentials, externalId, input) => call(() => runProcess(credentials, externalId, input)),
 
   // The request wakes it if it's in standby; the process it starts keeps it up.
   keepAwake: (credentials, externalId, timeoutMs) =>

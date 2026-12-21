@@ -8,10 +8,17 @@ export const notFound = (_req: Request, res: Response) => {
   res.status(404).json({ error: { code: 'not_found', message: 'Route not found.' } })
 }
 
+/**
+ * Cloudflare, in front of this server, swaps the body of a 502 or 504 for its
+ * own error page, so the app never saw our message ("Couldn't start the
+ * desktop." and no reason). Those go out as 503, which it passes on untouched.
+ */
+const sentStatus = (status: number) => (status === 502 || status === 504 ? 503 : status)
+
 // Never leaks stack traces, nor internal messages in production.
 export const errorHandler = (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof HttpError) {
-    res.status(err.status).json({ error: { code: err.code, message: err.message } })
+    res.status(sentStatus(err.status)).json({ error: { code: err.code, message: err.message } })
     return
   }
 
