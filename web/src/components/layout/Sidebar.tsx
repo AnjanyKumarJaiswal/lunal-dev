@@ -9,7 +9,7 @@ import PlanDialog from '@/components/billing/PlanDialog'
 import { formatPrice, useBilling } from '@/hooks/useBilling'
 import Menu, { MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/Menu'
 import { SubRow } from '@/components/tasks/NestedMenu'
-import { FaDiscord, FaXTwitter } from 'react-icons/fa6'
+import { FaDiscord, FaGithub, FaXTwitter } from 'react-icons/fa6'
 import { useTheme } from 'next-themes'
 import { COLOR_THEMES, setColorTheme, useColorTheme } from '@/lib/colorTheme'
 import StatusIcon from '@/components/layout/StatusIcon'
@@ -17,12 +17,14 @@ import { ThreadHoverCard, ThreadMetaLine, useThreadMeta } from '@/components/lay
 import { openCommandPalette, SearchThreadsButton } from '@/components/layout/CommandPalette'
 import { useAuth } from '@/hooks/useAuth'
 import { useGetMe } from '@/hooks/useMe'
+import { useEnvironments } from '@/hooks/useEnvironments'
 import { useDeleteTask, useTasks, useUpdateTask, type TaskSummary } from '@/hooks/useTasks'
 import { apiErrorMessage } from '@/lib/apiError'
 import { useCommands } from '@/lib/shortcuts/dispatcher'
 import { useKeys, useShortcutHint } from '@/lib/shortcuts/store'
 import Shortcut from '@/components/ui/Shortcut'
 import Spinner from '@/components/ui/Spinner'
+import { GROUP_FIRST, GROUP_MORE, groupThreads, visibleThreads, type ThreadGroup } from '@/lib/threadGroups'
 import { shortAge } from '@/lib/time'
 import { toast } from '@/lib/toast'
 import BetaTag from '@/components/shared/BetaTag'
@@ -49,12 +51,8 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
     setMoreFailed(true)
   }
   const pinned = (tasks.data ?? []).filter((t) => t.pinned)
-  // Running threads sit in the list like any other (their spinner marks them), always shown, newest first.
-  const running = (tasks.data ?? []).filter((t) => !t.pinned && t.status === 'RUNNING')
   const others = (tasks.data ?? []).filter((t) => !t.pinned && t.status !== 'RUNNING')
-  // While a page loads, the list is still the shorter one before it: the same rows, so its spinner stays in view.
   const loadingMore = tasks.isPlaceholderData
-  const rest = [...running, ...others.slice(0, loadingMore ? shown - THREADS_PAGE : shown)].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))
   const hasMore = loadingMore || (others.length > shown && shown + THREADS_PAGE < THREADS_MAX)
   const loadMore = () => {
     setMoreFailed(false)
@@ -62,11 +60,27 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
     else setShown(shown + THREADS_PAGE)
   }
 
+  const environments = useEnvironments()
+  const groups = groupThreads(
+    (tasks.data ?? []).filter((t) => !t.pinned),
+    environments.data ?? [],
+  )
+  const { taskId } = useParams()
+  const [opened, setOpened] = useOpenGroups()
+  /** How many threads a group shows, once Show more was used on it. */
+  const [groupShown, setGroupShown] = useState<Record<string, number>>({})
+  const rows = groups.map((group) => {
+    // Until you open or shut it, a group is open when it has threads.
+    const open = opened[group.key] ?? group.threads.length > 0
+    const count = groupShown[group.key] ?? GROUP_FIRST
+    return { group, open, count, visible: visibleThreads(group, { open, limit: count, activeId: taskId }) }
+  })
+
   // ⌘⇧[ / ⌘⇧]: the task above or below the open one, as listed here.
   const navigate = useNavigate()
   const location = useLocation()
   const step = (by: 1 | -1) => {
-    const order = [...pinned, ...rest]
+    const order = [...pinned, ...rows.flatMap((row) => row.visible)]
     if (!order.length) return
     const at = order.findIndex((task) => location.pathname === `/tasks/${task.id}`)
     const next = at === -1 ? (by === 1 ? order[0] : order.at(-1)) : order[(at + by + order.length) % order.length]
@@ -123,18 +137,52 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
           // Only with nothing to show: a refresh that fails keeps the threads already there. By the count, not
           // isError, which each retry clears: the note stays put while it tries again.
           <ThreadsError error={tasks.error} retrying={tasks.isFetching} onRetry={() => void tasks.refetch()} />
-        ) : tasks.isLoading ? (
+        ) : tasks.isLoading || environments.isLoading ? (
           // The heading and its buttons are there at once; only the rows wait.
-          <TaskGroup label="Threads" action={<ThreadsActions />} tasks={[]} loading />
+          <section className="mb-4">
+            <GroupHeading label="Environments" action={<EnvironmentsActions />} />
+            <ul aria-busy="true" aria-label="Loading threads" className="flex animate-pulse flex-col gap-0.5">
+              {SKELETON_ROWS.map((row, index) => (
+                <RowSkeleton key={index} {...row} />
+              ))}
+            </ul>
+          </section>
         ) : (
           <>
-            {pinned.length > 0 && <TaskGroup label="Pinned" tasks={pinned} />}
-            <TaskGroup
-              label="Threads"
-              action={<ThreadsActions />}
-              tasks={rest}
-              empty={{ title: 'No threads yet', hint: 'Start one with New task' }}
-            />
+            {pinned.length > 0 && (
+              <section className="mb-4">
+                <GroupHeading label="Pinned" />
+                <ul className="flex flex-col gap-0.5">
+                  {pinned.map((task) => (
+                    <TaskRow key={task.id} task={task} />
+                  ))}
+                </ul>
+              </section>
+            )}
+            <section className="mb-4">
+              <GroupHeading label="Environments" action={<EnvironmentsActions />} />
+              {rows.length === 0 && pinned.length === 0 ? (
+                <NoThreads />
+              ) : (
+                <ul className="flex flex-col gap-0.5">
+                  {rows.map(({ group, open, count, visible }) => (
+                    <EnvironmentGroup
+                      key={group.key}
+                      group={group}
+                      open={open}
+                      visible={visible}
+                      emptyLabel={loadingMore ? 'Loading…' : hasMore ? 'No recent threads' : 'No threads yet'}
+                      onToggle={() => {
+                        setOpened(group.key, !open)
+                        // Its threads may just be older than the ones loaded.
+                        if (!open && group.threads.length === 0 && hasMore) loadMore()
+                      }}
+                      onShowMore={() => setGroupShown((all) => ({ ...all, [group.key]: count + GROUP_MORE }))}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
             {/* Archived comes after the last thread, so it isn't pushed down as more load. */}
             {hasMore ? (
               <MoreThreads shown={shown} loading={loadingMore && tasks.isFetching} failed={moreFailed} onLoad={loadMore} />
@@ -172,95 +220,87 @@ function SearchEverything() {
   )
 }
 
-/** The Threads heading's buttons: search threads, and a new task. */
-function ThreadsActions() {
+/** The Environments heading's buttons: search threads, and a new environment. */
+function EnvironmentsActions() {
+  const navigate = useNavigate()
   return (
     <span className="-my-1 -mr-1.5 ml-auto flex items-center gap-0.5">
       <SearchThreadsButton />
-      <NewTaskButton />
+      {/* (Its click goes on to the list's, which shuts the phone drawer.) */}
+      <IconButton label="New environment" size="xs" onClick={() => void navigate('/environments/new')} className="size-6! rounded-[6px]! text-fg-subtle hover:text-foreground">
+        <IconAdd className="size-3.5" />
+      </IconButton>
     </span>
   )
 }
 
-/** The + on the Threads heading: the new task page. (Its click goes on to the list's, which shuts the phone drawer.) */
-function NewTaskButton() {
-  const navigate = useNavigate()
-  const hint = useShortcutHint('task.new')
-  return (
-    <IconButton label="New task" shortcut={hint} size="xs" onClick={() => void navigate('/tasks/new')} className="size-6! rounded-[6px]! text-fg-subtle hover:text-foreground">
-      <IconAdd className="size-3.5" />
-    </IconButton>
-  )
+const OPEN_GROUPS_KEY = 'sidebar-open-groups'
+
+/** The groups you opened or shut, remembered in this browser. */
+function useOpenGroups() {
+  const [opened, setOpened] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(OPEN_GROUPS_KEY) ?? '{}')
+      return saved && typeof saved === 'object' ? (saved as Record<string, boolean>) : {}
+    } catch {
+      return {}
+    }
+  })
+  const set = (key: string, open: boolean) => {
+    const next = { ...opened, [key]: open }
+    setOpened(next)
+    try {
+      localStorage.setItem(OPEN_GROUPS_KEY, JSON.stringify(next))
+    } catch {
+      // Private mode: remembered for this page only.
+    }
+  }
+  return [opened, set] as const
 }
 
-/** Threads shown at first, and added each time the list is scrolled to its end. */
-const THREADS_PAGE = 20
+/** Threads loaded at first, and added each time the list is scrolled to its end: enough at once to fill the environments. */
+const THREADS_PAGE = 200
 /** The most the server lists at once; older ones are found with search. */
 const THREADS_MAX = 500
 
-/** Title widths of the placeholder rows while threads load, so they don't look like one block. */
-const SKELETON_ROWS = [72, 54, 80, 62, 46, 68, 58]
+/** Placeholder rows while threads load: environments, and threads indented under them. */
+const SKELETON_ROWS = [
+  { width: 38, nested: false },
+  { width: 72, nested: true },
+  { width: 54, nested: true },
+  { width: 46, nested: false },
+  { width: 80, nested: true },
+  { width: 34, nested: false },
+  { width: 62, nested: true },
+]
 
-/** A thread row's shape while threads load: the title with its age on the right, and the line under it. */
-function TaskRowSkeleton({ width }: { width: number }) {
+function RowSkeleton({ width, nested }: { width: number; nested: boolean }) {
   return (
-    <li className="flex min-h-8 flex-col gap-1.5 px-2.5 py-1.5">
-      <span className="flex h-[18px] items-center gap-3">
-        <span className="h-2.5 rounded-full bg-wash-strong" style={{ width: `${width}%` }} />
-        <span className="ml-auto h-2 w-5 rounded-full bg-wash-strong" />
-      </span>
-      <span className="flex h-3.5 items-center">
-        <span className="h-2 rounded-full bg-wash" style={{ width: `${Math.round(width * 0.55)}%` }} />
-      </span>
+    <li className={cx('flex h-8 items-center gap-2 pr-2.5', nested ? NESTED_INDENT : 'pl-2.5')}>
+      {!nested && <span className="size-4 shrink-0 rounded-[4px] bg-wash-strong" />}
+      <span className={cx('h-2.5 rounded-full', nested ? 'bg-wash' : 'bg-wash-strong')} style={{ width: `${width}%` }} />
     </li>
   )
 }
 
-function TaskGroup({
-  label,
-  action,
-  tasks,
-  empty,
-  loading = false,
-}: {
-  label: string
-  action?: ReactNode
-  tasks: TaskSummary[]
-  /** Shown, with an icon, when the group has no threads. */
-  empty?: { title: string; hint?: string }
-  /** Placeholder rows under the heading. */
-  loading?: boolean
-}) {
+function GroupHeading({ label, action }: { label: string; action?: ReactNode }) {
   return (
-    <section className="mb-4">
-      <h2 className="sticky top-0 z-10 flex items-center bg-sidebar px-2.5 pt-2 pb-1.5 text-[12.5px] font-semibold text-fg-muted after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-6 after:bg-linear-to-b after:from-sidebar after:to-transparent after:opacity-0 after:transition-opacity after:duration-150 after:content-[''] group-data-[scrolled=true]/list:after:opacity-100">
-        {label}
-        {action}
-      </h2>
-      {loading ? (
-        <ul aria-busy="true" aria-label="Loading threads" className="flex animate-pulse flex-col gap-0.5">
-          {SKELETON_ROWS.map((width, index) => (
-            <TaskRowSkeleton key={index} width={width} />
-          ))}
-        </ul>
-      ) : tasks.length === 0 ? (
-        empty && (
-          <div className="flex flex-col items-center gap-2 px-4 pt-6 pb-2 text-center">
-            <span className="flex text-fg-subtle">
-              <IconChat className="size-5.5" />
-            </span>
-            <p className="text-[13px] font-medium text-fg-muted">{empty.title}</p>
-            {empty.hint && <p className="-mt-1.5 text-[12.5px] text-fg-faint">{empty.hint}</p>}
-          </div>
-        )
-      ) : (
-        <ul className="flex flex-col gap-0.5">
-          {tasks.map((task) => (
-            <TaskRow key={task.id} task={task} />
-          ))}
-        </ul>
-      )}
-    </section>
+    <h2 className="sticky top-0 z-10 flex items-center bg-sidebar px-2.5 pt-2 pb-1.5 text-[12.5px] font-semibold text-fg-muted after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-6 after:bg-linear-to-b after:from-sidebar after:to-transparent after:opacity-0 after:transition-opacity after:duration-150 after:content-[''] group-data-[scrolled=true]/list:after:opacity-100">
+      {label}
+      {action}
+    </h2>
+  )
+}
+
+function NoThreads() {
+  return (
+    <div className="flex flex-col items-center gap-2 px-4 pt-6 pb-2 text-center">
+      <span className="flex text-fg-subtle">
+        <IconChat className="size-5.5" />
+      </span>
+      <p className="text-[13px] font-medium text-fg-muted">No threads yet</p>
+      <p className="-mt-1.5 text-[12.5px] text-fg-faint">Start one with New task</p>
+    </div>
   )
 }
 
@@ -314,10 +354,7 @@ function ThreadsError({ error, retrying, onRetry }: { error: unknown; retrying: 
   if (error && error !== last) setLast(error)
   return (
     <section className="mb-4">
-      <h2 className="flex items-center px-2.5 pt-2 pb-1.5 text-[12.5px] font-semibold text-fg-muted">
-        Threads
-        <ThreadsActions />
-      </h2>
+      <GroupHeading label="Environments" action={<EnvironmentsActions />} />
       <div role="alert" className="flex flex-col items-center gap-2 px-4 pt-6 pb-2 text-center">
         <span className="flex text-fg-subtle">
           <IconError className="size-5.5" />
@@ -344,7 +381,105 @@ function ThreadsError({ error, retrying, onRetry }: { error: unknown; retrying: 
   )
 }
 
-function TaskRow({ task }: { task: TaskSummary }) {
+/** Rows under an environment start where its name does: past the icon and its gap. */
+const NESTED_INDENT = 'pl-[34px]'
+
+/** An environment (or, for threads without one, a repo): click to open or shut it; its threads are indented under it. */
+function EnvironmentGroup({
+  group,
+  open,
+  visible,
+  emptyLabel,
+  onToggle,
+  onShowMore,
+}: {
+  group: ThreadGroup
+  open: boolean
+  visible: TaskSummary[]
+  /** Shown when it's open with no threads. */
+  emptyLabel: string
+  onToggle: () => void
+  onShowMore: () => void
+}) {
+  const navigate = useNavigate()
+  // A thread at work that its shut group hides.
+  const hiddenRunning = group.threads.some((t) => t.status === 'RUNNING' && !visible.includes(t))
+  return (
+    <li>
+      <div className="group/env relative">
+        <button
+          type="button"
+          aria-expanded={open}
+          title={group.name}
+          onClick={(event) => {
+            // Keep the mobile drawer open while expanding.
+            event.stopPropagation()
+            onToggle()
+          }}
+          className={cx(
+            'flex h-8 w-full items-center gap-2 rounded-[6px] pl-2.5 text-left text-[13.5px] font-medium text-fg-muted transition-colors duration-150 group-hover/env:bg-wash group-hover/env:text-foreground',
+            group.environmentId ? 'pr-9' : 'pr-2.5',
+          )}
+        >
+          {/* The icon makes way for a chevron on hover. */}
+          <span className="relative flex size-4 shrink-0 items-center justify-center text-fg-subtle">
+            <span className="flex transition-opacity duration-150 group-hover/env:opacity-0">
+              {group.environmentId ? <IconLayers className="size-4" /> : <FaGithub className="size-3.5" />}
+            </span>
+            <IconChevronRight
+              className={cx(
+                'absolute size-3.5 opacity-0 transition-[opacity,transform] duration-200 ease-soft group-hover/env:opacity-100',
+                open && 'rotate-90',
+              )}
+            />
+          </span>
+          <span className="truncate">{group.name}</span>
+          {hiddenRunning && <StatusIcon status="RUNNING" />}
+        </button>
+        {group.environmentId && (
+          <IconButton
+            label={`New task in ${group.name}`}
+            size="xs"
+            onClick={() => void navigate('/tasks/new', { state: { environmentId: group.environmentId } })}
+            className="absolute! top-1 right-1 size-6! rounded-[6px]! text-fg-subtle opacity-0 transition-opacity duration-150 group-hover/env:opacity-100 hover:text-foreground focus-visible:opacity-100 touch:opacity-100"
+          >
+            <IconAdd className="size-3.5" />
+          </IconButton>
+        )}
+      </div>
+      {(open || visible.length > 0) && (
+        <ul className="mt-0.5 flex flex-col gap-0.5">
+          {visible.map((task) => (
+            <TaskRow key={task.id} task={task} nested />
+          ))}
+          {open && group.threads.length === 0 && (
+            <li className={cx('flex h-8 items-center text-[13px] text-fg-faint', NESTED_INDENT)}>{emptyLabel}</li>
+          )}
+          {open && visible.length < group.threads.length && (
+            <li>
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onShowMore()
+                }}
+                className={cx(
+                  'flex h-8 w-full items-center rounded-[6px] pr-2.5 text-[13px] text-fg-subtle transition-colors hover:bg-wash hover:text-foreground',
+                  NESTED_INDENT,
+                )}
+              >
+                Show more
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+/** A thread. `nested` under its environment: one line, without what it runs on (the hover card has it). */
+function TaskRow({ task, nested = false }: { task: TaskSummary; nested?: boolean }) {
   const { taskId } = useParams()
   const navigate = useNavigate()
   const active = taskId === task.id
@@ -387,7 +522,8 @@ function TaskRow({ task }: { task: TaskSummary }) {
   }
 
   const itemClass = cx(
-    'flex items-center gap-2 rounded-[6px] px-2.5 text-[13.5px] transition-colors duration-150',
+    'flex items-center gap-2 rounded-[6px] pr-2.5 text-[13.5px] transition-colors duration-150',
+    nested ? NESTED_INDENT : 'pl-2.5',
     // Active shows in the color only: a bolder title would be wider and shift.
     active || menuOpen ? 'bg-wash-strong text-foreground' : 'text-fg-muted group-hover:bg-wash group-hover:text-foreground',
   )
@@ -429,14 +565,19 @@ function TaskRow({ task }: { task: TaskSummary }) {
           />
         </div>
       ) : (
-        <Link to={`/tasks/${task.id}`} className={cx(itemClass, 'min-h-8 flex-col items-stretch gap-0 py-1.5')}>
+        <Link to={`/tasks/${task.id}`} className={cx(itemClass, 'min-h-8 flex-col items-stretch justify-center gap-0 py-1.5')}>
           {/* The title (room on the right for the age); a spinner before it while it runs. */}
           <span className="flex min-w-0 items-center gap-2 pr-8 leading-[18px]">
-            {running && <StatusIcon status={task.status} />}
+            {/* Nested, the spinner sits under the environment's icon, so titles stay lined up. */}
+            {running && (
+              <span className={cx('flex', nested && 'absolute left-2.5')}>
+                <StatusIcon status={task.status} />
+              </span>
+            )}
             <span className="truncate">{task.title}</span>
           </span>
           {/* Below: where it runs on the left; its sandbox and agents at the far right. */}
-          <ThreadMetaLine meta={meta} className="-mt-0.5" />
+          {!nested && <ThreadMetaLine meta={meta} className="-mt-0.5" />}
         </Link>
       )}
 
