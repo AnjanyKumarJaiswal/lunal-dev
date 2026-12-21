@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { IconCheck, IconChevronDown, IconSearch } from '@/icons'
 import Menu, { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { cx } from '@/components/ui/cx'
@@ -12,6 +13,52 @@ export interface ChipOption<T extends string> {
   disabled?: boolean
   /** Before the label in the menu. */
   icon?: ReactNode
+  /** More about it, in a card beside the menu while the row is hovered or focused. */
+  detail?: ReactNode
+}
+
+/** Room between the menu and a row's detail card, and the card's width. */
+const DETAIL_GAP = 6
+const DETAIL_WIDTH = 240
+
+/**
+ * A row with a detail card: the card sits beside the menu, level with the
+ * row, on whichever side has room. It goes when the row does, so a closed
+ * menu never leaves one behind.
+ */
+function DetailRow({ detail, children }: { detail?: ReactNode; children: ReactNode }) {
+  const [at, setAt] = useState<{ top: number; left?: number; right?: number } | null>(null)
+  if (!detail) return <>{children}</>
+  const show = (row: HTMLElement) => {
+    const menu = (row.closest('[role="menu"]') ?? row).getBoundingClientRect()
+    const top = row.getBoundingClientRect().top
+    setAt(
+      menu.right + DETAIL_GAP + DETAIL_WIDTH <= window.innerWidth
+        ? { top, left: menu.right + DETAIL_GAP }
+        : { top, right: window.innerWidth - menu.left + DETAIL_GAP },
+    )
+  }
+  return (
+    <div
+      onMouseEnter={(event) => show(event.currentTarget)}
+      onMouseLeave={() => setAt(null)}
+      onFocus={(event) => show(event.currentTarget)}
+      onBlur={() => setAt(null)}
+    >
+      {children}
+      {at &&
+        createPortal(
+          <div
+            role="tooltip"
+            style={{ top: at.top, left: at.left, right: at.right, width: DETAIL_WIDTH }}
+            className="pointer-events-none fixed z-[60] rounded-[11px] bg-surface px-3 py-2.5 text-[12px] leading-relaxed text-fg-muted shadow-popover"
+          >
+            {detail}
+          </div>,
+          document.body,
+        )}
+    </div>
+  )
 }
 
 /**
@@ -110,16 +157,17 @@ export default function ChipSelect<T extends string>({
       )}
       <div className="-m-[5px] max-h-72 overflow-y-auto p-[5px]">
         {shown.map((option) => (
-          <MenuItem
-            key={option.value}
-            onSelect={() => onChange(option.value)}
-            disabled={option.disabled}
-            icon={option.icon}
-            hint={option.value === value ? <IconCheck className="size-3.5 text-foreground" /> : undefined}
-          >
-            <span className={mono ? 'font-mono text-[13px]' : undefined}>{option.label}</span>
-            {option.hint && <span className="ml-1.5 text-[12px] font-normal text-fg-subtle">{option.hint}</span>}
-          </MenuItem>
+          <DetailRow key={option.value} detail={option.detail}>
+            <MenuItem
+              onSelect={() => onChange(option.value)}
+              disabled={option.disabled}
+              icon={option.icon}
+              hint={option.value === value ? <IconCheck className="size-3.5 text-foreground" /> : undefined}
+            >
+              <span className={mono ? 'font-mono text-[13px]' : undefined}>{option.label}</span>
+              {option.hint && <span className="ml-1.5 text-[12px] font-normal text-fg-subtle">{option.hint}</span>}
+            </MenuItem>
+          </DetailRow>
         ))}
         {shown.length === 0 && <p className="px-2.5 py-2 text-[13px] text-fg-subtle">Nothing matches.</p>}
       </div>

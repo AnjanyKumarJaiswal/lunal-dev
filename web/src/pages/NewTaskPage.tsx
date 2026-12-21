@@ -25,6 +25,7 @@ import {
   useCredentials,
   useProviderCatalog,
   OS_NAMES,
+  type PlatformInfo,
   type ProviderInfo,
   type SandboxOs,
 } from '@/hooks/useProviders'
@@ -289,7 +290,7 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
                   icon={OS_ICONS[chosenOs]}
                   value={chosenOs}
                   onChange={setOs}
-                  menuWidth="w-80"
+                  menuWidth="w-56"
                   options={(['linux', 'macos', 'windows'] as const).map((value) => {
                     const offered = value === 'linux' || provider?.platforms?.find((p) => p.os === value)
                     return {
@@ -297,7 +298,8 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
                       label: OS_NAMES[value],
                       icon: OS_ICONS[value],
                       disabled: !offered,
-                      hint: typeof offered === 'object' ? offered.note : offered ? undefined : provider ? `Not on ${provider.name}` : undefined,
+                      hint: offered ? undefined : provider ? `Not on ${provider.name}` : undefined,
+                      detail: typeof offered === 'object' && provider ? <PlatformDetail platform={offered} provider={provider.name} /> : undefined,
                     }
                   })}
                 />
@@ -476,6 +478,22 @@ function SandboxBlockedDialog({ reason, provider, onClose }: { reason: string | 
 }
 
 const OS_ICONS: Record<SandboxOs, ReactNode> = { linux: <FaLinux />, macos: <FaApple />, windows: <FaWindows /> }
+
+/** What to know before picking an OS: where it runs, its plan and price (one per line), and how it differs. */
+function PlatformDetail({ platform, provider }: { platform: PlatformInfo; provider: string }) {
+  return (
+    <>
+      <p className="font-medium text-foreground">
+        {OS_NAMES[platform.os]} on {provider}
+      </p>
+      {platform.note.split(' · ').map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      {platform.fixedLabel && <p>One size: {platform.fixedLabel}</p>}
+      {platform.pauseWhenIdle === false && <p>Doesn’t pause when idle: Lunal saves the work and removes it.</p>}
+    </>
+  )
+}
 
 /** Every machine size, as the providers that can pick one offer them (4 GB per CPU). */
 const ALL_SIZES = [
