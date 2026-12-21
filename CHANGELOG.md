@@ -102,7 +102,6 @@ The landing page's changelog (`/changelog`) is built from this file: each releas
 
 - `lunal-cli login` shows your login on its own line in green, with a clear note that it's copied to your clipboard (or to copy it from below).
 - Claude Code logins no longer end with stray text ("Storethistokensecurely").
-- Fix `lunal-cli login` to wait for child `close` events, clean up child process trees (using `taskkill /pid <pid> /T /F` on Windows) before temp directory removal, check `signalCode` when stopping processes, and use `cross-spawn` for Windows arguments.
 
 ## web 0.1.0-beta.6 - 2026-12-17
 
