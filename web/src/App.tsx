@@ -3,7 +3,6 @@ import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
 import AppShell from '@/components/layout/AppShell'
 import ProtectedRoute from '@/components/shared/ProtectedRoute'
 import RootRedirect from '@/components/shared/RootRedirect'
-import AppLoader from '@/components/shared/AppLoader'
 import AuthPage from '@/pages/AuthPage'
 import DashboardPage from '@/pages/DashboardPage'
 import EnvironmentPage from '@/pages/EnvironmentPage'
@@ -32,8 +31,6 @@ export default function App() {
     <Routes>
       <Route path="/" element={<RootRedirect />} />
       <Route path="/auth" element={<AuthPage />} />
-      {/* The loading screen on its own, with a bigger coin. */}
-      <Route path="/loading" element={<AppLoader size={256} />} />
       <Route
         path="/sso-callback"
         element={
