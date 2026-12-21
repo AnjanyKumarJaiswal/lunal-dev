@@ -288,6 +288,8 @@ export const useCreateTask = () => {
       environmentId: string
       branch?: string
       size?: string
+      /** macos or windows; Linux when left out. */
+      os?: string
       effort?: string
       prompt: string
       sandboxCredentialId?: string

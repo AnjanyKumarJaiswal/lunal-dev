@@ -78,11 +78,29 @@ export interface ProviderSizes {
   fixedSize?: Machine
 }
 
+export type SandboxOs = 'linux' | 'macos' | 'windows'
+
+/** An operating system besides Linux that a provider's sandboxes run. */
+export interface PlatformInfo {
+  os: Exclude<SandboxOs, 'linux'>
+  /** The sizes it runs; absent: one machine (`fixedLabel`). */
+  sizes?: string[]
+  fixedLabel?: string
+  pauseWhenIdle?: boolean
+  /** Its plan and price, short. */
+  note: string
+}
+
 export interface ProviderInfo extends ConnectorInfo, ProviderSizes {
   templateLabel: string
   defaultTemplate: string
   capabilities: { portsAtCreate: boolean; pauseWhenIdle: boolean; snapshots: boolean }
+  /** Operating systems besides Linux its sandboxes run. */
+  platforms?: PlatformInfo[]
 }
+
+/** Each operating system's name. */
+export const OS_NAMES: Record<SandboxOs, string> = { linux: 'Linux', macos: 'macOS', windows: 'Windows' }
 
 export interface Credential {
   id: string

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useRepoBranches } from '@/hooks/useGithub'
 import { FaApple, FaLinux, FaWindows } from 'react-icons/fa'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -24,7 +24,9 @@ import {
   useCredentialSizes,
   useCredentials,
   useProviderCatalog,
+  OS_NAMES,
   type ProviderInfo,
+  type SandboxOs,
 } from '@/hooks/useProviders'
 import { newTaskId, useCreateTask } from '@/hooks/useTasks'
 import { useTabState } from '@/hooks/useTabState'
@@ -108,8 +110,8 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
   const repoBranches = useRepoBranches(environment?.repos[0]?.fullName ?? null)
   const environmentBranch = environment?.repos[0]?.baseBranch ?? repoBranches.data?.defaultBranch ?? ''
   const [branch, setBranch] = useState('')
-  /** The sandbox's operating system: only Linux runs today. */
-  const [os, setOs] = useState<'linux' | 'macos' | 'windows'>('linux')
+  /** The sandbox's operating system: Linux, or another the sandbox provider runs (Instabox: macOS, Windows). */
+  const [os, setOs] = useState<SandboxOs>('linux')
   useEffect(() => setBranch(''), [environment?.id])
   const shownBranch = branch || environmentBranch
   // A pick only counts while its key still exists (it may have been removed since).
@@ -130,12 +132,23 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
   const provider = providers.data?.find((p) => p.id === sandboxKeys.find((k) => k.id === chosenSandboxKey)?.provider)
   // This key's sizes (locked past its account's limits), or the provider's until they load.
   const keySizes = useCredentialSizes(chosenSandboxKey)
-  const { sizes, fixedSize } = keySizes.data ?? provider ?? { sizes: [] }
+  const keyed = keySizes.data ?? provider ?? { sizes: [] }
+  // Another OS only where this provider runs it: picking a provider that doesn't goes back to Linux.
+  const platform = os === 'linux' ? undefined : provider?.platforms?.find((p) => p.os === os)
+  const chosenOs: SandboxOs = platform ? os : 'linux'
+  // On another OS: only its sizes, or its one machine.
+  const sizes = !platform
+    ? keyed.sizes
+    : platform.sizes
+      ? keyed.sizes.map((s) => (s.unavailable || platform.sizes!.includes(s.id) ? s : { ...s, unavailable: `Not on ${OS_NAMES[platform.os]}` }))
+      : []
+  const fixedSize = platform ? undefined : keyed.fixedSize
+  const fixedLabel = platform && !platform.sizes ? platform.fixedLabel : undefined
   const pickable = sizes.filter((s) => !s.unavailable)
   // The pick if it's available here, else the saved default, else the smallest (1 CPU / 4 GB) this key can run.
   const chosenSize = pickable.find((s) => s.id === size)?.id ?? pickable.find((s) => s.id === defaults?.size)?.id ?? pickable[0]?.id ?? ''
   const shownMachine = sizes.find((s) => s.id === chosenSize) ?? fixedSize
-  const sizeLabel = shownMachine && machineLabel(shownMachine)
+  const sizeLabel = fixedLabel ?? (shownMachine && machineLabel(shownMachine))
 
   const loading = github.isLoading || credentials.isLoading || environments.isLoading
   // What a first task needs, in onboarding's order. A server without the GitHub App has nothing to connect there.
@@ -180,6 +193,7 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
         return (efforts.includes(chosenEffort) ? chosenEffort : defaultEffort) || undefined
       })(),
       size: chosenSize || undefined,
+      os: chosenOs === 'linux' ? undefined : chosenOs,
       access,
     })
     navigate(`/tasks/${id}`)
@@ -268,19 +282,24 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
                   actions={environmentActions}
                 />
               </span>
-              {/* The sandbox's OS: Linux for now (every provider runs it); macOS and Windows are listed, not ready yet. */}
+              {/* The sandbox's OS: Linux on every provider; macOS and Windows where the provider runs them (Instabox), with its plan and price. */}
               <span className="rounded-lg bg-background/40 backdrop-blur-md">
                 <ChipSelect
                   label="Operating system"
-                  icon={os === 'linux' ? <FaLinux /> : os === 'macos' ? <FaApple /> : <FaWindows />}
-                  value={os}
+                  icon={OS_ICONS[chosenOs]}
+                  value={chosenOs}
                   onChange={setOs}
-                  menuWidth="w-56"
-                  options={[
-                    { value: 'linux', label: 'Linux', icon: <FaLinux /> },
-                    { value: 'macos', label: 'macOS', hint: 'Soon', disabled: true, icon: <FaApple /> },
-                    { value: 'windows', label: 'Windows', hint: 'Soon', disabled: true, icon: <FaWindows /> },
-                  ]}
+                  menuWidth="w-80"
+                  options={(['linux', 'macos', 'windows'] as const).map((value) => {
+                    const offered = value === 'linux' || provider?.platforms?.find((p) => p.os === value)
+                    return {
+                      value,
+                      label: OS_NAMES[value],
+                      icon: OS_ICONS[value],
+                      disabled: !offered,
+                      hint: typeof offered === 'object' ? offered.note : offered ? undefined : provider ? `Not on ${provider.name}` : undefined,
+                    }
+                  })}
                 />
               </span>
             </div>
@@ -341,13 +360,13 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
                         selected: chosenSandboxKey,
                         onPick: pickSandbox,
                       },
-                      ...(sizes.length || fixedSize
+                      ...(sizes.length || fixedSize || fixedLabel
                         ? [
                             {
                               key: 'size',
                               label: 'Size',
                               value: sizeLabel,
-                              width: sizes.length ? 'w-80' : 'w-[26rem]',
+                              width: sizes.length ? 'w-80' : fixedLabel ? 'w-64' : 'w-[26rem]',
                               hintWhenSelected: true,
                               choices: sizes.length
                                 ? sizes.map((s) => ({
@@ -357,7 +376,10 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
                                     disabled: !!s.unavailable,
                                     hint: s.unavailable ? <LockHint reason={s.unavailable} /> : undefined,
                                   }))
-                                : // The provider's template fixes the size: that one machine, then every other size, locked.
+                                : fixedLabel
+                                  ? // This OS comes in one machine.
+                                    [{ id: 'fixed', label: fixedLabel }]
+                                  : // The provider's template fixes the size: that one machine, then every other size, locked.
                                   [
                                     {
                                       id: 'fixed',
@@ -452,6 +474,8 @@ function SandboxBlockedDialog({ reason, provider, onClose }: { reason: string | 
     />
   )
 }
+
+const OS_ICONS: Record<SandboxOs, ReactNode> = { linux: <FaLinux />, macos: <FaApple />, windows: <FaWindows /> }
 
 /** Every machine size, as the providers that can pick one offer them (4 GB per CPU). */
 const ALL_SIZES = [
