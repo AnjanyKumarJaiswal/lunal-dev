@@ -5,10 +5,7 @@ import { createInterface } from 'node:readline/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import * as crossSpawnNs from 'cross-spawn'
-
-const crossSpawn = ((crossSpawnNs as unknown as { default?: typeof import('node:child_process').spawn }).default ??
-  (crossSpawnNs as unknown as typeof import('node:child_process').spawn))
+import crossSpawn from 'cross-spawn'
 
 /*
  * `lunal-cli login <agent>`: signs a coding agent in with your own plan and
@@ -171,9 +168,8 @@ const isStopped = (child: ChildProcess) => child.exitCode !== null || child.sign
 
 const killTree = (child: ChildProcess, signal: NodeJS.Signals) => {
   if (process.platform === 'win32' && child.pid !== undefined) {
-    const args = signal === 'SIGKILL' ? ['/pid', String(child.pid), '/T', '/F'] : ['/pid', String(child.pid), '/T']
-    spawnSync('taskkill', args, { stdio: 'ignore' })
-    return
+    const result = spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+    if (result.status === 0 && !result.error) return
   }
   child.kill(signal)
 }
