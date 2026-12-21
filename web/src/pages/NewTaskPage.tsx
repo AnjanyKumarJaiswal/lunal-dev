@@ -34,6 +34,7 @@ import PlanDialog from '@/components/billing/PlanDialog'
 import { useBilling } from '@/hooks/useBilling'
 import { toast } from '@/lib/toast'
 import AccessChip from '@/components/tasks/AccessChip'
+import { accessPicker, agentPicker } from '@/lib/commandPickers'
 import DotColorPicker from '@/components/ui/DotColorPicker'
 import DotField from '@/components/ui/DotField'
 import { useBackground } from '@/lib/background'
@@ -192,6 +193,31 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
     { label: 'Manage environments', icon: <IconSettings />, onSelect: () => navigate('/environments') },
   ]
 
+  // The sandbox list, in the chip's menu and for /sandbox: your keys, then every other provider to connect.
+  const sandboxChoices = [
+    ...sandboxKeys.map((k, index) => ({
+      id: k.id,
+      label: names.get(k.provider) ?? k.provider,
+      section: index === 0 ? 'Connected' : undefined,
+      icon: <SandboxLogo provider={k.provider} />,
+      hint: sandboxKeys.length > 1 ? k.label : undefined,
+    })),
+    ...(providers.data ?? [])
+      .filter((p) => !sandboxKeys.some((k) => k.provider === p.id))
+      .map((p, index) => ({
+        id: `none:${p.id}`,
+        label: p.name,
+        section: index === 0 ? 'Connect a provider' : undefined,
+        icon: <SandboxLogo provider={p.id} className="opacity-60" />,
+        hint: <span className="text-[11.5px] text-fg-faint">Add key</span>,
+      })),
+  ]
+  const pickSandbox = (id: string) => {
+    if (!id.startsWith('none:')) return setSandboxKey(id)
+    const info = providers.data?.find((p) => `none:${p.id}` === id)
+    if (info) setConnectingProvider(info)
+  }
+
   return (
     // Nothing here is text to copy: a double-click on the background selects nothing (the box's own text still can).
     <div className="flex min-h-full flex-col items-center justify-center px-4 py-12 select-none">
@@ -267,6 +293,18 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
                   if (effort !== undefined) setEffort(effort)
                 },
               }}
+              pickers={[
+                agentPicker(harnesses, chosenAgentKey, setAgentKey),
+                {
+                  name: 'sandbox',
+                  description: 'Choose the sandbox provider',
+                  title: 'Sandbox',
+                  choices: sandboxChoices,
+                  selected: chosenSandboxKey,
+                  onPick: pickSandbox,
+                },
+                accessPicker(access, setAccess),
+              ]}
               footer={
                 <>
                   <NestedMenu
@@ -288,30 +326,9 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
                         width: 'w-64',
                         searchable: true,
                         // Like the agent menu: your keys, then every other provider to connect.
-                        choices: [
-                          ...sandboxKeys.map((k, index) => ({
-                            id: k.id,
-                            label: names.get(k.provider) ?? k.provider,
-                            section: index === 0 ? 'Connected' : undefined,
-                            icon: <SandboxLogo provider={k.provider} />,
-                            hint: sandboxKeys.length > 1 ? k.label : undefined,
-                          })),
-                          ...(providers.data ?? [])
-                            .filter((p) => !sandboxKeys.some((k) => k.provider === p.id))
-                            .map((p, index) => ({
-                              id: `none:${p.id}`,
-                              label: p.name,
-                              section: index === 0 ? 'Connect a provider' : undefined,
-                              icon: <SandboxLogo provider={p.id} className="opacity-60" />,
-                              hint: <span className="text-[11.5px] text-fg-faint">Add key</span>,
-                            })),
-                        ],
+                        choices: sandboxChoices,
                         selected: chosenSandboxKey,
-                        onPick: (id: string) => {
-                          if (!id.startsWith('none:')) return setSandboxKey(id)
-                          const info = providers.data?.find((p) => `none:${p.id}` === id)
-                          if (info) setConnectingProvider(info)
-                        },
+                        onPick: pickSandbox,
                       },
                       ...(sizes.length || fixedSize
                         ? [

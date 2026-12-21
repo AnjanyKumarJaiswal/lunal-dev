@@ -10,14 +10,13 @@ import { matches, PHONE, TOUCH, useMediaQuery } from '@/lib/media'
 import { AttachmentTray, type AttachmentsState } from '@/components/tasks/Attachments'
 import ComposerSuggest, { offeredCommands, PAGE, suggestionsFor, triggerAt, type Suggestion } from '@/components/tasks/ComposerSuggest'
 import ModelPicker, { type ModelPickerOptions } from '@/components/tasks/ModelPicker'
+import ChoicePicker, { type CommandPicker } from '@/components/tasks/ChoicePicker'
 
-/** Lunal's own commands, which open a picker over the box instead of going to the agent. */
-const PICKER_COMMANDS = [
+/** Lunal's own commands for the model picker, which open over the box instead of going to the agent. */
+const MODEL_COMMANDS = [
   { name: 'model', description: 'Choose a model' },
   { name: 'effort', description: 'Choose the effort' },
-] as const
-type PickerMode = (typeof PICKER_COMMANDS)[number]['name']
-const pickerFor = (text: string) => PICKER_COMMANDS.find((command) => `/${command.name}` === text)?.name
+]
 
 /**
  * Prompt box. Enter sends, Shift+Enter adds a line. "/" at the start lists the
@@ -38,6 +37,7 @@ export default function Composer({
   tray,
   commands,
   modelPicker,
+  pickers,
   loadFiles,
   autoFocus,
   minRows = 1,
@@ -58,6 +58,8 @@ export default function Composer({
   /** The agent's slash commands, for "/". */
   commands?: AgentCommand[]
   modelPicker?: ModelPickerOptions
+  /** More of Lunal's "/" commands, each opening a list over the box (/agent, /access…). */
+  pickers?: CommandPicker[]
   /** The task's file paths, for "@"; left out where there are no files yet. */
   loadFiles?: () => Promise<string[]>
   autoFocus?: boolean
@@ -77,7 +79,8 @@ export default function Composer({
   })
   const attachHint = useShortcutHint('chat.attach')
   const [dragging, setDragging] = useState(false)
-  const [pickerMode, setPickerMode] = useState<PickerMode | null>(null)
+  /** The open picker's command name: model, effort, or one of `pickers`. */
+  const [pickerMode, setPickerMode] = useState<string | null>(null)
   const modelPickerOpen = pickerMode !== null
 
   // Grow with the content, up to a cap.
@@ -111,9 +114,19 @@ export default function Composer({
   }, [fileTrigger, loadFiles])
   // Only a page of matches at a time, found without blocking the typing: there can be 100,000 files.
   const hasModelPicker = !!modelPicker
-  const offered = useMemo(() => offeredCommands(hasModelPicker
-    ? [...(commands ?? []).filter((command) => !pickerFor(`/${command.name.toLowerCase()}`)), ...PICKER_COMMANDS]
-    : commands ?? []), [commands, hasModelPicker])
+  // Lunal's own commands take the place of an agent's of the same name.
+  const ownCommands = useMemo(
+    () => [...(hasModelPicker ? MODEL_COMMANDS : []), ...(pickers ?? []).map(({ name, description }) => ({ name, description }))],
+    [hasModelPicker, pickers],
+  )
+  const pickerFor = (text: string) => ownCommands.find((command) => `/${command.name}` === text)?.name
+  const offered = useMemo(
+    () => offeredCommands([
+      ...(commands ?? []).filter((command) => !ownCommands.some((own) => own.name === command.name.toLowerCase())),
+      ...ownCommands,
+    ]),
+    [commands, ownCommands],
+  )
   const [limit, setLimit] = useState(PAGE)
   const query = useDeferredValue(trigger ? `${trigger.kind}${trigger.query}` : null)
   useEffect(() => setLimit(PAGE), [query])
@@ -148,14 +161,14 @@ export default function Composer({
     input.value = ''
     ref.current?.focus()
   }
-  const openPicker = (mode: PickerMode, draft: string) => {
+  const openPicker = (mode: string, draft: string) => {
     onChange(draft)
     setCaret(0)
     setActive(0)
     if (!matches(TOUCH)) ref.current?.focus()
     setPickerMode(mode)
   }
-  const typedPicker = hasModelPicker ? pickerFor(value.trim().toLowerCase()) : undefined
+  const typedPicker = pickerFor(value.trim().toLowerCase())
   const submit = () => {
     if (disabled || modelPickerOpen) return
     if (typedPicker) openPicker(typedPicker, '')
@@ -163,7 +176,7 @@ export default function Composer({
   }
   const pick = (item: Suggestion) => {
     if (!trigger) return
-    const picked = hasModelPicker ? pickerFor(item.key) : undefined
+    const picked = pickerFor(item.key)
     if (picked) {
       // Suggestions use a deferred query. Only consume a slash token that still matches.
       if (trigger.kind === '/' && picked.includes(trigger.query.toLowerCase())) {
@@ -342,7 +355,17 @@ export default function Composer({
       {/* One line: a long branch name gives way (truncated) to what's beside it. */}
       {tray && <div className="flex min-w-0 items-center gap-0.5 px-1.5 pt-1.5 pb-1">{tray}</div>}
     </form>
-    {modelPicker && pickerMode && (
+    {pickerMode && pickers?.some((picker) => picker.name === pickerMode) && (
+      <ChoicePicker
+        picker={pickers.find((picker) => picker.name === pickerMode)!}
+        anchorRef={formRef}
+        onClose={(restoreFocus) => {
+          setPickerMode(null)
+          if (restoreFocus && !matches(TOUCH)) ref.current?.focus({ preventScroll: true })
+        }}
+      />
+    )}
+    {modelPicker && (pickerMode === 'model' || pickerMode === 'effort') && (
       <ModelPicker
         options={modelPicker}
         mode={pickerMode}

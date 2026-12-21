@@ -1,9 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import { IconCheck, IconSearch } from '@/icons'
 import { effortLabel } from '@/components/tasks/options'
 import { effortChoices, type AgentInfo } from '@/hooks/useProviders'
+import { useAnchoredPanel, useDismissOutside } from '@/components/tasks/anchoredPanel'
 
 export interface ModelPickerOptions {
   agent?: AgentInfo
@@ -50,47 +51,8 @@ export default function ModelPicker({ options, mode, anchorRef, onClose }: {
   const shown = models.filter((choice) => choice.label.toLowerCase().includes(query) || choice.id.toLowerCase().includes(query))
   const tabStop = shown.find((choice) => choice.id === (focusedModel ?? selected)) ?? shown[0]
 
-  useLayoutEffect(() => {
-    const panel = panelRef.current
-    const anchor = anchorRef.current
-    if (!panel || !anchor) return
-    const viewport = window.visualViewport
-    const place = () => {
-      const rect = anchor.getBoundingClientRect()
-      const top = viewport?.offsetTop ?? 0
-      const left = viewport?.offsetLeft ?? 0
-      const width = viewport?.width ?? window.innerWidth
-      const height = viewport?.height ?? window.innerHeight
-      const edge = 8
-      const above = rect.top - top - edge * 2
-      const below = top + height - rect.bottom - edge * 2
-      const opensUp = above >= Math.min(below, 320)
-      // Sized to its two lists, not the task box: a wide one left the models' column mostly empty.
-      const panelWidth = Math.min(rect.width, width - edge * 2, twoColumns ? 400 : 280)
-      Object.assign(panel.style, {
-        left: `${Math.max(left + edge, Math.min(rect.left, left + width - panelWidth - edge))}px`,
-        width: `${panelWidth}px`,
-        maxHeight: `${Math.max(0, Math.min(opensUp ? above : below, 400))}px`,
-        top: opensUp ? 'auto' : `${rect.bottom + edge}px`,
-        bottom: opensUp ? `${window.innerHeight - rect.top + edge}px` : 'auto',
-        transformOrigin: opensUp ? 'bottom left' : 'top left',
-      })
-    }
-    place()
-    const observer = new ResizeObserver(place)
-    observer.observe(anchor)
-    window.addEventListener('scroll', place, true)
-    window.addEventListener('resize', place)
-    viewport?.addEventListener('resize', place)
-    viewport?.addEventListener('scroll', place)
-    return () => {
-      observer.disconnect()
-      window.removeEventListener('scroll', place, true)
-      window.removeEventListener('resize', place)
-      viewport?.removeEventListener('resize', place)
-      viewport?.removeEventListener('scroll', place)
-    }
-  }, [anchorRef, twoColumns])
+  // Sized to its lists, not the task box: a wide one left the models' column mostly empty.
+  useAnchoredPanel(panelRef, anchorRef, twoColumns ? 400 : 280)
 
   useLayoutEffect(() => {
     if (focusEffort.current) {
@@ -126,13 +88,7 @@ export default function ModelPicker({ options, mode, anchorRef, onClose }: {
     if (!showModels) onClose(true)
   }
 
-  useEffect(() => {
-    const dismiss = (event: PointerEvent) => {
-      if (!panelRef.current?.contains(event.target as Node)) onClose(false)
-    }
-    document.addEventListener('pointerdown', dismiss)
-    return () => document.removeEventListener('pointerdown', dismiss)
-  }, [onClose])
+  useDismissOutside(panelRef, onClose)
 
   const navigate = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
