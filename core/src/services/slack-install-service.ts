@@ -77,13 +77,15 @@ export const startSlackInstall = async (input: {
   assertSlackEnabled()
   if (!input.sessionId) throw unauthorized('Active session required to connect Slack.')
 
+  let installationVersion: number | null = null
   if (input.installationId) {
     const installation = await prisma.slackInstallation.findUnique({
       where: { id: input.installationId },
-      select: { id: true },
+      select: { version: true },
     })
     if (!installation) throw notFoundError('Slack installation not found.')
 
+    installationVersion = installation.version
     const admin = await prisma.slackIntegrationAdmin.findUnique({
       where: {
         installationId_userId: {
@@ -108,6 +110,7 @@ export const startSlackInstall = async (input: {
       userId: input.userId,
       sessionId: input.sessionId,
       installationId: input.installationId ?? null,
+      installationVersion,
       expiresAt,
     },
   })
@@ -146,7 +149,7 @@ export const completeSlackOAuthCallback = async (input: {
     if (consumed.count !== 1) return null
     return tx.slackOAuthChallenge.findUnique({
       where: { stateHash },
-      select: { id: true, installationId: true },
+      select: { installationId: true, installationVersion: true },
     })
   })
 
@@ -277,6 +280,13 @@ export const completeSlackOAuthCallback = async (input: {
         throw forbidden(
           'not_integration_admin',
           'This Slack workspace is already connected. Ask an existing Lunal integration admin to reconnect it or grant you admin access.',
+        )
+      }
+
+      if (challenge.installationId !== current.id || challenge.installationVersion !== current.version) {
+        throw conflict(
+          'stale_slack_installation',
+          'This Slack workspace changed after authorization started. Start again from its settings.',
         )
       }
 

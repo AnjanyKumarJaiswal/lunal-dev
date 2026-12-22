@@ -643,6 +643,7 @@ model SlackOAuthChallenge {
   sessionId      String
   /// Set when an existing integration admin initiates a reinstall/reauthorization.
   installationId String?
+  installationVersion Int?
   installation   SlackInstallation? @relation(fields: [installationId], references: [id], onDelete: Cascade)
   expiresAt      DateTime
   consumedAt     DateTime?
