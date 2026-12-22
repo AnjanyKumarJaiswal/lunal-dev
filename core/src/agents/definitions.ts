@@ -62,10 +62,14 @@ export const claudeCode: AgentDefinition = {
     installed: `[ "$(printf '%s\\n' ${MIN_VERSION} "$(claude --version 2>/dev/null | cut -d' ' -f1)" | sort -V | head -n 1)" = ${MIN_VERSION} ]`,
     // An update that fails (no npm access, say) leaves the older one, which still works.
     install: 'npm install -g --no-fund --no-audit --loglevel=error @anthropic-ai/claude-code || command -v claude >/dev/null 2>&1',
-    env: (credentials): Record<string, string> =>
-      isClaudeOAuthToken(credentials.apiKey!)
+    env: (credentials): Record<string, string> => ({
+      ...(isClaudeOAuthToken(credentials.apiKey!)
         ? { CLAUDE_CODE_OAUTH_TOKEN: credentials.apiKey! }
-        : { ANTHROPIC_API_KEY: credentials.apiKey! },
+        : { ANTHROPIC_API_KEY: credentials.apiKey! }),
+      // Not read by Claude Code. The daemon restarts a chat's agent when its variables change,
+      // so raising the version moves open chats off the older one still running in them.
+      LUNAL_CLAUDE_CODE_VERSION: MIN_VERSION,
+    }),
   },
   // An API key: the shared list without models the key can't use (Fable 5.2 on some plans). A subscription token can't list them.
   models: (credentials) =>

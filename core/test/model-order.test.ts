@@ -49,6 +49,34 @@ describe('model order', () => {
     expect(asListed('claude-code', [model('fable', 'Fable 5.1')])).toEqual([model('fable', 'Fable 5.1')])
   })
 
+  it('brings a list saved by an older agent up to the listed models', () => {
+    const efforts = ['low', 'high']
+    const saved = [
+      model('default', 'Default (Opus 5.5)'),
+      { ...model('opus', 'Opus 5.5'), efforts },
+      model('claude-fable-5-2', 'Fable 5.2'),
+      model('sonnet', 'Sonnet 5.5'),
+      model('haiku', 'Haiku 5.5'),
+    ]
+    const models = asListed('claude-code', saved)
+    expect(models.map((m) => [m.id, m.label])).toEqual([
+      ['opus', 'Opus 5.6'],
+      ['claude-opus-5-5', 'Opus 5.5'],
+      ['claude-fable-5-2', 'Fable 5.2'],
+      ['sonnet', 'Sonnet 5.6'],
+      ['claude-sonnet-5-5', 'Sonnet 5.5'],
+      ['haiku', 'Haiku 5.5'],
+      ['default', 'Default (Opus 5.6)'],
+    ])
+    expect(models[0]!.efforts).toEqual(efforts)
+    expect(models[1]!.efforts).toEqual(efforts)
+  })
+
+  it('adds no model the key didn’t have, and keeps one newer than the list', () => {
+    expect(labels(asListed('claude-code', [model('sonnet', 'Sonnet 5.5')]))).toEqual(['Sonnet 5.6', 'Sonnet 5.5'])
+    expect(asListed('claude-code', [model('opus', 'Opus 5.10')])).toEqual([model('opus', 'Opus 5.10')])
+  })
+
   it('leaves agents without a list by hand as they are', () => {
     const models = [model('b', 'B'), model('a', 'A')]
     expect(asListed('opencode', models)).toEqual(models)

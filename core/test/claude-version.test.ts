@@ -36,6 +36,13 @@ describe('Claude Code in a sandbox', () => {
     expect(passes(installed)).toBe(expected)
   })
 
+  it('restarts open chats when the version asked for changes, whichever key they use', () => {
+    const env = claudeCode.runtime.env as (c: Record<string, string>) => Record<string, string>
+    const version = /\d+\.\d+\.\d+/.exec(installed)![0]
+    expect(env({ apiKey: 'sk-ant-oat-x' })).toEqual({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-x', LUNAL_CLAUDE_CODE_VERSION: version })
+    expect(env({ apiKey: 'sk-ant-api-x' })).toEqual({ ANTHROPIC_API_KEY: 'sk-ant-api-x', LUNAL_CLAUDE_CODE_VERSION: version })
+  })
+
   it('is installed when missing', () => expect(passes(installed)).toBe(false))
 
   it('keeps an older one when the update fails, and fails with none', () => {

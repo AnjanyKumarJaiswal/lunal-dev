@@ -113,6 +113,35 @@ export const refreshModelList = () =>
 /** The models listed for an agent, or undefined when the list doesn't cover it. */
 export const listedModels = (agentId: string): AgentModel[] | undefined => current.agents[agentId] ?? catalogModels[agentId]
 
+const family = (model: AgentModel) => model.label.split(' ')[0]!.toLowerCase()
+
+/**
+ * A key keeps the models its agent listed when it last ran. Once an alias there
+ * ("opus") means a newer model in the list by hand, that saved one is behind:
+ * the alias gets the newer name, and the model it meant stays, by its own id.
+ * Only what the key already had is renamed, so it isn't offered models it can't use.
+ */
+const caughtUp = (listed: AgentModel[], models: AgentModel[]): AgentModel[] => {
+  const renamed = new Map<AgentModel, AgentModel>()
+  for (const model of models) {
+    const now = listed.find((m) => m.id === model.id)
+    if (now && family(now) === family(model) && now.label.localeCompare(model.label, 'en', { numeric: true }) > 0) renamed.set(model, now)
+  }
+  if (!renamed.size) return models
+  const result = models.map((model) => {
+    const now = renamed.get(model)
+    if (now) return { ...model, ...now }
+    // "Default (Opus 5.5)" follows the alias it names.
+    const meant = [...renamed].find(([before]) => model.label === `Default (${before.label})`)
+    return meant ? { ...model, label: `Default (${meant[1].label})` } : model
+  })
+  for (const before of renamed.keys()) {
+    const own = listed.find((m) => m.label === before.label)
+    if (own && !result.some((m) => m.id === own.id || m.label === own.label)) result.push({ ...before, ...own })
+  }
+  return result
+}
+
 /**
  * An agent's models with the ids and in the order the list has them by hand, so
  * the picker doesn't reshuffle or lose a choice once the agent reports its own.
@@ -122,7 +151,6 @@ export const listedModels = (agentId: string): AgentModel[] | undefined => curre
 export const asListed = (agentId: string, models: AgentModel[]): AgentModel[] => {
   const listed = current.agents[agentId]
   if (!listed) return models
-  const family = (model: AgentModel) => model.label.split(' ')[0]!.toLowerCase()
   const families = [...new Set(listed.map(family))]
   // The agent may call a model by its alias ("fable" for "claude-fable-5-2"). The name has
   // to match too: an older agent's "fable" is an older Fable.
@@ -136,7 +164,7 @@ export const asListed = (agentId: string, models: AgentModel[]): AgentModel[] =>
     const group = families.indexOf(family(model))
     return listed.length + (group >= 0 ? group : families.length)
   }
-  return models.map(withListedId).toSorted(
+  return caughtUp(listed, models).map(withListedId).toSorted(
     (a, b) =>
       place(a) - place(b) ||
       (families.includes(family(a)) ? b.label.localeCompare(a.label, 'en', { numeric: true }) : 0),
