@@ -8,6 +8,7 @@ import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, useColorScheme, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { KeyboardProvider } from 'react-native-keyboard-controller'
 import { SheetHost } from '@/components/Sheet'
 import { clerkPublishableKey } from '@/lib/config'
 import { useColors } from '@/lib/theme'
@@ -28,6 +29,8 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+    {/* Keyboard position on every frame, on the UI thread: inputs move with it (5.1). */}
+    <KeyboardProvider>
     <ThemeProvider value={theme}>
       {clerkPublishableKey ? (
         <ClerkProvider publishableKey={clerkPublishableKey} tokenCache={tokenCache}>
@@ -42,6 +45,7 @@ export default function RootLayout() {
       <SheetHost />
       <StatusBar style="auto" />
     </ThemeProvider>
+    </KeyboardProvider>
     </GestureHandlerRootView>
   )
 }

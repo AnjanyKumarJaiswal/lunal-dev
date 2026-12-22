@@ -1,6 +1,8 @@
 import { Image } from 'expo-image'
 import { useState } from 'react'
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native'
+import { Pressable, StyleSheet, TextInput, View } from 'react-native'
+import { KeyboardController, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller'
+import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Icon from '@/components/Icon'
 import { notify } from '@/lib/feedback'
@@ -16,16 +18,27 @@ export default function NewTask() {
   const [prompt, setPrompt] = useState('')
   const ready = prompt.trim().length > 0
 
+  // The box rides the keyboard frame by frame (on the UI thread, so it never lags or
+  // jumps): the home indicator's inset while it's down, 8px above it while it's up.
+  // The space above shrinks with it, so the logo stays centered in what's left.
+  const keyboard = useReanimatedKeyboardAnimation()
+  const restingGap = Math.max(insets.bottom, 12)
+  const lift = useAnimatedStyle(() => ({
+    paddingBottom: Math.max(restingGap, Math.abs(keyboard.height.value) + 8),
+  }))
+  // Hide keyboard: fades in with the keyboard, from the same frame-by-frame value, so
+  // showing it never re-renders mid-animation. Untappable while the keyboard is down.
+  const hideButton = useAnimatedStyle(() => ({
+    opacity: keyboard.progress.value,
+    pointerEvents: keyboard.progress.value > 0.5 ? 'auto' : 'none',
+  }))
+
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: c.background }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 52 : 0}
-    >
+    <View style={{ flex: 1, backgroundColor: c.background }}>
       <View style={styles.middle}>
         <Image source={require('@/assets/images/logo.webp')} style={[styles.logo, { borderColor: c.border }]} accessibilityIgnoresInvertColors />
       </View>
-      <View style={[styles.boxWrap, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+      <Animated.View style={[styles.boxWrap, lift]}>
         <View style={[styles.box, { backgroundColor: c.surface, borderColor: c.border }]}>
           <TextInput
             value={prompt}
@@ -47,6 +60,17 @@ export default function NewTask() {
               <Icon ios="plus" md="add" size={18} color={c.fgMuted} />
             </Pressable>
             <View style={{ flex: 1 }} />
+            <Animated.View style={hideButton}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Hide keyboard"
+                hitSlop={8}
+                onPress={() => void KeyboardController.dismiss()}
+                style={({ pressed }) => [styles.plus, styles.hide, pressed && { backgroundColor: c.washStrong }]}
+              >
+                <Icon ios="keyboard.chevron.compact.down" md="keyboard_hide" size={18} color={c.fgMuted} />
+              </Pressable>
+            </Animated.View>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Start task"
@@ -60,8 +84,8 @@ export default function NewTask() {
             </Pressable>
           </View>
         </View>
-      </View>
-    </KeyboardAvoidingView>
+      </Animated.View>
+    </View>
   )
 }
 
@@ -73,5 +97,6 @@ const styles = StyleSheet.create({
   input: { fontSize: 16, lineHeight: 22, minHeight: 44, maxHeight: 160, padding: 0, textAlignVertical: 'top', ...noFocusRing },
   footer: { flexDirection: 'row', alignItems: 'center' },
   plus: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', marginLeft: -6 },
+  hide: { marginLeft: 0, marginRight: 6 },
   send: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
 })
