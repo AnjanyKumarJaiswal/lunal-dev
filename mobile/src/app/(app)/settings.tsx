@@ -96,7 +96,7 @@ export default function Settings() {
 
       <Button
         label="Sign out"
-        variant="secondary"
+        variant="danger"
         loading={signingOut}
         onPress={() => {
           setSigningOut(true)
