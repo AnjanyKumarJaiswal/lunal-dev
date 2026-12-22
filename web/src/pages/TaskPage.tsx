@@ -634,7 +634,7 @@ function TaskView({ task, saved }: { task: Task; saved: TaskLayout | null }) {
                       exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.1 } }}
                       transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                     >
-                      <AgentLogo agent={emptyAgent.id} name={emptyAgent.name} className="size-12" />
+                      <AgentLogo agent={emptyAgent.id} name={emptyAgent.name} className="size-20" />
                     </motion.div>
                   </AnimatePresence>
                 </div>
