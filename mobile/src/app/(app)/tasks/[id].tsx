@@ -340,7 +340,7 @@ function OpenTask({ task }: { task: Task }) {
                   own={own}
                   loadFiles={task.sandbox?.workPath ? loadFiles : undefined}
                   attachments={attachments}
-                  footer={<Chip name="Model" label={agentMenu.label} icon={<Logo id={agentMenu.mark} size={14} />} onPress={() => agentMenu.open()} />}
+                  footer={<Chip small name="Model" label={agentMenu.label} icon={<Logo id={agentMenu.mark} size={13} />} onPress={() => agentMenu.open()} />}
                 />
               )}
               <View style={styles.under}>

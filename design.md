@@ -707,7 +707,7 @@ Nested corners stay concentric (outer = inner + padding), as on web. Avatars are
 - **`EmptyState`**: the centered empty or error look (5.1), with an optional button.
 - **`Card`**: `Section` (a 13px `fgMuted` title over a card, a note under it, an action at its right), `Row` (title, description, a value or chevron, hairlines between; a button of its own goes in `action`, beside what the row opens, never inside it) and `Tile` (a 32px `wash` square for a row's icon).
 - **`Page`**: a scrolling page of cards and fields, 16px from the edges, that keeps the field being typed in above the keyboard. **`SaveBar`**: "Unsaved changes" with Discard and Save, floating at its end.
-- **`Picker`** (`usePicker`), **`PickField`**, **`Segmented`**, **`Chip`**, **`IconButton`** (36px, 44 to touch), **`LoadFailed`** (what couldn't load, why, Try again), **`Limits`** and **`UsageGauge`** (an agent's usage), **`Motion`** (skeletons, the dots).
+- **`Picker`** (`usePicker`), **`PickField`**, **`Segmented`**, **`Chip`** (32px, 13.5px text; `small` inside the task box: 28px, 12.5px, a 13px mark), **`IconButton`** (36px, 44 to touch), **`LoadFailed`** (what couldn't load, why, Try again), **`Limits`** and **`UsageGauge`** (an agent's usage), **`Motion`** (skeletons, the dots).
 - **`tasks/`**: `Conversation`, `TimelineRow` (a run's steps), `Markdown`, `Composer`, `RequestCard`, `Code` (a line of code), `WithSandbox` (a task's screens that need its sandbox).
 - **`BrandIcons`**: `GoogleIcon` (four colors) and `GitHubIcon` (the text color, passed as `color`), web's `FcGoogle` and `FaGithub` paths, 18px by default. Agent and sandbox marks are `Logo`, drawn from `marks.json`, with web's per-mode shade rules.
 

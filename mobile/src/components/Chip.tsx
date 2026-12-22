@@ -10,6 +10,8 @@ type Props = {
   icon?: ReactNode
   detail?: string
   mono?: boolean
+  /** A size down, for inside the task box. */
+  small?: boolean
   disabled?: boolean
   /** Shows what's picked, but it can't change now. */
   locked?: boolean
@@ -17,7 +19,7 @@ type Props = {
 }
 
 /** A quiet button for a setting (environment, model, branch…): what's picked now. It opens a sheet. */
-const Chip = memo(function Chip({ label, name, icon, detail, mono, disabled, locked, onPress }: Props) {
+const Chip = memo(function Chip({ label, name, icon, detail, mono, small, disabled, locked, onPress }: Props) {
   const c = useColors()
   return (
     <Pressable
@@ -26,11 +28,11 @@ const Chip = memo(function Chip({ label, name, icon, detail, mono, disabled, loc
       accessibilityState={{ disabled: !!(disabled || locked) }}
       disabled={disabled || locked}
       onPress={onPress}
-      hitSlop={6}
-      style={({ pressed }) => [styles.chip, disabled && { opacity: 0.55 }, pressed && { backgroundColor: c.washStrong }]}
+      hitSlop={small ? 8 : 6}
+      style={({ pressed }) => [styles.chip, small && styles.small, disabled && { opacity: 0.55 }, pressed && { backgroundColor: c.washStrong }]}
     >
       {icon}
-      <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, mono && styles.mono, { color: c.fgMuted }]}>
+      <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, mono && styles.mono, small && styles.smallLabel, { color: c.fgMuted }]}>
         {label}
       </Text>
       {detail ? (
@@ -38,7 +40,7 @@ const Chip = memo(function Chip({ label, name, icon, detail, mono, disabled, loc
           {detail}
         </Text>
       ) : null}
-      {!locked && <Icon ios="chevron.down" md="expand_more" size={10} color={c.fgFaint} />}
+      {!locked && <Icon ios="chevron.down" md="expand_more" size={small ? 9 : 10} color={c.fgFaint} />}
     </Pressable>
   )
 })
@@ -46,6 +48,8 @@ export default Chip
 
 const styles = StyleSheet.create({
   chip: { height: 32, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 8, paddingHorizontal: 8 },
+  small: { height: 28, gap: 5, borderRadius: 7, paddingHorizontal: 6 },
+  smallLabel: { fontSize: 12.5 },
   label: { flexShrink: 1, fontSize: 13.5, fontWeight: '500' },
   mono: { fontFamily: monoFont, fontSize: 12.5, fontWeight: '400' },
   detail: { fontSize: 13.5 },

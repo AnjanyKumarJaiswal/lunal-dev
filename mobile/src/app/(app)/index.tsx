@@ -296,12 +296,13 @@ export default function NewTask() {
           footer={
             <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={styles.fill} contentContainerStyle={styles.inside}>
               <Chip
+                small
                 name={provider ? `Sandbox, ${provider.name}` : 'Sandbox'}
                 label={(chosenOs === 'linux' ? sizeLabel : OS_NAMES[chosenOs]) ?? provider?.name ?? 'Sandbox'}
-                icon={provider && <Logo id={provider.id} size={14} />}
+                icon={provider && <Logo id={provider.id} size={13} />}
                 onPress={() => openSandbox()}
               />
-              <Chip name="Model" label={agentMenu.label} icon={<Logo id={agentMenu.mark} size={14} />} onPress={() => agentMenu.open()} />
+              <Chip small name="Model" label={agentMenu.label} icon={<Logo id={agentMenu.mark} size={13} />} onPress={() => agentMenu.open()} />
             </ScrollView>
           }
         />
