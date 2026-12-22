@@ -128,6 +128,21 @@ const schema = z.object({
     .optional(),
   /** Must match the app's "Callback URL". Defaults to <first WEB_ORIGIN>/github/callback. */
   GITHUB_APP_CALLBACK_URL: z.url().optional(),
+
+  /**
+   * Slack connection feature flag. Defaults off so deployments can ship
+   * safely before configuring or enabling the Slack app.
+   */
+  SLACK_ENABLED: z
+    .enum(['true', 'false', '1', '0'])
+    .default('false')
+    .transform((value) => value === 'true' || value === '1'),
+  /** Slack App credentials (all three or none; Slack stays disabled without them). */
+  SLACK_CLIENT_ID: z.string().trim().min(1).optional(),
+  SLACK_CLIENT_SECRET: z.string().trim().min(1).optional(),
+  SLACK_SIGNING_SECRET: z.string().trim().min(1).optional(),
+  /** Must match the app's OAuth Redirect URL. Defaults to <first WEB_ORIGIN>/slack/callback. */
+  SLACK_REDIRECT_URL: z.url().optional(),
 }).refine(
   (value) => {
     const set = [value.GITHUB_APP_SLUG, value.GITHUB_APP_CLIENT_ID, value.GITHUB_APP_CLIENT_SECRET, value.GITHUB_APP_PRIVATE_KEY]
@@ -140,6 +155,12 @@ const schema = z.object({
     return set.every(Boolean) || !set.some(Boolean)
   },
   { message: 'Set all of R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET, or none.', path: ['R2_BUCKET'] },
+).refine(
+  (value) => {
+    const set = [value.SLACK_CLIENT_ID, value.SLACK_CLIENT_SECRET, value.SLACK_SIGNING_SECRET]
+    return set.every(Boolean) || !set.some(Boolean)
+  },
+  { message: 'Set all of SLACK_CLIENT_ID, SLACK_CLIENT_SECRET and SLACK_SIGNING_SECRET, or none.', path: ['SLACK_CLIENT_ID'] },
 )
 
 // Empty values count as unset. Invalid Clerk keys are dropped with a warning
@@ -171,3 +192,10 @@ export const isProduction = env.NODE_ENV === 'production'
 /** Both Clerk keys present and valid: sign-in and every authenticated route work. */
 export const clerkEnabled = Boolean(env.CLERK_SECRET_KEY && env.CLERK_PUBLISHABLE_KEY)
 if (!clerkEnabled) console.warn('Clerk is not configured: signed-in API routes will answer 503.')
+/** Slack credentials present and complete (independent of the feature flag). */
+export const slackConfigured = Boolean(env.SLACK_CLIENT_ID && env.SLACK_CLIENT_SECRET && env.SLACK_SIGNING_SECRET)
+/** Slack integration is active only when explicitly enabled AND fully configured. */
+export const slackEnabled = env.SLACK_ENABLED && slackConfigured
+if (env.SLACK_ENABLED && !slackConfigured) {
+  console.warn('SLACK_ENABLED is true, but Slack credentials are not configured: Slack integration is disabled.')
+}
