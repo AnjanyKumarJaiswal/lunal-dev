@@ -1,5 +1,5 @@
 import { DAEMON_TERMINAL_PORT, type AccessMode, type PromptPart, type RequestReply } from '@lunal/shared'
-import { Prisma, type Sandbox, type Task, type TaskAttachment, type TaskChat, type TaskMessage, type TaskStatus } from '../generated/prisma/client.js'
+import { Prisma, type Sandbox, type Task, type TaskAttachment, type TaskChat, type TaskLayout, type TaskMessage, type TaskStatus } from '../generated/prisma/client.js'
 import { isProduction } from '../config/env.js'
 import { errorReason } from '../lib/error-reason.js'
 import { badRequest, conflict, HttpError, notFoundError } from '../lib/http-error.js'
@@ -20,6 +20,7 @@ import { checkSandboxKey, createSandbox, destroySandbox, refreshSandbox, toSandb
 import { deleteTaskSnapshots, restoreSnapshot, snapshotsEnabled } from './snapshot-service.js'
 import { setupOf } from './sandbox-setup.js'
 import { envFilesCurrent, noteFileVars, noteSharedVars, updateEnvFiles } from './sandbox-vars.js'
+import { toLayoutDto } from './task-layout.js'
 import { reopenTerminals, runStartScripts } from './terminal-resume.js'
 
 /*
@@ -122,7 +123,7 @@ export const taskRepos = (task: Pick<Task, 'repos' | 'repoFullName' | 'baseBranc
     ? (task.repos as unknown as RepoRef[])
     : [{ fullName: task.repoFullName, baseBranch: task.baseBranch }]
 
-export const toTaskDto = (task: TaskWithSandbox & { chats: TaskChat[]; messages: (TaskMessage & { attachments?: AttachmentInfo[] })[] }) => ({
+export const toTaskDto = (task: TaskWithSandbox & { layout?: TaskLayout | null; chats: TaskChat[]; messages: (TaskMessage & { attachments?: AttachmentInfo[] })[] }) => ({
   ...toTaskSummary(task),
   baseBranch: task.baseBranch,
   repos: taskRepos(task),
@@ -134,6 +135,8 @@ export const toTaskDto = (task: TaskWithSandbox & { chats: TaskChat[]; messages:
   size: task.size,
   os: (task.os ?? 'linux') as SandboxOs,
   sandbox: task.sandbox ? toSandboxDto(task.sandbox) : null,
+  /** What its page had open. */
+  layout: toLayoutDto(task.layout),
   chats: task.chats.map(toChatDto),
   messages: task.messages.map(toMessageDto),
 })
@@ -176,6 +179,7 @@ export const getAttachment = async (userId: string, taskId: string, attachmentId
 /** What a task is read with: its sandbox, chats and messages (with their files' details). */
 const TASK_INCLUDE = {
   sandbox: true,
+  layout: true,
   chats: { orderBy: { number: 'asc' } },
   messages: { orderBy: { createdAt: 'asc' }, include: { attachments: { select: ATTACHMENT_INFO, orderBy: { createdAt: 'asc' } } } },
 } satisfies Prisma.TaskInclude

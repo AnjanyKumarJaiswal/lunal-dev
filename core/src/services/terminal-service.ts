@@ -49,7 +49,7 @@ import { getOrProvisionUser } from './user-service.js'
  *   { type: 'close' }                               kill the shell (closing the socket only detaches)
  * Server → client:
  *   binary frames                         terminal output
- *   { type: 'ready' } | { type: 'exit', code } | { type: 'error', message }
+ *   { type: 'ready' } | { type: 'exit', code } | { type: 'error', message, code? }   code 'taken': another window has it now
  *   { type: 'reconnecting' }              the sandbox's link dropped; 'reset' + output + 'ready' follow when it's back
  *   { type: 'reset' }                     clear the screen: the output that follows is the shell's whole recent history
  *   { type: 'direct', url, ticket }       the shell can be had straight from the daemon (DAEMON_TERMINAL_PORT in @lunal/shared)
@@ -149,8 +149,8 @@ const send = (socket: WebSocket, message: object) => {
 }
 
 /** Sends a final status message and closes. */
-const fail = (socket: WebSocket, message: string) => {
-  send(socket, { type: 'error', message })
+const fail = (socket: WebSocket, message: string, code?: 'taken') => {
+  send(socket, { type: 'error', message, code })
   socket.close(1008, 'error')
 }
 
@@ -462,7 +462,7 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
     attached = shell
     if (shell.expiry) clearTimeout(shell.expiry)
     shell.expiry = null
-    if (previous && previous !== socket) fail(previous, 'This terminal was opened in another window.')
+    if (previous && previous !== socket) fail(previous, 'This terminal was opened in another window.', 'taken')
 
     shell.offeredTo = null
     shell.direct = false
