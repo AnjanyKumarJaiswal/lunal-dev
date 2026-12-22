@@ -1,11 +1,11 @@
 {
   "version": 2,
-  "updatedAt": "2026-12-19",
+  "updatedAt": "2026-12-23",
   "agents": {
     "claude-code": [
       {
         "id": "opus",
-        "label": "Opus 5.5",
+        "label": "Opus 5.6",
         "description": "For complex work"
       },
       {
@@ -15,7 +15,7 @@
       },
       {
         "id": "sonnet",
-        "label": "Sonnet 5.5",
+        "label": "Sonnet 5.6",
         "description": "For everyday tasks"
       },
       {
