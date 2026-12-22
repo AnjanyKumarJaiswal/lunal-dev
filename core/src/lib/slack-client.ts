@@ -160,6 +160,7 @@ export const slackApiRequest = async <T>(
   method: string,
   token: string,
   options: {
+    timeoutMs?: number
     httpMethod?: 'GET' | 'POST'
     params?: Record<string, string | undefined>
     body?: Record<string, unknown>
@@ -180,7 +181,7 @@ export const slackApiRequest = async <T>(
       ...(options.body !== undefined && { 'Content-Type': 'application/json; charset=utf-8' }),
     },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS),
   })
 
   const payload = (await response.json().catch(() => null)) as ({ ok?: boolean; error?: string } & T) | null
@@ -198,14 +199,14 @@ export const slackApiRequest = async <T>(
   return payload
 }
 
-export const slackAuthTest = async (token: string): Promise<SlackAuthTestResult> => {
+export const slackAuthTest = async (token: string, timeoutMs?: number): Promise<SlackAuthTestResult> => {
   const data = await slackApiRequest<{
     team_id: string
     team?: string
     user_id: string
     bot_id?: string
     enterprise_id?: string
-  }>('auth.test', token, { httpMethod: 'POST' })
+  }>('auth.test', token, { httpMethod: 'POST', timeoutMs })
   return {
     teamId: data.team_id,
     team: data.team ?? null,

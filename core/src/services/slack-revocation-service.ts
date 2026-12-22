@@ -1,7 +1,7 @@
 import type { SlackInstallationView } from '@lunal/shared'
 import { notFoundError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
-import { slackAuthRevoke, SlackError } from '../lib/slack-client.js'
+import { slackAuthRevoke, slackAuthTest, SlackError } from '../lib/slack-client.js'
 import { decryptSlackBotCredential, toSlackInstallationView } from '../lib/slack.js'
 import { requireSlackIntegrationAdmin } from './slack-auth-service.js'
 
@@ -239,29 +239,28 @@ export interface SlackEventProcessResult {
   duplicate?: boolean
 }
 
-const isEventStaleForCredential = (
+const lifecycleEventOrder = (
   payload: SlackEventCallbackPayload,
   credentialInstalledAt: Date | null,
-): boolean => {
-  if (!credentialInstalledAt) return false
+): 'stale' | 'ambiguous' | 'current' => {
+  if (!credentialInstalledAt) return 'current'
 
   const eventTs = payload.event?.event_ts
   if (typeof eventTs === 'string' && /^\d+(?:\.\d+)?$/.test(eventTs)) {
     const eventMs = Number(eventTs) * 1000
     if (Number.isFinite(eventMs) && eventMs > 0) {
-      return eventMs < credentialInstalledAt.getTime()
+      return eventMs < credentialInstalledAt.getTime() ? 'stale' : 'current'
     }
   }
 
   if (typeof payload.event_time === 'number' && Number.isSafeInteger(payload.event_time) && payload.event_time > 0) {
-    // Integer-second `event_time` lacks sub-second precision; round up so a
-    // pre-reinstall event from the same Unix second never kills a newer credential.
-    const installedCeilSec = Math.ceil(credentialInstalledAt.getTime() / 1000)
-    return payload.event_time < installedCeilSec
+    const installedMs = credentialInstalledAt.getTime()
+    const eventMs = payload.event_time * 1000
+    if (eventMs >= installedMs) return 'current'
+    return eventMs + 1000 > installedMs ? 'ambiguous' : 'stale'
   }
 
-  // Without a verifiable timestamp, refuse to invalidate an active credential.
-  return true
+  return 'stale'
 }
 
 /**
@@ -279,14 +278,34 @@ export const processSlackLifecycleEvent = async (
     return { handled: false, ignored: 'unsupported_event' }
   }
 
+  const target = await prisma.slackInstallation.findUnique({ where: { slackTeamId } })
+  if (!target) return { handled: false, ignored: 'installation_not_found' }
+  if (target.appId && payload.api_app_id && target.appId !== payload.api_app_id) {
+    return { handled: false, ignored: 'app_id_mismatch' }
+  }
+
+  const botList = payload.event?.tokens?.bot
+  const matchesBot = (botUserId: string | null) =>
+    Array.isArray(botList) && botList.some((id) => typeof id === 'string' && (!botUserId || id === botUserId))
+  if (eventType === 'tokens_revoked' && !matchesBot(target.botUserId)) {
+    return { handled: false, ignored: 'non_bot_token' }
+  }
+
+  // An integer timestamp can overlap the latest install. Confirm whether Slack
+  // still accepts that exact credential, outside the transaction.
+  let confirmedRevokedVersion: number | undefined
+  if (target.secret && lifecycleEventOrder(payload, target.lastVerifiedAt) === 'ambiguous') {
+    const { botToken } = decryptSlackBotCredential(target.id, target.slackTeamId, target.secret)
+    try {
+      await slackAuthTest(botToken, 1_800)
+    } catch (error) {
+      if (!(error instanceof SlackError) || !error.isRevokedToken) throw error
+      confirmedRevokedVersion = target.version
+    }
+  }
+
   const now = new Date()
   return prisma.$transaction(async (tx) => {
-    const target = await tx.slackInstallation.findUnique({
-      where: { slackTeamId },
-      select: { id: true },
-    })
-    if (!target) return { handled: false, ignored: 'installation_not_found' }
-
     const locked = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM "SlackInstallation" WHERE "id" = ${target.id} FOR UPDATE
     `
@@ -298,7 +317,8 @@ export const processSlackLifecycleEvent = async (
       return { handled: false, ignored: 'app_id_mismatch' }
     }
 
-    if (isEventStaleForCredential(payload, current.lastVerifiedAt)) {
+    const order = lifecycleEventOrder(payload, current.lastVerifiedAt)
+    if (order === 'stale' || (order === 'ambiguous' && current.secret && current.version !== confirmedRevokedVersion)) {
       return { handled: false, ignored: 'stale_event' }
     }
 
@@ -353,11 +373,7 @@ export const processSlackLifecycleEvent = async (
     }
 
     // tokens_revoked: only revoke workspace bot access when bot tokens are listed.
-    const rawBot = payload.event?.tokens?.bot
-    const botList = Array.isArray(rawBot) ? rawBot.filter((id): id is string => typeof id === 'string') : []
-    const affectsBot =
-      botList.length > 0 && (!current.botUserId || botList.includes(current.botUserId))
-    if (!affectsBot) {
+    if (!matchesBot(current.botUserId)) {
       return { handled: false, ignored: 'non_bot_token' }
     }
 

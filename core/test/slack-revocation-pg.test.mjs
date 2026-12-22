@@ -266,7 +266,11 @@ try {
   assert.equal(staleUninstall.body.ignored, 'stale_event')
   assert.equal((await prisma.slackInstallation.findUnique({ where: { id: instB.id } })).status, 'ACTIVE')
 
-  // Same-second integer event_time (no event_ts) must also be treated as stale!
+  // A same-second event cannot invalidate a token Slack still accepts.
+  globalThis.fetch = async (url) => {
+    assert.match(String(url), /auth\.test$/)
+    return Response.json({ ok: true, team_id: teamIdB, user_id: 'U_BOT_1' })
+  }
   const sameSecondUninstall = await postEvent({
     type: 'event_callback',
     team_id: teamIdB,
@@ -300,12 +304,16 @@ try {
   assert.equal(oauthOnly.body.ignored, 'non_bot_token')
   assert.equal((await prisma.slackInstallation.findUnique({ where: { id: instB.id } })).status, 'ACTIVE')
 
-  // Current tokens_revoked for matching botUserId transitions to RECONNECT_REQUIRED idempotently.
+  // Slack confirms that the credential in a same-second event was revoked.
+  globalThis.fetch = async (url) => {
+    assert.match(String(url), /auth\.test$/)
+    return Response.json({ ok: false, error: 'token_revoked' })
+  }
   const botRevoked = await postEvent({
     type: 'event_callback',
     team_id: teamIdB,
     api_app_id: 'A_LUNAL',
-    event_time: Math.floor(reinstallTime.getTime() / 1000) + 5,
+    event_time: reinstallBaseSec,
     event: { type: 'tokens_revoked', tokens: { bot: ['U_BOT_1'] } },
   })
   assert.equal(botRevoked.body.handled, true)
