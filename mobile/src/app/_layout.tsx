@@ -9,9 +9,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, useColorScheme, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
+import { bottomSheet } from '@/components/BottomSheet'
 import { SheetHost } from '@/components/Sheet'
 import { clerkPublishableKey } from '@/lib/config'
+import { clearPrefs } from '@/lib/prefs'
+import { forgetQueries, keepQueries, restoreQueries } from '@/lib/queryCache'
 import { useColors } from '@/lib/theme'
+
+/** A link opened from outside still has the app under it, so Back goes somewhere. */
+export const unstable_settings = { anchor: '(app)' }
 
 // On web, Google and GitHub sign in in a popup that lands on /sso-callback: this
 // hands its result back to the app and closes it.
@@ -24,7 +30,7 @@ export default function RootLayout() {
   const base = dark ? DarkTheme : DefaultTheme
   const theme = { ...base, colors: { ...base.colors, background: c.background, card: c.background, text: c.foreground, border: c.border } }
   const [queryClient] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { staleTime: 5 * 60 * 1000, retry: 2 } } }),
+    () => new QueryClient({ defaultOptions: { queries: { staleTime: 5 * 60 * 1000, retry: 2, refetchOnWindowFocus: false } } }),
   )
 
   return (
@@ -35,7 +41,7 @@ export default function RootLayout() {
       {clerkPublishableKey ? (
         <ClerkProvider publishableKey={clerkPublishableKey} tokenCache={tokenCache}>
           <QueryClientProvider client={queryClient}>
-            <ClearCacheOnUserChange />
+            <AccountCache />
             <RootStack />
           </QueryClientProvider>
         </ClerkProvider>
@@ -52,7 +58,7 @@ export default function RootLayout() {
 
 /** Signed in: the app. Signed out: sign-in. The splash screen stays up until Clerk knows which. */
 function RootStack() {
-  const { isLoaded, isSignedIn } = useAuth()
+  const { isLoaded } = useAuth()
 
   useEffect(() => {
     if (isLoaded) void SplashScreen.hideAsync()
@@ -60,23 +66,63 @@ function RootStack() {
 
   // Until Clerk knows, guarding would bounce a deep link (say /settings) to sign-in and
   // then home. Render nothing; the splash screen covers it.
-  if (!isLoaded) return null
+  return isLoaded ? <Screens /> : null
+}
+
+function Screens() {
+  const { isSignedIn, userId } = useAuth()
+  const c = useColors()
+  // Before the first screen draws: it starts from what this account last saw.
+  const queryClient = useQueryClient()
+  useState(() => userId && restoreQueries(queryClient, userId))
+
+  // Screens over the drawer: the system's own bar, with just an arrow back.
+  const pushed = {
+    headerShown: true,
+    headerBackButtonDisplayMode: 'minimal',
+    headerShadowVisible: false,
+    headerStyle: { backgroundColor: c.background },
+    headerTintColor: c.foreground,
+    headerTitleStyle: { fontSize: 17, fontWeight: '600' },
+  } as const
+  const sheet = { ...pushed, presentation: 'modal' } as const
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background } }}>
       <Stack.Protected guard={!!isSignedIn}>
         <Stack.Screen name="(app)" />
+        <Stack.Screen name="tasks/[id]/changes" options={{ ...pushed, title: 'Changes' }} />
+        <Stack.Screen name="tasks/[id]/diff" options={{ ...pushed, title: '' }} />
+        <Stack.Screen name="tasks/[id]/files" options={{ ...pushed, title: 'Files' }} />
+        <Stack.Screen name="tasks/[id]/file" options={{ ...pushed, title: '' }} />
+        {/* These fill the screen and take swipes themselves: back is the arrow only. */}
+        <Stack.Screen name="tasks/[id]/terminal" options={{ ...pushed, title: 'Terminal', gestureEnabled: false }} />
+        <Stack.Screen name="tasks/[id]/browser" options={{ ...pushed, title: 'Browser', gestureEnabled: false }} />
+        <Stack.Screen name="tasks/[id]/desktop" options={{ ...pushed, title: 'Desktop', gestureEnabled: false }} />
+        <Stack.Screen name="environment/[id]" options={{ ...pushed, title: '' }} />
+        <Stack.Screen name="github" options={{ ...pushed, title: 'GitHub' }} />
+        <Stack.Screen name="defaults" options={{ ...pushed, title: 'New tasks' }} />
+        <Stack.Screen name="connect" options={{ ...sheet, title: '' }} />
+        <Stack.Screen name="reveal" options={{ ...sheet, title: '' }} />
+        <Stack.Screen name="text" options={{ ...sheet, title: '' }} />
+        <Stack.Screen name="feedback" options={{ ...sheet, title: '' }} />
+        <Stack.Screen name="onboarding" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="image" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
+        <Stack.Screen name="usage" options={bottomSheet} />
+        <Stack.Screen name="picker" options={bottomSheet} />
+        <Stack.Screen name="actions" options={bottomSheet} />
       </Stack.Protected>
       <Stack.Protected guard={!isSignedIn}>
         <Stack.Screen name="sign-in" />
       </Stack.Protected>
       <Stack.Screen name="sso-callback" />
+      <Stack.Screen name="github-callback" />
     </Stack>
   )
 }
 
-/** Another user (or none): drop everything cached for the last one, as web does. */
-function ClearCacheOnUserChange() {
+/** Another user (or none): drop everything kept for the last one, as web does. While signed in, keep the lists for next time. */
+function AccountCache() {
   const { isLoaded, userId } = useAuth()
   const queryClient = useQueryClient()
   const last = useRef<string | null | undefined>(undefined)
@@ -84,8 +130,13 @@ function ClearCacheOnUserChange() {
   useLayoutEffect(() => {
     if (!isLoaded) return
     const current = userId ?? null
-    if (last.current !== undefined && last.current !== current) queryClient.clear()
+    if (last.current !== undefined && last.current !== current) {
+      queryClient.clear()
+      clearPrefs()
+      forgetQueries()
+    }
     last.current = current
+    return current ? keepQueries(queryClient, current) : undefined
   }, [isLoaded, userId, queryClient])
 
   return null

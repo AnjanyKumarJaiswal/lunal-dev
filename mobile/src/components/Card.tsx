@@ -1,14 +1,22 @@
 import type { ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Icon from '@/components/Icon'
-import { useColors } from '@/lib/theme'
+import { monoFont, useColors } from '@/lib/theme'
 
-/** A settings group: its title above, then one card of rows divided by hairlines (design.md 5.1). */
-export function Section({ title, children }: { title?: string; children: ReactNode }) {
+/** A settings group: its title above, then one card of rows divided by hairlines (design.md 5.1). `action` sits at the title's right. */
+export function Section({ title, note, action, children }: { title?: string; note?: string; action?: ReactNode; children: ReactNode }) {
   const c = useColors()
   return (
     <View style={styles.section}>
-      {title ? <Text style={[styles.sectionTitle, { color: c.fgMuted }]}>{title}</Text> : null}
+      {title ? (
+        <View style={styles.sectionHead}>
+          <View style={styles.sectionText}>
+            <Text style={[styles.sectionTitle, { color: c.fgMuted }]}>{title}</Text>
+            {note ? <Text style={[styles.sectionNote, { color: c.fgSubtle }]}>{note}</Text> : null}
+          </View>
+          {action}
+        </View>
+      ) : null}
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>{children}</View>
     </View>
   )
@@ -22,7 +30,11 @@ export function Row({
   tile,
   first,
   danger,
+  mono,
+  right,
+  action,
   onPress,
+  onLongPress,
   chevron = !!onPress,
 }: {
   title: string
@@ -31,7 +43,14 @@ export function Row({
   tile?: ReactNode
   first?: boolean
   danger?: boolean
+  /** The title is a path, a branch or a variable. */
+  mono?: boolean
+  /** In place of a value: a spinner, a badge; a button, in a row that opens nothing itself. */
+  right?: ReactNode
+  /** A button of its own, beside what the row opens. */
+  action?: ReactNode
   onPress?: () => void
+  onLongPress?: () => void
   chevron?: boolean
 }) {
   const c = useColors()
@@ -39,7 +58,7 @@ export function Row({
     <>
       {tile}
       <View style={styles.rowText}>
-        <Text numberOfLines={1} style={[styles.rowTitle, { color: danger ? c.danger : c.foreground }]}>
+        <Text numberOfLines={1} style={[styles.rowTitle, mono && styles.mono, { color: danger ? c.danger : c.foreground }]}>
           {title}
         </Text>
         {line ? (
@@ -48,16 +67,33 @@ export function Row({
           </Text>
         ) : null}
       </View>
-      {value ? <Text style={[styles.value, { color: c.fgSubtle }]}>{value}</Text> : null}
+      {value ? (
+        <Text numberOfLines={1} style={[styles.value, { color: c.fgSubtle }]}>
+          {value}
+        </Text>
+      ) : null}
+      {right}
       {chevron && <Icon ios="chevron.right" md="chevron_right" size={14} color={c.fgFaint} />}
     </>
   )
   const edge = !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }
   if (!onPress) return <View style={[styles.row, edge]}>{body}</View>
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.row, edge, pressed && { backgroundColor: c.wash }]}>
+  const open = (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      onLongPress={onLongPress}
+      style={({ pressed }) => [styles.row, action ? styles.beside : edge, pressed && { backgroundColor: c.wash }]}
+    >
       {body}
     </Pressable>
+  )
+  if (!action) return open
+  return (
+    <View style={[styles.split, edge]}>
+      {open}
+      {action}
+    </View>
   )
 }
 
@@ -69,12 +105,18 @@ export function Tile({ children }: { children: ReactNode }) {
 
 const styles = StyleSheet.create({
   section: { gap: 8 },
-  sectionTitle: { fontSize: 13, fontWeight: '500', paddingHorizontal: 4 },
+  sectionHead: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, paddingHorizontal: 4 },
+  sectionText: { flex: 1, gap: 2 },
+  sectionTitle: { fontSize: 13, fontWeight: '500' },
+  sectionNote: { fontSize: 13, lineHeight: 18 },
   card: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  split: { flexDirection: 'row', alignItems: 'center', paddingRight: 16 },
+  beside: { flex: 1, paddingRight: 12 },
   rowText: { flex: 1, gap: 2 },
   rowTitle: { fontSize: 15, fontWeight: '500' },
   rowLine: { fontSize: 13, lineHeight: 18 },
-  value: { fontSize: 14 },
+  mono: { fontFamily: monoFont, fontSize: 13.5, fontWeight: '400' },
+  value: { fontSize: 14, maxWidth: 190 },
   tile: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
 })

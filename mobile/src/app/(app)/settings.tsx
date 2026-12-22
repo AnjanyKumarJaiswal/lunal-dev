@@ -1,11 +1,18 @@
 import { useAuth } from '@clerk/expo'
 import Constants from 'expo-constants'
 import { Image } from 'expo-image'
+import { router } from 'expo-router'
+import * as WebBrowser from 'expo-web-browser'
 import { useState } from 'react'
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Linking, StyleSheet, Text, View } from 'react-native'
 import Button from '@/components/Button'
 import { Row, Section } from '@/components/Card'
+import Page from '@/components/Page'
+import { useBilling } from '@/hooks/useBilling'
+import { useGithubStatus } from '@/hooks/useGithub'
 import { useGetMe } from '@/hooks/useMe'
+import { ACCESS_OPTIONS, useAccessMode } from '@/lib/prefs'
+import { PickRow } from '@/components/PickField'
 import { useColors } from '@/lib/theme'
 
 const SUPPORT_EMAIL = 'therinkit@gmail.com'
@@ -18,12 +25,16 @@ export default function Settings() {
   const c = useColors()
   const { data: me } = useGetMe()
   const { signOut } = useAuth()
+  const github = useGithubStatus().data
+  const billing = useBilling().data
+  const [access, setAccess] = useAccessMode()
   const [signingOut, setSigningOut] = useState(false)
   if (!me) return null
   const name = [me.firstName, me.lastName].filter(Boolean).join(' ')
+  const githubValue = !github ? undefined : !github.configured ? 'Not set up' : !github.connected ? 'Connect' : github.needsReconnect ? 'Reconnect' : `@${github.account.login}`
 
   return (
-    <ScrollView contentContainerStyle={styles.page}>
+    <Page>
       <View style={styles.profile}>
         {me.imageUrl ? (
           <Image source={me.imageUrl} style={styles.avatar} />
@@ -40,18 +51,45 @@ export default function Settings() {
         </View>
       </View>
 
-      <Section title="Appearance">
-        <Row first title="Mode" value="System" line="Light or dark follows your phone." />
+      {!me.onboardedAt && (
+        <Section>
+          <Row first title="Finish setting up" line="GitHub, an agent, a sandbox provider and an environment." onPress={() => router.push('/onboarding')} />
+        </Section>
+      )}
+
+      <Section title="Tasks">
+        <Row first title="New tasks" line="The agent, model and machine a task starts with, and branch names." onPress={() => router.push('/defaults')} />
+        <PickRow
+          label="Access"
+          line="What the agent may do without asking."
+          value={access}
+          options={ACCESS_OPTIONS.map((option) => ({ id: option.value, label: option.label, detail: option.hint }))}
+          onChange={(id) => setAccess(ACCESS_OPTIONS.find((option) => option.value === id)!.value)}
+        />
+      </Section>
+
+      <Section title="Connected">
+        <Row first title="GitHub" value={githubValue} onPress={() => router.push('/github')} />
+        <Row title="Agents" onPress={() => router.navigate('/agents')} />
+        <Row title="Sandboxes" onPress={() => router.navigate('/sandboxes')} />
+        <Row title="Environments" onPress={() => router.navigate('/environments')} />
+      </Section>
+
+      <Section title="App">
+        <Row first title="Appearance" value="System" line="Light or dark follows your phone." />
+        {billing ? <Row title="Plan" value={!billing.enabled ? 'Free on this server' : billing.licensed ? 'Self-host' : 'None yet'} /> : null}
       </Section>
 
       <Section title="Support">
-        <Row first title="Email" line={SUPPORT_EMAIL} onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`)} />
+        <Row first title="Send feedback" onPress={() => router.push({ pathname: '/feedback', params: { kind: 'FEEDBACK' } })} />
+        <Row title="Report a bug" onPress={() => router.push({ pathname: '/feedback', params: { kind: 'BUG' } })} />
+        <Row title="Email" line={SUPPORT_EMAIL} onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`)} />
         <Row title="X" line="@damngruz" onPress={() => void Linking.openURL(SUPPORT_X)} />
         <Row title="Discord" line="Join the community" onPress={() => void Linking.openURL(SUPPORT_DISCORD)} />
       </Section>
 
       <Section title="About">
-        <Row first title="Lunal on GitHub" line="lunal-cloud/lunal" onPress={() => void Linking.openURL(REPO)} />
+        <Row first title="Lunal on GitHub" line="lunal-cloud/lunal" onPress={() => void WebBrowser.openBrowserAsync(REPO)} />
         <Row title="Version" value={Constants.expoConfig?.version ?? '–'} />
       </Section>
 
@@ -64,12 +102,11 @@ export default function Settings() {
           void signOut().finally(() => setSigningOut(false))
         }}
       />
-    </ScrollView>
+    </Page>
   )
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, paddingBottom: 40, gap: 24 },
   profile: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 4, paddingTop: 4 },
   avatar: { width: 56, height: 56, borderRadius: 13 },
   initial: { alignItems: 'center', justifyContent: 'center' },

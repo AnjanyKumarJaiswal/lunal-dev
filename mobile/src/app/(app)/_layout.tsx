@@ -1,4 +1,5 @@
 import { useAuth } from '@clerk/expo'
+import { router } from 'expo-router'
 import { Drawer } from 'expo-router/drawer'
 import { useEffect } from 'react'
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native'
@@ -7,6 +8,7 @@ import Button from '@/components/Button'
 import Loader from '@/components/Loader'
 import Sidebar from '@/components/Sidebar'
 import { useGetMe } from '@/hooks/useMe'
+import { isOnboardingDismissed } from '@/hooks/useOnboarding'
 import { setAuthNotice } from '@/lib/authNotice'
 import { useColors } from '@/lib/theme'
 
@@ -26,10 +28,16 @@ export default function AppLayout() {
     void signOut()
   }, [rejected, signOut])
 
+  // A new account sets up first, once: closed, it's up to them (New task still says what's missing).
+  const setUp = !!me && !me.onboardedAt && !isOnboardingDismissed(me.id)
+  useEffect(() => {
+    if (setUp) router.push('/onboarding')
+  }, [setUp])
+
   if (isLoading || rejected) return <Loader message="Signing you in…" />
 
-  // Core unreachable or erroring: keep the session and let them retry.
-  if (isError) {
+  // Core unreachable or erroring: keep the session and let them retry. With what was here last time, carry on with that.
+  if (isError && !me) {
     return (
       <View style={[styles.center, { backgroundColor: c.background }]}>
         <Text style={[styles.title, { color: c.foreground }]}>Couldn't reach the server</Text>

@@ -20,6 +20,16 @@ const light = {
   onBrand: '#ffffff',
   danger: '#c4320a',
   dangerSoft: '#fdecea',
+  success: '#1e8a4f',
+  successSoft: '#e6f6ed',
+  warning: '#b25e00',
+  warningSoft: '#fff1e0',
+  info: '#2456d6',
+  infoSoft: '#eaf1ff',
+  brandSoft: 'rgba(225, 75, 125, 0.1)',
+  brandEdge: 'rgba(225, 75, 125, 0.3)',
+  tray: '#f0f0f0',
+  text: '#404040',
 }
 
 const dark: typeof light = {
@@ -41,6 +51,16 @@ const dark: typeof light = {
   onBrand: '#ffffff',
   danger: '#ff8a7a',
   dangerSoft: 'rgba(255, 107, 95, 0.16)',
+  success: '#7dcf9f',
+  successSoft: 'rgba(95, 200, 138, 0.14)',
+  warning: '#f2a15c',
+  warningSoft: 'rgba(242, 161, 92, 0.14)',
+  info: '#4fb0fe',
+  infoSoft: 'rgba(79, 176, 254, 0.14)',
+  brandSoft: 'rgba(225, 75, 125, 0.1)',
+  brandEdge: 'rgba(225, 75, 125, 0.3)',
+  tray: '#0c0c0d',
+  text: '#c8c8cc',
 }
 
 export type Colors = typeof light
@@ -58,3 +78,6 @@ export const ROW_HEIGHT = Platform.OS === 'android' ? 48 : 44
  * field shows focus itself, or the caret does. React Native's types don't list 'none'.
  */
 export const noFocusRing = (Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) as TextStyle
+
+/** Whether the phone is in dark mode, for the few things that need more than a token (brand marks, web views). */
+export const useIsDark = () => useColorScheme() === 'dark'

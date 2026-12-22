@@ -1,16 +1,143 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 
-/** An environment (GET /api/environments): its name and repos, all the app shows for now. */
+export type SnapshotStatus = 'BUILDING' | 'READY' | 'FAILED'
+
+/** The environment's saved machine for one sandbox key. */
+export interface EnvironmentSnapshot {
+  credentialId: string
+  provider: string
+  status: SnapshotStatus
+  /** Built from the environment as it is now. */
+  upToDate: boolean
+  error: string | null
+  /** End of the setup script's output. */
+  log: string | null
+  updatedAt: string
+}
+
+/** A repo and the branch to start from (null = its default). */
+export interface EnvironmentRepo {
+  fullName: string
+  baseBranch: string | null
+}
+
+/** A repo's own scripts, run in its folder. `start` is missing on ones saved before it existed. */
+export interface RepoScripts {
+  setup: string
+  update: string
+  start?: string
+}
+
 export interface Environment {
   id: string
   name: string
-  repos: { fullName: string; baseBranch: string | null }[]
+  /** In order; each is cloned into its own folder. */
+  repos: EnvironmentRepo[]
+  setupScript: string
+  updateScript: string
+  /** Runs in a terminal each time a sandbox starts (dev servers). */
+  startScript: string
+  /** Each task gets a branch of its own; otherwise the agent works on the base branch and pushes straight to it. */
+  newBranchPerTask: boolean
+  /** Each repo's own scripts, run in its folder: { "owner/name": { setup, update, start } }. */
+  repoScripts: Record<string, RepoScripts>
+  /** Variable names; values come from /environments/:id/env-vars, when shown. */
+  envVarNames: string[]
+  /** Each repo's own variables (in a .env file in its folder), by "owner/name". */
+  repoEnvVarNames: Record<string, string[]>
+  snapshots: EnvironmentSnapshot[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface EnvironmentInput {
+  name?: string
+  repos?: EnvironmentRepo[]
+  setupScript?: string
+  updateScript?: string
+  startScript?: string
+  newBranchPerTask?: boolean
+  /** Replaces each repo's own scripts. */
+  repoScripts?: Record<string, RepoScripts>
+  /** Replaces the variables; null keeps a saved value. */
+  envVars?: Record<string, string | null>
+  /** Replaces each repo's own variables, by "owner/name"; null keeps a saved value. */
+  repoEnvVars?: Record<string, Record<string, string | null>>
+}
+
+const LIST_KEY = ['environments'] as const
+/** The names and values of an environment's variables, as saved. */
+export interface EnvironmentVars {
+  shared: Record<string, string>
+  repos: Record<string, Record<string, string>>
+}
+const itemKey = (id: string) => ['environment', id] as const
+
+const building = (environment: Environment | undefined) => environment?.snapshots.some((s) => s.status === 'BUILDING')
+
+const environmentsQuery = {
+  queryKey: LIST_KEY,
+  queryFn: () => api.get<Environment[]>('/environments'),
 }
 
 export const useEnvironments = () =>
   useQuery({
-    queryKey: ['environments'],
-    queryFn: async () => (await api<{ data: Environment[] }>('/environments')).data,
-    staleTime: 5 * 60 * 1000,
+    ...environmentsQuery,
+    refetchInterval: (query) => (query.state.data?.some((e) => building(e)) ? 4000 : false),
   })
+
+export const useEnvironment = (id: string | undefined) =>
+  useQuery({
+    queryKey: itemKey(id ?? ''),
+    queryFn: () => api.get<Environment>(`/environments/${id}`),
+    enabled: !!id,
+    // A build takes minutes: watch it.
+    refetchInterval: (query) => (building(query.state.data) ? 3000 : false),
+  })
+
+const useStore = () => {
+  const queryClient = useQueryClient()
+  return (environment: Environment) => {
+    queryClient.setQueryData(itemKey(environment.id), environment)
+    queryClient.setQueryData<Environment[]>(LIST_KEY, (list) =>
+      list ? [environment, ...list.filter((e) => e.id !== environment.id)] : list,
+    )
+  }
+}
+
+export const useCreateEnvironment = () => {
+  const store = useStore()
+  return useMutation({
+    mutationFn: (input: EnvironmentInput & { repos: EnvironmentRepo[] }) =>
+      api.post<Environment>('/environments', input, { timeout: 60_000 }),
+    onSuccess: store,
+  })
+}
+
+export const useUpdateEnvironment = (id: string) => {
+  const store = useStore()
+  return useMutation({
+    mutationFn: (input: EnvironmentInput) =>
+      api.patch<Environment>(`/environments/${id}`, input, { timeout: 60_000 }),
+    onSuccess: store,
+  })
+}
+
+export const useDeleteEnvironment = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await api.delete(`/environments/${id}`, { timeout: 120_000 })
+    },
+    // Gone at once; back if the server refuses.
+    onMutate: async (id) => {
+      await queryClient.cancelQueries({ queryKey: LIST_KEY })
+      const previous = queryClient.getQueryData<Environment[]>(LIST_KEY)
+      queryClient.setQueryData<Environment[]>(LIST_KEY, (list) => list?.filter((e) => e.id !== id))
+      return previous
+    },
+    onError: (_error, _id, previous) => queryClient.setQueryData(LIST_KEY, previous),
+    onSuccess: (_, id) => queryClient.removeQueries({ queryKey: itemKey(id) }),
+  })
+}

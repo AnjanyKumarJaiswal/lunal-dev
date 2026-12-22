@@ -1,34 +1,411 @@
-import { useLocalSearchParams } from 'expo-router'
+import { useQueryClient } from '@tanstack/react-query'
+import type { UserRequest } from '@lunal/shared'
+import { randomUUID } from 'expo-crypto'
+import { router, useLocalSearchParams } from 'expo-router'
 import { Drawer } from 'expo-router/drawer'
-import AppHeader from '@/components/AppHeader'
-import EmptyState from '@/components/EmptyState'
-import Loader from '@/components/Loader'
-import { useEnvironments } from '@/hooks/useEnvironments'
-import { useTask } from '@/hooks/useTasks'
+import * as WebBrowser from 'expo-web-browser'
+import { useCallback, useEffect, useState } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import AboveKeyboard from '@/components/AboveKeyboard'
+import AppHeader, { HeaderButton } from '@/components/AppHeader'
 import Button from '@/components/Button'
-import { View } from 'react-native'
+import Chip from '@/components/Chip'
+import EmptyState from '@/components/EmptyState'
+import Icon from '@/components/Icon'
+import Loader from '@/components/Loader'
+import Logo from '@/components/Logo'
+import { usePicker } from '@/components/Picker'
+import UsageGauge from '@/components/UsageGauge'
+import ChatTabs from '@/components/tasks/ChatTabs'
+import Composer, { type ComposerCommand } from '@/components/tasks/Composer'
+import Conversation, { steersIn } from '@/components/tasks/Conversation'
+import { TaskContext } from '@/components/tasks/Markdown'
+import RequestCard from '@/components/tasks/RequestCard'
+import type { PendingSteer } from '@/components/tasks/timeline'
+import { useAccessMenu, useAgentMenu } from '@/components/tasks/useAgentMenu'
+import { useBranchMenu } from '@/hooks/useBranchMenu'
+import { useEnvironments } from '@/hooks/useEnvironments'
+import { useHarnesses } from '@/hooks/useHarnesses'
+import { effortChoices, resolveModel } from '@/hooks/useProviders'
+import {
+  fileIndexQuery,
+  isPendingChat,
+  newChatId,
+  taskFilesKey,
+  type Task,
+  type TaskChat,
+  useCloseChat,
+  useCreateChat,
+  useNewChats,
+  useReplyToAgent,
+  useSendMessage,
+  useStopRun,
+  useTask,
+  useUpdateTask,
+} from '@/hooks/useTasks'
+import { apiErrorCode, apiErrorMessage } from '@/lib/api'
+import { useAttachments } from '@/lib/attachments'
+import { confirmDestructive, haptics, notify } from '@/lib/feedback'
+import { lastChat, rememberChat } from '@/lib/lastChat'
+import { type LiveRun, useLivePart } from '@/lib/liveRun'
+import { getPref, setPref, useAccessMode } from '@/lib/prefs'
+import { useColors } from '@/lib/theme'
 
-/** A task: its title and where it runs in the header; the chat fills the screen (next). */
+/** A task: its chats with the agent. Its files, changes, terminal, browser and desktop open from the header. */
 export default function TaskScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const task = useTask(id)
-  const environments = useEnvironments()
-  const place = environments.data?.find((e) => e.id === task.data?.environmentId)?.name ?? task.data?.repoFullName
 
+  if (task.data) return <OpenTask key={task.data.id} task={task.data} />
+  const missing = apiErrorCode(task.error) === 'not_found'
   return (
     <>
-      <Drawer.Screen options={{ header: () => <AppHeader title={task.data?.title ?? 'Task'} subtitle={place} /> }} />
+      <Drawer.Screen options={{ header: () => <AppHeader title="" /> }} />
       {task.isLoading ? (
         <Loader />
-      ) : task.isError ? (
-        <EmptyState ios="exclamationmark.circle" md="error" title="Couldn't open this task" line={task.error.message}>
-          <View style={{ marginTop: 12, minWidth: 140 }}>
-            <Button label="Try again" variant="secondary" loading={task.isFetching} onPress={() => void task.refetch()} />
+      ) : (
+        <EmptyState
+          ios="exclamationmark.circle"
+          md="error"
+          title={missing ? 'Task not found' : "Couldn't load this task"}
+          line={missing ? "It doesn't exist or was deleted." : apiErrorMessage(task.error)}
+        >
+          <View style={styles.retry}>
+            {missing ? (
+              <Button label="Start a new task" variant="secondary" onPress={() => router.navigate('/')} />
+            ) : (
+              <Button label="Try again" variant="secondary" loading={task.isFetching} onPress={() => void task.refetch()} />
+            )}
           </View>
         </EmptyState>
-      ) : (
-        <EmptyState ios="bubble.left.and.bubble.right" md="chat_bubble" title="The chat comes next" line="For now, open this task on the web to see and continue its chat." />
       )}
     </>
   )
 }
+
+const draftKey = (chatId: string) => `lunal.draft.${chatId}`
+const NO_REQUESTS: UserRequest[] = []
+const NO_STEERS: PendingSteer[] = []
+const waitingIn = (live: LiveRun | null) => (live?.run.status === 'running' ? live.run.waiting : null)
+
+function OpenTask({ task }: { task: Task }) {
+  const c = useColors()
+  const insets = useSafeAreaInsets()
+  const queryClient = useQueryClient()
+  const environments = useEnvironments()
+  const environment = environments.data?.find((e) => e.id === task.environmentId)
+
+  // The chat it was left on, else its first.
+  const [chatId, setChatId] = useState(() => lastChat(task.id) ?? task.chats[0]?.id)
+  // Kept for the moment a picked chat isn't in the task yet (a new one, a frame before it's added).
+  const [shownId, setShownId] = useState(chatId)
+  const chat = task.chats.find((x) => x.id === chatId) ?? task.chats.find((x) => x.id === shownId) ?? task.chats[0]
+  if (chat && chat.id !== shownId) setShownId(chat.id)
+  const messages = task.messages.filter((message) => message.chatId === chat?.id)
+  const running = chat?.status === 'RUNNING'
+  const lastReply = messages.findLast((message) => message.role === 'AGENT')
+  const active = running && lastReply?.status === 'RUNNING' && !lastReply.id.startsWith('pending-')
+  const waiting = useLivePart(task.id, chat?.id, active, waitingIn) ?? (lastReply?.status === 'RUNNING' ? lastReply.run?.waiting : null) ?? NO_REQUESTS
+
+  const selectChat = (id: string) => {
+    setChatId(id)
+    if (!isPendingChat(id)) rememberChat(task.id, id)
+  }
+
+  // The agent changes files while it runs: read them again when a run ends. Its account's limits change too.
+  const [lastStatus, setLastStatus] = useState(task.status)
+  const ended = lastStatus === 'RUNNING' && task.status !== 'RUNNING'
+  if (lastStatus !== task.status) setLastStatus(task.status)
+  useEffect(() => {
+    if (!ended) return
+    void queryClient.invalidateQueries({ queryKey: taskFilesKey(task.id) })
+    void queryClient.invalidateQueries({ queryKey: ['task-git', task.id] })
+    void queryClient.invalidateQueries({ queryKey: ['provider-credentials'] })
+  }, [ended, queryClient, task.id])
+
+  const send = useSendMessage(task.id)
+  const stop = useStopRun(task.id)
+  const createChat = useCreateChat(task.id)
+  const closeChat = useCloseChat(task.id)
+  const reply = useReplyToAgent(task.id)
+  const newChats = useNewChats(task.id)
+  const attachments = useAttachments()
+  const [access, setAccess] = useAccessMode()
+  const accessMenu = useAccessMenu(access, setAccess)
+  const branch = useBranchMenu(task)
+
+  // Each chat's picks before they're sent: its harness (while it has no messages), model and effort.
+  const [picks, setPicks] = useState<Record<string, { harness?: string; model?: string; effort?: string }>>({})
+  const { harnesses, agentOf, commandsOf, modelsListed, modelsDiscovering } = useHarnesses()
+  const harnessOf = (x: TaskChat) => picks[x.id]?.harness ?? x.agentCredentialId ?? task.agentCredentialId
+  const pick = chat ? (picks[chat.id] ?? {}) : {}
+  const harness = chat ? harnessOf(chat) : task.agentCredentialId
+  const ownHarness = harness === task.agentCredentialId
+  const agent = agentOf(harness)
+  const model = resolveModel(agent.info, pick.model ?? chat?.model ?? (ownHarness ? task.model : null) ?? '')
+  const effort = pick.effort ?? chat?.effort ?? (ownHarness ? task.effort : null) ?? ''
+  const setPick = (patch: { harness?: string; model?: string; effort?: string }) => chat && setPicks((all) => ({ ...all, [chat.id]: { ...all[chat.id], ...patch } }))
+  // A chat picks its harness before its first message; then only another account for the same agent.
+  const sameAgent = harnesses.filter((h) => !h.disabled && h.agent === agent.id)
+  const agentMenu = useAgentMenu({
+    agent: agent.info,
+    harnesses: chat ? (messages.length === 0 ? harnesses : sameAgent.length > 1 ? sameAgent : undefined) : undefined,
+    harness,
+    harnessLocked: isPendingChat(chat?.id) || running,
+    onHarnessChange: (id) => setPick({ harness: id, model: '', effort: '' }),
+    model,
+    effort,
+    onSelect: setPick,
+    modelsListed: modelsListed(harness),
+    modelsDiscovering: modelsDiscovering(harness),
+  })
+
+  // Messages sent to steer a running chat: shown at the end at once, until its run shows them.
+  const [steering, setSteering] = useState<Record<string, PendingSteer[]>>({})
+  // A chat that stopped with steers its runs never showed: they didn't reach the agent, so their text goes back in the box.
+  useEffect(() => {
+    for (const [id, items] of Object.entries(steering)) {
+      if (!items.length || task.chats.find((x) => x.id === id)?.status === 'RUNNING') continue
+      const shown = steersIn(task.messages.filter((message) => message.chatId === id).map((message) => message.run))
+      const lost = items.filter((item) => item.sent && !shown.has(`steer-${item.id}`))
+      setSteering((all) => ({ ...all, [id]: (all[id] ?? []).filter((item) => !item.sent) }))
+      if (!lost.length) continue
+      setPref(draftKey(id), [getPref(draftKey(id)).trim(), ...lost.map((item) => item.text)].filter(Boolean).join('\n\n'))
+      notify(lost.length === 1 ? 'Your message didn’t reach the agent' : 'Your messages didn’t reach the agent', 'It’s back in the box, to send again.')
+    }
+    // Only when a chat's status changes: what's in the runs is read then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [task.chats])
+
+  const submit = async (text: string) => {
+    if (!chat) return
+    const target = chat.id
+    const key = draftKey(target)
+    const files = await attachments.take().catch(() => null)
+    if (!files) return notify("Couldn't read those files", 'Remove them and add them again.')
+    setPref(key, '')
+    // While the agent works, the message steers it.
+    const steerId = running ? randomUUID() : undefined
+    const settle = (keep: boolean) =>
+      steerId &&
+      setSteering((all) => ({
+        ...all,
+        [target]: (all[target] ?? []).flatMap((item) => (item.id !== steerId ? [item] : keep ? [{ ...item, sent: true }] : [])),
+      }))
+    if (steerId) setSteering((all) => ({ ...all, [target]: [...(all[target] ?? []), { id: steerId, text, files: files.info }] }))
+    // An effort the model doesn't take (picked for another model) becomes the model's own default.
+    const { efforts, defaultEffort } = effortChoices(agent.info, model)
+    try {
+      const sent = await send.mutateAsync({
+        prompt: text,
+        model,
+        effort: !effort || efforts.includes(effort) ? effort : defaultEffort,
+        chatId: target,
+        access,
+        agentCredentialId: pick.harness,
+        attachments: files.payload.length ? files.payload : undefined,
+        attachmentInfo: files.info,
+        steerId,
+      })
+      settle(sent.steered)
+    } catch (error) {
+      settle(false)
+      if (!getPref(key)) setPref(key, text)
+      files.restore()
+      haptics.error()
+      notify("Couldn't send", apiErrorMessage(error))
+    }
+  }
+
+  const onNewChat = async () => {
+    const id = newChatId()
+    const previous = chat?.id
+    selectChat(id)
+    try {
+      await createChat.mutateAsync(id)
+    } catch (error) {
+      setChatId((current) => (current === id ? previous : current))
+      notify("Couldn't open a new chat", apiErrorMessage(error))
+    }
+  }
+  const onCloseChat = async (id: string) => {
+    const index = task.chats.findIndex((x) => x.id === id)
+    if (task.messages.some((message) => message.chatId === id) && !(await confirmDestructive('Close this chat?', 'Its messages are deleted.', 'Close chat'))) return
+    const previous = chat?.id
+    const neighbor = (task.chats[index + 1] ?? task.chats[index - 1])?.id
+    if (id === previous && neighbor) selectChat(neighbor)
+    setPref(draftKey(id), '')
+    closeChat.mutate(id, {
+      onError: (error) => {
+        setChatId(previous)
+        notify("Couldn't close the chat", apiErrorMessage(error))
+      },
+    })
+  }
+
+  const loadFiles = useCallback(async () => (await queryClient.fetchQuery(fileIndexQuery(task.id))).paths, [queryClient, task.id])
+  const own: ComposerCommand[] = [
+    { name: 'model', description: 'Choose a model', open: () => agentMenu.open('model') },
+    ...(agentMenu.efforts.length ? [{ name: 'effort', description: 'Choose the effort', open: () => agentMenu.open('effort') }] : []),
+    { name: 'access', description: 'Choose what the agent may do without asking', open: () => accessMenu.open() },
+  ]
+  const openViews = useViewsMenu(task, () => void onNewChat())
+  const update = useUpdateTask(task.id)
+  const request = waiting[0]
+
+  return (
+    <TaskContext.Provider value={{ taskId: task.id, root: task.workPath ?? task.sandbox?.workPath }}>
+      <Drawer.Screen
+        options={{
+          header: () => (
+            <AppHeader
+              title={task.title}
+              subtitle={environment?.name ?? task.repoFullName}
+              right={
+                <HeaderButton label="Files, changes, terminal and more" onPress={() => openViews()}>
+                  <Icon ios="square.grid.2x2" md="grid_view" size={20} color={c.foreground} />
+                </HeaderButton>
+              }
+            />
+          ),
+        }}
+      />
+      {/* Moves up as one piece with the keyboard, on the UI thread, and is laid out again once it's there. */}
+      <AboveKeyboard slide rest={Math.max(insets.bottom, 10)} gap={8}>
+        {task.chats.length > 1 && (
+          <ChatTabs
+            chats={task.chats}
+            activeId={chat?.id}
+            agentOf={(x) => agentOf(harnessOf(x))}
+            onSelect={selectChat}
+            onNew={() => void onNewChat()}
+            onClose={(id) => void onCloseChat(id)}
+            canClose={(id) => !isPendingChat(id) && !newChats.includes(id)}
+          />
+        )}
+        {chat && (
+          <Conversation
+            key={chat.id}
+            taskId={task.id}
+            chatId={chat.id}
+            messages={messages}
+            active={active}
+            steers={steering[chat.id] ?? NO_STEERS}
+            emptyAgent={agent.id}
+          />
+        )}
+        <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+          {task.archived ? (
+            <View style={[styles.archived, { backgroundColor: c.wash }]}>
+              <Text style={[styles.note, { color: c.fgMuted }]}>This task is archived.</Text>
+              <Button
+                small
+                variant="secondary"
+                label="Unarchive"
+                onPress={() => update.mutate({ archived: false }, { onError: (error) => notify("Couldn't unarchive it", apiErrorMessage(error)) })}
+              />
+            </View>
+          ) : (
+            <>
+              {task.hasSnapshot && !running && (
+                <Text style={[styles.note, styles.snapshot, { color: c.fgSubtle }]}>
+                  This task's sandbox was cleaned up after going unused. Your work is saved, and your next message restores it.
+                </Text>
+              )}
+              {chat && request && (
+                <RequestCard
+                  key={request.id}
+                  request={request}
+                  more={waiting.length - 1}
+                  onReply={(answer) =>
+                    reply.mutateAsync({ chatId: chat.id, requestId: request.id, reply: answer }).catch((error: unknown) => {
+                      notify("Couldn't answer the agent", apiErrorMessage(error))
+                      throw error
+                    })
+                  }
+                />
+              )}
+              {chat && (
+                <Composer
+                  key={chat.id}
+                  draftKey={draftKey(chat.id)}
+                  onSubmit={(text) => void submit(text)}
+                  pending={send.isPending}
+                  onStop={running ? () => stop.mutate(chat.id, { onError: (error) => notify("Couldn't stop the agent", apiErrorMessage(error)) }) : undefined}
+                  stopping={stop.isPending}
+                  disabled={isPendingChat(chat.id)}
+                  placeholder={running ? 'Send a message to steer it…' : 'Ask for a follow-up…'}
+                  commands={commandsOf(harness)}
+                  own={own}
+                  loadFiles={task.sandbox?.workPath ? loadFiles : undefined}
+                  attachments={attachments}
+                  footer={<Chip name="Model" label={agentMenu.label} icon={<Logo id={agentMenu.mark} size={14} />} onPress={() => agentMenu.open()} />}
+                />
+              )}
+              <View style={styles.under}>
+                {branch.label ? (
+                  <Chip
+                    name="Branch"
+                    mono
+                    label={branch.label}
+                    detail={branch.more ? `+${branch.more}` : undefined}
+                    locked={running}
+                    icon={<Icon ios="arrow.triangle.branch" md="account_tree" size={13} color={c.fgSubtle} />}
+                    onPress={() => branch.open()}
+                  />
+                ) : null}
+                <View style={styles.spacer} />
+                <Chip name="Access" label={accessMenu.label} onPress={() => accessMenu.open()} />
+                <UsageGauge />
+              </View>
+            </>
+          )}
+        </View>
+      </AboveKeyboard>
+    </TaskContext.Provider>
+  )
+}
+
+/** The task's other views, and its pull requests, in a sheet from the header. */
+function useViewsMenu(task: Task, onNewChat: () => void) {
+  const c = useColors()
+  const ready = !!task.sandbox?.workPath || task.hasSnapshot
+  const hint = ready ? undefined : 'Needs its sandbox'
+  const icon = (ios: Parameters<typeof Icon>[0]['ios'], md: Parameters<typeof Icon>[0]['md'], color = c.fgMuted) => <Icon ios={ios} md={md} size={20} color={color} />
+  const prs = (task.sandbox?.repos ?? []).flatMap((repo) => (repo.pullRequestUrl ? [{ repo: repo.fullName, url: repo.pullRequestUrl }] : []))
+  return usePicker({
+    title: 'Task',
+    pages: [
+      {
+        key: 'views',
+        label: 'Open',
+        choices: [
+          { id: 'chat', label: 'New chat', icon: icon('plus.bubble', 'add_comment'), disabled: task.archived },
+          { id: 'changes', label: 'Changes', icon: icon('plus.forwardslash.minus', 'difference'), disabled: !ready, hint },
+          { id: 'files', label: 'Files', icon: icon('folder', 'folder'), disabled: !ready, hint },
+          { id: 'terminal', label: 'Terminal', icon: icon('terminal', 'terminal'), disabled: !ready, hint },
+          { id: 'browser', label: 'Browser', icon: icon('globe', 'language'), disabled: !ready, hint },
+          { id: 'desktop', label: 'Desktop', icon: icon('display', 'desktop_windows'), disabled: !ready, hint },
+          ...prs.map((pr) => ({ id: pr.url, label: 'View pull request', detail: prs.length > 1 ? pr.repo : undefined, icon: icon('arrow.triangle.pull', 'merge', c.success) })),
+        ],
+        onPick: (id) => () => {
+          if (id === 'chat') return onNewChat()
+          if (id.startsWith('http')) return void WebBrowser.openBrowserAsync(id)
+          router.push({ pathname: `/tasks/[id]/${id as 'changes' | 'files' | 'terminal' | 'browser' | 'desktop'}`, params: { id: task.id } })
+        },
+      },
+    ],
+  })
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  retry: { marginTop: 12, minWidth: 140 },
+  bottom: { paddingHorizontal: 10, paddingTop: 6 },
+  under: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingTop: 6, paddingHorizontal: 2 },
+  spacer: { flex: 1 },
+  note: { fontSize: 13, lineHeight: 18 },
+  snapshot: { textAlign: 'center', paddingHorizontal: 16, paddingBottom: 8 },
+  archived: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderRadius: 12, paddingLeft: 14, paddingRight: 8, paddingVertical: 8 },
+})

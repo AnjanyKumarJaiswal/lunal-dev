@@ -1,14 +1,16 @@
+import { Redirect, router } from 'expo-router'
 import { type ReactNode, useEffect, useState } from 'react'
-import { ActionSheetIOS, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
+import BottomSheet, { SheetScroll, useSheet } from '@/components/BottomSheet'
 import Button from '@/components/Button'
 import TextField from '@/components/TextField'
 import { ROW_HEIGHT, useColors } from '@/lib/theme'
 
 /*
- * A list of actions (a thread's long-press menu) and a one-field prompt (Rename).
- * iOS uses its own action sheet and prompt; Android and the web build use the
- * same look drawn here, from <SheetHost /> in the root layout.
+ * A list of actions (a thread's long-press menu), in the app's bottom sheet
+ * (app/actions.tsx), and a one-field prompt (Rename): iOS's own, and elsewhere the
+ * same drawn here, from <SheetHost /> in the root layout.
  */
 
 export type SheetAction = {
@@ -21,29 +23,17 @@ export type SheetAction = {
   onPress: () => void
 }
 
-type Request =
-  | { kind: 'actions'; title?: string; actions: SheetAction[] }
-  | { kind: 'prompt'; title: string; value: string; action: string; resolve: (value: string | null) => void }
+let asked: { title?: string; actions: SheetAction[] } | null = null
+
+/** What an action does runs once the sheet has closed. */
+export function showActions(title: string | undefined, actions: SheetAction[]) {
+  asked = { title, actions }
+  router.navigate('/actions')
+}
+
+type Request = { title: string; value: string; action: string; resolve: (value: string | null) => void }
 
 let open: ((request: Request) => void) | null = null
-
-export function showActions(title: string | undefined, actions: SheetAction[]) {
-  if (Platform.OS === 'ios') {
-    const enabled = actions
-    ActionSheetIOS.showActionSheetWithOptions(
-      {
-        title,
-        options: [...enabled.map((a) => a.label), 'Cancel'],
-        cancelButtonIndex: enabled.length,
-        destructiveButtonIndex: enabled.flatMap((a, i) => (a.destructive ? [i] : [])),
-        disabledButtonIndices: enabled.flatMap((a, i) => (a.disabled ? [i] : [])),
-      },
-      (index) => enabled[index]?.onPress(),
-    )
-    return
-  }
-  open?.({ kind: 'actions', title, actions })
-}
 
 /** Asks for one line of text; null if cancelled. */
 export function promptText(title: string, value: string, action = 'Save'): Promise<string | null> {
@@ -55,7 +45,7 @@ export function promptText(title: string, value: string, action = 'Save'): Promi
       ], 'plain-text', value),
     )
   }
-  return new Promise((resolve) => (open ? open({ kind: 'prompt', title, value, action, resolve }) : resolve(null)))
+  return new Promise((resolve) => (open ? open({ title, value, action, resolve }) : resolve(null)))
 }
 
 export function SheetHost() {
@@ -67,74 +57,58 @@ export function SheetHost() {
     }
   }, [])
 
-  const close = () => {
-    if (request?.kind === 'prompt') request.resolve(null)
+  const done = (value: string | null) => {
+    request?.resolve(value)
     setRequest(null)
   }
 
   return (
-    <Modal
-      visible={!!request}
-      transparent
-      animationType={request?.kind === 'prompt' ? 'fade' : 'slide'}
-      onRequestClose={close}
-      statusBarTranslucent
-    >
-      {request?.kind === 'actions' && <ActionList request={request} onDone={() => setRequest(null)} />}
-      {request?.kind === 'prompt' && (
-        <Prompt
-          request={request}
-          onDone={(value) => {
-            request.resolve(value)
-            setRequest(null)
-          }}
-        />
-      )}
+    <Modal visible={!!request} transparent animationType="fade" onRequestClose={() => done(null)} statusBarTranslucent>
+      {request && <Prompt request={request} onDone={done} />}
     </Modal>
   )
 }
 
-function ActionList({ request, onDone }: { request: Extract<Request, { kind: 'actions' }>; onDone: () => void }) {
-  const c = useColors()
-  const insets = useSafeAreaInsets()
+/** The sheet `showActions` opens. */
+export function ActionsSheet() {
+  const [request] = useState(asked)
+  if (!request) return <Redirect href="/" />
   return (
-    <View style={styles.bottom}>
-      <Pressable accessibilityLabel="Close" style={[StyleSheet.absoluteFill, { backgroundColor: c.scrim }]} onPress={onDone} />
-      <View style={[styles.sheet, { backgroundColor: c.surface, paddingBottom: insets.bottom + 8 }]}>
-        <View style={[styles.grabber, { backgroundColor: c.washStrong }]} />
-        {request.title ? (
-          <Text numberOfLines={1} style={[styles.sheetTitle, { color: c.fgMuted }]}>
-            {request.title}
-          </Text>
-        ) : null}
-        {request.actions.map((action) => (
-          <View key={action.label}>
-            {action.separated && <View style={[styles.separator, { backgroundColor: c.border }]} />}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !!action.disabled }}
-              disabled={action.disabled}
-              onPress={() => {
-                onDone()
-                action.onPress()
-              }}
-              style={({ pressed }) => [styles.action, { opacity: action.disabled ? 0.55 : 1 }, pressed && { backgroundColor: c.washStrong }]}
-            >
-              {action.icon}
-              <Text style={[styles.actionLabel, { color: action.destructive ? c.danger : c.foreground }]}>{action.label}</Text>
-            </Pressable>
-          </View>
-        ))}
-      </View>
-    </View>
+    <BottomSheet title={request.title}>
+      <Actions actions={request.actions} />
+    </BottomSheet>
   )
 }
 
-function Prompt({ request, onDone }: { request: Extract<Request, { kind: 'prompt' }>; onDone: (value: string | null) => void }) {
+function Actions({ actions }: { actions: SheetAction[] }) {
+  const c = useColors()
+  const { close } = useSheet()
+  return (
+    <SheetScroll>
+      {actions.map((action) => (
+        <View key={action.label}>
+          {action.separated && <View style={[styles.separator, { backgroundColor: c.border }]} />}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !!action.disabled }}
+            disabled={action.disabled}
+            onPress={() => close(action.onPress)}
+            style={({ pressed }) => [styles.action, { opacity: action.disabled ? 0.55 : 1 }, pressed && { backgroundColor: c.washStrong }]}
+          >
+            {action.icon}
+            <Text style={[styles.actionLabel, { color: action.destructive ? c.danger : c.foreground }]}>{action.label}</Text>
+          </Pressable>
+        </View>
+      ))}
+    </SheetScroll>
+  )
+}
+
+function Prompt({ request, onDone }: { request: Request; onDone: (value: string | null) => void }) {
   const c = useColors()
   const [value, setValue] = useState(request.value)
   return (
-    <KeyboardAvoidingView style={styles.center} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.center} behavior="padding">
       <Pressable accessibilityLabel="Close" style={[StyleSheet.absoluteFill, { backgroundColor: c.scrim }]} onPress={() => onDone(null)} />
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
         <Text style={[styles.cardTitle, { color: c.foreground }]}>{request.title}</Text>
@@ -162,10 +136,6 @@ function Prompt({ request, onDone }: { request: Extract<Request, { kind: 'prompt
 }
 
 const styles = StyleSheet.create({
-  bottom: { flex: 1, justifyContent: 'flex-end' },
-  sheet: { borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingHorizontal: 8, paddingTop: 8 },
-  grabber: { alignSelf: 'center', width: 36, height: 5, borderRadius: 999, marginBottom: 8 },
-  sheetTitle: { fontSize: 13, fontWeight: '500', paddingHorizontal: 12, paddingBottom: 6 },
   separator: { height: StyleSheet.hairlineWidth, marginVertical: 4, marginHorizontal: 12 },
   action: { height: ROW_HEIGHT + 4, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, borderRadius: 10 },
   actionLabel: { fontSize: 16 },

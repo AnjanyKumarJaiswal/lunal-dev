@@ -493,10 +493,10 @@ Tokens live in `mobile/src/lib/theme.ts` (`useColors()`). Shared pieces live in 
 ### 5.1 Rules
 
 **Native first**
-- **Use the platform's own building blocks** before drawing our own: the native stack (Expo Router `Stack`), the drawer (`expo-router/drawer`), sheets (`presentation: 'formSheet'` with detents), context menus, the system share sheet, pull to refresh and swipe back. They come with the right gestures, accessibility, haptics and Liquid Glass for free.
-- **iOS and Android each look like themselves** where the system draws something (navigation bar, sheets, alerts, action sheets, switches, date pickers). Everything we draw ourselves (buttons, fields, cards, rows, chips) looks like Lunal on both.
+- **Use the platform's own building blocks** before drawing our own: the native stack (Expo Router `Stack`), the drawer (`expo-router/drawer`), context menus, the system share sheet, pull to refresh and swipe back. They come with the right gestures, accessibility, haptics and Liquid Glass for free. **Sheets from the bottom are the exception:** they're all our `BottomSheet` (5.5), never `presentation: 'formSheet'`, which on iOS sizes a list inside it itself, over the title and edge to edge.
+- **iOS and Android each look like themselves** where the system draws something (navigation bar, alerts, switches, date pickers). Everything we draw ourselves (buttons, fields, cards, rows, chips) looks like Lunal on both.
 - **Icons:** SF Symbols on iOS, Material Symbols on Android and web, both through `expo-symbols` and our `Icon`: `<Icon ios="square.and.pencil" md="edit_square" color={c.fgMuted} />` (`mobile/src/components/Icon.tsx`). Check a Material name exists before using it; a wrong one draws nothing. Brand marks (Google, GitHub, agents, sandbox providers) are SVGs drawn with `react-native-svg` in their brand colors, like on web: see `mobile/src/components/BrandIcons.tsx`. Black-and-white marks (GitHub, Vercel…) take the text color.
-- **Inputs move with the keyboard, frame by frame**, through `react-native-keyboard-controller` (`KeyboardProvider` in the root layout; it's in Expo Go), not React Native's `KeyboardAvoidingView`, which jumps. A box pinned to the bottom animates its bottom padding from `useReanimatedKeyboardAnimation` (see the New task screen); a form scrolls in its `KeyboardAwareScrollView`.
+- **Inputs move with the keyboard, frame by frame**, through `react-native-keyboard-controller` (`KeyboardProvider` in the root layout; it's in Expo Go), not React Native's `KeyboardAvoidingView`, which jumps. A screen with something pinned to the bottom is wrapped in our `AboveKeyboard` (see the New task and task screens), not the library's `KeyboardAvoidingView`: its `automaticOffset` measured wrong under our headers and left the box behind the keyboard. A form scrolls in the library's `KeyboardAwareScrollView`, which is what `Page` is.
 - **Liquid Glass (iOS 26+) is the one exception to web's "no backdrop blur".** Use it where the system puts it (navigation bar, sheets, toolbars) and for floating controls over content (a floating composer, a "back to the latest" button), through `GlassView` from `expo-glass-effect`. Never on cards, rows or whole screens. Check `isGlassEffectAPIAvailable()` before rendering it. When it isn't there (Android, older iOS) or **Reduce Transparency** is on (`AccessibilityInfo.isReduceTransparencyEnabled()`), fall back to a solid `surface` with a hairline and the popover shadow. Don't fade a `GlassView` or its parents below opacity 1: fade a wrapper and switch `glassEffectStyle` to `'none'`.
 
 **Keep it simple** (as on web)
@@ -522,13 +522,15 @@ Tokens live in `mobile/src/lib/theme.ts` (`useColors()`). Shared pieces live in 
 **Keyboard and text input**
 - **Fields are 16px text or larger**, 44px tall. Every field sets its keyboard and autofill: `keyboardType`, `autoComplete`, `textContentType` (`emailAddress`, `password`, `newPassword`, `oneTimeCode`), `returnKeyType`, and turns off `autoCapitalize` / `autoCorrect` for emails, keys, code and paths.
 - **Codes use `number-pad` and `oneTimeCode`**, so iOS and Android offer the code from the message or email.
-- **The keyboard never covers what's being typed:** a `KeyboardAvoidingView` (`padding` on iOS) around a `ScrollView` with `keyboardShouldPersistTaps="handled"`, so a tap on a button doesn't just dismiss the keyboard.
+- **The keyboard never covers what's being typed:** a form is a `Page` (keyboard-controller's scroll view, with `keyboardShouldPersistTaps="handled"`, so a tap on a button doesn't just dismiss the keyboard).
 - **Don't focus a field on arrival** if the keyboard would cover the screen's content. The exception is a screen that exists only to type one thing (entering a code).
-- **The composer** (when chat comes): Return adds a line; the send button sends (a phone keyboard has no Shift+Enter). It stays above the keyboard, and the conversation scrolls under it.
+- **The composer:** Return adds a line; the send button sends (a phone keyboard has no Shift+Enter). It stays above the keyboard, and the conversation scrolls under it.
+- **Long text gets a screen of its own** (`openText` in `mobile/src/lib/textScreen.ts`): scripts, a whole .env file, text to type on the desktop. Nothing changes until its button is pressed, and closing it with changes asks first.
+- **Leaving unsaved changes asks first** (`useLeaveGuard`), swipe back included.
 
 **Confirming, errors and feedback**
 - **Destructive confirms use the native alert** (`confirmDestructive` in `mobile/src/lib/feedback.ts`: `Alert.alert` with a `destructive` button named for what it does: Delete, Remove, Discard; the browser's confirm on web). No custom confirm dialogs.
-- **Choices of three or more are an action sheet** (`showActions` in `mobile/src/components/Sheet.tsx`): the system's on iOS; on Android and web, which have none, ours: a bottom sheet on `surface` (16px top corners, a grabber, the title in 13px `fgMuted`, rows `ROW_HEIGHT + 4` tall with a 20px icon, a hairline before the destructive row, which is `danger`), over the scrim; a tap outside or back shuts it. **Asking for one line of text** (Rename) is `promptText`: `Alert.prompt` on iOS, a small centered dialog of ours elsewhere (16px corners, the field, Cancel and the action). Both need `<SheetHost />`, mounted once in the root layout.
+- **Choices of three or more are an action sheet** (`showActions` in `mobile/src/components/Sheet.tsx`): our `BottomSheet` on every platform, with rows `ROW_HEIGHT + 4` tall, a 20px icon, and a hairline before the destructive row, which is `danger`. What's picked runs once the sheet has closed. **Asking for one line of text** (Rename) is `promptText`: `Alert.prompt` on iOS, a small centered dialog of ours elsewhere (16px corners, the field, Cancel and the action). That dialog needs `<SheetHost />`, mounted once in the root layout.
 - **Errors show where they happened**: under the form or the field, in `danger`, 13.5px, `accessibilityRole="alert"`. A screen that can't load shows a centered title, the server's message or "Check your connection, then try again.", and **Try again** (see `mobile/src/app/(app)/_layout.tsx`).
 - **Toasts are rare** and only for things that finished elsewhere ("Pushed to main"). They sit above the composer and the home indicator, never over them.
 - **Haptics** (`haptics` in `mobile/src/lib/feedback.ts`: `press`, `select`, `success`, `error`; nothing on web) say what happened, quietly: `selectionAsync` when a picker's choice changes, `notificationAsync(Success)` when sign-in or a send succeeds, `notificationAsync(Error)` on a failure, a light impact when a long press opens its menu. Never on plain taps or scrolling.
@@ -575,11 +577,19 @@ Tokens live in `mobile/src/lib/theme.ts` (`useColors()`). Shared pieces live in 
   - The pages, `ROW_HEIGHT` rows (8px corners, 20px icon, 15px label): **New task**, **Environments**, **Agents**, **Sandboxes**. The current one is `washStrong` with `foreground` text; the rest `fgMuted`.
   - **The threads**, the only part that scrolls: **Pinned**, then **Threads** (with a + for New task) by recency, running ones among them with their spinner; headings 12.5px semibold `fgMuted`, sticky on `sidebar`. 20 at a time, more as it reaches the end (a spinner under the last row). **Archived** (with its count, a chevron) after the last thread, once all are loaded, opening in place. Loading: skeleton rows. None: "No threads yet" / "Start one with New task". Failed: the message and **Refresh**. Pull to refresh.
   - **The account row** at the foot, above the home indicator: the avatar (30px, 7px corners), the name, a gear; it opens Settings.
-- **A thread row** (`ThreadRow`) is two lines, as on web: the title (15px, a spinner before it while running) with the age (12.5px, tabular) or a pin at the right; under it the environment with the layers icon, or the repo with the GitHub mark (13px `fgSubtle`). The open thread is `washStrong`, 8px corners. A tap opens it; a long press opens its menu (5.1). The sandbox and agent logos come with the marks (5.5).
-- **Screens in the drawer:** New task (the logo centered, the task box at the bottom: a multiline field and a row with + and a round send button), a task (the header with title and environment; the chat comes next), Search (a 44px field searching the loaded threads by title), Environments (a card with a row each: a 32px layers tile, the name, the repos), Agents and Sandboxes (empty states until built), Settings (the profile, then cards: Appearance, Support, About, then **Sign out**).
+- **A thread row** (`ThreadRow`) is two lines, as on web: the title (15px, a spinner before it while running) with the age (12.5px, tabular) or a pin at the right; under it the environment with the layers icon, or the repo with the GitHub mark (13px `fgSubtle`). The open thread is `washStrong`, 8px corners. A tap opens it; a long press opens its menu (5.1). 
+- **Screens in the drawer:** New task (the logo centered, the task box at the bottom: a multiline field and a row with + and a round send button), a task (the header with title and environment, its chats as tabs once there are two, the conversation, the task box), Search (threads by title at once, then by what was said in them, from the server), Environments (a card with a row each: a 32px layers tile, the name, the repos), Agents and Sandboxes (Connected first, then the rest with **Connect**; a key's ⋯ has its actions; Sandboxes has a second tab with the running ones and the idle times), Settings (the profile, then cards: Tasks, Connected, App, Support, then **Sign out**).
 - **On tablets** (later) the drawer can stay open beside the screen (`drawerType: 'permanent'` past about 768px), like web's sidebar.
-- **A task's other views** (Files, Changes, Browser, Desktop, Terminal) open from a header button as a sheet or a pushed screen, not side by side.
-- **Pickers** (Harness, Model, Effort, Sandbox, Environment, Size, Access) are sheets with medium and large detents, a search field at the top past 8 choices, the current choice checked, and Connected first, then "Connect …" faded, as on web. Picking closes the sheet (Model leads to Effort, as on web).
+- **A task's other views** open from the header's grid button, each a pushed screen, not side by side:
+  - **Changes:** per repo, the branch and how far ahead or behind, a message with **Commit** and **Commit and push** (or **Sync** / **Publish branch** when there's nothing to commit), then Staged and Changes. A tap on a file shows its diff, + and − stage it, a long press has the rest. Everything else git does is behind ⋯, as pages of one sheet. Under them the pull request and the recent commits.
+  - **A diff** is one column: removed lines on `dangerSoft`, added ones on `successSoft`, wrapped, with three lines around each change; a tap on "N unchanged lines" shows the whole file.
+  - **Files:** one folder a screen, so back is a swipe, with one search for names and contents. Changed files take their git color; a folder with changes in it has a `warning` dot. New is the + in the header; Rename, Delete and Copy path are on a long press.
+  - **A file:** its code with numbers and light coloring (comments `fgSubtle`, strings `success`, numbers `warning`, keywords `info`), **Edit** in the header; Preview / Code for Markdown and SVG; pictures zoom.
+  - **Terminal:** xterm.js in a web view, one shell at a time, tabs over it, and a row of the keys a phone lacks over the keyboard (esc, tab, ctrl for the next key, arrows that repeat while held).
+  - **Browser:** an address field, the page, and Back, Forward and Open outside at the bottom.
+  - **Desktop:** scaled to the phone, with **Type** and the usual keys under it and a button that turns it sideways.
+  - Everything that changes files waits while the agent works (`isLocked`), and says so.
+- **Pickers** (Harness, Model, Effort, Sandbox, Environment, Size, Access) are one sheet (`usePicker`, `mobile/src/app/picker.tsx`) as tall as its choices, with a page per setting, a search field at the top past 8 choices, the current choice checked, and Connected first, then "Connect …" faded, as on web. Picking closes the sheet (Model leads to Effort, as on web).
 - **Onboarding** is a full-screen stack (one step a screen), with web's steps and wording (section 0), Back in the header and **Continue** at the bottom above the safe area.
 
 
@@ -612,7 +622,7 @@ Web's look on a phone. Calm, neutral and precise: almost everything is grayscale
 | `sidebar` | `#f7f7f8` | `#0c0c0d` | The drawer |
 | `scrim` | `rgba(0,0,0,.18)` | `rgba(0,0,0,.5)` | Behind the drawer, sheets and dialogs |
 
-Add these from `web/src/index.css` when a screen needs them, with both values: `success`, `warning`, `info` and their `-Soft` fills for status chips.
+Also `success`, `warning`, `info` and their `Soft` fills (status, diffs, git letters), `brandSoft` / `brandEdge` (your own messages), `tray` (behind the task box) and `text` (the agent's prose), all from `web/src/index.css`.
 
 Soft status is always **a tinted fill with darker text of the same hue**, never white text on a saturated color.
 
@@ -649,7 +659,8 @@ Soft status is always **a tinted fill with darker text of the same hue**, never 
 | Logo tiles (40px) | 10px |
 | Cards, settings groups | 12px |
 | Floating panels drawn by us | 16px |
-| Sheets, alerts, menus | the system's |
+| Sheets | 16, top corners only |
+| Alerts, menus | the system's |
 | Pills, badges, switches | 999 |
 
 Nested corners stay concentric (outer = inner + padding), as on web. Avatars are rounded squares (7px at 30px, scaling with the size), not circles, like the web sidebar's.
@@ -663,13 +674,13 @@ Nested corners stay concentric (outer = inner + padding), as on web. Avatars are
 #### 5.4.5 Sizes and spacing
 
 - **Controls are 44px tall:** buttons, fields, search fields. A compact button inside a row is 32px tall with `hitSlop` to 44. Icon-only buttons are a 44px square (the icon 20–22px).
-- **Rows are at least `ROW_HEIGHT`** (44 on iOS, 48 on Android; a title and a line under it: about 56). Menu and sheet rows: the system's, or `ROW_HEIGHT + 4` in ours.
+- **Rows are at least `ROW_HEIGHT`** (44 on iOS, 48 on Android; a title and a line under it: about 56). Sheet rows: `ROW_HEIGHT + 4` for actions, `+ 6` for choices.
 - **Icons:** 18px in buttons (8px before the label), 20–22px for icon buttons and in rows, 14–16px beside small text. SF Symbols at the text's weight.
 - **Spacing:** a 4px rhythm with half steps (6, 10, 14). Gaps: 6px from a field's label to the field, 12px between fields and buttons in a form, 16px between a form's blocks, 8px from a section title to its card, 24–32px between sections. Card padding 16px.
 
 #### 5.4.6 Motion
 
-- **Mostly native:** stack pushes, sheets, swipe back and the drawer use the platform's own animations. Don't replace them.
+- **Mostly native:** stack pushes, swipe back and the drawer use the platform's own animations. Don't replace them. `BottomSheet` has its own: web's curve, 280ms in, 240ms to a new height, 200ms out.
 - **Our own animations** (Reanimated 4) use web's curve, `Easing.bezier(0.22, 1, 0.36, 1)`, and its durations: 120–160ms for presses and colors, 200–260ms for things appearing, 320–480ms for layout.
 - **Web's signature motions, on a phone:** the blur-in swap becomes **fade and rise without the blur** (opacity 0 and `translateY` a quarter of the height, then normal; blur is costly on a phone); checks still draw themselves (`react-native-svg` stroke dash); the live dot still pulses; an error still nudges (−3px, +2px, 320ms); collapses animate height and opacity together.
 - **Reduce Motion is respected** (`useReducedMotion()` from Reanimated): movement becomes a plain fade or nothing. The loader's coin keeps turning, as on web.
@@ -690,15 +701,29 @@ Nested corners stay concentric (outer = inner + padding), as on web. Avatars are
 - **`Loader`**: centered on `background`, a small `fgSubtle` spinner and an optional 14px `fgMuted` line. Becomes the coin (5.1).
 - **`Icon`**: an SF Symbol on iOS, a Material Symbol elsewhere (`ios` and `md` names), 20px by default, in the color passed.
 - **`AppHeader`** and **`Sidebar`**: the header and the drawer (5.2). **`ThreadRow`**: a thread in the drawer and in Search.
-- **`Sheet`**: `showActions` and `promptText` (5.1), drawn by `<SheetHost />`.
+- **`BottomSheet`**: every sheet from the bottom (pickers, action lists, usage): `surface`, 16px top corners, a grabber, a 17px title with an optional back arrow, over the scrim. As tall as its contents, or `height` (up to 1 a share of the screen, more is points), never past the top of the screen. A swipe down, a tap outside or Android's back shuts it, and it makes room for the keyboard. It's what a route draws, with `options={bottomSheet}` in the root layout. What may not fit goes in `SheetList` or `SheetScroll`, so that a drag from its top moves the sheet. `useSheet().close(after)` shuts it, then does `after`.
+- **`Sheet`**: `showActions` and `promptText` (5.1).
 - **`EmptyState`**: the centered empty or error look (5.1), with an optional button.
-- **`Card`**: `Section` (a 13px `fgMuted` title over a card), `Row` (title, description, a value or chevron, hairlines between) and `Tile` (a 32px `wash` square for a row's icon).
-- **`BrandIcons`**: `GoogleIcon` (four colors) and `GitHubIcon` (the text color, passed as `color`), web's `FcGoogle` and `FaGithub` paths, 18px by default. Agent and sandbox marks go here too, from web's `AgentLogo` / `SandboxLogo` and `sandbox-marks.json`, with web's per-mode shade rules.
+- **`Card`**: `Section` (a 13px `fgMuted` title over a card, a note under it, an action at its right), `Row` (title, description, a value or chevron, hairlines between; a button of its own goes in `action`, beside what the row opens, never inside it) and `Tile` (a 32px `wash` square for a row's icon).
+- **`Page`**: a scrolling page of cards and fields, 16px from the edges, that keeps the field being typed in above the keyboard. **`SaveBar`**: "Unsaved changes" with Discard and Save, floating at its end.
+- **`Picker`** (`usePicker`), **`PickField`**, **`Segmented`**, **`Chip`**, **`IconButton`** (36px, 44 to touch), **`LoadFailed`** (what couldn't load, why, Try again), **`Limits`** and **`UsageGauge`** (an agent's usage), **`Motion`** (skeletons, the dots).
+- **`tasks/`**: `Conversation`, `TimelineRow` (a run's steps), `Markdown`, `Composer`, `RequestCard`, `Code` (a line of code), `WithSandbox` (a task's screens that need its sandbox).
+- **`BrandIcons`**: `GoogleIcon` (four colors) and `GitHubIcon` (the text color, passed as `color`), web's `FcGoogle` and `FaGithub` paths, 18px by default. Agent and sandbox marks are `Logo`, drawn from `marks.json`, with web's per-mode shade rules.
 
 
-### 5.6 Checklist when building a screen
+### 5.6 Speed
 
-- Native piece first (stack, drawer, sheet, alert, action sheet); draw our own only for Lunal's controls.
+- **Show what's known at once.** The lists (threads, environments, keys, settings) are kept on the phone and drawn on the first frame, then refreshed (`lib/queryCache.ts`). Changes show at once and are put back if the server refuses.
+- **Anything that can be long is virtual** (`FlashList`): conversations, files, diffs, search results. Lines of code are colored as they come into view.
+- **A streaming reply draws once a frame at most** (`lib/liveRun.ts`), and only its last paragraph is parsed again. Nothing is drawn in the background.
+- **Typing stays on the phone.** Searches wait for a pause; long text lives in the system's field, not in React state.
+- **Animate on the UI thread** (Reanimated, keyboard-controller), never with state on every frame.
+- **The terminal's page is generated:** after changing `mobile/scripts/terminal-page.js` or updating xterm, run `node scripts/build-terminal.mjs` in `mobile`.
+
+
+### 5.7 Checklist when building a screen
+
+- Native piece first (stack, drawer, alert); draw our own only for Lunal's controls and sheets (`BottomSheet`).
 - Grayscale first; color only for meaning; brand for "yours / chosen".
 - Safe areas on every screen; 16–24px from the edges; capped width on tablets.
 - 44pt / 48dp hit targets; nothing hover-only; a pressed state on everything that can be pressed.

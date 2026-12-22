@@ -1,5 +1,5 @@
 import { useAuth } from '@clerk/expo'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, isAuthRejection } from '@/lib/api'
 
 /** Core's profile of the signed-in user (GET /api/auth/me), as on web. */
@@ -24,7 +24,7 @@ export const useGetMe = () => {
     queryKey: [...GET_ME_QUERY_KEY, userId],
     queryFn: async () => {
       try {
-        return (await api<{ data: MeUser }>('/auth/me')).data ?? null
+        return (await api.get<MeUser>('/auth/me')) ?? null
       } catch (error) {
         if (isAuthRejection(error)) return null
         throw error
@@ -33,5 +33,14 @@ export const useGetMe = () => {
     enabled: isLoaded && !!isSignedIn,
     staleTime: 5 * 60 * 1000,
     retry: (failures, error) => !isAuthRejection(error) && failures < 3,
+  })
+}
+
+/** Saves onboarding's answers; `complete` finishes it (the server checks everything's connected). */
+export const useSaveOnboarding = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { heardFrom?: string; complete?: true }) => api.patch<MeUser>('/auth/me/onboarding', input),
+    onSuccess: (me) => queryClient.setQueriesData({ queryKey: GET_ME_QUERY_KEY }, me),
   })
 }

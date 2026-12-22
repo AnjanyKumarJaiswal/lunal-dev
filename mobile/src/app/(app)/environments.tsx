@@ -1,55 +1,99 @@
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
+import { router } from 'expo-router'
+import { useState } from 'react'
+import { StyleSheet, TextInput, View } from 'react-native'
 import Button from '@/components/Button'
 import { Row, Section, Tile } from '@/components/Card'
 import EmptyState from '@/components/EmptyState'
 import Icon from '@/components/Icon'
-import Loader from '@/components/Loader'
-import { useEnvironments } from '@/hooks/useEnvironments'
-import { useColors } from '@/lib/theme'
+import LoadFailed from '@/components/LoadFailed'
+import { SkeletonRows } from '@/components/Motion'
+import Page from '@/components/Page'
+import { type Environment, useEnvironments } from '@/hooks/useEnvironments'
+import { useRefresh } from '@/hooks/useRefresh'
+import { noFocusRing, useColors } from '@/lib/theme'
 
-/** Environments: one card, a row each with its name and repos (editing them comes later). */
+/** What it has beyond its repos: "Scripts · 12 variables". */
+const extras = (environment: Environment) => {
+  const scripts =
+    [environment.setupScript, environment.updateScript, environment.startScript].some((script) => script?.trim()) ||
+    Object.values(environment.repoScripts ?? {}).some((own) => own.setup.trim() || own.update.trim() || own.start?.trim())
+  const variables = environment.envVarNames.length + Object.values(environment.repoEnvVarNames ?? {}).reduce((sum, names) => sum + names.length, 0)
+  return [scripts && 'Scripts', variables > 0 && `${variables} variable${variables === 1 ? '' : 's'}`].filter(Boolean).join(' · ')
+}
+
+const create = () => router.push({ pathname: '/environment/[id]', params: { id: 'new' } })
+
+/** Environments: the repos, scripts and variables tasks start with. */
 export default function Environments() {
   const c = useColors()
   const environments = useEnvironments()
+  const refresh = useRefresh(environments.refetch)
+  const [query, setQuery] = useState('')
 
-  if (environments.isLoading) return <Loader />
-  if (environments.isError) {
+  if (!environments.data) {
+    if (environments.isError) return <LoadFailed title="Couldn't load environments" error={environments.error} retrying={environments.isFetching} onRetry={() => void environments.refetch()} />
     return (
-      <EmptyState ios="exclamationmark.circle" md="error" title="Couldn't load environments" line={environments.error.message}>
-        <View style={styles.retry}>
-          <Button label="Try again" variant="secondary" loading={environments.isFetching} onPress={() => void environments.refetch()} />
+      <Page>
+        <SkeletonRows rows={3} />
+      </Page>
+    )
+  }
+  if (!environments.data.length) {
+    return (
+      <EmptyState ios="square.3.layers.3d" md="layers" title="No environments yet" line="Pick the repos, and add scripts and variables if they need them. Tasks start from it.">
+        <View style={styles.create}>
+          <Button label="New environment" onPress={create} />
         </View>
       </EmptyState>
     )
   }
-  if (!environments.data?.length) {
-    return <EmptyState ios="square.3.layers.3d" md="layers" title="No environments yet" line="An environment is the repos, scripts and variables a task starts with. Create one on the web for now." />
-  }
+  const q = query.trim().toLowerCase()
+  const matches = environments.data.filter((environment) => [environment.name, ...environment.repos.map((repo) => repo.fullName)].some((text) => text.toLowerCase().includes(q)))
   return (
-    <ScrollView
-      contentContainerStyle={styles.page}
-      refreshControl={<RefreshControl refreshing={environments.isRefetching} onRefresh={() => void environments.refetch()} tintColor={c.fgSubtle} />}
-    >
-      <Section>
-        {environments.data.map((env, i) => (
-          <Row
-            key={env.id}
-            first={i === 0}
-            title={env.name}
-            line={env.repos.map((r) => r.fullName).join(', ') || 'No repos'}
-            tile={
-              <Tile>
-                <Icon ios="square.3.layers.3d" md="layers" size={18} color={c.fgMuted} />
-              </Tile>
-            }
+    <Page refreshControl={refresh} style={{ gap: 14 }}>
+      {environments.data.length > 6 && (
+        <View style={[styles.search, { backgroundColor: c.wash, borderColor: c.border }]}>
+          <Icon ios="magnifyingglass" md="search" size={17} color={c.fgSubtle} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search environments"
+            placeholderTextColor={c.fgFaint}
+            autoCapitalize="none"
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+            accessibilityLabel="Search environments"
+            style={[styles.input, { color: c.foreground }]}
           />
-        ))}
+        </View>
+      )}
+      <Section>
+        {matches.map((environment, i) => {
+          const repos = environment.repos.map((repo) => repo.fullName).join(', ')
+          return (
+            <Row
+              key={environment.id}
+              first={i === 0}
+              title={environment.name}
+              line={[repos !== environment.name && repos, extras(environment)].filter(Boolean).join(' · ') || null}
+              tile={
+                <Tile>
+                  <Icon ios="square.3.layers.3d" md="layers" size={18} color={c.fgMuted} />
+                </Tile>
+              }
+              onPress={() => router.push({ pathname: '/environment/[id]', params: { id: environment.id } })}
+            />
+          )
+        })}
+        {!matches.length && <Row first title="No environments match" />}
       </Section>
-    </ScrollView>
+      <Button variant="secondary" label="New environment" icon={<Icon ios="plus" md="add" size={16} color={c.foreground} />} onPress={create} />
+    </Page>
   )
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, paddingBottom: 32 },
-  retry: { marginTop: 12, minWidth: 140 },
+  create: { marginTop: 12, minWidth: 180 },
+  search: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12 },
+  input: { flex: 1, height: 44, fontSize: 16, ...noFocusRing },
 })

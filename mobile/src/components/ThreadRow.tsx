@@ -67,12 +67,12 @@ export default function ThreadRow({ task, active, onOpen }: { task: TaskSummary;
 function useThreadActions(task: TaskSummary, active: boolean) {
   const c = useColors()
   const router = useRouter()
-  const update = useUpdateTask()
+  const update = useUpdateTask(task.id)
   const remove = useDeleteTask()
   const running = task.status === 'RUNNING'
 
   const change = (input: { title?: string; pinned?: boolean; archived?: boolean }) =>
-    update.mutate({ id: task.id, ...input }, { onError: (error) => notify("Couldn't update the task", error.message) })
+    update.mutate(input, { onError: (error) => notify("Couldn't update the task", error.message) })
 
   const rename = async () => {
     const value = await promptText('Rename task', task.title, 'Rename')
