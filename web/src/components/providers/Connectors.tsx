@@ -397,7 +397,7 @@ export function SandboxList({
                   </span>
                 </p>
               </div>
-              <Button size="sm" variant="ghost" onClick={() => void onDestroy(sandbox)}>
+              <Button size="sm" variant="danger-ghost" icon={<IconDelete />} onClick={() => void onDestroy(sandbox)}>
                 Terminate
               </Button>
             </li>
