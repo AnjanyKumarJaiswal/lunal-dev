@@ -220,14 +220,15 @@ function SearchEverything() {
   )
 }
 
-/** The Threads heading's buttons: search threads, and a new environment. */
+/** The Threads heading's buttons: search threads, and a new task. */
 function ThreadsActions() {
   const navigate = useNavigate()
+  const hint = useShortcutHint('task.new')
   return (
     <span className="-my-1 -mr-1.5 ml-auto flex items-center gap-0.5">
       <SearchThreadsButton />
       {/* (Its click goes on to the list's, which shuts the phone drawer.) */}
-      <IconButton label="New environment" size="xs" onClick={() => void navigate('/environments/new')} className="size-6! rounded-[6px]! text-fg-subtle hover:text-foreground">
+      <IconButton label="New task" shortcut={hint} size="xs" onClick={() => void navigate('/tasks/new')} className="size-6! rounded-[6px]! text-fg-subtle hover:text-foreground">
         <IconAdd className="size-3.5" />
       </IconButton>
     </span>
