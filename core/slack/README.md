@@ -42,7 +42,7 @@ Partial credentials fail startup validation. When `SLACK_ENABLED=false` (or cred
 - `groups:history` — read private channel thread history as task context
 - `files:read` — download explicitly selected Slack files as task attachments
 
-If an admin removes an optional scope during reauthorization while the matching workspace policy flag is still enabled, Lunal preserves the policy setting, returns a warning, and blocks context/file actions server-side until the scope is re-granted or the policy toggle is turned off.
+Slack reauthorization adds permissions to an existing token. To remove a granted scope, revoke the token by disconnecting or uninstalling the app, then reconnect and request only the scopes you need. If Slack does not confirm revocation, uninstall the app in Slack before reconnecting. You can disable context or file import in Lunal policy immediately. Lunal blocks any optional action whose scope is missing after reconnect and warns if the corresponding workspace policy is still enabled.
 
 ## 4. Account Linking, Disconnection & Admin Recovery
 

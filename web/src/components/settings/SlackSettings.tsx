@@ -143,9 +143,7 @@ function WorkspaceCard({
   const admins = useSlackAdmins(installation.id, isAdmin && enabled)
   const availableChannels = useSlackAvailableChannels(installation.id, isAdmin && isActive && enabled)
 
-  const [selectedScopes, setSelectedScopes] = useState<string[]>(() =>
-    installation.grantedScopes.filter((s) => OPTIONAL_SCOPES.some((opt) => opt.id === s)),
-  )
+  const [selectedScopes, setSelectedScopes] = useState<string[]>([])
   const [allowlistDraft, setAllowlistDraft] = useState(() => installation.allowedSlackUserIds.join(', '))
   const [newChannelId, setNewChannelId] = useState('')
   const [newAdminUserId, setNewAdminUserId] = useState('')
@@ -357,18 +355,18 @@ function WorkspaceCard({
           {isAdmin && enabled && (
             <SettingRow
               title="Optional scopes"
-              description="Opt in only to capabilities this workspace needs, then reauthorize in Slack."
+              description="Reauthorization can add Slack permissions. To remove granted permissions, disconnect or uninstall the app and reconnect with fewer scopes."
               top
             >
               <div className="flex flex-col items-end gap-2">
                 {OPTIONAL_SCOPES.map((scope) => {
-                  const granted = installation.grantedScopes.includes(scope.id)
-                  const checked = selectedScopes.includes(scope.id)
+                  const granted = isActive && installation.grantedScopes.includes(scope.id)
                   return (
                     <label key={scope.id} className="flex cursor-pointer items-center gap-2 text-[12.5px]">
                       <input
                         type="checkbox"
-                        checked={checked}
+                        checked={granted || selectedScopes.includes(scope.id)}
+                        disabled={granted}
                         onChange={(event) => {
                           setSelectedScopes((prev) =>
                             event.target.checked
