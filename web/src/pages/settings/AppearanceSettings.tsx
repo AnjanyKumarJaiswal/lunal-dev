@@ -11,7 +11,7 @@ export default function AppearanceSettings() {
     <SettingsFrame title="Appearance" description="How Lunal looks in this browser.">
       <SettingsSection>
         <div className={rowsClass}>
-          <SettingRow title="Mode" description="Light, dark, or whichever your system uses.">
+          <SettingRow top title="Mode" description="Light, dark, or whichever your system uses.">
             <ModePicker />
           </SettingRow>
           <SettingRow title="Brand color" description="Your messages, and what's chosen.">
@@ -26,7 +26,7 @@ export default function AppearanceSettings() {
       </SettingsSection>
       <SettingsSection title="Sidebar">
         <div className={rowsClass}>
-          <SettingRow title="Threads" description="One list with the newest first, or grouped by environment.">
+          <SettingRow top title="Threads" description="One list with the newest first, or grouped by environment.">
             <SidebarThreadsPicker />
           </SettingRow>
         </div>
