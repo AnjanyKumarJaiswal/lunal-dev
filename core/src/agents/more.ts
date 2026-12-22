@@ -73,6 +73,7 @@ export const codex: AgentDefinition = {
     kind: 'codex',
     command: 'codex',
     install: npm('@openai/codex'),
+    latest: true,
     env: (c): Record<string, string> => (isCodexLogin(c.apiKey) ? {} : { OPENAI_API_KEY: c.apiKey! }),
     login: codexLogin,
   },
@@ -170,6 +171,7 @@ export const opencode: AgentDefinition = {
     kind: 'opencode',
     command: 'opencode',
     install: npm('opencode-ai'),
+    latest: true,
     env: (c): Record<string, string> => {
       if (opencodePlans.isLogin(c.apiKey)) return {}
       const provider = (c.provider as OpenCodeProvider) in OPENCODE_PROVIDERS ? (c.provider as OpenCodeProvider) : 'openrouter'
@@ -225,6 +227,7 @@ export const gemini: AgentDefinition = {
     kind: 'gemini',
     command: 'gemini',
     install: npm('@google/gemini-cli'),
+    latest: true,
     env: (c): Record<string, string> => (isGeminiLogin(c.apiKey) ? {} : { GEMINI_API_KEY: c.apiKey! }),
     login: geminiLogin,
   },
@@ -259,6 +262,7 @@ export const qwen: AgentDefinition = {
     kind: 'qwen',
     command: 'qwen',
     install: npm('@qwen-code/qwen-code'),
+    latest: true,
     env: (c) => ({ OPENAI_API_KEY: c.apiKey!, DASHSCOPE_API_KEY: c.apiKey!, OPENAI_BASE_URL: DASHSCOPE, OPENAI_MODEL: 'qwen3-coder-plus' }),
   },
   verify: (c) => verifyByRequest('qwen', `${DASHSCOPE}/models`, { authorization: `Bearer ${c.apiKey}` }),
@@ -284,7 +288,7 @@ export const copilot: AgentDefinition = {
       field: { ...key('Token', 'gho_…'), help: 'The token it prints (it’s copied to your clipboard too). A sign-in of its own for Lunal, made with the GitHub CLI.' },
     },
   },
-  runtime: { kind: 'copilot', command: 'copilot', install: npm('@github/copilot'), env: (c) => ({ COPILOT_GITHUB_TOKEN: c.apiKey! }) },
+  runtime: { kind: 'copilot', command: 'copilot', install: npm('@github/copilot'), latest: true, env: (c) => ({ COPILOT_GITHUB_TOKEN: c.apiKey! }) },
   limits: (c) => copilotLimits(c.apiKey!),
   verify: (c) => verifyShape('copilot', c.apiKey!, /^(github_pat_\w{20,}|gho_\w{20,})$/, 'a GitHub sign-in token (gho_…) or a fine-grained token (github_pat_…)'),
 }
@@ -308,6 +312,8 @@ export const cursor: AgentDefinition = {
     command: 'node',
     installed: 'test -f "$(npm root -g)/@cursor/sdk/package.json"',
     install: 'npm install -g --no-fund --no-audit --loglevel=error @cursor/sdk',
+    latest: true,
+    sdk: '@cursor/sdk',
     env: (c) => ({ CURSOR_API_KEY: c.apiKey! }),
   },
   verify: (c) => verifyShape('cursor', c.apiKey!, /^\S{20,}$/, 'a Cursor API key'),
@@ -346,6 +352,7 @@ export const goose: AgentDefinition = {
     kind: 'goose',
     command: 'goose',
     install: 'curl -fsSL https://github.com/block/goose/releases/download/stable/download_cli.sh | CONFIGURE=false bash',
+    latest: true,
     env: (c) => {
       const provider = GOOSE_PROVIDERS[(c.provider as GooseProvider) ?? 'openrouter'] ?? GOOSE_PROVIDERS.openrouter
       return { GOOSE_PROVIDER: c.provider ?? 'openrouter', GOOSE_MODEL: provider.model, [provider.env]: c.apiKey! }
@@ -383,6 +390,7 @@ export const kimi: AgentDefinition = {
     // Kimi Code is version 2 and up; the retired kimi-cli it replaced (also `kimi`) is older.
     installed: 'kimi --version 2>/dev/null | grep -qE "^[2-9]|^[1-9][0-9]"',
     install: KIMI_INSTALL,
+    latest: true,
     env: (c): Record<string, string> =>
       isKimiLogin(c.apiKey) ? {} : { KIMI_MODEL_NAME: KIMI_API_MODEL, KIMI_MODEL_API_KEY: c.apiKey!, KIMI_MODEL_PROVIDER_TYPE: 'kimi' },
     login: kimiLogin,
@@ -409,7 +417,7 @@ export const kiro: AgentDefinition = {
     models: [],
     efforts: [],
   },
-  runtime: { kind: 'kiro', command: 'kiro-cli', install: 'curl -fsSL https://cli.kiro.dev/install | bash', env: (c) => ({ KIRO_API_KEY: c.apiKey! }) },
+  runtime: { kind: 'kiro', command: 'kiro-cli', install: 'curl -fsSL https://cli.kiro.dev/install | bash', latest: true, env: (c) => ({ KIRO_API_KEY: c.apiKey! }) },
   verify: (c) => verifyShape('kiro', c.apiKey!, /^ksk_\S{10,}$/, 'a Kiro API key (ksk_…)'),
 }
 
@@ -449,6 +457,8 @@ export const pi: AgentDefinition = {
     kind: 'pi',
     command: 'pi',
     install: npm('@mariozechner/pi-coding-agent'),
+    latest: true,
+    sdk: '@mariozechner/pi-coding-agent',
     env: (c): Record<string, string> =>
       piPlans.isLogin(c.apiKey) ? {} : { [PI_PROVIDERS[(c.provider as PiProvider) ?? 'openrouter']?.env ?? 'OPENROUTER_API_KEY']: c.apiKey! },
     login: piPlans.login,
@@ -479,6 +489,6 @@ export const muse: AgentDefinition = {
     efforts: ['low', 'medium', 'high'],
     defaultEffort: 'medium',
   },
-  runtime: { kind: 'muse', command: 'muse', install: 'curl -fsSL https://dev.meta.ai/install.sh | bash', env: (c) => ({ META_API_KEY: c.apiKey! }) },
+  runtime: { kind: 'muse', command: 'muse', install: 'curl -fsSL https://dev.meta.ai/install.sh | bash', latest: true, env: (c) => ({ META_API_KEY: c.apiKey! }) },
   verify: (c) => verifyShape('muse', c.apiKey!, /^\S{20,}$/, 'a Meta API key'),
 }

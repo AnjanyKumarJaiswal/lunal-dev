@@ -48,6 +48,43 @@ export const registryModels = async (provider: string) => {
     .sort((a, b) => (b.release_date ?? '').localeCompare(a.release_date ?? ''))
 }
 
+/** Models that go by a provider's name of the agent's own. */
+const REGISTRY_NAMES: Record<string, string> = { 'openai-codex': 'openai' }
+/** Whose models agents list without a provider in front. */
+const UNPREFIXED = ['openai', 'anthropic', 'google', 'moonshotai', 'alibaba']
+
+/** When a model came out ("2026-12-01"), or undefined for one the registry doesn't have. */
+const releasedOn = (registry: Registry, id: string) => {
+  const slash = id.indexOf('/')
+  if (slash > 0) {
+    const provider = id.slice(0, slash)
+    const own = registry[REGISTRY_NAMES[provider] ?? provider]?.models?.[id.slice(slash + 1)]
+    if (own) return own.release_date
+  }
+  return UNPREFIXED.map((provider) => registry[provider]?.models?.[id]?.release_date).find(Boolean)
+}
+
+/**
+ * A key's saved models with those its provider has added since: the ones that
+ * came out after every model saved. Others it lists were there when the agent
+ * reported its own, and left out by it, so they stay out. The first stays
+ * first: it's the one a new chat starts on. Returns `saved` itself when
+ * there's nothing to add.
+ */
+export const withNewer = async (saved: AgentModel[], listed: AgentModel[]): Promise<AgentModel[]> => {
+  const registry = await readRegistry()
+  if (!registry) return saved
+  const newest = saved.reduce((latest, model) => {
+    const date = releasedOn(registry, model.id) ?? ''
+    return date > latest ? date : latest
+  }, '')
+  // Nothing to compare with: the agent's names aren't the registry's.
+  if (!newest) return saved
+  const known = new Set(saved.flatMap((model) => [model.id, model.label]))
+  const added = listed.filter((model) => !known.has(model.id) && !known.has(model.label) && (releasedOn(registry, model.id) ?? '') > newest)
+  return added.length ? [...saved.slice(0, 1), ...added, ...saved.slice(1)] : saved
+}
+
 export const toModel = (id: string, model: RegistryModel | undefined, prefix = ''): AgentModel => ({
   id: `${prefix}${id}`,
   label: model?.name || id,

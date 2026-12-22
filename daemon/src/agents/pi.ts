@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import type { AgentSession, AgentSessionEvent, ExtensionFactory, ModelRegistry, ToolDefinition } from '@mariozechner/pi-coding-agent'
 import type { AccessMode, AgentCommand, AgentModel, PromptPart, StepBody, StepKind } from '@lunal/shared'
 import { promptText, reason, Requests, type Driver, type DriverFactory, type Emit, type RunOutcome } from './driver.ts'
 import { describeLunalTool, goesAhead, lunalStep, lunalTools } from './lunal-tools.ts'
+import { loadSdk } from './sdk.ts'
 
 /*
  * Pi through its SDK, which runs Pi's agent in the daemon's own process: a
@@ -19,18 +19,8 @@ type Json = Record<string, unknown>
 type PiSdk = typeof import('@mariozechner/pi-coding-agent')
 const str = (value: unknown) => (typeof value === 'string' ? value : '')
 
-let loaded: Promise<PiSdk> | null = null
-/** The SDK, from the sandbox's global npm packages. */
-const loadSdk = (env: Record<string, string | undefined>) =>
-  (loaded ??= (async () => {
-    const root = Bun.spawnSync(['npm', 'root', '-g'], { env }).stdout.toString().trim()
-    const entry = join(root, '@mariozechner/pi-coding-agent/dist/index.js')
-    if (!root || !(await Bun.file(entry).exists())) throw new Error('Pi isn’t installed in the sandbox.')
-    return (await import(entry)) as PiSdk
-  })().catch((error: unknown) => {
-    loaded = null
-    throw error
-  }))
+/** The SDK, from the sandbox's global npm packages, or its newest update. */
+const load = (env: Record<string, string | undefined>) => loadSdk<PiSdk>(env, '@mariozechner/pi-coding-agent/dist/index.js', 'Pi isn’t installed in the sandbox.')
 
 const TOOLS = ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls']
 const READS = new Set(['read', 'grep', 'find', 'ls'])
@@ -199,7 +189,7 @@ export const piDriver: DriverFactory = (setup) => {
     for (const [name, value] of Object.entries(setup.env)) process.env[name] = value
     // A plan login's folder, or Pi's own when this key is an API key (an earlier chat may have set one).
     if (!setup.env.PI_CODING_AGENT_DIR) delete process.env.PI_CODING_AGENT_DIR
-    const pi = await loadSdk(env)
+    const pi = await load(env)
     const agentDir = pi.getAgentDir()
     const authStorage = pi.AuthStorage.create()
     const modelRegistry = pi.ModelRegistry.create(authStorage)

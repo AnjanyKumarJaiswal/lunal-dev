@@ -1,6 +1,7 @@
 import { mergeLimits, withFullName, type AgentLimits, type AgentLogin, type AgentModel } from '@lunal/shared'
 import { z } from 'zod'
 import { asListed } from '../agents/model-list.js'
+import { withNewer } from '../agents/models.js'
 import { getAgent } from '../agents/registry.js'
 import type { AgentDefinition } from '../agents/types.js'
 import { Prisma, type CredentialKind, type ProviderCredential } from '../generated/prisma/client.js'
@@ -204,6 +205,8 @@ const refreshLimits = (credential: ProviderCredential) => {
 const modelReads = new Map<string, Promise<void>>()
 const modelsTriedAt = new Map<string, number>()
 const MODELS_RETRY_MS = 60 * 60_000
+/** How often a key that has models is checked for ones that came out since. */
+const MODELS_FRESH_MS = 24 * 60 * 60_000
 
 const modelsOf = (credential: ProviderCredential) => (Array.isArray(credential.models) ? (credential.models as unknown as AgentModel[]) : [])
 
@@ -239,12 +242,36 @@ const refreshModels = (credential: ProviderCredential, force = false) => {
   return read
 }
 
-/** Agent keys with no models listed yet: read them in the background. */
-export const refreshMissingModels = (credentials: ProviderCredential[]) => {
+/**
+ * Adds the models a key's provider has brought out since its list was saved.
+ * Only asks the provider: a key only its agent can list for (some plan logins)
+ * waits for the agent's next run, as asking takes a sandbox. Never throws.
+ */
+const addNewModels = (credential: ProviderCredential) => {
+  const agent = credential.kind === 'AGENT' && credential.status === 'VALID' ? getAgent(credential.provider) : undefined
+  if (!agent?.models) return
+  modelsTriedAt.set(credential.id, Date.now())
+  void (async () => {
+    const listed = await agent.models!(revealCredentials(credential))
+    if (!listed?.length) return
+    const saved = modelsOf(credential)
+    const models = await withNewer(saved, listed)
+    if (models === saved) return
+    await prisma.providerCredential.updateMany({
+      // Not over a list the agent reported in the meantime.
+      where: { id: credential.id, models: { equals: saved as unknown as Prisma.InputJsonValue } },
+      data: { models: models as unknown as Prisma.InputJsonValue },
+    })
+  })().catch((error: unknown) => console.warn('[models] new ones not read', { credentialId: credential.id, error: error instanceof Error ? error.message : error }))
+}
+
+/** Reads models in the background: for agent keys with none listed yet, and once a day the new ones for the rest. */
+export const refreshStaleModels = (credentials: ProviderCredential[]) => {
   for (const credential of credentials) {
-    if (modelsOf(credential).length) continue
-    if (Date.now() - (modelsTriedAt.get(credential.id) ?? 0) < MODELS_RETRY_MS) continue
-    void refreshModels(credential)
+    const since = Date.now() - (modelsTriedAt.get(credential.id) ?? 0)
+    if (!modelsOf(credential).length) {
+      if (since >= MODELS_RETRY_MS) void refreshModels(credential)
+    } else if (since >= MODELS_FRESH_MS) addNewModels(credential)
   }
 }
 

@@ -1,5 +1,6 @@
 import { emptyRun, finalReply, foldRun, mergeLimits, type AccessMode, type AgentEvent, type AgentEventEnvelope, type AgentCommand, type AgentLimits, type AgentModel, type PromptPart, type RequestReply, type RunState, type SteerShown } from '@lunal/shared'
 import { randomUUID } from 'node:crypto'
+import { OUTDATED, checkCommand, installCommand, presentCommand, updateCommand, updateEnv, weekOf } from '../agents/install.js'
 import type { Prisma, ProviderCredential } from '../generated/prisma/client.js'
 import { HttpError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
@@ -28,6 +29,8 @@ const SAVE_EVERY_MS = 1_000
 /** How long to wait for a dropped daemon to come back before giving up on the run. */
 const RECONNECT_FOR_MS = 3 * 60_000
 const INSTALL_TIMEOUT_MS = 5 * 60_000
+/** Shorter: the agent it has can go on without. */
+const UPDATE_TIMEOUT_MS = 2 * 60_000
 /**
  * How often a live run counts as use of its sandbox, events or not, so one
  * that pauses when idle doesn't pause under a quiet agent. Under the shortest
@@ -339,41 +342,88 @@ export const chatHistory = async (chatId: string, leaveOut: string[]) => {
   return text.trim() || undefined
 }
 
-/** Agents found installed in a sandbox ("sandboxId:kind"): asked once per sandbox, not on every message. */
+/** Agents found installed in a sandbox ("sandboxId:kind"): asked once per sandbox (and week, for those kept new), not on every message. */
 const installedIn = new Set<string>()
+/** The update each sandbox's agent is on, by "sandboxId:kind". Also on the sandbox's row. */
+const updatedIn = new Map<string, string>()
+/** Installs under way: two chats starting at once wait for the same one. */
+const installing = new Map<string, Promise<Record<string, string>>>()
 
-/** Installs the key's agent in the sandbox unless it's there already. */
-export const ensureAgentInstalled = async (input: {
+interface InstallInput {
   userId: string
   sandboxId: string
   credential: ProviderCredential
   /** What's already done in the sandbox (its row's `setup`). */
   setup?: SandboxSetup
-  /** Called before a fresh install, which takes a while. */
-  onInstall?: (name: string) => Promise<unknown>
-}) => {
+  /** Called before an install or an update, which take a while, with what to say. */
+  onInstall?: (phase: string) => Promise<unknown>
+}
+
+/**
+ * Installs the key's agent in the sandbox unless it's there already, and
+ * updates one that's old. Returns settings its runs need on top of the key's.
+ */
+export const ensureAgentInstalled = (input: InstallInput): Promise<Record<string, string>> => {
+  const { runtime } = requireAgent(input.credential.provider)
+  // One at a time per agent; an ACP agent is the one its key names.
+  const id = `${input.sandboxId}:${runtime.kind}:${runtime.latest ? '' : input.credential.id}`
+  let job = installing.get(id)
+  if (!job) {
+    job = install(input).finally(() => installing.delete(id))
+    installing.set(id, job)
+  }
+  return job
+}
+
+const install = async (input: InstallInput) => {
   const agent = requireAgent(input.credential.provider)
   const { runtime } = agent
   await runtime.prepare?.()
   const credentials = revealCredentials(input.credential)
-  const forCredentials = (value: string | ((c: typeof credentials) => string)) => (typeof value === 'function' ? value(credentials) : value)
+  const exec = (command: string, timeoutMs: number) =>
+    callSandbox(input.userId, input.sandboxId, 'exec', { command, timeoutMs }, { timeoutMs: timeoutMs + 10_000 })
 
-  const installedKey = `${input.sandboxId}:${runtime.kind}:${runtime.installed ? forCredentials(runtime.installed) : ''}`
+  const week = weekOf()
+  const updateKey = `${input.sandboxId}:${runtime.kind}`
+  const updateNote = `agent-update:${runtime.kind}`
+  const noted = input.setup?.[updateNote]
+  let update = updatedIn.get(updateKey) ?? (typeof noted === 'string' ? noted : undefined)
+
+  const installedKey = `${updateKey}:${runtime.installed ? presentCommand(runtime, credentials) : ''}${runtime.latest ? `:${week}` : ''}`
   // Hashed: the check may carry a key.
-  const noted = `agent:${setupKey(installedKey)}`
-  const check = installedIn.has(installedKey) || input.setup?.[noted]
-    ? { exitCode: 0 }
-    : await callSandbox(input.userId, input.sandboxId, 'exec', {
-        command: runtime.installed ? forCredentials(runtime.installed) : `command -v ${runtime.command} >/dev/null 2>&1`,
-        timeoutMs: 15_000,
-      })
-  if (check.exitCode !== 0) {
-    await input.onInstall?.(agent.info.name)
-    const install = await callSandbox(input.userId, input.sandboxId, 'exec', { command: forCredentials(runtime.install), timeoutMs: INSTALL_TIMEOUT_MS }, { timeoutMs: INSTALL_TIMEOUT_MS + 10_000 })
-    if (install.exitCode !== 0) throw new HttpError(502, 'agent_install_failed', `Couldn’t install ${agent.info.name}: ${(install.stderr || install.stdout).trim().slice(-500)}`)
+  const checked = `agent:${setupKey(installedKey)}`
+  if (installedIn.has(installedKey) || input.setup?.[checked]) {
+    installedIn.add(installedKey)
+    return updateEnv(runtime, update)
   }
-  if (!installedIn.has(installedKey) && !input.setup?.[noted]) void markSetup(input.sandboxId, { [noted]: true })
+
+  const check = await exec(checkCommand(runtime, credentials), 15_000)
+  if (check.exitCode === 0) {
+    if (runtime.latest) update = check.stdout.trim() || update
+  } else if (runtime.latest && check.exitCode === OUTDATED) {
+    // Not under an agent that's working in this sandbox: the next message asks again.
+    const busy = !runtime.sdk && [...runs.values()].some((run) => run.sandboxId === input.sandboxId && !run.ended)
+    if (busy) return updateEnv(runtime, update)
+    await input.onInstall?.(`Updating ${agent.info.name}`)
+    const updated = await exec(updateCommand(runtime, credentials, week), UPDATE_TIMEOUT_MS).catch((error: unknown) => ({ exitCode: 1, stdout: '', stderr: String(error) }))
+    if (updated.exitCode === 0) update = week
+    else {
+      // The one it has still works; tried again next week.
+      console.warn('[agent] update failed', { sandboxId: input.sandboxId, agent: agent.info.id, error: (updated.stderr || updated.stdout).trim().slice(-300) })
+      if ((await exec(presentCommand(runtime, credentials), 15_000)).exitCode !== 0) await installFresh()
+    }
+  } else await installFresh()
+
+  async function installFresh() {
+    await input.onInstall?.(`Installing ${agent.info.name}`)
+    const fresh = await exec(installCommand(runtime, credentials), INSTALL_TIMEOUT_MS)
+    if (fresh.exitCode !== 0) throw new HttpError(502, 'agent_install_failed', `Couldn’t install ${agent.info.name}: ${(fresh.stderr || fresh.stdout).trim().slice(-500)}`)
+  }
+
+  if (update) updatedIn.set(updateKey, update)
+  void markSetup(input.sandboxId, { [checked]: true, ...(update && { [updateNote]: update }) })
   installedIn.add(installedKey)
+  return updateEnv(runtime, update)
 }
 
 /** Starts the agent on the prompt in the chat's sandbox. Its run then carries on by itself. */
@@ -384,12 +434,12 @@ export const startAgentRun = async (input: StartAgentInput) => {
   timeMark(input.messageId, 'key')
   const agent = requireAgent(credential.provider)
   const { runtime } = agent
-  await ensureAgentInstalled({
+  const updateSettings = await ensureAgentInstalled({
     userId: input.userId,
     sandboxId: input.sandboxId,
     credential,
     setup: input.setup,
-    onInstall: (name) => input.setPhase(`Installing ${name}`),
+    onInstall: (phase) => input.setPhase(phase),
   })
   timeMark(input.messageId, 'installed')
 
@@ -428,7 +478,7 @@ export const startAgentRun = async (input: StartAgentInput) => {
       cwd: input.cwd,
       ...setup,
       // Shared variables changed since the sandbox was made; the agent's own settings win.
-      env: { ...shared, ...setup.env },
+      env: { ...shared, ...setup.env, ...updateSettings },
       sessionId: input.sessionId ?? undefined,
       history,
       prompt: {

@@ -1,8 +1,8 @@
-import { join } from 'node:path'
 import type { SDKAgent, SDKCustomTool, Run } from '@cursor/sdk'
 import type { AccessMode, AgentModel, StepBody, StepKind, TodoItem } from '@lunal/shared'
 import { promptText, reason, type Driver, type DriverFactory, type Emit, type RunOutcome } from './driver.ts'
 import { lunalStep, lunalTools } from './lunal-tools.ts'
+import { loadSdk } from './sdk.ts'
 
 /*
  * Cursor through its SDK, which runs Cursor's agent itself (no CLI): a local
@@ -21,18 +21,8 @@ const str = (value: unknown) => (typeof value === 'string' ? value : '')
 /** Local agents need a model named; this when the chat leaves it to the default. */
 const DEFAULT_MODEL = 'composer-2'
 
-let loaded: Promise<CursorSdk> | null = null
-/** The SDK, from the sandbox's global npm packages. */
-const loadSdk = (env: Record<string, string | undefined>) =>
-  (loaded ??= (async () => {
-    const root = Bun.spawnSync(['npm', 'root', '-g'], { env }).stdout.toString().trim()
-    const entry = join(root, '@cursor/sdk/dist/esm/index.js')
-    if (!root || !(await Bun.file(entry).exists())) throw new Error('Cursor’s SDK isn’t installed in the sandbox.')
-    return (await import(entry)) as CursorSdk
-  })().catch((error: unknown) => {
-    loaded = null
-    throw error
-  }))
+/** The SDK, from the sandbox's global npm packages, or its newest update. */
+const load = (env: Record<string, string | undefined>) => loadSdk<CursorSdk>(env, '@cursor/sdk/dist/esm/index.js', 'Cursor’s SDK isn’t installed in the sandbox.')
 
 const todos = (raw: unknown): TodoItem[] =>
   (Array.isArray(raw) ? (raw as Json[]) : []).map((todo) => ({
@@ -163,7 +153,7 @@ export const cursorDriver: DriverFactory = (setup) => {
   const readModels = async () => {
     if (modelsRead) return
     modelsRead = true
-    const { Cursor } = await loadSdk({ ...process.env, ...setup.env })
+    const { Cursor } = await load({ ...process.env, ...setup.env })
     const listed = await Promise.race([Cursor.models.list({ apiKey: setup.env.CURSOR_API_KEY }).catch(() => null), Bun.sleep(5_000).then(() => null)])
     const models: AgentModel[] = (listed ?? []).map((model) => ({ id: model.id, label: model.displayName || model.id, description: model.description || undefined }))
     if (models.length) emit({ type: 'models', models })
@@ -171,7 +161,7 @@ export const cursorDriver: DriverFactory = (setup) => {
 
   const open = async (model: string | undefined) => {
     const env = { ...process.env, ...setup.env }
-    const { Agent } = await loadSdk(env)
+    const { Agent } = await load(env)
     const options = {
       apiKey: setup.env.CURSOR_API_KEY,
       model: { id: model || DEFAULT_MODEL },

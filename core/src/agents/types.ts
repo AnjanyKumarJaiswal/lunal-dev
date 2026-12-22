@@ -44,6 +44,10 @@ export interface AgentRuntime {
   installed?: string | ((credentials: Credentials) => string)
   /** Installs it when the sandbox doesn't have it. */
   install: string | ((credentials: Credentials) => string)
+  /** `install` gets the newest version: it's run again when the sandbox's is old (see install.ts). */
+  latest?: boolean
+  /** The npm package, for an agent the daemon loads itself instead of running its command. */
+  sdk?: string
   /** Loads what the rest needs before they're called (a registry, say). */
   prepare?(): Promise<void>
   /** The environment it needs to sign in with the user's key. */

@@ -8,8 +8,8 @@ import {
   getCredential,
   revealCredentials,
   listCredentials,
-  refreshMissingModels,
   refreshStaleLimits,
+  refreshStaleModels,
   reverifyCredential,
   toCredentialDto,
   updateCredential,
@@ -30,8 +30,8 @@ credentialsRouter.get('/', async (req, res) => {
   const credentials = await listCredentials(req.user!.id, query.kind)
   // Usage older than a few minutes is read again in the background; the next listing has it.
   refreshStaleLimits(credentials)
-  // So are the models of agent keys that have none listed yet.
-  refreshMissingModels(credentials)
+  // So are the models of agent keys: all where none are listed yet, else those that came out since.
+  refreshStaleModels(credentials)
   res.json({ data: credentials.map(toCredentialDto) })
 })
 
