@@ -167,9 +167,11 @@ export default function Sidebar({ navigation }: { navigation: { closeDrawer: () 
           <Text style={[styles.searchText, { color: c.fgSubtle }]}>Search</Text>
         </Pressable>
         <NavRow label="New task" ios="square.and.pencil" md="edit_square" active={pathname === '/'} onPress={() => go('/')} />
-        <NavRow label="Environments" ios="square.3.layers.3d" md="layers" active={pathname === '/environments'} onPress={() => go('/environments')} />
-        <NavRow label="Agents" ios="robot" md="smart_toy" active={pathname === '/agents'} onPress={() => go('/agents')} />
-        <NavRow label="Sandboxes" ios="shippingbox" md="deployed_code" active={pathname === '/sandboxes'} onPress={() => go('/sandboxes')} />
+        <View style={styles.tiles}>
+          <NavTile label="Environments" ios="square.3.layers.3d" md="layers" active={pathname === '/environments'} onPress={() => go('/environments')} />
+          <NavTile label="Agents" ios="robot" md="smart_toy" active={pathname === '/agents'} onPress={() => go('/agents')} />
+          <NavTile label="Sandboxes" ios="shippingbox" md="deployed_code" active={pathname === '/sandboxes'} onPress={() => go('/sandboxes')} />
+        </View>
       </View>
 
       <FlatList
@@ -189,7 +191,9 @@ export default function Sidebar({ navigation }: { navigation: { closeDrawer: () 
   )
 }
 
-function NavRow({ label, ios, md, active, onPress }: { label: string; ios: Parameters<typeof Icon>[0]['ios']; md: Parameters<typeof Icon>[0]['md']; active: boolean; onPress: () => void }) {
+type NavProps = { label: string; ios: Parameters<typeof Icon>[0]['ios']; md: Parameters<typeof Icon>[0]['md']; active: boolean; onPress: () => void }
+
+function NavRow({ label, ios, md, active, onPress }: NavProps) {
   const c = useColors()
   return (
     <Pressable
@@ -200,6 +204,24 @@ function NavRow({ label, ios, md, active, onPress }: { label: string; ios: Param
     >
       <Icon ios={ios} md={md} color={active ? c.foreground : c.fgSubtle} />
       <Text style={[styles.navLabel, { color: active ? c.foreground : c.fgMuted }]}>{label}</Text>
+    </Pressable>
+  )
+}
+
+/** One of the three pages side by side: its icon over its name. */
+function NavTile({ label, ios, md, active, onPress }: NavProps) {
+  const c = useColors()
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.tile, { backgroundColor: active || pressed ? c.washStrong : c.wash, borderColor: c.border }]}
+    >
+      <Icon ios={ios} md={md} color={active ? c.foreground : c.fgSubtle} />
+      <Text numberOfLines={1} maxFontSizeMultiplier={1.05} style={[styles.tileLabel, { color: active ? c.foreground : c.fgMuted }]}>
+        {label}
+      </Text>
     </Pressable>
   )
 }
@@ -282,6 +304,9 @@ const styles = StyleSheet.create({
   searchText: { fontSize: 15 },
   navRow: { height: ROW_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 8, paddingHorizontal: 12 },
   navLabel: { fontSize: 15, fontWeight: '500' },
+  tiles: { flexDirection: 'row', gap: 6, marginTop: 6 },
+  tile: { flex: 1, height: 62, alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
+  tileLabel: { fontSize: 12, fontWeight: '500' },
   listBox: { flex: 1, marginTop: 8 },
   list: { paddingHorizontal: 8, paddingBottom: 16 },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 12, paddingBottom: 6 },
