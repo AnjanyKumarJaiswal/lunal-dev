@@ -186,11 +186,14 @@ export const withKeyModels = (agent: AgentInfo | undefined, key: Credential | un
   return { ...agent, models, modelAliases: { ids: aliases.map((model) => model.id), replacement } }
 }
 
-/** Resolve an unset or saved Default choice once the agent's models are available. */
+/** The model a saved id means: by its id, or another it goes by. */
+export const findModel = (models: AgentModel[] | undefined, id: string) =>
+  models?.find((model) => model.id === id) ?? models?.find((model) => model.aliases?.includes(id))
+
+/** The listed id for a saved choice; an unset, Default or unlisted one gets the agent's default. */
 export const resolveModel = (agent: AgentInfo | undefined, id: string) =>
   !agent ? id
-    : agent.models.some((model) => model.id === id) ? id
-      : (agent.modelAliases?.replacement ?? agent.models[0]?.id ?? '')
+    : (findModel(agent.models, id)?.id ?? agent.modelAliases?.replacement ?? agent.models[0]?.id ?? '')
 
 /** Whether a key has a model list of its own yet (from its provider or the agent), not just the agent's built-in few. */
 export const hasListedModels = (key: Credential | undefined, agent?: AgentInfo) =>

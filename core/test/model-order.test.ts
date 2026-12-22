@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inListOrder, listedModels } from '../src/agents/model-list.js'
+import { asListed, listedModels } from '../src/agents/model-list.js'
 
 const model = (id: string, label: string) => ({ id, label })
 const labels = (models: { label: string }[]) => models.map((m) => m.label)
@@ -24,7 +24,7 @@ const reported = [
 describe('model order', () => {
   it('starts as the shared list does, then older ones by family, newest first', () => {
     const shared = labels(listedModels('claude-code')!)
-    expect(labels(inListOrder('claude-code', reported))).toEqual([
+    expect(labels(asListed('claude-code', reported))).toEqual([
       ...shared,
       'Opus 5',
       'Opus 4.8',
@@ -37,11 +37,20 @@ describe('model order', () => {
   })
 
   it('doesn’t depend on the order the agent reports', () => {
-    expect(inListOrder('claude-code', reported.toReversed())).toEqual(inListOrder('claude-code', reported))
+    expect(asListed('claude-code', reported.toReversed())).toEqual(asListed('claude-code', reported))
+  })
+
+  it('gives a model reported by its alias the listed id', () => {
+    const fable = asListed('claude-code', reported).find((m) => m.label === 'Fable 5.2')
+    expect(fable).toMatchObject({ id: 'claude-fable-5-2', aliases: ['fable'] })
+  })
+
+  it('leaves an older agent’s alias alone: it’s another model', () => {
+    expect(asListed('claude-code', [model('fable', 'Fable 5.1')])).toEqual([model('fable', 'Fable 5.1')])
   })
 
   it('leaves agents without a list by hand as they are', () => {
     const models = [model('b', 'B'), model('a', 'A')]
-    expect(inListOrder('opencode', models)).toEqual(models)
+    expect(asListed('opencode', models)).toEqual(models)
   })
 })

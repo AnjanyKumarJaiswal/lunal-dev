@@ -178,6 +178,8 @@ export interface LimitWindow {
 export interface AgentModel {
   /** What the agent takes to pick it. */
   id: string
+  /** Other ids the same model goes by, so a choice saved under one still finds it. */
+  aliases?: string[]
   label: string
   description?: string
   /** The reasoning efforts this model takes, as the agent lists them: [] for none, absent when the agent doesn't say. */
