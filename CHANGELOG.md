@@ -6,6 +6,11 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.26 - 2026-12-22
+
+- Changes to an environment, or in Settings → General and Sandboxes → Settings, wait for you: a bar at the bottom of the page has Save changes and Discard. The browser asks before closing the tab while something isn't saved.
+- An empty chat shows its agent's logo.
+
 ## web 0.1.0-beta.25 - 2026-12-22
 
 - A task opens the way you left it: its view, chat, open files, browser pages, terminals and sidebar come back after switching tasks, a refresh, in a new tab or on another device.
