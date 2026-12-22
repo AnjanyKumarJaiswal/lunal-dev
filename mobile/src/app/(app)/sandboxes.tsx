@@ -63,7 +63,7 @@ export default function Sandboxes() {
           value={tab}
           options={[
             { value: 'providers', label: 'Providers' },
-            { value: 'running', label: list.length ? `Sandboxes · ${list.length}` : 'Sandboxes' },
+            { value: 'running', label: 'Sandbox' },
           ]}
           onChange={setTab}
         />
