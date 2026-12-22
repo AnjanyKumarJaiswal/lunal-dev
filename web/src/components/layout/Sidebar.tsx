@@ -447,7 +447,7 @@ function EnvironmentGroup({
                   event.stopPropagation()
                   onShowMore()
                 }}
-                className="flex h-6 items-center gap-1 rounded-[6px] bg-wash pr-2 pl-2.5 text-[12.5px] font-medium text-fg-muted transition-colors duration-150 hover:bg-wash-strong hover:text-foreground"
+                className="flex h-6 items-center gap-1 px-2.5 text-[12.5px] font-medium text-fg-muted transition-colors duration-150 hover:text-foreground"
               >
                 Show more
                 <IconChevronDown className="size-3" />
