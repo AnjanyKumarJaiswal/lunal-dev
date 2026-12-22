@@ -2,6 +2,10 @@ import express, { Router } from 'express'
 import { slackEnabled } from '../config/env.js'
 import { verifySlackRequestSignature } from '../lib/slack-signature.js'
 import { createSlackLinkChallenge } from '../services/slack-link-service.js'
+import {
+  processSlackLifecycleEvent,
+  type SlackEventCallbackPayload,
+} from '../services/slack-revocation-service.js'
 
 export const slackWebhooksRouter = Router()
 
@@ -83,5 +87,60 @@ slackWebhooksRouter.post(
     }
 
     res.json(ephemeral('Available command: `/lunal link` — connect your Slack account to your Lunal account.'))
+  },
+)
+
+slackWebhooksRouter.post(
+  '/events',
+  express.raw({ type: 'application/json', limit: '256kb' }),
+  async (req, res) => {
+    if (!slackEnabled) {
+      res.status(503).json({ error: { code: 'slack_disabled', message: 'Slack integration is not enabled.' } })
+      return
+    }
+
+    if (
+      !Buffer.isBuffer(req.body) ||
+      !verifySlackRequestSignature({
+        rawBody: req.body,
+        timestamp: req.header('x-slack-request-timestamp'),
+        signature: req.header('x-slack-signature'),
+      })
+    ) {
+      res.status(401).json({ error: { code: 'invalid_signature', message: 'Slack request verification failed.' } })
+      return
+    }
+
+    let payload: unknown
+    try {
+      payload = JSON.parse(req.body.toString('utf8'))
+    } catch {
+      res.status(400).json({ error: { code: 'invalid_json', message: 'Malformed JSON body.' } })
+      return
+    }
+
+    if (!payload || typeof payload !== 'object') {
+      res.status(400).json({ error: { code: 'invalid_body', message: 'Invalid Slack event payload.' } })
+      return
+    }
+
+    const type = (payload as { type?: unknown }).type
+    if (type === 'url_verification') {
+      const challenge = (payload as { challenge?: unknown }).challenge
+      if (typeof challenge !== 'string') {
+        res.status(400).json({ error: { code: 'invalid_body', message: 'Missing verification challenge.' } })
+        return
+      }
+      res.json({ challenge })
+      return
+    }
+
+    if (type === 'event_callback') {
+      const result = await processSlackLifecycleEvent(payload as SlackEventCallbackPayload)
+      res.json({ ok: true, ...result })
+      return
+    }
+
+    res.json({ ok: true, handled: false, ignored: 'unsupported_type' })
   },
 )

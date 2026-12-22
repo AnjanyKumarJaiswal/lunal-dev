@@ -24,6 +24,7 @@ import {
   updateSlackWorkspacePolicy,
   upsertSlackChannelRule,
 } from '../services/slack-policy-service.js'
+import { disconnectSlackInstallation } from '../services/slack-revocation-service.js'
 
 const idParamSchema = z.object({ id: z.string().min(1).max(128) })
 const channelParamSchema = z.object({
@@ -237,4 +238,26 @@ slackRouter.delete('/installations/:id/channels/:channelId', async (req, res) =>
   const { id, channelId } = channelParamSchema.parse(req.params)
   await deleteSlackChannelRule(id, req.user!.id, channelId)
   res.status(204).end()
+})
+
+/** Disconnects a Slack workspace installation locally and attempts provider revocation (admin-only). */
+slackRouter.post('/installations/:id/disconnect', async (req, res) => {
+  assertSlackEnabled()
+  const { id } = idParamSchema.parse(req.params)
+  const data = await disconnectSlackInstallation({
+    installationId: id,
+    actorUserId: req.user!.id,
+  })
+  res.json({ data })
+})
+
+/** Alias for disconnecting a Slack workspace installation (admin-only). */
+slackRouter.delete('/installations/:id', async (req, res) => {
+  assertSlackEnabled()
+  const { id } = idParamSchema.parse(req.params)
+  const data = await disconnectSlackInstallation({
+    installationId: id,
+    actorUserId: req.user!.id,
+  })
+  res.json({ data })
 })
