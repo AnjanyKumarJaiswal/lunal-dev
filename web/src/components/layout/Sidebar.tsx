@@ -13,7 +13,7 @@ import { FaDiscord, FaGithub, FaXTwitter } from 'react-icons/fa6'
 import { useTheme } from 'next-themes'
 import { COLOR_THEMES, setColorTheme, useColorTheme } from '@/lib/colorTheme'
 import StatusIcon from '@/components/layout/StatusIcon'
-import { ThreadHoverCard, ThreadMetaLine, useThreadMeta } from '@/components/layout/ThreadMeta'
+import { ThreadHoverCard, ThreadLogos, ThreadMetaLine, useThreadMeta } from '@/components/layout/ThreadMeta'
 import { openCommandPalette, SearchThreadsButton } from '@/components/layout/CommandPalette'
 import { useAuth } from '@/hooks/useAuth'
 import { useGetMe } from '@/hooks/useMe'
@@ -460,7 +460,7 @@ function EnvironmentGroup({
   )
 }
 
-/** A thread. `nested` under its environment: one line, without what it runs on (the hover card has it). */
+/** A thread. `nested` under its environment: one line, its logos beside the title. */
 function TaskRow({ task, nested = false }: { task: TaskSummary; nested?: boolean }) {
   const { taskId } = useParams()
   const navigate = useNavigate()
@@ -549,7 +549,7 @@ function TaskRow({ task, nested = false }: { task: TaskSummary; nested?: boolean
       ) : (
         <Link to={`/tasks/${task.id}`} className={cx(itemClass, 'min-h-8 flex-col items-stretch justify-center gap-0 py-1.5')}>
           {/* The title (room on the right for the age); a spinner before it while it runs. */}
-          <span className="flex min-w-0 items-center gap-2 pr-8 leading-[18px]">
+          <span className={cx('flex min-w-0 items-center gap-2 leading-[18px]', nested ? 'pr-9' : 'pr-8')}>
             {/* Nested, the spinner sits under the environment's icon, so titles stay lined up. */}
             {running && (
               <span className={cx('flex', nested && 'absolute left-2.5')}>
@@ -557,6 +557,8 @@ function TaskRow({ task, nested = false }: { task: TaskSummary; nested?: boolean
               </span>
             )}
             <span className="truncate">{task.title}</span>
+            {/* Nested, its sandbox and agents are on the title's line, before the age. */}
+            {nested && <ThreadLogos meta={meta} className="ml-auto" />}
           </span>
           {/* Below: where it runs on the left; its sandbox and agents at the far right. */}
           {!nested && <ThreadMetaLine meta={meta} className="-mt-0.5" />}
@@ -569,7 +571,8 @@ function TaskRow({ task, nested = false }: { task: TaskSummary; nested?: boolean
           <span
             className={cx(
               // On the title's line.
-              'pointer-events-none absolute top-1.5 right-2.5 flex h-[18px] items-center text-[12px] text-fg-faint tabular-nums transition-opacity duration-150',
+              nested ? 'top-[7px]' : 'top-1.5',
+              'pointer-events-none absolute right-2.5 flex h-[18px] items-center text-[12px] text-fg-faint tabular-nums transition-opacity duration-150',
               'group-focus-within:opacity-0 group-hover:opacity-0 touch:opacity-0',
               menuOpen && 'opacity-0',
             )}
