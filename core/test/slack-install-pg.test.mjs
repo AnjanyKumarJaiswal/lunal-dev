@@ -21,6 +21,7 @@ const { prisma } = await import('../src/lib/prisma.js')
 const { decryptSlackBotCredential, hashSlackChallengeToken } = await import('../src/lib/slack.js')
 const {
   completeSlackOAuthCallback,
+  deleteUserWithSlackCleanup,
   grantSlackIntegrationAdmin,
   listSlackInstallationAdmins,
   removeSlackIntegrationAdmin,
@@ -333,14 +334,70 @@ try {
   const linkAfter = await prisma.slackAccountLinkChallenge.findUnique({ where: { id: pendingLink.id } })
   assert.ok(linkAfter.invalidatedAt, 'pending link challenge must be invalidated on reinstall')
 
-  // 7. Admin grant + concurrent last-admin removal race.
-  await grantSlackIntegrationAdmin({
+  // 7. Admin grant requires an active Slack link and never discloses Lunal email/profile.
+  await assert.rejects(
+    () =>
+      grantSlackIntegrationAdmin({
+        installationId: winnerRow.id,
+        actorUserId: winnerUserId,
+        targetUserId: userC.id,
+      }),
+    (err) => err?.status === 404,
+  )
+  // Unlinked row must still be rejected.
+  const carolLink = await prisma.slackIdentityLink.create({
+    data: {
+      installationId: winnerRow.id,
+      slackTeamId: teamIdA,
+      slackUserId: `U_CAROL_${runTag}`,
+      slackDisplayName: 'Carol Slack',
+      slackUsername: 'carol',
+      userId: userC.id,
+      status: 'UNLINKED',
+      unlinkedAt: new Date(),
+    },
+  })
+  await assert.rejects(
+    () =>
+      grantSlackIntegrationAdmin({
+        installationId: winnerRow.id,
+        actorUserId: winnerUserId,
+        targetUserId: userC.id,
+      }),
+    (err) => err?.status === 404,
+  )
+  // Active link for blocked/unverified user must be rejected.
+  await prisma.slackIdentityLink.update({
+    where: { id: carolLink.id },
+    data: { status: 'ACTIVE', unlinkedAt: null },
+  })
+  await prisma.user.update({ where: { id: userC.id }, data: { emailVerified: false } })
+  await assert.rejects(
+    () =>
+      grantSlackIntegrationAdmin({
+        installationId: winnerRow.id,
+        actorUserId: winnerUserId,
+        targetUserId: userC.id,
+      }),
+    (err) => err?.code === 'target_user_ineligible',
+  )
+  await prisma.user.update({ where: { id: userC.id }, data: { emailVerified: true } })
+
+  const grantedView = await grantSlackIntegrationAdmin({
     installationId: winnerRow.id,
     actorUserId: winnerUserId,
     targetUserId: userC.id,
   })
+  assert.equal('email' in grantedView, false, 'admin view must never expose Lunal email')
+  assert.equal('firstName' in grantedView, false, 'admin view must never expose Lunal profile fields')
+  assert.equal(grantedView.slackUserId, `U_CAROL_${runTag}`)
+  assert.equal(grantedView.slackDisplayName, 'Carol Slack')
+
   const adminsTwo = await listSlackInstallationAdmins(winnerRow.id, winnerUserId)
   assert.equal(adminsTwo.length, 2)
+  for (const admin of adminsTwo) {
+    assert.equal('email' in admin, false, 'admin list must never expose Lunal email')
+  }
 
   // Concurrent mutual removal: exactly 1 succeeds, 1 fails with cannot_remove_last_admin.
   const mutual = await Promise.allSettled([
@@ -379,6 +436,69 @@ try {
     assert.equal(res.reason?.code, 'cannot_remove_last_admin')
   }
 
+  // 8. Deleting the last admin user cleanly disconnects the installation instead of orphaning it.
+  const versionBeforeDelete = (await prisma.slackInstallation.findUnique({ where: { id: winnerRow.id } })).version
+  const pendingLinkForDelete = await prisma.slackAccountLinkChallenge.create({
+    data: {
+      tokenHash: hashSlackChallengeToken(`link-del-${randomUUID()}`),
+      installationId: winnerRow.id,
+      slackTeamId: teamIdA,
+      slackUserId: 'U_SLK_DEL',
+      installationVersion: versionBeforeDelete,
+      expiresAt: new Date(Date.now() + 60_000),
+    },
+  })
+  const pendingOAuthForDelete = await prisma.slackOAuthChallenge.create({
+    data: {
+      stateHash: hashSlackChallengeToken(`oauth-del-${randomUUID()}`),
+      userId: lastAdminId,
+      sessionId: 'sess-del',
+      installationId: winnerRow.id,
+      expiresAt: new Date(Date.now() + 60_000),
+    },
+  })
+  // Grant a second admin first and delete the non-last admin: installation must stay ACTIVE.
+  const userD = await createUser('dave')
+  await prisma.slackIdentityLink.create({
+    data: {
+      installationId: winnerRow.id,
+      slackTeamId: teamIdA,
+      slackUserId: `U_DAVE_${runTag}`,
+      userId: userD.id,
+      status: 'ACTIVE',
+    },
+  })
+  await grantSlackIntegrationAdmin({
+    installationId: winnerRow.id,
+    actorUserId: lastAdminId,
+    targetUserId: userD.id,
+  })
+  await deleteUserWithSlackCleanup({ id: userD.id })
+  const afterNonLastDelete = await prisma.slackInstallation.findUnique({ where: { id: winnerRow.id } })
+  assert.equal(afterNonLastDelete.status, 'ACTIVE', 'deleting non-last admin must keep installation ACTIVE')
+  assert.ok(afterNonLastDelete.secret, 'secret must remain when another admin exists')
+
+  let revokeCalled = false
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('auth.revoke')) {
+      revokeCalled = true
+      return new Response(JSON.stringify({ ok: true, revoked: true }), { status: 200 })
+    }
+    throw new Error(`unexpected fetch: ${url}`)
+  }
+  await deleteUserWithSlackCleanup({ id: lastAdminId })
+  assert.equal(revokeCalled, true, 'last-admin deletion should attempt best-effort auth.revoke')
+  const afterLastDelete = await prisma.slackInstallation.findUnique({ where: { id: winnerRow.id } })
+  assert.equal(afterLastDelete.status, 'DISCONNECTED', 'last-admin deletion must disconnect installation')
+  assert.equal(afterLastDelete.secret, null, 'last-admin deletion must wipe stored bot credential')
+  assert.equal(afterLastDelete.version, versionBeforeDelete + 1, 'version must bump on disconnect')
+  assert.equal(afterLastDelete.lastError, 'last_admin_deleted')
+  assert.ok(afterLastDelete.disconnectedAt)
+  const delLinkAfter = await prisma.slackAccountLinkChallenge.findUnique({ where: { id: pendingLinkForDelete.id } })
+  assert.ok(delLinkAfter.invalidatedAt, 'pending link challenge must be invalidated on last-admin deletion')
+  const delOAuthAfter = await prisma.slackOAuthChallenge.findUnique({ where: { id: pendingOAuthForDelete.id } })
+  assert.equal(delOAuthAfter, null, 'deleted user OAuth challenge cascades away')
+
   // Audit trail recorded all changes cleanly.
   const audits = await prisma.slackAdminAuditEvent.findMany({
     where: { installationId: winnerRow.id },
@@ -389,6 +509,7 @@ try {
   assert.ok(actions.includes('REINSTALLED'))
   assert.ok(actions.includes('ADMIN_GRANTED'))
   assert.ok(actions.includes('ADMIN_REVOKED'))
+  assert.ok(actions.includes('DISCONNECTED'))
 
   console.log('PASS: Phase 2 Postgres integration & concurrency checks all passed')
 } finally {

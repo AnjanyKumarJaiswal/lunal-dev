@@ -1,14 +1,17 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { SlackInstallationView } from '@lunal/shared'
+import type { Prisma } from '../generated/prisma/client.js'
 import { badRequest, conflict, forbidden, HttpError, notFoundError, unauthorized } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
-import { slackAuthorizeUrl, exchangeSlackOAuthCode, SlackError } from '../lib/slack-client.js'
+import { exchangeSlackOAuthCode, slackAuthRevoke, slackAuthorizeUrl, SlackError } from '../lib/slack-client.js'
 import {
+  decryptSlackBotCredential,
   encryptSlackBotCredential,
   getSlackConfig,
   hashSlackChallengeToken,
   normalizeSlackScopes,
   slackCapabilitiesFromScopes,
+  slackEnabled,
   toSlackInstallationView,
 } from '../lib/slack.js'
 
@@ -39,10 +42,9 @@ export const assertSlackEnabled = () => {
 
 export interface SlackAdminView {
   userId: string
-  email: string
-  firstName: string | null
-  lastName: string | null
-  imageUrl: string | null
+  slackUserId: string | null
+  slackDisplayName: string | null
+  slackUsername: string | null
   grantedByUserId: string | null
   createdAt: string
 }
@@ -357,31 +359,40 @@ export const listSlackInstallationAdmins = async (
     throw forbidden('not_integration_admin', 'Only an integration admin can view workspace admins.')
   }
 
-  const admins = await prisma.slackIntegrationAdmin.findMany({
-    where: { installationId },
-    orderBy: { createdAt: 'asc' },
-    include: {
-      user: {
-        select: {
-          id: true,
-          email: true,
-          firstName: true,
-          lastName: true,
-          imageUrl: true,
-        },
+  const [admins, links] = await Promise.all([
+    prisma.slackIntegrationAdmin.findMany({
+      where: { installationId },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        userId: true,
+        grantedByUserId: true,
+        createdAt: true,
       },
-    },
-  })
+    }),
+    prisma.slackIdentityLink.findMany({
+      where: { installationId, status: 'ACTIVE' },
+      select: {
+        userId: true,
+        slackUserId: true,
+        slackDisplayName: true,
+        slackUsername: true,
+      },
+    }),
+  ])
 
-  return admins.map((admin) => ({
-    userId: admin.user.id,
-    email: admin.user.email,
-    firstName: admin.user.firstName,
-    lastName: admin.user.lastName,
-    imageUrl: admin.user.imageUrl,
-    grantedByUserId: admin.grantedByUserId,
-    createdAt: admin.createdAt.toISOString(),
-  }))
+  const linkByUser = new Map(links.map((link) => [link.userId, link]))
+
+  return admins.map((admin) => {
+    const link = linkByUser.get(admin.userId)
+    return {
+      userId: admin.userId,
+      slackUserId: link?.slackUserId ?? null,
+      slackDisplayName: link?.slackDisplayName ?? null,
+      slackUsername: link?.slackUsername ?? null,
+      grantedByUserId: admin.grantedByUserId,
+      createdAt: admin.createdAt.toISOString(),
+    }
+  })
 }
 
 export const grantSlackIntegrationAdmin = async (input: {
@@ -404,23 +415,37 @@ export const grantSlackIntegrationAdmin = async (input: {
       throw forbidden('not_integration_admin', 'Only an integration admin can manage workspace admins.')
     }
 
-    const targetUser = await tx.user.findUnique({
-      where: { id: input.targetUserId },
-      select: { id: true, email: true, firstName: true, lastName: true, imageUrl: true, blocked: true },
+    // Require an active Slack identity link in this workspace so an admin cannot
+    // attach unconsented Lunal users or probe/disclose arbitrary user profiles.
+    const targetLink = await tx.slackIdentityLink.findUnique({
+      where: {
+        installationId_userId: {
+          installationId: input.installationId,
+          userId: input.targetUserId,
+        },
+      },
+      include: {
+        user: {
+          select: { id: true, blocked: true, emailVerified: true },
+        },
+      },
     })
-    if (!targetUser) throw notFoundError('User not found.')
-    if (targetUser.blocked) throw badRequest('target_user_blocked', 'Blocked users cannot be granted admin access.')
+    if (!targetLink || targetLink.status !== 'ACTIVE') {
+      throw notFoundError('Target user must have an active Slack link in this workspace before being granted admin access.')
+    }
+    if (targetLink.user.blocked || !targetLink.user.emailVerified) {
+      throw badRequest('target_user_ineligible', 'Target user is not eligible for integration admin access.')
+    }
 
     const existing = await tx.slackIntegrationAdmin.findUnique({
-      where: { installationId_userId: { installationId: input.installationId, userId: targetUser.id } },
+      where: { installationId_userId: { installationId: input.installationId, userId: targetLink.user.id } },
     })
     if (existing) {
       return {
-        userId: targetUser.id,
-        email: targetUser.email,
-        firstName: targetUser.firstName,
-        lastName: targetUser.lastName,
-        imageUrl: targetUser.imageUrl,
+        userId: targetLink.user.id,
+        slackUserId: targetLink.slackUserId,
+        slackDisplayName: targetLink.slackDisplayName,
+        slackUsername: targetLink.slackUsername,
         grantedByUserId: existing.grantedByUserId,
         createdAt: existing.createdAt.toISOString(),
       }
@@ -429,7 +454,7 @@ export const grantSlackIntegrationAdmin = async (input: {
     const created = await tx.slackIntegrationAdmin.create({
       data: {
         installationId: input.installationId,
-        userId: targetUser.id,
+        userId: targetLink.user.id,
         grantedByUserId: input.actorUserId,
       },
     })
@@ -438,18 +463,17 @@ export const grantSlackIntegrationAdmin = async (input: {
       data: {
         installationId: input.installationId,
         actorUserId: input.actorUserId,
-        targetUserId: targetUser.id,
+        targetUserId: targetLink.user.id,
         action: 'ADMIN_GRANTED',
         metadata: { slackTeamId: installation.slackTeamId },
       },
     })
 
     return {
-      userId: targetUser.id,
-      email: targetUser.email,
-      firstName: targetUser.firstName,
-      lastName: targetUser.lastName,
-      imageUrl: targetUser.imageUrl,
+      userId: targetLink.user.id,
+      slackUserId: targetLink.slackUserId,
+      slackDisplayName: targetLink.slackDisplayName,
+      slackUsername: targetLink.slackUsername,
       grantedByUserId: created.grantedByUserId,
       createdAt: created.createdAt.toISOString(),
     }
@@ -505,4 +529,132 @@ export const removeSlackIntegrationAdmin = async (input: {
       },
     })
   })
+}
+
+/**
+ * Disconnects any Slack installations that would be left with zero admins when
+ * `userId` is deleted, wiping stored credentials and invalidating pending
+ * challenges. Returns decrypted bot tokens for best-effort revocation after commit.
+ */
+export const detachSlackAdminBeforeUserDelete = async (
+  tx: Prisma.TransactionClient,
+  userId: string,
+): Promise<string[]> => {
+  const memberships = await tx.slackIntegrationAdmin.findMany({
+    where: { userId },
+    select: { installationId: true },
+    orderBy: { installationId: 'asc' },
+  })
+  if (memberships.length === 0) return []
+
+  const now = new Date()
+  const tokensToRevoke: string[] = []
+
+  for (const { installationId } of memberships) {
+    const locked = await tx.$queryRaw<{
+      id: string
+      slackTeamId: string
+      status: string
+      secret: string | null
+    }[]>`
+      SELECT id, "slackTeamId", status, secret
+      FROM "SlackInstallation"
+      WHERE "id" = ${installationId}
+      FOR UPDATE
+    `
+    const installation = locked[0]
+    if (!installation) continue
+
+    const otherAdminCount = await tx.slackIntegrationAdmin.count({
+      where: {
+        installationId,
+        userId: { not: userId },
+      },
+    })
+    if (otherAdminCount > 0) continue
+
+    if (installation.secret) {
+      try {
+        tokensToRevoke.push(
+          decryptSlackBotCredential(installation.id, installation.slackTeamId, installation.secret).botToken,
+        )
+      } catch {
+        // Best-effort token extraction; still disconnect the installation locally.
+      }
+    }
+
+    if (installation.status !== 'DISCONNECTED' || installation.secret !== null) {
+      await tx.slackInstallation.update({
+        where: { id: installationId },
+        data: {
+          status: 'DISCONNECTED',
+          secret: null,
+          version: { increment: 1 },
+          disconnectedAt: now,
+          lastRevokedAt: now,
+          lastError: 'last_admin_deleted',
+        },
+      })
+
+      await tx.slackAccountLinkChallenge.updateMany({
+        where: {
+          installationId,
+          consumedAt: null,
+          invalidatedAt: null,
+        },
+        data: { invalidatedAt: now },
+      })
+
+      await tx.slackOAuthChallenge.updateMany({
+        where: {
+          installationId,
+          consumedAt: null,
+        },
+        data: { consumedAt: now },
+      })
+
+      await tx.slackAdminAuditEvent.create({
+        data: {
+          installationId,
+          actorUserId: null,
+          targetUserId: null,
+          action: 'DISCONNECTED',
+          metadata: {
+            slackTeamId: installation.slackTeamId,
+            reason: 'last_admin_deleted',
+          },
+        },
+      })
+    }
+  }
+
+  return tokensToRevoke
+}
+
+export const revokeSlackTokensBestEffort = async (tokens: readonly string[]): Promise<void> => {
+  if (!slackEnabled || tokens.length === 0) return
+  await Promise.all(
+    tokens.map((token) =>
+      slackAuthRevoke(token).catch(() => {
+        // Local disconnect is already committed; provider revocation is best effort.
+      }),
+    ),
+  )
+}
+
+/**
+ * Deletes a user while atomically disconnecting any Slack installations for
+ * which they were the sole integration admin.
+ */
+export const deleteUserWithSlackCleanup = async (
+  where: { id: string } | { clerkId: string },
+): Promise<void> => {
+  const tokensToRevoke = await prisma.$transaction(async (tx) => {
+    const user = await tx.user.findUnique({ where, select: { id: true } })
+    if (!user) return []
+    const tokens = await detachSlackAdminBeforeUserDelete(tx, user.id)
+    await tx.user.deleteMany({ where: { id: user.id } })
+    return tokens
+  })
+  await revokeSlackTokensBestEffort(tokensToRevoke)
 }
