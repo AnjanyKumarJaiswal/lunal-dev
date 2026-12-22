@@ -274,17 +274,14 @@ export default function NewTask() {
       </View>
       <View style={[styles.boxWrap, { paddingBottom: bottom }]}>
         <View style={styles.over}>
-          <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={styles.fill} contentContainerStyle={styles.overInner}>
+          <View style={styles.start}>
             <Chip
               name="Environment"
               label={environment?.name ?? 'Environment'}
               icon={<Icon ios="square.3.layers.3d" md="layers" size={15} color={c.fgSubtle} />}
               onPress={() => openEnvironment()}
             />
-            {firstRepo ? (
-              <Chip name="Branch" mono label={shownBranch || 'Branch'} icon={<Icon ios="arrow.triangle.branch" md="account_tree" size={13} color={c.fgSubtle} />} onPress={() => openBranch()} />
-            ) : null}
-          </ScrollView>
+          </View>
           <HideKeyboard />
         </View>
         <Composer
@@ -296,17 +293,25 @@ export default function NewTask() {
           commands={chosenAgent?.commands?.length ? chosenAgent.commands : agent?.commands}
           own={own}
           attachments={attachments}
-          footer={<Chip name="Model" label={agentMenu.label} icon={<Logo id={agentMenu.mark} size={14} />} onPress={() => agentMenu.open()} />}
+          footer={
+            <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={styles.fill} contentContainerStyle={styles.inside}>
+              <Chip
+                name="Sandbox"
+                label={provider?.name ?? 'Sandbox'}
+                detail={chosenOs === 'linux' ? sizeLabel : OS_NAMES[chosenOs]}
+                icon={provider && <Logo id={provider.id} size={14} />}
+                onPress={() => openSandbox()}
+              />
+              <Chip name="Model" label={agentMenu.label} icon={<Logo id={agentMenu.mark} size={14} />} onPress={() => agentMenu.open()} />
+            </ScrollView>
+          }
         />
         <View style={styles.under}>
-          <Chip
-            name="Sandbox"
-            label={provider?.name ?? 'Sandbox'}
-            detail={chosenOs === 'linux' ? sizeLabel : OS_NAMES[chosenOs]}
-            icon={provider && <Logo id={provider.id} size={14} />}
-            onPress={() => openSandbox()}
-          />
-          <View style={styles.fill} />
+          <View style={styles.start}>
+            {firstRepo ? (
+              <Chip name="Branch" mono label={shownBranch || 'Branch'} icon={<Icon ios="arrow.triangle.branch" md="account_tree" size={13} color={c.fgSubtle} />} onPress={() => openBranch()} />
+            ) : null}
+          </View>
           <Chip name="Access" label={accessMenu.label} onPress={() => accessMenu.open()} />
           <UsageGauge />
         </View>
@@ -320,7 +325,8 @@ const styles = StyleSheet.create({
   middle: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   logo: { width: 56, height: 56, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, opacity: 0.9 },
   boxWrap: { paddingHorizontal: 10 },
-  over: { flexDirection: 'row', alignItems: 'center', marginRight: 4, marginLeft: -10, paddingBottom: 6 },
-  overInner: { gap: 2, paddingHorizontal: 12 },
+  over: { flexDirection: 'row', alignItems: 'center', marginRight: 4, paddingLeft: 2, paddingBottom: 6 },
+  start: { flex: 1, minWidth: 0, flexDirection: 'row' },
+  inside: { gap: 2 },
   under: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingTop: 6, paddingHorizontal: 2 },
 })
