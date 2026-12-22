@@ -1,4 +1,3 @@
-import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { FaGithub } from 'react-icons/fa'
 import { LuBraces } from 'react-icons/lu'
@@ -12,6 +11,7 @@ import { EmptyState } from '@/components/ui/Card'
 import { cardClass, rowsClass, SettingRow, SettingsSection } from '@/components/settings/SettingsFrame'
 import Dialog from '@/components/ui/Dialog'
 import Menu, { MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/Menu'
+import SaveBar from '@/components/ui/SaveBar'
 import { Loading } from '@/components/ui/Spinner'
 import { buttonClass, fieldClass } from '@/components/ui/classes'
 import { cx } from '@/components/ui/cx'
@@ -678,31 +678,8 @@ function EnvironmentForm({ environment, onDiscard }: { environment?: Environment
         )}
       </div>
 
-      {/* Over the page's bottom edge while there are changes. Its room is always kept, so at the end it covers nothing. */}
       {environment && (
-        <div className="pointer-events-none sticky bottom-4 z-30 mt-auto flex h-18 shrink-0 items-end justify-center">
-          <AnimatePresence>
-            {changed && (
-              <motion.div
-                role="region"
-                aria-label="Unsaved changes"
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 12, transition: { duration: 0.12 } }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                className="pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-[14px] bg-surface py-2 pr-2 pl-4 shadow-popover"
-              >
-                <span className="min-w-0 flex-1 truncate text-[13px] font-medium">Unsaved changes</span>
-                <Button variant="ghost" size="sm" onClick={onDiscard} disabled={saving}>
-                  Discard
-                </Button>
-                <Button variant="primary" size="sm" loading={saving} onClick={save} disabled={!picked.length}>
-                  Save changes
-                </Button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+        <SaveBar open={changed} saving={saving} disabled={!picked.length} onSave={save} onDiscard={onDiscard} />
       )}
 
       <Dialog

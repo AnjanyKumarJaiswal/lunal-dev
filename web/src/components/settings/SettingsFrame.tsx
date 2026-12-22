@@ -3,12 +3,26 @@ import { PageHeader } from '@/components/ui/Card'
 import { cx } from '@/components/ui/cx'
 
 /** A settings page: its title and line, then its sections. */
-export function SettingsFrame({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
+export function SettingsFrame({
+  title,
+  description,
+  bar,
+  children,
+}: {
+  title: string
+  description?: ReactNode
+  /** Its SaveBar, on a page whose changes are saved together. */
+  bar?: ReactNode
+  children: ReactNode
+}) {
   return (
     // Phones: the shell's menu bar is right above, so less room on top.
-    <div className="mx-auto w-full max-w-3xl px-4 pt-4 pb-10 md:py-14">
-      <PageHeader title={title} description={description} />
-      {children}
+    <div className={cx('mx-auto w-full max-w-3xl px-4 pt-4 md:pt-14', bar ? 'flex min-h-full flex-col pb-8' : 'pb-10 md:pb-14')}>
+      <div>
+        <PageHeader title={title} description={description} />
+        {children}
+      </div>
+      {bar}
     </div>
   )
 }
