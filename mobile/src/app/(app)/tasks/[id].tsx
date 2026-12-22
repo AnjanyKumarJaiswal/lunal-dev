@@ -376,7 +376,7 @@ function useViewsMenu(task: Task, onNewChat: () => void) {
       'Open',
       [
         { label: 'New chat', icon: icon('plus.bubble', 'add_comment'), disabled: task.archived, onPress: onNewChat },
-        { label: 'Changes', icon: icon('plus.forwardslash.minus', 'difference'), disabled: !ready, onPress: view('changes') },
+        { label: 'Changes', icon: icon('arrow.triangle.branch', 'account_tree'), disabled: !ready, onPress: view('changes') },
         { label: 'Files', icon: icon('folder', 'folder'), disabled: !ready, onPress: view('files') },
         { label: 'Terminal', icon: icon('terminal', 'terminal'), disabled: !ready, onPress: view('terminal') },
         { label: 'Browser', icon: icon('globe', 'language'), disabled: !ready, onPress: view('browser') },
