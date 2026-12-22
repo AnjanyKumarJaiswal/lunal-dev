@@ -306,7 +306,7 @@ const styles = StyleSheet.create({
   navLabel: { fontSize: 15, fontWeight: '500' },
   tiles: { flexDirection: 'row', gap: 6, marginTop: 6 },
   tile: { flex: 1, height: 62, alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
-  tileLabel: { fontSize: 12, fontWeight: '500' },
+  tileLabel: { fontSize: 11, fontWeight: '500' },
   listBox: { flex: 1, marginTop: 8 },
   list: { paddingHorizontal: 8, paddingBottom: 16 },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 12, paddingBottom: 6 },
