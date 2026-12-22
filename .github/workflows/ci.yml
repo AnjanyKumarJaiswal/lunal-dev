@@ -20,6 +20,7 @@ jobs:
     outputs:
       migrations: ${{ steps.paths.outputs.migrations }}
       sandbox: ${{ steps.paths.outputs.sandbox }}
+      workflows: ${{ steps.paths.outputs.workflows }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -45,6 +46,7 @@ jobs:
           sandbox=$(changed "${workspace[@]}" daemon shared core/sandbox-image .github/scripts/smoke-sandbox.mts .github/scripts/smoke-desktop.mts .github/workflows/sandbox-image.yml)
           echo "migrations=$migrations" >> "$GITHUB_OUTPUT"
           echo "sandbox=$sandbox" >> "$GITHUB_OUTPUT"
+          echo "workflows=$(changed .github/workflows .github/actions .github/actionlint.yaml .github/actionlint.yml)" >> "$GITHUB_OUTPUT"
 
   build:
     name: Workspace checks
@@ -161,9 +163,26 @@ jobs:
             --mount "type=bind,source=$smoke,target=/smoke.js,readonly" \
             lunal-sandbox:ci bun /smoke.js
 
+  actionlint:
+    name: Workflow lint
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Check GitHub Actions workflows
+        run: |
+          docker run --rm --network none \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/repo,readonly" \
+            --workdir /repo \
+            docker.io/rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+
   required:
     name: CI required
-    needs: [changes, build, migrations, sandbox]
+    needs: [changes, build, migrations, sandbox, actionlint]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -175,6 +194,8 @@ jobs:
           MIGRATIONS_RESULT: ${{ needs.migrations.result }}
           SANDBOX_NEEDED: ${{ needs.changes.outputs.sandbox }}
           SANDBOX_RESULT: ${{ needs.sandbox.result }}
+          WORKFLOWS_NEEDED: ${{ needs.changes.outputs.workflows }}
+          WORKFLOWS_RESULT: ${{ needs.actionlint.result }}
         run: |
           require_result() {
             if [[ "$2" != "$3" ]]; then
@@ -195,3 +216,4 @@ jobs:
           require_result "Workspace checks" "$BUILD_RESULT" success
           require_integration "Postgres migrations" "$MIGRATIONS_NEEDED" "$MIGRATIONS_RESULT"
           require_integration "Sandbox image smoke test" "$SANDBOX_NEEDED" "$SANDBOX_RESULT"
+          require_integration "Workflow lint" "$WORKFLOWS_NEEDED" "$WORKFLOWS_RESULT"
