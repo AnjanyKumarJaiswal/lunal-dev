@@ -23,10 +23,12 @@ export const claudeCode: AgentDefinition = {
     fields: [{ key: 'apiKey', label: 'API key', secret: true, required: true, placeholder: 'sk-ant-api…' }],
     primaryField: 'apiKey',
     modelPlaceholder: 'claude-opus-5-6',
-    // Aliases: the CLI maps each to the latest model of that family.
+    // Aliases: the CLI maps each to the latest model of that family. The previous ones go by their full ids, as the CLI lists them.
     models: [
       { id: 'opus', label: 'Opus 5.6' },
+      { id: 'claude-opus-5-5', label: 'Opus 5.5' },
       { id: 'sonnet', label: 'Sonnet 5.6' },
+      { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
       { id: 'haiku', label: 'Haiku 5.5' },
     ],
     efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
