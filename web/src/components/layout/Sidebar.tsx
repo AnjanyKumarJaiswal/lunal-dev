@@ -25,6 +25,7 @@ import { useKeys, useShortcutHint } from '@/lib/shortcuts/store'
 import Shortcut from '@/components/ui/Shortcut'
 import Spinner from '@/components/ui/Spinner'
 import { GROUP_FIRST, GROUP_MORE, groupThreads, visibleThreads, type ThreadGroup } from '@/lib/threadGroups'
+import { useSidebarThreads } from '@/lib/sidebarThreads'
 import { shortAge } from '@/lib/time'
 import { toast } from '@/lib/toast'
 import BetaTag from '@/components/shared/BetaTag'
@@ -41,52 +42,7 @@ const rowClass = (active: boolean) =>
 const navClass = ({ isActive }: { isActive: boolean }) => rowClass(isActive)
 
 export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () => void; onNavigate?: () => void }) {
-  // Threads load a page at a time as the list is scrolled; pinned and running ones always come back.
-  const [shown, setShown] = useState(THREADS_PAGE)
-  const [moreFailed, setMoreFailed] = useState(false)
-  const tasks = useTasks(false, shown + 1)
-  // The next page couldn't load: back to the threads already there, with a note under them.
-  if (tasks.isError && !tasks.data && shown > THREADS_PAGE) {
-    setShown(shown - THREADS_PAGE)
-    setMoreFailed(true)
-  }
-  const pinned = (tasks.data ?? []).filter((t) => t.pinned)
-  const others = (tasks.data ?? []).filter((t) => !t.pinned && t.status !== 'RUNNING')
-  const loadingMore = tasks.isPlaceholderData
-  const hasMore = loadingMore || (others.length > shown && shown + THREADS_PAGE < THREADS_MAX)
-  const loadMore = () => {
-    setMoreFailed(false)
-    if (loadingMore) void tasks.refetch()
-    else setShown(shown + THREADS_PAGE)
-  }
-
-  const environments = useEnvironments()
-  const groups = groupThreads(
-    (tasks.data ?? []).filter((t) => !t.pinned),
-    environments.data ?? [],
-  )
-  const { taskId } = useParams()
-  const [opened, setOpened] = useOpenGroups()
-  /** How many threads a group shows, once Show more was used on it. */
-  const [groupShown, setGroupShown] = useState<Record<string, number>>({})
-  const rows = groups.map((group) => {
-    // Until you open or shut it, a group is open when it has threads.
-    const open = opened[group.key] ?? group.threads.length > 0
-    const count = groupShown[group.key] ?? GROUP_FIRST
-    return { group, open, count, visible: visibleThreads(group, { open, limit: count, activeId: taskId }) }
-  })
-
-  // ⌘⇧[ / ⌘⇧]: the task above or below the open one, as listed here.
-  const navigate = useNavigate()
-  const location = useLocation()
-  const step = (by: 1 | -1) => {
-    const order = [...pinned, ...rows.flatMap((row) => row.visible)]
-    if (!order.length) return
-    const at = order.findIndex((task) => location.pathname === `/tasks/${task.id}`)
-    const next = at === -1 ? (by === 1 ? order[0] : order.at(-1)) : order[(at + by + order.length) % order.length]
-    if (next) void navigate(`/tasks/${next.id}`)
-  }
-  useCommands({ 'task.previous': () => step(-1), 'task.next': () => step(1) })
+  const threads = useSidebarThreads()
   const sidebarHint = useShortcutHint('sidebar.toggle')
   const newTaskKey = useKeys('task.new')[0]
 
@@ -133,70 +89,181 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
         className="group/list mt-2 min-h-0 flex-1 overflow-y-auto px-2 pb-4 [mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)]"
         onClick={onNavigate}
       >
-        {!tasks.data && tasks.errorUpdateCount > 0 ? (
-          // Only with nothing to show: a refresh that fails keeps the threads already there. By the count, not
-          // isError, which each retry clears: the note stays put while it tries again.
-          <ThreadsError error={tasks.error} retrying={tasks.isFetching} onRetry={() => void tasks.refetch()} />
-        ) : tasks.isLoading || environments.isLoading ? (
-          // The heading and its buttons are there at once; only the rows wait.
-          <section className="mb-4">
-            <GroupHeading label="Threads" action={<ThreadsActions />} />
-            <ul aria-busy="true" aria-label="Loading threads" className="flex animate-pulse flex-col gap-0.5">
-              {SKELETON_ROWS.map((row, index) => (
-                <RowSkeleton key={index} {...row} />
-              ))}
-            </ul>
-          </section>
-        ) : (
-          <>
-            {pinned.length > 0 && (
-              <section className="mb-4">
-                <GroupHeading label="Pinned" />
-                <ul className="flex flex-col gap-0.5">
-                  {pinned.map((task) => (
-                    <TaskRow key={task.id} task={task} />
-                  ))}
-                </ul>
-              </section>
-            )}
-            <section className="mb-4">
-              <GroupHeading label="Threads" action={<ThreadsActions />} />
-              {rows.length === 0 && pinned.length === 0 ? (
-                <NoThreads />
-              ) : (
-                <ul className="flex flex-col gap-0.5">
-                  {rows.map(({ group, open, count, visible }) => (
-                    <EnvironmentGroup
-                      key={group.key}
-                      group={group}
-                      open={open}
-                      visible={visible}
-                      emptyLabel={loadingMore ? 'Loading…' : hasMore ? 'No recent threads' : 'No threads yet'}
-                      onToggle={() => {
-                        setOpened(group.key, !open)
-                        // Its threads may just be older than the ones loaded.
-                        if (!open && group.threads.length === 0 && hasMore) loadMore()
-                      }}
-                      onShowMore={() => setGroupShown((all) => ({ ...all, [group.key]: count + GROUP_MORE }))}
-                    />
-                  ))}
-                </ul>
-              )}
-            </section>
-            {/* Archived comes after the last thread, so it isn't pushed down as more load. */}
-            {hasMore ? (
-              <MoreThreads shown={shown} loading={loadingMore && tasks.isFetching} failed={moreFailed} onLoad={loadMore} />
-            ) : (
-              <ArchivedGroup />
-            )}
-          </>
-        )}
+        {threads === 'environments' ? <EnvironmentThreads /> : <ThreadList />}
       </div>
 
       <OnboardingCard onNavigate={onNavigate} />
       <PlanButton />
       <UserRow />
     </div>
+  )
+}
+
+/** The sidebar's threads, a page at a time as the list is scrolled; pinned and running ones always come back. */
+function useThreadPages(page: number) {
+  const [shown, setShown] = useState(page)
+  const [moreFailed, setMoreFailed] = useState(false)
+  const tasks = useTasks(false, shown + 1)
+  // The next page couldn't load: back to the threads already there, with a note under them.
+  if (tasks.isError && !tasks.data && shown > page) {
+    setShown(shown - page)
+    setMoreFailed(true)
+  }
+  const pinned = (tasks.data ?? []).filter((t) => t.pinned)
+  const unpinned = (tasks.data ?? []).filter((t) => !t.pinned)
+  // While a page loads, the list is still the shorter one before it: the same rows, so its spinner stays in view.
+  const loadingMore = tasks.isPlaceholderData
+  const hasMore = loadingMore || (unpinned.filter((t) => t.status !== 'RUNNING').length > shown && shown + page < THREADS_MAX)
+  const loadMore = () => {
+    setMoreFailed(false)
+    if (loadingMore) void tasks.refetch()
+    else setShown(shown + page)
+  }
+  return { tasks, pinned, unpinned, shown, loadingMore, hasMore, moreFailed, loadMore }
+}
+
+/** ⌘⇧[ / ⌘⇧]: the task above or below the open one, in the order they're listed. */
+function useStepThreads(order: TaskSummary[]) {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const step = (by: 1 | -1) => {
+    if (!order.length) return
+    const at = order.findIndex((task) => location.pathname === `/tasks/${task.id}`)
+    const next = at === -1 ? (by === 1 ? order[0] : order.at(-1)) : order[(at + by + order.length) % order.length]
+    if (next) void navigate(`/tasks/${next.id}`)
+  }
+  useCommands({ 'task.previous': () => step(-1), 'task.next': () => step(1) })
+}
+
+/** Every thread in one list, newest first. */
+function ThreadList() {
+  const { tasks, pinned, unpinned, shown, loadingMore, hasMore, moreFailed, loadMore } = useThreadPages(LIST_PAGE)
+  // Running threads sit in the list like any other (their spinner marks them), always shown.
+  const running = unpinned.filter((t) => t.status === 'RUNNING')
+  const others = unpinned.filter((t) => t.status !== 'RUNNING')
+  const rest = [...running, ...others.slice(0, loadingMore ? shown - LIST_PAGE : shown)].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))
+  useStepThreads([...pinned, ...rest])
+
+  // Only with nothing to show: a refresh that fails keeps the threads already there. By the count, not
+  // isError, which each retry clears: the note stays put while it tries again.
+  if (!tasks.data && tasks.errorUpdateCount > 0) {
+    return <ThreadsError error={tasks.error} retrying={tasks.isFetching} onRetry={() => void tasks.refetch()} />
+  }
+  // The heading and its buttons are there at once; only the rows wait.
+  if (tasks.isLoading) {
+    return (
+      <ThreadSection label="Threads" action={<ThreadsActions />} loading>
+        {LIST_SKELETON.map((width, index) => (
+          <TaskRowSkeleton key={index} width={width} />
+        ))}
+      </ThreadSection>
+    )
+  }
+  return (
+    <>
+      <PinnedThreads tasks={pinned} />
+      <ThreadSection label="Threads" action={<ThreadsActions />} empty={rest.length === 0}>
+        {rest.map((task) => (
+          <TaskRow key={task.id} task={task} />
+        ))}
+      </ThreadSection>
+      {/* Archived comes after the last thread, so it isn't pushed down as more load. */}
+      {hasMore ? <MoreThreads shown={shown} loading={loadingMore && tasks.isFetching} failed={moreFailed} onLoad={loadMore} /> : <ArchivedGroup />}
+    </>
+  )
+}
+
+/** Threads under the environment they run in (Settings, Appearance, Sidebar). */
+function EnvironmentThreads() {
+  const { tasks, pinned, unpinned, shown, loadingMore, hasMore, moreFailed, loadMore } = useThreadPages(GROUPED_PAGE)
+  const environments = useEnvironments()
+  const { taskId } = useParams()
+  const [opened, setOpened] = useOpenGroups()
+  /** How many threads a group shows, once Show more was used on it. */
+  const [groupShown, setGroupShown] = useState<Record<string, number>>({})
+  const rows = groupThreads(unpinned, environments.data ?? []).map((group) => {
+    // Until you open or shut it, a group is open when it has threads.
+    const open = opened[group.key] ?? group.threads.length > 0
+    const count = groupShown[group.key] ?? GROUP_FIRST
+    return { group, open, count, visible: visibleThreads(group, { open, limit: count, activeId: taskId }) }
+  })
+  useStepThreads([...pinned, ...rows.flatMap((row) => row.visible)])
+
+  if (!tasks.data && tasks.errorUpdateCount > 0) {
+    return <ThreadsError error={tasks.error} retrying={tasks.isFetching} onRetry={() => void tasks.refetch()} />
+  }
+  if (tasks.isLoading || environments.isLoading) {
+    return (
+      <ThreadSection label="Threads" action={<ThreadsActions />} loading>
+        {GROUPED_SKELETON.map((row, index) => (
+          <GroupedRowSkeleton key={index} {...row} />
+        ))}
+      </ThreadSection>
+    )
+  }
+  return (
+    <>
+      <PinnedThreads tasks={pinned} />
+      <ThreadSection label="Threads" action={<ThreadsActions />} empty={rows.length === 0 && pinned.length === 0}>
+        {rows.map(({ group, open, count, visible }) => (
+          <EnvironmentGroup
+            key={group.key}
+            group={group}
+            open={open}
+            visible={visible}
+            emptyLabel={loadingMore ? 'Loading…' : hasMore ? 'No recent threads' : 'No threads yet'}
+            onToggle={() => {
+              setOpened(group.key, !open)
+              // Its threads may just be older than the ones loaded.
+              if (!open && group.threads.length === 0 && hasMore) loadMore()
+            }}
+            onShowMore={() => setGroupShown((all) => ({ ...all, [group.key]: count + GROUP_MORE }))}
+          />
+        ))}
+      </ThreadSection>
+      {hasMore ? <MoreThreads shown={shown} loading={loadingMore && tasks.isFetching} failed={moreFailed} onLoad={loadMore} /> : <ArchivedGroup />}
+    </>
+  )
+}
+
+function PinnedThreads({ tasks }: { tasks: TaskSummary[] }) {
+  if (!tasks.length) return null
+  return (
+    <ThreadSection label="Pinned">
+      {tasks.map((task) => (
+        <TaskRow key={task.id} task={task} />
+      ))}
+    </ThreadSection>
+  )
+}
+
+/** A heading that stays at the top while its rows scroll under it. */
+function ThreadSection({
+  label,
+  action,
+  empty = false,
+  loading = false,
+  children,
+}: {
+  label: string
+  action?: ReactNode
+  /** Says there are no threads yet, in place of the rows. */
+  empty?: boolean
+  /** The rows are placeholders. */
+  loading?: boolean
+  children: ReactNode
+}) {
+  return (
+    <section className="mb-4">
+      <GroupHeading label={label} action={action} />
+      {empty ? (
+        <NoThreads />
+      ) : (
+        <ul aria-busy={loading || undefined} aria-label={loading ? 'Loading threads' : undefined} className={cx('flex flex-col gap-0.5', loading && 'animate-pulse')}>
+          {children}
+        </ul>
+      )}
+    </section>
   )
 }
 
@@ -259,13 +326,33 @@ function useOpenGroups() {
   return [opened, set] as const
 }
 
-/** Threads loaded at first, and added each time the list is scrolled to its end: enough at once to fill the environments. */
-const THREADS_PAGE = 200
+/** Threads loaded at first, and added each time the list is scrolled to its end. */
+const LIST_PAGE = 20
+/** The same, grouped by environment: enough at once to fill them. */
+const GROUPED_PAGE = 200
 /** The most the server lists at once; older ones are found with search. */
 const THREADS_MAX = 500
 
-/** Placeholder rows while threads load: environments, and threads indented under them. */
-const SKELETON_ROWS = [
+/** Title widths of the placeholder rows while threads load, so they don't look like one block. */
+const LIST_SKELETON = [72, 54, 80, 62, 46, 68, 58]
+
+/** A thread row's shape while threads load: the title with its age on the right, and the line under it. */
+function TaskRowSkeleton({ width }: { width: number }) {
+  return (
+    <li className="flex min-h-8 flex-col gap-1.5 px-2.5 py-1.5">
+      <span className="flex h-[18px] items-center gap-3">
+        <span className="h-2.5 rounded-full bg-wash-strong" style={{ width: `${width}%` }} />
+        <span className="ml-auto h-2 w-5 rounded-full bg-wash-strong" />
+      </span>
+      <span className="flex h-3.5 items-center">
+        <span className="h-2 rounded-full bg-wash" style={{ width: `${Math.round(width * 0.55)}%` }} />
+      </span>
+    </li>
+  )
+}
+
+/** Placeholder rows, grouped: environments, and threads indented under them. */
+const GROUPED_SKELETON = [
   { width: 38, nested: false },
   { width: 72, nested: true },
   { width: 54, nested: true },
@@ -275,7 +362,7 @@ const SKELETON_ROWS = [
   { width: 62, nested: true },
 ]
 
-function RowSkeleton({ width, nested }: { width: number; nested: boolean }) {
+function GroupedRowSkeleton({ width, nested }: { width: number; nested: boolean }) {
   return (
     <li className={cx('flex h-8 items-center gap-2 pr-2.5', nested ? NESTED_INDENT : 'pl-2.5')}>
       {!nested && <span className="size-4 shrink-0 rounded-[4px] bg-wash-strong" />}
@@ -547,7 +634,7 @@ function TaskRow({ task, nested = false }: { task: TaskSummary; nested?: boolean
           />
         </div>
       ) : (
-        <Link to={`/tasks/${task.id}`} className={cx(itemClass, 'min-h-8 flex-col items-stretch justify-center gap-0 py-1.5')}>
+        <Link to={`/tasks/${task.id}`} className={cx(itemClass, 'min-h-8 flex-col items-stretch gap-0 py-1.5', nested && 'justify-center')}>
           {/* The title (room on the right for the age); a spinner before it while it runs. */}
           <span className={cx('flex min-w-0 items-center gap-2 leading-[18px]', nested ? 'pr-9' : 'pr-8')}>
             {/* Nested, the spinner sits under the environment's icon, so titles stay lined up. */}
