@@ -9,7 +9,7 @@
 
 display_information:
   name: Lunal
-  description: Start, follow up on, approve, and track Lunal tasks from Slack.
+  description: Connect your Slack workspace and personal Slack identity to Lunal.
   background_color: "#111111"
 
 features:
@@ -19,14 +19,9 @@ features:
   slash_commands:
     - command: /lunal
       url: https://YOUR_API_HOST/api/webhooks/slack/commands
-      description: Link your Slack identity to Lunal or check connection status
+      description: Link your Slack identity to Lunal
       usage_hint: link
       should_escape: false
-  shortcuts:
-    - name: Ask Lunal
-      type: message
-      callback_id: ask_lunal
-      description: Start or continue a Lunal task from this message
 
 oauth_config:
   redirect_urls:
@@ -50,9 +45,6 @@ settings:
       - message.im
       - app_uninstalled
       - tokens_revoked
-  interactivity:
-    is_enabled: true
-    request_url: https://YOUR_API_HOST/api/webhooks/slack/interactions
   # Org-wide enterprise installs are intentionally blocked in v1.
   org_deploy_enabled: false
   socket_mode_enabled: false

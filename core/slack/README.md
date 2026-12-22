@@ -12,7 +12,6 @@ This directory holds the Slack app manifest (`app-manifest.yaml`) and setup refe
    - **OAuth Redirect URL:** `https://YOUR_WEB_HOST/slack/callback`
    - **Slash Command URL (`/lunal`):** `https://YOUR_API_HOST/api/webhooks/slack/commands`
    - **Events Request URL:** `https://YOUR_API_HOST/api/webhooks/slack/events`
-   - **Interactivity Request URL:** `https://YOUR_API_HOST/api/webhooks/slack/interactions` (reserved for issues #61/#66)
 4. Org-wide Enterprise Grid installs are intentionally disabled (`org_deploy_enabled: false`) and rejected server-side in v1.
 
 ## 2. Environment Variables (`core`)
