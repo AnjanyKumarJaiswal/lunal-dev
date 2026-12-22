@@ -26,7 +26,6 @@ import RequestCard from '@/components/tasks/RequestCard'
 import type { PendingSteer } from '@/components/tasks/timeline'
 import { useAccessMenu, useAgentMenu } from '@/components/tasks/useAgentMenu'
 import { useBranchMenu } from '@/hooks/useBranchMenu'
-import { useEnvironments } from '@/hooks/useEnvironments'
 import { useHarnesses } from '@/hooks/useHarnesses'
 import { effortChoices, resolveModel } from '@/hooks/useProviders'
 import {
@@ -94,8 +93,6 @@ function OpenTask({ task }: { task: Task }) {
   const c = useColors()
   const insets = useSafeAreaInsets()
   const queryClient = useQueryClient()
-  const environments = useEnvironments()
-  const environment = environments.data?.find((e) => e.id === task.environmentId)
 
   // The chat it was left on, else its first.
   const [chatId, setChatId] = useState(() => lastChat(task.id) ?? task.chats[0]?.id)
@@ -262,7 +259,6 @@ function OpenTask({ task }: { task: Task }) {
           header: () => (
             <AppHeader
               title={task.title}
-              subtitle={environment?.name ?? task.repoFullName}
               right={
                 <HeaderButton label="Files, changes, terminal and more" onPress={() => openViews()}>
                   <Icon ios="square.grid.2x2" md="grid_view" size={20} color={c.foreground} />

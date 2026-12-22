@@ -8,9 +8,9 @@ import { useColors } from '@/lib/theme'
 
 /**
  * The bar over every signed-in screen: the menu button (opens the sidebar), the
- * title (a line under it when there is one), and what a screen puts on the right.
+ * title, and what a screen puts on the right.
  */
-export default function AppHeader({ title, subtitle, right }: { title?: string; subtitle?: string | null; right?: ReactNode }) {
+export default function AppHeader({ title, right }: { title?: string; right?: ReactNode }) {
   const c = useColors()
   const insets = useSafeAreaInsets()
   // Inside the drawer, the screen's navigation can open it.
@@ -25,11 +25,6 @@ export default function AppHeader({ title, subtitle, right }: { title?: string; 
           {title ? (
             <Text numberOfLines={1} accessibilityRole="header" style={[styles.title, { color: c.foreground }]}>
               {title}
-            </Text>
-          ) : null}
-          {subtitle ? (
-            <Text numberOfLines={1} style={[styles.subtitle, { color: c.fgSubtle }]}>
-              {subtitle}
             </Text>
           ) : null}
         </View>
@@ -60,5 +55,4 @@ const styles = StyleSheet.create({
   button: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   titles: { flex: 1, alignItems: 'center' },
   title: { fontSize: 17, fontWeight: '600', letterSpacing: -0.2 },
-  subtitle: { fontSize: 12.5, marginTop: 1 },
 })
