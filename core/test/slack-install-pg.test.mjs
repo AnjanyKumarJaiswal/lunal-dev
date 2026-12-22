@@ -313,6 +313,11 @@ try {
     sessionId: 'sess-win-re2',
     installationId: winnerRow.id,
   })
+  const earlierAuthorization = await startSlackInstall({
+    userId: winnerUserId,
+    sessionId: 'sess-win-stale',
+    installationId: winnerRow.id,
+  })
   const newToken = `xoxb-reinstalled-${randomUUID()}`
   globalThis.fetch = async () =>
     makeOAuthResponse({
@@ -334,6 +339,21 @@ try {
   assert.equal(decryptSlackBotCredential(updatedRow.id, teamIdA, updatedRow.secret).botToken, newToken)
   const linkAfter = await prisma.slackAccountLinkChallenge.findUnique({ where: { id: pendingLink.id } })
   assert.ok(linkAfter.invalidatedAt, 'pending link challenge must be invalidated on reinstall')
+
+  await assert.rejects(
+    () => completeSlackOAuthCallback({
+      userId: winnerUserId,
+      sessionId: 'sess-win-stale',
+      code: 'code-reinstall-stale',
+      state: stateFromUrl(earlierAuthorization.authorizeUrl),
+    }),
+    { code: 'stale_slack_installation' },
+  )
+  assert.equal(
+    (await prisma.slackInstallation.findUniqueOrThrow({ where: { id: winnerRow.id } })).version,
+    2,
+    'an older authorization cannot replace the current installation',
+  )
 
   // 7. Admin grant requires an active Slack link and never discloses Lunal email/profile.
   await assert.rejects(
@@ -512,6 +532,16 @@ try {
     installationId: winnerRow.id,
   })
   assert.ok(stateFromUrl(recoveryStart.authorizeUrl))
+
+  globalThis.fetch = async () => makeOAuthResponse({ access_token: `xoxb-recovered-${randomUUID()}` })
+  const recovered = await completeSlackOAuthCallback({
+    userId: replacement.id,
+    sessionId: 'sess-recovery',
+    code: 'code-recovery',
+    state: stateFromUrl(recoveryStart.authorizeUrl),
+  })
+  assert.equal(recovered.installation.status, 'ACTIVE')
+  assert.equal(recovered.installation.dmEnabled, true, 'operator recovery preserves workspace policy')
 
   // Audit trail recorded all changes cleanly.
   const audits = await prisma.slackAdminAuditEvent.findMany({
