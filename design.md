@@ -2,6 +2,8 @@
 
 How Lunal looks and behaves: the rules the app follows, its tokens, and its recurring patterns.
 
+The iOS and Android app follows the same system, adapted for touch: see section 5.
+
 ---
 
 ## 0. Lunal's own rules
@@ -471,3 +473,211 @@ A token block in this style, written for our Tailwind setup (`web/src/index.css`
 - One easing curve; 140–260ms; blur-in for swaps, a gliding highlight for selection, self-drawing checks.
 - Focus-visible 2px blue outline with 2px offset; real elements and keyboard support.
 - A dark variant for every color.
+
+---
+
+## 5. The mobile app (iOS and Android)
+
+How the mobile app (`mobile/`, Expo and React Native) looks and behaves. It's the same brand as the web app (calm, neutral, grayscale, color only for meaning), but it behaves like a native app: native navigation and sheets, touch instead of hover, safe areas, the keyboard, haptics and Dynamic Type. **In the mobile app, this section wins** over the rest of this file where they differ. Where it says nothing, follow the rest of this file: a feature shows the same information on both, adapted to touch.
+
+Section 0's **Phones and touch** is about the web app in a phone's browser; this section is the native app.
+
+Tokens live in `mobile/src/lib/theme.ts` (`useColors()`). Shared pieces live in `mobile/src/components/`.
+
+### 5.1 Rules
+
+**Native first**
+- **Use the platform's own building blocks** before drawing our own: the native stack (Expo Router `Stack`), native tabs (`NativeTabs` from `expo-router/native-tabs`), sheets (`presentation: 'formSheet'` with detents), context menus, the system share sheet, pull to refresh and swipe back. They come with the right gestures, accessibility, haptics and Liquid Glass for free.
+- **iOS and Android each look like themselves** where the system draws something (tab bar, navigation bar, sheets, alerts, switches, date pickers). Everything we draw ourselves (buttons, fields, cards, rows, chips) looks like Lunal on both.
+- **Icons:** SF Symbols on iOS (`expo-symbols`), Material Symbols on Android (`md` names in `NativeTabs`, or an icon font). Tabs give both: `<NativeTabs.Trigger.Icon sf="house" md="home" />`. Brand marks (Google, GitHub, agents, sandbox providers) are SVGs drawn with `react-native-svg` in their brand colors, like on web: see `mobile/src/components/BrandIcons.tsx`. Black-and-white marks (GitHub, Vercel…) take the text color.
+- **Liquid Glass (iOS 26+) is the one exception to web's "no backdrop blur".** Use it where the system puts it (tab bar, navigation bar, sheets, toolbars) and for floating controls over content (a floating composer, a "back to the latest" button), through `GlassView` from `expo-glass-effect`. Never on cards, rows or whole screens. Check `isGlassEffectAPIAvailable()` before rendering it. When it isn't there (Android, older iOS) or **Reduce Transparency** is on (`AccessibilityInfo.isReduceTransparencyEnabled()`), fall back to a solid `surface` with a hairline and the popover shadow. Don't fade a `GlassView` or its parents below opacity 1: fade a wrapper and switch `glassEffectStyle` to `'none'`.
+
+**Keep it simple** (as on web)
+- **No tray + card, no near-black fills behind controls.** Plain cards on the screen, with the section title above the card.
+- **Settings groups are cards.** One group of rows per card: `surface`, 12px corners, a hairline edge. Rows inside are divided by hairlines and padded 16px. A row is a title and description on the left, the control on the right. A row that opens something ends with a chevron.
+- **Soft fills are washes** (`wash`, `washStrong`): chips, code, tracks, skeletons, pressed rows. Never a dark block.
+- **Brand color means "yours / chosen"**: your own chat messages, the chosen tile, brand buttons. `accent` / `info` for links.
+- **Nothing changes size when pressed or chosen.** A chosen row gets `washStrong` and `foreground` text, never a heavier weight.
+
+**Touch**
+- **Hit targets are at least 44×44pt on iOS and 48×48dp on Android.** A smaller visual (a 24px icon button, a text link) gets `hitSlop` to reach that size. Rows are at least 48px tall.
+- **Nothing is hover-only.** What web shows on hover (a row's actions, the time and Copy under your messages, a thread row's menu, an attachment's ×) is either always visible or behind a **long press** (a native context menu). Web's hover cards (the thread hover card, the Usage card) become a tap that opens a sheet.
+- **Pressed states instead of hover:** rows and ghost buttons get `washStrong` while pressed; filled buttons drop to 80% opacity (or `scale(0.97)` once Reanimated presses are in place). No ripple colors of our own; Android's default ripple is fine on system controls.
+- **Long press opens the same menu as web's ⋯ button**, in the same order. A thread: Rename, Pin, Archive, a separator, Delete (destructive, disabled while it runs).
+- **Swipe actions** on list rows only when they repeat something in the long-press menu (a thread's Archive, swiping left). Never the only way to do something.
+- **Pull to refresh** replaces web's refresh buttons on lists (threads, sandboxes, keys). Lists that keep themselves current (usage, running sandboxes) still refresh on focus, like web on coming back to the tab.
+
+**Safe areas and layout**
+- **Every screen respects the safe areas** (`useSafeAreaInsets` from `react-native-safe-area-context`): content never sits under the status bar, the notch, the Dynamic Island or the home indicator. Screens with a native header or tabs get this from the navigator; full-screen ones (sign-in, loaders) pad themselves.
+- **Screen padding** is 24px on single-purpose screens (sign-in, empty states) and 16px on lists and settings. Content is capped at **380px** on auth screens and about **640px** on tablets, centered.
+- **One column on phones.** On tablets, the threads list and a task can sit side by side, like web's sidebar.
+
+**Keyboard and text input**
+- **Fields are 16px text or larger**, 44px tall. Every field sets its keyboard and autofill: `keyboardType`, `autoComplete`, `textContentType` (`emailAddress`, `password`, `newPassword`, `oneTimeCode`), `returnKeyType`, and turns off `autoCapitalize` / `autoCorrect` for emails, keys, code and paths.
+- **Codes use `number-pad` and `oneTimeCode`**, so iOS and Android offer the code from the message or email.
+- **The keyboard never covers what's being typed:** a `KeyboardAvoidingView` (`padding` on iOS) around a `ScrollView` with `keyboardShouldPersistTaps="handled"`, so a tap on a button doesn't just dismiss the keyboard.
+- **Don't focus a field on arrival** if the keyboard would cover the screen's content. The exception is a screen that exists only to type one thing (entering a code).
+- **The composer** (when chat comes): Return adds a line; the send button sends (a phone keyboard has no Shift+Enter). It stays above the keyboard, and the conversation scrolls under it.
+
+**Confirming, errors and feedback**
+- **Destructive confirms use the native alert** (`Alert.alert` with a `destructive` button named for what it does: Delete, Remove, Discard). Choices of three or more use the native action sheet. No custom confirm dialogs.
+- **Errors show where they happened**: under the form or the field, in `danger`, 13.5px, `accessibilityRole="alert"`. A screen that can't load shows a centered title, the server's message or "Check your connection, then try again.", and **Try again** (see `mobile/src/app/(app)/_layout.tsx`).
+- **Toasts are rare** and only for things that finished elsewhere ("Pushed to main"). They sit above the tab bar, not over it.
+- **Haptics** (`expo-haptics`, once added) say what happened, quietly: `selectionAsync` when a picker's choice changes, `notificationAsync(Success)` when sign-in or a send succeeds, `notificationAsync(Error)` on a failure, a light impact when a long press opens its menu. Never on plain taps or scrolling.
+
+**Loading and waiting**
+- **The splash screen stays up until Clerk knows** whether someone is signed in (`mobile/src/app/_layout.tsx`), so the wrong screen never flashes.
+- **Full-screen loading is web's coin** (`web/public/coin.webp` and `coin-back.webp`) turning on its vertical axis, 2.4s, still with Reduce Motion, with no text. Until it's ported, `mobile/src/components/Loader.tsx` shows a small `fgSubtle` spinner, with a short line under it only where it helps ("Signing you in…").
+- **Lists load as skeletons**, not spinners: rows shaped like the real ones, in 14% of the text color, pulsing together.
+- **An agent at work shows three bouncing dots**, as on web. A button that's working swaps its label for a spinner of the label's color, at the same size.
+- **Every list has an empty state:** an icon in `fgSubtle` with no tile, a 13.5px medium title in `fgMuted`, and a 12.5px `fgFaint` line, centered ("No threads yet" / "Start one with New task").
+
+**Selecting text**
+- Only content can be selected (`selectable` on chat, code, keys and paths). Buttons, labels, rows and headers can't.
+
+**Dark mode**
+- The app follows the system's light or dark setting (`useColorScheme`). Every color has both values in `theme.ts`. The status bar follows with `style="auto"`. The navigation theme's colors are set from the same tokens, so native headers and the screens behind them match.
+- Web's color themes (`web/src/lib/colorTheme.ts`) and brand color picker come later, the same way: five colors per mode, everything else mixed from them.
+
+**The web build**
+- The browser build (react-native-web, `localhost:8081`) is for **trying the app without a phone**, nothing more. Don't design for it. Native-only pieces (Liquid Glass, SF Symbols, `@expo/ui`, alerts) may look different or not show there. The one rule it adds: something the user must see can't rely on `Alert` alone, because React Native Web has none (see `mobile/src/lib/authNotice.ts`).
+
+
+### 5.2 Screens
+
+**Sign-in** (`mobile/src/app/sign-in.tsx`, as built)
+- Centered in the screen, at most 380px wide, 24px from the edges. Web's sign-in page, adapted:
+  - **The brand:** the logo (40px, 10px corners, hairline edge) with **Lunal** (22px semibold, −0.4 letter spacing) beside it on the logo's bottom edge, a **Beta** pill (`washStrong`, 11px medium, `fgMuted`), and under them the tagline "Run your coding agents in the cloud." in `fgMuted`, 14px.
+  - **The step's title**, 17px semibold: Sign in, Create your account, Check your email, Reset your password, Choose a new password. A muted 14px line under it when there's something to say ("We sent a 6-digit code…").
+  - **Continue with Google** and **Continue with GitHub**: secondary buttons with their 18px marks before the label (Google in its four colors, GitHub in the text color). A hairline divider with "or" (12.5px `fgSubtle`). Then Email, Password and the primary button (**Sign in** / **Create account**).
+  - Under them, centered 13.5px links in `fgMuted` (`foreground` while pressed): **Forgot password?** (sign-in only), then "Don't have an account? Sign up" / "Already have an account? Sign in".
+  - The code step: one Code field (number pad, 6 digits, autofill from the email), **Verify**, then **Send a new code** and **Back**.
+- No theme switch and no links bar (web's top-right Sponsors, Discord and GitHub icons): a phone has no room for them on this screen. They belong in Settings → About.
+- Google and GitHub open the system browser (an auth session) and come back to `lunal://sso-callback`.
+
+**Signed in, waiting for core** (`mobile/src/app/(app)/_layout.tsx`)
+- The loader with "Signing you in…" while the profile loads. If core refuses the account (blocked or unverified), the app signs out and sign-in shows "Your account can't access this app." in red. If core can't be reached: the centered error with **Try again** (primary) and **Sign out** (ghost).
+
+**Where it's going** (direction, not built)
+- **Tabs** (`NativeTabs`): **Threads** (web's sidebar list: Pinned, then Threads by recency, a row each with the title, age, environment and the sandbox and agent logos, as in section 0), **New task** (the task box, full screen, with its chips in a row that scrolls sideways), and **Settings** (General, Appearance, Environments, Agents, Sandboxes, Integrations, Plan, About, Sign out).
+- **A task** is pushed over the tabs: the chat fills the screen, with a header holding the title (15px medium) and its repo (12.5px `fgSubtle`) under it. The other views (Files, Changes, Browser, Desktop, Terminal) open from a header button as a sheet or a pushed screen, not side by side.
+- **Pickers** (Harness, Model, Effort, Sandbox, Environment, Size, Access) are sheets with medium and large detents, a search field at the top past 8 choices, the current choice checked, and Connected first, then "Connect …" faded, as on web. Picking closes the sheet (Model leads to Effort, as on web).
+- **Onboarding** is a full-screen stack (one step a screen), with web's steps and wording (section 0), Back in the header and **Continue** at the bottom above the safe area.
+
+
+### 5.3 The look in one paragraph
+
+Web's look on a phone. Calm, neutral and precise: almost everything is grayscale, near-black ink on white (or soft white on near-black), with color only for meaning and the brand's raspberry for what's yours. Type is the system font, a size up from web: 15px for body and buttons, 13–13.5px for labels and secondary lines, 17px for titles. Edges are one-device-pixel hairlines (`StyleSheet.hairlineWidth`, web's 0.5px on a retina screen), never thicker. Corners are a little tight and nest. Controls are 44px tall. Motion uses web's one soft curve, but mostly comes from the platform: pushes, sheets, swipes. Every color has a dark value.
+
+
+### 5.4 Tokens
+
+#### 5.4.1 Color (`theme.ts`, same values as web's `index.css`)
+
+| Key | Light | Dark | Use |
+|---|---|---|---|
+| `background` | `#ffffff` | `#111113` | Screens |
+| `surface` | `#ffffff` | `#19191b` | Cards, sheets, secondary buttons |
+| `foreground` | `#171717` | `#ededed` | Titles, primary text, the primary button's fill |
+| `fgMuted` | `#737373` | `#a1a1a6` | Secondary text, labels, links |
+| `fgSubtle` | `#8f8f8f` | `#8b8b92` | Icons, hints, "or" |
+| `fgFaint` | `#b5b5b5` | `#5c5c63` | Placeholders, disabled hints |
+| `border` | `#e6e6e8` | `#2a2a2e` | Hairlines |
+| `wash` | `rgba(0,0,0,.04)` | `rgba(255,255,255,.05)` | Fields, chips, code, tracks |
+| `washStrong` | `rgba(0,0,0,.07)` | `rgba(255,255,255,.09)` | Pressed rows, chosen rows, the Beta pill |
+| `accent` | `#4fb0fe` | `#4fb0fe` | Links, focus |
+| `brand` / `onBrand` | `#e14b7d` / `#ffffff` | same | Yours / chosen, brand buttons |
+| `danger` | `#c4320a` | `#ff8a7a` | Errors, destructive actions |
+
+Add these from `web/src/index.css` when a screen needs them, with both values: `borderStrong` (`#d4d4d8` / `#3a3a40`) and `borderFocus` (`#b4b4bb` / `#4e4e55`) for focused fields; `success`, `warning`, `info` and their `-Soft` fills for status chips; `scrim` (`rgba(0,0,0,.18)`).
+
+Soft status is always **a tinted fill with darker text of the same hue**, never white text on a saturated color.
+
+#### 5.4.2 Typography
+
+- **Font: the system font** (SF Pro on iOS, Roboto on Android), not Inter. It's what the platform's own controls, Dynamic Type and the keyboard use, and needs no font loading. Mono (code, keys, branches, paths): `Menlo` on iOS, `monospace` on Android.
+- **Weights:** 500 for labels, buttons and badges; 400 for body; 600 for titles and the wordmark. No 700.
+- **Scale** (a step up from web, since a phone is held closer but its text must read at arm's length):
+
+| Size | Use |
+|---|---|
+| 11px | Badges (Beta), tab labels if drawn by us |
+| 12.5px | Hints, counts, captions, the "or" divider |
+| 13px | Field labels, a row's description |
+| 13.5px | Links under a form, errors, secondary lines |
+| 14px | Taglines, body in cards, a thread's environment line |
+| 15px | Buttons, list row titles, body |
+| 16px | Text in fields |
+| 17px | Screen and step titles, error titles |
+| 20px | A profile's name |
+| 22px | The wordmark |
+
+- **Dynamic Type stays on** (`allowFontScaling` is the default). Layouts must still work at the largest sizes: rows grow taller, text wraps instead of clipping. Dense UI where a larger size can't fit (chips, tab labels, badges) caps it with `maxFontSizeMultiplier={1.3}`.
+- **Numbers that change** (timers, counts, usage percents) use `fontVariant: ['tabular-nums']`, so rows never jitter.
+- Titles use slightly tight letter spacing (−0.2 to −0.4); everything else 0. One-line text truncates with `numberOfLines={1}` and shows in full in its detail view.
+
+#### 5.4.3 Radius
+
+| Use | Radius |
+|---|---|
+| Chips, inline code | 5–6px |
+| Thread and list rows when highlighted | 6px (as web's sidebar rows) |
+| Buttons and fields (44px tall) | 10px |
+| Logo tiles (40px) | 10px |
+| Cards, settings groups | 12px |
+| Floating panels drawn by us | 16px |
+| Sheets, alerts, menus | the system's |
+| Pills, badges, switches | 999 |
+
+Nested corners stay concentric (outer = inner + padding), as on web. Avatars are rounded squares (6px at 24–32px, scaling with the size), not circles, like the web sidebar's.
+
+#### 5.4.4 Edges and shadows
+
+- **Edges are `StyleSheet.hairlineWidth` borders** in `border`: one device pixel, which is web's 0.5px on a retina screen. Never 1px or thicker; only a chosen tile's brand ring is thicker (1.5px).
+- **Shadows** use the `boxShadow` style (React Native's new architecture, which this app runs), with web's values in light mode: a card is `0 1px 2px rgba(0,0,0,0.04)` on top of its hairline; floating panels use web's popover shadow. **In dark mode there are no drop shadows**, only the hairline, as on web.
+- No blur except Liquid Glass (5.1).
+
+#### 5.4.5 Sizes and spacing
+
+- **Controls are 44px tall:** buttons, fields, search fields. A compact button inside a row is 32px tall with `hitSlop` to 44. Icon-only buttons are a 44px square (the icon 20–22px).
+- **Rows are at least 48px** (a title and a line under it: 60–64px). Menu and sheet rows: the system's.
+- **Icons:** 18px in buttons (8px before the label), 20–22px for icon buttons and in rows, 14–16px beside small text. SF Symbols at the text's weight.
+- **Spacing:** a 4px rhythm with half steps (6, 10, 14). Gaps: 6px from a field's label to the field, 12px between fields and buttons in a form, 16px between a form's blocks, 8px from a section title to its card, 24–32px between sections. Card padding 16px.
+
+#### 5.4.6 Motion
+
+- **Mostly native:** stack pushes, sheets, swipe back and tab switches use the platform's own animations. Don't replace them.
+- **Our own animations** (Reanimated 4) use web's curve, `Easing.bezier(0.22, 1, 0.36, 1)`, and its durations: 120–160ms for presses and colors, 200–260ms for things appearing, 320–480ms for layout.
+- **Web's signature motions, on a phone:** the blur-in swap becomes **fade and rise without the blur** (opacity 0 and `translateY` a quarter of the height, then normal; blur is costly on a phone); checks still draw themselves (`react-native-svg` stroke dash); the live dot still pulses; an error still nudges (−3px, +2px, 320ms); collapses animate height and opacity together.
+- **Reduce Motion is respected** (`useReducedMotion()` from Reanimated): movement becomes a plain fade or nothing. The loader's coin keeps turning, as on web.
+
+#### 5.4.7 Accessibility
+
+- Every pressable sets `accessibilityRole` (`button`, `link`, `tab`, `switch`…), and `accessibilityState` for `disabled`, `busy`, `selected` or `checked`. Icon-only buttons have an `accessibilityLabel`. Decorative icons are hidden from screen readers.
+- Errors and notices that appear use `accessibilityRole="alert"`, so VoiceOver and TalkBack read them.
+- Disabled is `opacity: 0.55`, with no separate gray palette, as on web.
+- Text meets contrast in both modes: `fgFaint` is only for placeholders and disabled hints, never for something that must be read.
+- Test with VoiceOver, TalkBack, the largest Dynamic Type size, Reduce Motion and Reduce Transparency before a screen ships.
+
+
+### 5.5 Components (`mobile/src/components/`)
+
+- **`Button`**: 44px tall, 10px corners, a 15px medium label, an optional 18px icon 8px before it. `primary` is a `foreground` fill with `background` text: dark on light, a light pill in dark mode, like web's primary. `secondary` is `surface` with a hairline. `ghost` has no fill. Pressed: 80% opacity. Disabled: 55%. `loading` shows a spinner in the label's color at the same size. Add `danger` (`danger` text on `dangerSoft`) and `brand` (`brand` fill, `onBrand` text) the same way when needed.
+- **`TextField`**: the label above (13px medium, `fgMuted`), then a 44px field with 10px corners, a `wash` fill and a hairline edge. Placeholders in `fgFaint`. No auto-capitalize or autocorrect by default. Focused: the edge turns `borderFocus` (no blue ring, as web's address field). Its text is 16px.
+- **`Loader`**: centered on `background`, a small `fgSubtle` spinner and an optional 14px `fgMuted` line. Becomes the coin (5.1).
+- **`BrandIcons`**: `GoogleIcon` (four colors) and `GitHubIcon` (the text color, passed as `color`), web's `FcGoogle` and `FaGithub` paths, 18px by default. Agent and sandbox marks go here too, from web's `AgentLogo` / `SandboxLogo` and `sandbox-marks.json`, with web's per-mode shade rules.
+
+
+### 5.6 Checklist when building a screen
+
+- Native piece first (stack, tabs, sheet, alert, context menu); draw our own only for Lunal's controls.
+- Grayscale first; color only for meaning; brand for "yours / chosen".
+- Safe areas on every screen; 16–24px from the edges; capped width on tablets.
+- 44pt / 48dp hit targets; nothing hover-only; a pressed state on everything that can be pressed.
+- Hairline edges (`StyleSheet.hairlineWidth`), 10px corners on controls and 12px on cards, concentric nesting.
+- System font; 15px body, 16px in fields, 17px titles; weights 400 / 500 / 600; tabular numbers where they change; works at the largest Dynamic Type.
+- Fields set their keyboard and autofill; the keyboard never covers the field; no autofocus that hides the screen.
+- Loading is the splash, the coin, skeletons or a button's spinner; every list has an empty and an error state.
+- Native animations; ours on web's curve; Reduce Motion and Reduce Transparency respected.
+- Roles, labels and states for screen readers; errors announced.
+- Both color modes checked, on iOS and Android.
