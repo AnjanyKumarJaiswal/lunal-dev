@@ -14,6 +14,7 @@ import { callDaemon, daemonStatus, daemonTokenVersion, followDaemon, notifyDaemo
 import { ensureDaemon } from './daemon-service.js'
 import { freshenGitLogin } from './git-login.js'
 import { getSandboxBrowserUrl, sandboxToucher, withSandboxAwake } from './sandbox-service.js'
+import { liveSharedVars } from './sandbox-vars.js'
 import { taskSandbox } from './task-service.js'
 import { getOrProvisionUser } from './user-service.js'
 
@@ -321,8 +322,11 @@ const link = (shell: Shell): Promise<void> => {
         shell.linked = true
         replay(shell, Buffer.from(picked.data, 'base64'))
       } else {
-        const sandbox = await prisma.sandbox.findUnique({ where: { id: sandboxId }, select: { repoPath: true } })
-        await callDaemon(sandboxId, 'terminal.open', { id: shell.id, cols: shell.cols, rows: shell.rows, cwd: sandbox?.repoPath ?? undefined })
+        const [sandbox, env] = await Promise.all([
+          prisma.sandbox.findUnique({ where: { id: sandboxId }, select: { repoPath: true } }),
+          liveSharedVars(sandboxId),
+        ])
+        await callDaemon(sandboxId, 'terminal.open', { id: shell.id, cols: shell.cols, rows: shell.rows, cwd: sandbox?.repoPath ?? undefined, env })
         shell.linked = true
         if (hadShell) replay(shell, Buffer.alloc(0), 'The sandbox restarted. This is a new shell.')
       }

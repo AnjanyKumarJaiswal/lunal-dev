@@ -19,6 +19,7 @@ import { ensureGitLogin, freshenGitLogin } from './git-login.js'
 import { checkSandboxKey, createSandbox, destroySandbox, refreshSandbox, toSandboxDto } from './sandbox-service.js'
 import { deleteTaskSnapshots, restoreSnapshot, snapshotsEnabled } from './snapshot-service.js'
 import { setupOf } from './sandbox-setup.js'
+import { envFilesCurrent, noteFileVars, noteSharedVars, updateEnvFiles } from './sandbox-vars.js'
 import { reopenTerminals, runStartScripts } from './terminal-resume.js'
 
 /*
@@ -573,6 +574,7 @@ const ensureSandbox = async (userId: string, task: Task & { sandbox?: Sandbox | 
     // Where a provider opens ports only when a sandbox is made: for terminals straight from the daemon.
     ports: [DAEMON_TERMINAL_PORT],
   })
+  if (environment) await noteSharedVars(sandbox.id, environmentVars(environment))
   // The saved work (snapshotId) stays until it's restored into this one.
   await prisma.task.update({ where: { id: task.id }, data: { sandboxId: sandbox.id } })
   return sandbox
@@ -589,6 +591,7 @@ const prepareWork = async (userId: string, task: Task, sandbox: Sandbox, phase: 
   const environment = task.environmentId ? await prisma.environment.findUnique({ where: { id: task.environmentId } }) : null
   const varsByRepo = environment ? repoEnvironmentVars(environment) : {}
   if (Object.keys(varsByRepo).length) await writeRepoEnvFiles(userId, ready.id, sandboxRepos(ready), varsByRepo)
+  if (environment) await noteFileVars(ready.id, varsByRepo)
   return ready
 }
 
@@ -677,14 +680,15 @@ const missedPrompts = async (chatId: string, before: string) => {
 
 /**
  * The task's sandbox if it's ready to work in as it is: running, its daemon
- * connected, its work in place and the environment's scripts run. Database
+ * connected, its work in place, its .env files as the environment has them now
+ * and the environment's scripts run. Database
  * reads only. Else null, and readyTaskSandbox does what's missing.
  */
 const readySandbox = async (userId: string, taskId: string) => {
   const task = await prisma.task.findFirst({ where: { id: taskId, userId }, select: { sandbox: true, environment: true } })
   const sandbox = task?.sandbox
   if (!sandbox || sandbox.status !== 'RUNNING' || !daemonStatus(sandbox.id).connected || !sandboxRepos(sandbox).length) return null
-  return environmentScriptsDone(sandbox, task.environment) ? sandbox : null
+  return envFilesCurrent(sandbox, task.environment) && environmentScriptsDone(sandbox, task.environment) ? sandbox : null
 }
 
 /**
@@ -706,8 +710,10 @@ const readyTaskSandbox = (userId: string, taskId: string, phase: Phase) =>
     const ready = fresh ? await prepareWork(userId, task, sandbox, phase) : sandbox
     // git logs in to GitHub by itself here (for a push from the terminal or by the agent).
     await ensureGitLogin(userId, ready)
-    // The environment's setup and update scripts, unless they've already run here as they are now.
     const environment = task.environment
+    // Variables changed since its .env files were written.
+    if (!fresh) await updateEnvFiles(userId, ready, environment)
+    // The environment's setup and update scripts, unless they've already run here as they are now.
     await runEnvironmentScripts(userId, ready, environment, phase)
     // What was running before: the saved terminals, then the start scripts (dev servers). In the
     // background: the agent doesn't wait for them, and they never fail the run.

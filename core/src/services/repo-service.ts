@@ -171,6 +171,16 @@ export const toDotenv = (vars: Record<string, string>) =>
     })
     .join('')
 
+/** Keeps a file git shouldn't see out of it: excluded or, where the repo tracks it, its local changes ignored. */
+export const keepOutOfGit = (path: string) => {
+  const file = quote(path)
+  const line = quote(`/${path}`)
+  return [
+    `if git ls-files --error-unmatch ${file} >/dev/null 2>&1; then git update-index --skip-worktree ${file};`,
+    `else mkdir -p .git/info && { grep -qxF ${line} .git/info/exclude 2>/dev/null || echo ${line} >> .git/info/exclude; }; fi`,
+  ].join('\n')
+}
+
 /**
  * Writes each repo's own variables to their files in its folder: the .env at
  * its root, or another path ("owner/name#core/.env"). Readable by their owner
@@ -197,8 +207,7 @@ export const writeRepoEnvFiles = async (
       `printf %s "$LUNAL_REPO_ENV" | base64 -d > ${file}`,
       // A file that was there already keeps its old mode otherwise.
       `chmod 600 ${file}`,
-      `if git ls-files --error-unmatch ${file} >/dev/null 2>&1; then git update-index --skip-worktree ${file};`,
-      `else mkdir -p .git/info && { grep -qxF ${quote(`/${split.path}`)} .git/info/exclude 2>/dev/null || echo ${quote(`/${split.path}`)} >> .git/info/exclude; }; fi`,
+      keepOutOfGit(split.path),
     ].join('\n')
     const result = await callSandbox(
       userId,
