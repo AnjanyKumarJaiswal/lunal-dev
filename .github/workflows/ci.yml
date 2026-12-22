@@ -156,7 +156,8 @@ jobs:
         run: |
           smoke="$RUNNER_TEMP/lunal-desktop-smoke.js"
           bun build .github/scripts/smoke-desktop.mts --target bun --outfile "$smoke"
-          docker run --rm --network none \
+          # With a network, as in a sandbox: KasmVNC looks up its public address as it starts.
+          docker run --rm \
             --mount "type=bind,source=$smoke,target=/smoke.js,readonly" \
             lunal-sandbox:ci bun /smoke.js
 

@@ -37,9 +37,20 @@ exec Xvnc :99 -geometry 1600x1000 -depth 24 -interface 127.0.0.1 -websocketPort 
   ],
   { stdout: 'inherit', stderr: 'inherit' },
 )
+let exited: number | null = null
+void screen.exited.then((code) => (exited = code))
 try {
   let size: Awaited<ReturnType<typeof screenSize>> | null = null
-  for (let i = 0; i < 100 && !size; i++) size = await screenSize().catch(() => Bun.sleep(100).then(() => null))
+  let last: unknown = null
+  const until = Date.now() + 30_000
+  while (!size && exited === null && Date.now() < until) {
+    size = await screenSize().catch((error: unknown) => ((last = error), Bun.sleep(200).then(() => null)))
+  }
+  if (!size) {
+    // What the screen said, for whoever reads the log.
+    const probe = Bun.spawnSync(['bash', '-c', 'DISPLAY=:99 xdpyinfo 2>&1 | head -5; ls -la /tmp/.X11-unix 2>&1; pgrep -a Xvnc; id'])
+    console.error(`No screen: ${exited === null ? 'Xvnc still running' : `Xvnc exited with ${exited}`}; last: ${last instanceof Error ? last.message : String(last)}\n${probe.stdout}`)
+  }
   assert.deepEqual(size, { width: 1600, height: 1000 })
   await openPage(`http://127.0.0.1:${server.port}`)
   await within('the page opening', opened.promise)
