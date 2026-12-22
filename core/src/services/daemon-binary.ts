@@ -35,38 +35,47 @@ let cached: { manifest: DaemonManifest | null; at: number } | null = null
 let legacyCached: { manifest: DaemonManifest; at: number } | null = null
 
 const readManifest = async (key: string, versioned: boolean): Promise<DaemonManifest | null> => {
-  try {
-    const response = await getObject(key)
-    if (!response) return null
-    const body = (await response.json()) as Partial<DaemonManifest> | null
-    if (!body || typeof body.build !== 'string' || !body.sha256 || typeof body.sha256 !== 'object' || Array.isArray(body.sha256)) {
-      return null
-    }
-    const hashes = Object.values(body.sha256)
-    if (versioned && (!commitSha.test(body.build) || !hashes.length || !hashes.every((hash) => typeof hash === 'string' && checksum.test(hash)))) {
-      return null
-    }
-    return { build: body.build, sha256: body.sha256, versioned }
-  } catch (error) {
-    console.warn('[daemon] manifest unreadable', error instanceof Error ? error.message : error)
-    return null
+  const response = await getObject(key)
+  if (!response) return null
+  const body = (await response.json()) as Partial<DaemonManifest> | null
+  if (!body || typeof body.build !== 'string' || !body.sha256 || typeof body.sha256 !== 'object' || Array.isArray(body.sha256)) {
+    throw new Error(`Invalid daemon manifest: ${key}`)
   }
+  const hashes = Object.values(body.sha256)
+  if (versioned && (!commitSha.test(body.build) || !hashes.length || !hashes.every((hash) => typeof hash === 'string' && checksum.test(hash)))) {
+    throw new Error(`Invalid versioned daemon manifest: ${key}`)
+  }
+  return { build: body.build, sha256: body.sha256, versioned }
 }
+
+const logManifestError = (error: unknown) =>
+  console.warn('[daemon] manifest unreadable', error instanceof Error ? error.message : error)
 
 const readLegacyManifest = async () => {
   if (legacyCached && Date.now() - legacyCached.at < CACHE_MS) return legacyCached.manifest
-  const manifest = await readManifest(LEGACY_MANIFEST_KEY, false)
-  if (manifest) legacyCached = { manifest, at: Date.now() }
-  return manifest
+  try {
+    const manifest = await readManifest(LEGACY_MANIFEST_KEY, false)
+    if (manifest) legacyCached = { manifest, at: Date.now() }
+    return manifest
+  } catch (error) {
+    logManifestError(error)
+    return legacyCached?.manifest ?? null
+  }
 }
 
 /** The published manifest, or null when there's none (no R2, nothing published yet). */
 export const daemonManifest = async (): Promise<DaemonManifest | null> => {
   if (!r2Enabled) return null
   if (cached && Date.now() - cached.at < CACHE_MS) return cached.manifest
-  const manifest = (await readManifest(CURRENT_MANIFEST_KEY, true)) ?? (await readLegacyManifest())
-  if (manifest) cached = { manifest, at: Date.now() }
-  return manifest ?? cached?.manifest ?? null
+  try {
+    const manifest = (await readManifest(CURRENT_MANIFEST_KEY, true)) ?? (await readLegacyManifest())
+    // Let the legacy cache own its TTL, so an R2 error cannot refresh stale data here.
+    if (manifest?.versioned) cached = { manifest, at: Date.now() }
+    return manifest
+  } catch (error) {
+    logManifestError(error)
+    return cached?.manifest ?? null
+  }
 }
 
 /** How long a download link works: enough to start the download. */
@@ -96,7 +105,12 @@ daemonBinaryRouter.get<{ target: string; build?: string }>(['/binary/:target', '
       return
     }
     const prefix = build ? `${PREFIX}/${build}` : PREFIX
-    const manifest = build ? await readManifest(`${prefix}/manifest.json`, true) : await readLegacyManifest()
+    const manifest = build
+      ? await readManifest(`${prefix}/manifest.json`, true).catch((error: unknown) => {
+          logManifestError(error)
+          return null
+        })
+      : await readLegacyManifest()
     if (!manifest?.sha256[target] || (build && manifest.build !== build)) {
       res.status(404).json({ error: { code: 'not_found', message: 'No daemon published for that platform.' } })
       return

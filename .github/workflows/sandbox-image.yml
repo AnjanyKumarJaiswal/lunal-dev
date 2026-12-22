@@ -15,8 +15,8 @@ on:
       - daemon/**
       - shared/**
       - core/sandbox-image/**
-      - core/sandbox-image/Dockerfile.dockerignore
       - .github/workflows/sandbox-image.yml
+      - .github/scripts/check-sandbox-revision.sh
   workflow_dispatch:
 
 concurrency:
@@ -25,6 +25,10 @@ concurrency:
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   build:
@@ -36,7 +40,13 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Verify the revision before compiling
+        run: |
+          git fetch --no-tags origin refs/heads/main
+          bash .github/scripts/check-sandbox-revision.sh "$GITHUB_SHA" FETCH_HEAD
 
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -60,11 +70,8 @@ jobs:
 
       - name: Verify the publish revision
         run: |
-          main=$(git ls-remote origin refs/heads/main | cut -f1)
-          if [[ "$GITHUB_SHA" != "$main" ]]; then
-            echo "::error::Publish from the current main revision. Dispatch the workflow again on main."
-            exit 1
-          fi
+          git fetch --no-tags origin refs/heads/main
+          bash .github/scripts/check-sandbox-revision.sh "$GITHUB_SHA" FETCH_HEAD
 
       - name: Publish the daemon to R2
         env:
@@ -87,12 +94,13 @@ jobs:
             binary="daemon/dist/lunal-daemon-$target"
             if [[ "$target" == windows-* ]]; then binary="$binary.exe"; fi
             key="$prefix/lunal-daemon-$target"
+            local_hash=$(sha256sum "$binary" | cut -c1-64)
             if [[ "$VERSIONED_DAEMON" != true ]]; then
-              hash=$(sha256sum "$binary" | cut -c1-64)
+              hash="$local_hash"
               aws s3 cp "$binary" "s3://$R2_BUCKET/daemon/lunal-daemon-$target" --endpoint-url "$endpoint" --content-type application/octet-stream
             elif ! hash=$(aws s3api head-object --bucket "$R2_BUCKET" --endpoint-url "$endpoint" \
               --key "$key" --query Metadata.sha256 --output text); then
-              hash=$(sha256sum "$binary" | cut -c1-64)
+              hash="$local_hash"
               aws s3api put-object --bucket "$R2_BUCKET" --endpoint-url "$endpoint" \
                 --key "$key" --body "$binary" --if-none-match '*' \
                 --content-type application/octet-stream --metadata "sha256=$hash"
@@ -100,6 +108,14 @@ jobs:
             if [[ ! "$hash" =~ ^[0-9a-f]{64}$ ]]; then
               echo "::error::Missing SHA-256 metadata for $key."
               exit 1
+            fi
+            if [[ "$hash" != "$local_hash" ]]; then
+              # A retry must bake the same bytes already recorded for this build.
+              aws s3 cp "s3://$R2_BUCKET/$key" "$binary" --endpoint-url "$endpoint"
+              if [[ "$(sha256sum "$binary" | cut -c1-64)" != "$hash" ]]; then
+                echo "::error::Stored daemon checksum does not match $key."
+                exit 1
+              fi
             fi
             jq --arg target "$target" --arg hash "$hash" '.sha256[$target] = $hash' "$manifest" > "$manifest.tmp"
             mv "$manifest.tmp" "$manifest"

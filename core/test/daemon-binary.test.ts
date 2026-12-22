@@ -1,12 +1,16 @@
 import { createServer } from 'node:http'
 import express from 'express'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const storage = vi.hoisted(() => new Map<string, unknown>())
 
 vi.mock('../src/lib/r2.js', () => ({
   r2Enabled: true,
-  getObject: async (key: string) => (storage.has(key) ? Response.json(storage.get(key)) : null),
+  getObject: async (key: string) => {
+    const value = storage.get(key)
+    if (value instanceof Error) throw value
+    return storage.has(key) ? Response.json(value) : null
+  },
   presignGet: async (key: string) => `https://download.test/${key}`,
 }))
 vi.mock('../src/lib/crypto.js', () => ({
@@ -23,6 +27,7 @@ beforeEach(() => {
   storage.clear()
   vi.resetModules()
 })
+afterEach(() => vi.restoreAllMocks())
 
 describe('daemon artifacts', () => {
   it('uses the original manifest until a versioned release is present', async () => {
@@ -31,10 +36,28 @@ describe('daemon artifacts', () => {
     expect(await daemonManifest()).toEqual({ build: first, sha256, versioned: false })
   })
 
-  it('falls back to legacy when the versioned manifest is invalid', async () => {
+  it('keeps the versioned manifest on transient storage or validation errors after expiry', async () => {
     const { daemonManifest } = await import('../src/services/daemon-binary.js')
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(0)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     storage.set('daemon/manifest.json', { build: first, sha256 })
+    storage.set('daemon/manifest-v2.json', { build: next, sha256 })
+    expect(await daemonManifest()).toEqual({ build: next, sha256, versioned: true })
+    clock.mockReturnValue(300_001)
+    storage.set('daemon/manifest-v2.json', new Error('R2 unavailable'))
+    expect(await daemonManifest()).toEqual({ build: next, sha256, versioned: true })
     storage.set('daemon/manifest-v2.json', { build: next, sha256: { 'linux-x64': 'invalid' } })
+    expect(await daemonManifest()).toEqual({ build: next, sha256, versioned: true })
+  })
+
+  it('keeps the last legacy manifest when the versioned file is missing and the legacy read fails', async () => {
+    const { daemonManifest } = await import('../src/services/daemon-binary.js')
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(0)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    storage.set('daemon/manifest.json', { build: first, sha256 })
+    expect(await daemonManifest()).toEqual({ build: first, sha256, versioned: false })
+    clock.mockReturnValue(300_001)
+    storage.set('daemon/manifest.json', new Error('R2 unavailable'))
     expect(await daemonManifest()).toEqual({ build: first, sha256, versioned: false })
   })
 

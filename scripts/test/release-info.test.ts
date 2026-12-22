@@ -23,4 +23,9 @@ describe('release metadata', () => {
     expect(() => releaseNotes(changelog + '\n' + changelog, 'cli', '2.0.0')).toThrow('Expected one')
     expect(() => releaseNotes('## web 1.2.3 - 2026-12-20\n\n<!-- Fill in later -->\n', 'web', '1.2.3')).toThrow('Add release notes')
   })
+
+  it('rejects placeholder dates and strips comments from otherwise valid notes', () => {
+    expect(() => releaseNotes('## web 1.2.3 - TBD\n\n- Web update\n', 'web', '1.2.3')).toThrow('Expected one')
+    expect(releaseNotes('## web 1.2.3 - 2026-12-20\n\n- Web update <!-- internal note -->\n', 'web', '1.2.3')).toBe('- Web update')
+  })
 })
