@@ -36,7 +36,6 @@ export default function Composer({
   own = NO_OWN,
   loadFiles,
   attachments,
-  minHeight = 26,
   hideKeyboard = true,
 }: {
   draftKey: string
@@ -54,7 +53,6 @@ export default function Composer({
   /** The task's file paths, for "@"; left out where there are no files yet. */
   loadFiles?: () => Promise<string[]>
   attachments: AttachmentsState
-  minHeight?: number
   /** The button that puts the keyboard away, beside Send; off where the screen has it elsewhere. */
   hideKeyboard?: boolean
 }) {
@@ -175,7 +173,7 @@ export default function Composer({
           placeholderTextColor={c.fgFaint}
           multiline
           accessibilityLabel="Message"
-          style={[styles.input, { color: c.foreground, minHeight }]}
+          style={[styles.input, { color: c.foreground }]}
         />
         <View style={styles.footer}>
           <Pressable
@@ -218,7 +216,7 @@ const NO_OWN: ComposerCommand[] = []
 
 const styles = StyleSheet.create({
   box: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, paddingTop: 12, paddingBottom: 8, boxShadow: '0 1px 2px rgba(0,0,0,0.04)' },
-  input: { fontSize: 16, lineHeight: 22, maxHeight: 176, paddingVertical: 0, paddingHorizontal: 14, textAlignVertical: 'top', ...noFocusRing },
+  input: { fontSize: 16, lineHeight: 22, minHeight: 26, maxHeight: 176, paddingVertical: 0, paddingHorizontal: 14, textAlignVertical: 'top', ...noFocusRing },
   footer: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingTop: 8, gap: 2 },
   chips: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
   round: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },

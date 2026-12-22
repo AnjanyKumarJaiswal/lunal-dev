@@ -287,9 +287,8 @@ export default function NewTask() {
         <Composer
           draftKey={DRAFT}
           onSubmit={(text) => void submit(text)}
-          minHeight={48}
           hideKeyboard={false}
-          placeholder="Describe a change, a bug to fix, or a question about the code…"
+          placeholder="Describe a change, a bug or a question…"
           commands={chosenAgent?.commands?.length ? chosenAgent.commands : agent?.commands}
           own={own}
           attachments={attachments}
