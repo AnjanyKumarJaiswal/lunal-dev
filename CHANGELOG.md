@@ -6,6 +6,12 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.28 - 2026-12-23
+
+- Claude Code has Opus 5.6 and Sonnet 5.6, with Opus 5.5 and Sonnet 5.5 still in the list. A sandbox with an older Claude Code updates it.
+- Claude Code's models keep one order in the picker, and a Fable 5.2 choice is kept after the first task.
+- Terminal text no longer turns to garbage when another terminal tab opens.
+
 ## web 0.1.0-beta.27 - 2026-12-22
 
 - Expo's QR code opens on your phone. It now holds the sandbox's public link, so you scan it as usual, with no tunnel. Terminals opened before this need reopening. Anyone with the code can open that preview.
