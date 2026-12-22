@@ -15,13 +15,13 @@ export class ApiError extends Error {
 export const isAuthRejection = (error: unknown) =>
   error instanceof ApiError && (error.status === 401 || error.status === 403)
 
-type Options = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; token?: string | null }
+type Options = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; token?: string | null; timeout?: number }
 
 /** Calls core with a fresh Clerk session token (short-lived, refreshed by Clerk). */
-export async function api<T>(path: string, { method = 'GET', body, token }: Options = {}): Promise<T> {
+export async function api<T>(path: string, { method = 'GET', body, token, timeout = 12_000 }: Options = {}): Promise<T> {
   const bearer = token !== undefined ? token : await getClerkInstance().session?.getToken()
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 12_000)
+  const timer = setTimeout(() => controller.abort(), timeout)
   try {
     const res = await fetch(`${apiUrl}${path}`, {
       method,

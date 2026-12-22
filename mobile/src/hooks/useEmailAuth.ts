@@ -19,6 +19,12 @@ const SECOND_FACTOR_MESSAGE: Record<SecondFactor, string> = {
   totp: 'Enter the 6-digit code from your authenticator app to finish signing in.',
 }
 
+// Clerk Protect wants a bot check that only its web UI can show (not native custom flows yet).
+const PROTECT_CHECK: AuthResult = {
+  ok: false,
+  message: "Clerk asked for a bot check this app can't show yet. Sign up on the web, then sign in here.",
+}
+
 const NOT_READY: AuthResult = { ok: false, message: 'Sign-in is still loading. Try again in a moment.' }
 const SIGNED_IN: AuthResult = { ok: true, status: 'signed_in' }
 
@@ -65,6 +71,7 @@ export function useEmailAuth() {
       const attempt = await signIn.create({ strategy: 'password', identifier: email, password })
       if (attempt.status === 'complete') return await activate(attempt.createdSessionId)
       if (attempt.status === 'needs_client_trust' || attempt.status === 'needs_second_factor') return await beginSecondFactor()
+      if (attempt.status === 'needs_protect_check') return PROTECT_CHECK
       return { ok: false, message: 'Additional verification is required for this sign-in.' }
     } catch (error) {
       if (isIdentifierNotFound(getClerkError(error).code)) {
@@ -82,6 +89,7 @@ export function useEmailAuth() {
     try {
       const attempt = await signUp.create({ emailAddress: email, password })
       if (attempt.status === 'complete') return await activate(attempt.createdSessionId)
+      if (attempt.missingFields.includes('protect_check') && !attempt.unverifiedFields.includes('email_address')) return PROTECT_CHECK
       if (attempt.unverifiedFields.includes('email_address')) {
         await sendSignUpCode()
         return { ok: true, status: 'verify_code', message: 'We sent a 6-digit code to your email. Enter it to finish signing up.' }
@@ -105,6 +113,7 @@ export function useEmailAuth() {
     try {
       const attempt = await signUp.attemptEmailAddressVerification({ code })
       if (attempt.status === 'complete') return await activate(attempt.createdSessionId)
+      if (attempt.missingFields.includes('protect_check')) return PROTECT_CHECK
       return { ok: false, message: "That code didn't work. Please try again." }
     } catch (error) {
       return fail(error, 'Invalid or expired verification code.')

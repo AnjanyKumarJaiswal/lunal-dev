@@ -7,6 +7,8 @@ import { StatusBar } from 'expo-status-bar'
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, useColorScheme, View } from 'react-native'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { SheetHost } from '@/components/Sheet'
 import { clerkPublishableKey } from '@/lib/config'
 import { useColors } from '@/lib/theme'
 
@@ -25,6 +27,7 @@ export default function RootLayout() {
   )
 
   return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
     <ThemeProvider value={theme}>
       {clerkPublishableKey ? (
         <ClerkProvider publishableKey={clerkPublishableKey} tokenCache={tokenCache}>
@@ -36,8 +39,10 @@ export default function RootLayout() {
       ) : (
         <ClerkSetupRequired />
       )}
+      <SheetHost />
       <StatusBar style="auto" />
     </ThemeProvider>
+    </GestureHandlerRootView>
   )
 }
 
@@ -48,6 +53,10 @@ function RootStack() {
   useEffect(() => {
     if (isLoaded) void SplashScreen.hideAsync()
   }, [isLoaded])
+
+  // Until Clerk knows, guarding would bounce a deep link (say /settings) to sign-in and
+  // then home. Render nothing; the splash screen covers it.
+  if (!isLoaded) return null
 
   return (
     <Stack screenOptions={{ headerShown: false }}>

@@ -1,9 +1,11 @@
 import { useAuth } from '@clerk/expo'
-import { Stack } from 'expo-router'
+import { Drawer } from 'expo-router/drawer'
 import { useEffect } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import AppHeader from '@/components/AppHeader'
 import Button from '@/components/Button'
 import Loader from '@/components/Loader'
+import Sidebar from '@/components/Sidebar'
 import { useGetMe } from '@/hooks/useMe'
 import { setAuthNotice } from '@/lib/authNotice'
 import { useColors } from '@/lib/theme'
@@ -13,6 +15,7 @@ export default function AppLayout() {
   const { data: me, isLoading, isError, error, refetch, isRefetching } = useGetMe()
   const { signOut } = useAuth()
   const c = useColors()
+  const { width } = useWindowDimensions()
   const rejected = !isLoading && !isError && me === null
 
   // Core refused a valid Clerk session (blocked or unverified account): end it,
@@ -39,7 +42,29 @@ export default function AppLayout() {
     )
   }
 
-  return <Stack screenOptions={{ headerShown: false }} />
+  // The sidebar is a drawer from the left, as web's on a phone: at most 300px or 85% of
+  // the screen, over a scrim; a swipe from the left edge opens it and one back shuts it.
+  return (
+    <Drawer
+      drawerContent={(props) => <Sidebar {...props} />}
+      screenOptions={{
+        header: ({ options }) => <AppHeader title={options.title} />,
+        drawerType: 'front',
+        drawerStyle: { width: Math.min(300, width * 0.85), backgroundColor: c.sidebar },
+        overlayColor: c.scrim,
+        swipeEdgeWidth: 40,
+        sceneStyle: { backgroundColor: c.background },
+      }}
+    >
+      <Drawer.Screen name="index" options={{ title: 'New task', header: () => <AppHeader newTask={false} /> }} />
+      <Drawer.Screen name="tasks/[id]" options={{ title: 'Task' }} />
+      <Drawer.Screen name="search" options={{ title: 'Search' }} />
+      <Drawer.Screen name="environments" options={{ title: 'Environments' }} />
+      <Drawer.Screen name="agents" options={{ title: 'Agents' }} />
+      <Drawer.Screen name="sandboxes" options={{ title: 'Sandboxes' }} />
+      <Drawer.Screen name="settings" options={{ title: 'Settings' }} />
+    </Drawer>
+  )
 }
 
 const styles = StyleSheet.create({
