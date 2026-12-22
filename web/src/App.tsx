@@ -10,6 +10,7 @@ import EnvironmentPage from '@/pages/EnvironmentPage'
 import EnvironmentsPage from '@/pages/EnvironmentsPage'
 import GithubCallbackPage from '@/pages/GithubCallbackPage'
 import SlackCallbackPage from '@/pages/SlackCallbackPage'
+import SlackLinkPage from '@/pages/SlackLinkPage'
 import NewTaskPage from '@/pages/NewTaskPage'
 import AgentsSettings from '@/pages/settings/AgentsSettings'
 import AppearanceSettings from '@/pages/settings/AppearanceSettings'
@@ -68,6 +69,14 @@ export default function App() {
         element={
           <ProtectedRoute skipOnboarding>
             <SlackCallbackPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/slack/link"
+        element={
+          <ProtectedRoute skipOnboarding>
+            <SlackLinkPage />
           </ProtectedRoute>
         }
       />
