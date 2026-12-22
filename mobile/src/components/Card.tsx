@@ -4,8 +4,8 @@ import Icon from '@/components/Icon'
 import { Text } from '@/components/Text'
 import { monoFont, useColors } from '@/lib/theme'
 
-/** A settings group: its title above, then one card of rows divided by hairlines (design.md 5.1). `action` sits at the title's right. */
-export function Section({ title, note, action, children }: { title?: string; note?: string; action?: ReactNode; children: ReactNode }) {
+/** A settings group: its title above, then one card of rows divided by hairlines (design.md 5.1). `action` sits at the title's right, `footer` under the card. */
+export function Section({ title, note, footer, action, children }: { title?: string; note?: string; footer?: string; action?: ReactNode; children: ReactNode }) {
   const c = useColors()
   return (
     <View style={styles.section}>
@@ -19,6 +19,7 @@ export function Section({ title, note, action, children }: { title?: string; not
         </View>
       ) : null}
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>{children}</View>
+      {footer ? <Text style={[styles.footer, { color: c.fgSubtle }]}>{footer}</Text> : null}
     </View>
   )
 }
@@ -27,6 +28,8 @@ export function Section({ title, note, action, children }: { title?: string; not
 export function Row({
   title,
   line,
+  lines = 2,
+  lineColor,
   value,
   tile,
   first,
@@ -40,6 +43,9 @@ export function Row({
 }: {
   title: string
   line?: string | null
+  /** The most lines `line` takes. */
+  lines?: number
+  lineColor?: string
   value?: string
   tile?: ReactNode
   first?: boolean
@@ -63,7 +69,7 @@ export function Row({
           {title}
         </Text>
         {line ? (
-          <Text numberOfLines={2} style={[styles.rowLine, { color: c.fgSubtle }]}>
+          <Text numberOfLines={lines} style={[styles.rowLine, { color: lineColor ?? c.fgSubtle }]}>
             {line}
           </Text>
         ) : null}
@@ -110,6 +116,7 @@ const styles = StyleSheet.create({
   sectionText: { flex: 1, gap: 2 },
   sectionTitle: { fontSize: 13, fontWeight: '500' },
   sectionNote: { fontSize: 13, lineHeight: 18 },
+  footer: { fontSize: 12.5, lineHeight: 17, paddingHorizontal: 4 },
   card: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
   split: { flexDirection: 'row', alignItems: 'center', paddingRight: 16 },

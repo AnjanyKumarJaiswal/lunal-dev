@@ -39,21 +39,23 @@ export function showActions(title: string | undefined, actions: SheetAction[], l
   router.navigate('/actions')
 }
 
-type Request = { title: string; value: string; action: string; resolve: (value: string | null) => void }
+/** `label`: what's asked for, where it isn't a name. */
+type Ask = { label?: string; numeric?: boolean }
+type Request = Ask & { title: string; value: string; action: string; resolve: (value: string | null) => void }
 
 let open: ((request: Request) => void) | null = null
 
 /** Asks for one line of text; null if cancelled. */
-export function promptText(title: string, value: string, action = 'Save'): Promise<string | null> {
+export function promptText(title: string, value: string, action = 'Save', ask: Ask = {}): Promise<string | null> {
   if (Platform.OS === 'ios') {
     return new Promise((resolve) =>
-      Alert.prompt(title, undefined, [
+      Alert.prompt(title, ask.label, [
         { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
         { text: action, onPress: (text?: string) => resolve(text ?? null) },
-      ], 'plain-text', value),
+      ], 'plain-text', value, ask.numeric ? 'number-pad' : undefined),
     )
   }
-  return new Promise((resolve) => (open ? open({ title, value, action, resolve }) : resolve(null)))
+  return new Promise((resolve) => (open ? open({ ...ask, title, value, action, resolve }) : resolve(null)))
 }
 
 export function SheetHost() {
@@ -147,7 +149,8 @@ function Prompt({ request, onDone }: { request: Request; onDone: (value: string 
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
         <Text style={[styles.cardTitle, { color: c.foreground }]}>{request.title}</Text>
         <TextField
-          label="Name"
+          label={request.label ?? 'Name'}
+          keyboardType={request.numeric ? 'number-pad' : undefined}
           value={value}
           onChangeText={setValue}
           autoFocus

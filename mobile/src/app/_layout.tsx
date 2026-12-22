@@ -118,6 +118,7 @@ function Screens() {
         <Stack.Screen name="tasks/[id]/browser" options={{ ...pushed, title: 'Browser', gestureEnabled: false }} />
         <Stack.Screen name="tasks/[id]/desktop" options={{ ...pushed, title: 'Desktop', gestureEnabled: false }} />
         <Stack.Screen name="environment/[id]" options={{ ...pushed, title: '' }} />
+        <Stack.Screen name="connector" options={{ ...pushed, title: '' }} />
         <Stack.Screen name="github" options={{ ...pushed, title: 'GitHub' }} />
         <Stack.Screen name="defaults" options={{ ...pushed, title: 'New tasks' }} />
         <Stack.Screen name="connect" options={{ ...sheet, title: '' }} />

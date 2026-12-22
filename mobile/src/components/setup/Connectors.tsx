@@ -1,23 +1,16 @@
 import { router } from 'expo-router'
-import * as WebBrowser from 'expo-web-browser'
 import { useState } from 'react'
-import { ActivityIndicator, StyleSheet, View } from 'react-native'
-import Button from '@/components/Button'
-import { Section } from '@/components/Card'
+import { StyleSheet, View } from 'react-native'
+import { Row, Section } from '@/components/Card'
 import Icon from '@/components/Icon'
-import IconButton from '@/components/IconButton'
-import Limits, { limitsAge, planName } from '@/components/Limits'
+import { tightestLimit } from '@/components/Limits'
 import { LogoTile } from '@/components/Logo'
-import { showActions } from '@/components/Sheet'
+import { openConnect } from '@/components/tasks/useAgentMenu'
 import { Text, TextInput } from '@/components/Text'
-import { type ConnectorInfo, type Credential, type CredentialKind, type Sandbox, useDeleteCredential, useVerifyCredential } from '@/hooks/useProviders'
-import { apiErrorCode, apiErrorMessage } from '@/lib/api'
-import { confirmDestructive, haptics, notify } from '@/lib/feedback'
-import { monoFont, noFocusRing, useColors } from '@/lib/theme'
+import type { ConnectorInfo, Credential, CredentialKind, Sandbox } from '@/hooks/useProviders'
+import { noFocusRing, useColors } from '@/lib/theme'
 
-const openForm = (kind: CredentialKind, provider: string, credential?: string) => router.push({ pathname: '/connect', params: { kind, provider, credential } })
-
-/** Everything that can be connected: what is, each with its keys, then the rest. */
+/** Everything that can be connected, a row each: what is (it opens its keys, app/connector.tsx), then the rest (it opens the form). */
 export default function Connectors({ kind, catalog, credentials, sandboxes }: { kind: CredentialKind; catalog: ConnectorInfo[]; credentials: Credential[]; sandboxes: Sandbox[] }) {
   const c = useColors()
   const [query, setQuery] = useState('')
@@ -49,26 +42,37 @@ export default function Connectors({ kind, catalog, credentials, sandboxes }: { 
       {!found.length && <Text style={[styles.none, { color: c.fgSubtle }]}>No {what} match.</Text>}
       {connected.length > 0 && (
         <Section title="Connected">
-          {connected.map((item, i) => (
-            <View key={item.id} style={i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }}>
-              <Head item={item}>
-                <Button small variant="secondary" label="Add key" onPress={() => openForm(kind, item.id)} />
-              </Head>
-              {keysOf(item.id).map((key) => (
-                <KeyRow key={key.id} credential={key} connector={item} running={sandboxes.filter((sandbox) => sandbox.credentialId === key.id).length} />
-              ))}
-            </View>
-          ))}
+          {connected.map((item, i) => {
+            const status = statusOf(item, keysOf(item.id), sandboxes)
+            return (
+              <Row
+                key={item.id}
+                first={i === 0}
+                title={item.name}
+                line={status.text}
+                lines={1}
+                lineColor={status.failed ? c.danger : undefined}
+                tile={<LogoTile id={item.id} name={item.name} />}
+                onPress={() => router.push({ pathname: '/connector', params: { kind, provider: item.id } })}
+              />
+            )
+          })}
         </Section>
       )}
       {rest.length > 0 && (
-        <Section title={connected.length ? 'Not connected' : undefined}>
+        <Section title={connected.length ? `More ${what}` : undefined}>
           {rest.map((item, i) => (
-            <View key={item.id} style={i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }}>
-              <Head item={item}>
-                <Button small variant="secondary" label="Connect" onPress={() => openForm(kind, item.id)} />
-              </Head>
-            </View>
+            <Row
+              key={item.id}
+              first={i === 0}
+              title={item.name}
+              line={item.description}
+              lines={1}
+              tile={<LogoTile id={item.id} name={item.name} />}
+              chevron={false}
+              right={<Icon ios="plus" md="add" size={17} color={c.fgSubtle} />}
+              onPress={() => openConnect(kind, item.id)}
+            />
           ))}
         </Section>
       )}
@@ -76,119 +80,21 @@ export default function Connectors({ kind, catalog, credentials, sandboxes }: { 
   )
 }
 
-function Head({ item, children }: { item: ConnectorInfo; children: React.ReactNode }) {
-  const c = useColors()
-  return (
-    <View style={styles.head}>
-      <LogoTile id={item.id} name={item.name} />
-      <View style={styles.text}>
-        <Text
-          accessibilityRole="link"
-          accessibilityHint="Opens its website"
-          numberOfLines={1}
-          onPress={() => void WebBrowser.openBrowserAsync(item.website)}
-          style={[styles.name, { color: c.foreground }]}
-        >
-          {item.name}
-        </Text>
-        <Text numberOfLines={2} style={[styles.line, { color: c.fgSubtle }]}>
-          {item.description}
-        </Text>
-      </View>
-      {children}
-    </View>
-  )
-}
-
-/** A key: how it is, what its account has left, and what can be done with it. */
-function KeyRow({ credential, connector, running }: { credential: Credential; connector: ConnectorInfo; running: number }) {
-  const c = useColors()
-  const verify = useVerifyCredential()
-  const remove = useDeleteCredential()
-  const valid = credential.status === 'VALID'
-  const agent = credential.kind === 'AGENT'
-  const limits = credential.limits
-
-  const check = async () => {
-    try {
-      const result = await verify.mutateAsync(credential.id)
-      if (result.status === 'VALID') return haptics.success()
-      haptics.error()
-      notify(`${connector.name} rejected this key`, 'Replace it with a new one.')
-    } catch (error) {
-      haptics.error()
-      notify(`Couldn't check ${connector.name}`, apiErrorMessage(error))
-    }
-  }
-  const destroy = async () => {
-    const stops = running ? `This also stops ${running} running sandbox${running === 1 ? '' : 'es'} on ${connector.name}. ` : ''
-    if (!(await confirmDestructive(`Remove “${credential.label}”?`, `${stops}Tasks using this ${connector.name} key won't start until you add another.`, 'Remove'))) return
-    remove.mutate(
-      { id: credential.id, destroySandboxes: running > 0 },
-      {
-        onError: (error) => {
-          haptics.error()
-          notify(apiErrorCode(error) === 'credential_in_use' ? 'Sandboxes are still running' : `Couldn't remove ${credential.label}`, apiErrorMessage(error))
-        },
-      },
-    )
-  }
-  const options = () =>
-    showActions(credential.label, [
-      { label: agent ? 'Check key and usage' : 'Check key', icon: <Icon ios="arrow.clockwise" md="refresh" color={c.fgMuted} />, onPress: () => void check() },
-      { label: 'Show key', icon: <Icon ios="eye" md="visibility" color={c.fgMuted} />, onPress: () => router.push({ pathname: '/reveal', params: { id: credential.id } }) },
-      { label: 'Replace key', icon: <Icon ios="key" md="key" color={c.fgMuted} />, onPress: () => openForm(credential.kind, connector.id, credential.id) },
-      { label: 'Remove', icon: <Icon ios="trash" md="delete" color={c.danger} />, destructive: true, separated: true, onPress: () => void destroy() },
-    ])
-
-  const facts = [running > 0 && `${running} running`, limits?.plan && `${planName(limits.plan)} plan`, limits && `usage ${limitsAge(limits)}`].filter(Boolean).join(' · ')
-  return (
-    <View style={[styles.key, { borderTopColor: c.border }]}>
-      <View style={styles.keyTop}>
-        <View style={[styles.dot, { backgroundColor: valid ? c.success : c.danger }]} />
-        <View style={styles.text}>
-          <Text numberOfLines={1} style={[styles.label, { color: c.foreground }]}>
-            {credential.label}
-            <Text style={[styles.hint, { color: c.fgSubtle }]}>  ••••{credential.hint}</Text>
-          </Text>
-          {!valid ? (
-            <Text numberOfLines={3} style={[styles.line, { color: c.danger }]}>
-              {credential.lastError || 'This key stopped working.'}
-            </Text>
-          ) : facts ? (
-            <Text style={[styles.line, { color: c.fgSubtle }]}>{facts}</Text>
-          ) : null}
-        </View>
-        {verify.isPending ? (
-          <View style={styles.spinner}>
-            <ActivityIndicator size="small" color={c.fgSubtle} />
-          </View>
-        ) : (
-          <IconButton label={`${credential.label} options`} ios="ellipsis" md="more_horiz" onPress={options} />
-        )}
-      </View>
-      {limits && (
-        <View style={styles.limits}>
-          <Limits limits={limits} />
-        </View>
-      )}
-    </View>
-  )
+/** One line on how a connected one is doing: a key that stopped working first, else its key, what runs on it and its tightest limit. */
+const statusOf = (item: ConnectorInfo, keys: Credential[], sandboxes: Sandbox[]) => {
+  if (keys.some((key) => key.status !== 'VALID')) return { failed: true, text: keys.length > 1 ? 'A key stopped working' : 'Its key stopped working' }
+  const running = sandboxes.filter((sandbox) => sandbox.status === 'RUNNING' && keys.some((key) => key.id === sandbox.credentialId)).length
+  const only = keys.length === 1 ? keys[0]! : undefined
+  const facts = [
+    only ? only.label !== item.name && only.label : `${keys.length} keys`,
+    running > 0 && `${running} running`,
+    only?.limits && (only.limits.blocked ? 'Limit reached' : tightestLimit(only.limits)),
+  ].filter(Boolean)
+  return { failed: false, text: facts.join(' · ') || `••••${only?.hint ?? ''}` }
 }
 
 const styles = StyleSheet.create({
   search: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, marginBottom: -8 },
   input: { flex: 1, height: 44, fontSize: 16, ...noFocusRing },
   none: { fontSize: 14, textAlign: 'center', paddingVertical: 24 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
-  text: { flex: 1, gap: 2 },
-  name: { fontSize: 15, fontWeight: '500' },
-  line: { fontSize: 13, lineHeight: 18 },
-  key: { marginLeft: 62, paddingRight: 8, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
-  keyTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  dot: { width: 7, height: 7, borderRadius: 4 },
-  label: { fontSize: 14.5, fontWeight: '500' },
-  hint: { fontFamily: monoFont, fontSize: 12.5, fontWeight: '400' },
-  spinner: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  limits: { paddingTop: 10, paddingBottom: 4, paddingLeft: 17, paddingRight: 8 },
 })

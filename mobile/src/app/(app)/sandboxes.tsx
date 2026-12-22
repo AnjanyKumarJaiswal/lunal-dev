@@ -1,15 +1,18 @@
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
-import Button from '@/components/Button'
 import { Row, Section } from '@/components/Card'
+import Icon from '@/components/Icon'
+import IconButton from '@/components/IconButton'
 import LoadFailed from '@/components/LoadFailed'
 import { LogoTile } from '@/components/Logo'
 import { SkeletonRows } from '@/components/Motion'
 import Page from '@/components/Page'
+import { PickRow } from '@/components/PickField'
 import SaveBar, { SAVE_BAR } from '@/components/SaveBar'
 import Segmented from '@/components/Segmented'
 import Connectors from '@/components/setup/Connectors'
+import { promptText, showActions } from '@/components/Sheet'
 import {
   type Credential,
   type ListedSandbox,
@@ -21,13 +24,12 @@ import {
   useProviderCatalog,
   useSandboxSync,
 } from '@/hooks/useProviders'
-import { Text, TextInput } from '@/components/Text'
 import { useRefresh } from '@/hooks/useRefresh'
 import { type Settings, useSettings } from '@/hooks/useSettings'
 import { apiErrorMessage } from '@/lib/api'
 import { confirmDestructive, haptics, notify } from '@/lib/feedback'
 import { type SettingsDraft, useSettingsDraft } from '@/lib/settingsDraft'
-import { noFocusRing, useColors } from '@/lib/theme'
+import { useColors } from '@/lib/theme'
 import { shortAge } from '@/lib/time'
 
 /** Sandboxes: the machines tasks run in, who provides them, and when an idle one pauses. */
@@ -110,23 +112,30 @@ function Running({ sandboxes, credentials, providers, checking }: { sandboxes: L
     })
   }
 
+  const open = (sandbox: ListedSandbox) => sandbox.task && router.navigate({ pathname: '/tasks/[id]', params: { id: sandbox.task.id } })
+  const options = (sandbox: ListedSandbox) =>
+    showActions(sandbox.task?.title ?? `${nameOf(sandbox.provider)} sandbox`, [
+      ...(sandbox.task ? [{ label: 'Open task', icon: <Icon ios="bubble.left" md="chat_bubble" color={c.fgMuted} />, onPress: () => void open(sandbox) }] : []),
+      { label: 'Terminate', icon: <Icon ios="trash" md="delete" color={c.danger} />, destructive: true, separated: !!sandbox.task, onPress: () => void terminate(sandbox) },
+    ])
+
   const sorted = [...sandboxes].sort((a, b) => STATES[a.status].order - STATES[b.status].order || b.lastActiveAt.localeCompare(a.lastActiveAt))
   return (
     <Section
       title="Your sandboxes"
-      note="Ones you delete at the provider leave this list too."
+      footer={sorted.length ? 'Ones you delete at the provider leave this list too.' : undefined}
       action={checking ? <ActivityIndicator size="small" color={c.fgSubtle} /> : undefined}
     >
       {!sorted.length && <Row first title="None right now" line="A task starts one with its first message." />}
       {sorted.map((sandbox, i) => {
         const age = shortAge(sandbox.lastActiveAt)
-        const task = sandbox.task
         return (
           <Row
             key={sandbox.id}
             first={i === 0}
-            title={task?.title ?? 'No task'}
-            line={[STATES[sandbox.status].label, nameOf(sandbox.provider), keyOf(sandbox), age === 'now' ? 'used just now' : `used ${age} ago`].filter(Boolean).join(' · ')}
+            title={sandbox.task?.title ?? 'No task'}
+            line={[STATES[sandbox.status].label, keyOf(sandbox) ?? nameOf(sandbox.provider), age === 'now' ? 'just now' : `${age} ago`].join(' · ')}
+            lines={1}
             tile={
               <View>
                 <LogoTile id={sandbox.provider} name={nameOf(sandbox.provider)} />
@@ -134,8 +143,12 @@ function Running({ sandboxes, credentials, providers, checking }: { sandboxes: L
               </View>
             }
             chevron={false}
-            action={<Button small variant="danger" label="Terminate" onPress={() => void terminate(sandbox)} />}
-            onPress={task ? () => router.navigate({ pathname: '/tasks/[id]', params: { id: task.id } }) : undefined}
+            action={<IconButton label={`${sandbox.task?.title ?? 'Sandbox'} options`} ios="ellipsis" md="more_horiz" onPress={() => options(sandbox)} />}
+            onPress={() => (sandbox.task ? open(sandbox) : options(sandbox))}
+            onLongPress={() => {
+              haptics.press()
+              options(sandbox)
+            }}
           />
         )
       })}
@@ -146,33 +159,30 @@ function Running({ sandboxes, credentials, providers, checking }: { sandboxes: L
 /** When an unused sandbox pauses, and when a paused one is deleted. */
 function Idle({ settings, saved, onChange }: { settings: Settings; saved: Settings; onChange: (draft: SettingsDraft) => void }) {
   return (
-    <Section title="When idle" note="Paused sandboxes stop billing for compute.">
+    <Section
+      title="When idle"
+      footer={`Paused sandboxes stop billing for compute.${saved.snapshotsEnabled ? ' Where a provider can’t pause, your work is saved and the sandbox shut down instead.' : ''}`}
+    >
       <Duration
         first
-        title="Pause when idle"
-        line={
-          saved.snapshotsEnabled
-            ? 'After this long with no agent, terminal or file activity. It resumes on its own when you use the task again, with your files where you left them. Where a provider can’t pause, your work is saved and the sandbox shut down instead.'
-            : 'After this long with no agent, terminal or file activity. It resumes on its own when you send a message or open the terminal, with your files where you left them.'
-        }
-        unit="min"
+        label="Pause after"
+        line="With no agent, terminal or file activity. Your files stay, and it resumes when you use the task."
+        unit="minute"
         presets={[5, 10, 15, 30, 60]}
         value={settings.sandboxIdleMinutes}
-        saved={saved.sandboxIdleMinutes}
         limits={saved.limits.sandboxIdleMinutes}
         onChange={(sandboxIdleMinutes) => onChange({ sandboxIdleMinutes })}
       />
       <Duration
-        title="Delete when unused"
+        label="Delete after"
         line={
           saved.snapshotsEnabled
-            ? 'After this many days without use. Your files, changes and the agent’s conversation are saved first, and using the task again brings them back in a fresh sandbox.'
-            : 'After this many days without use. The task stays: your next message starts a fresh sandbox and clones the repo again. Changes that weren’t pushed are lost.'
+            ? 'Without use. Your work is saved first, and comes back when you use the task.'
+            : 'Without use. The task stays, but changes that weren’t pushed are lost.'
         }
-        unit="days"
+        unit="day"
         presets={[1, 3, 7, 14, 30]}
         value={settings.sandboxDeleteDays}
-        saved={saved.sandboxDeleteDays}
         limits={saved.limits.sandboxDeleteDays}
         onChange={(sandboxDeleteDays) => onChange({ sandboxDeleteDays })}
       />
@@ -180,72 +190,50 @@ function Idle({ settings, saved, onChange }: { settings: Settings; saved: Settin
   )
 }
 
+/** A length of time: the usual ones in a sheet, or another typed in. */
 function Duration({
-  title,
+  label,
   line,
   unit,
   presets,
   value,
-  saved,
-  limits,
+  limits: { min, max },
   first,
   onChange,
 }: {
-  title: string
+  label: string
   line: string
-  unit: 'min' | 'days'
+  unit: 'minute' | 'day'
   presets: number[]
   value: number
-  saved: number
   limits: { min: number; max: number }
   first?: boolean
   onChange: (value: number) => void
 }) {
   const c = useColors()
-  /** While another value is typed. */
-  const [typed, setTyped] = useState<string | null>(null)
-  const number = Number(typed)
-  const valid = typed === null || (Number.isInteger(number) && number >= limits.min && number <= limits.max)
+  const range = `${min} to ${max} ${unit}s`
+  const other = async () => {
+    const typed = await promptText(label, String(value), 'Set', { label: range, numeric: true })
+    if (typed === null) return
+    const next = Number(typed.trim() || NaN)
+    if (Number.isInteger(next) && next >= min && next <= max) onChange(next)
+    else notify('That won’t work', `Pick a whole number, ${range}.`)
+  }
+  // The one it's on is in the list too, if it was typed in.
+  const lengths = [...new Set([...presets.filter((preset) => preset >= min && preset <= max), value])].sort((a, b) => a - b)
   return (
-    <View style={[styles.setting, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}>
-      <Text style={[styles.title, { color: c.foreground }]}>{title}</Text>
-      <Text style={[styles.line, { color: c.fgSubtle }]}>{line}</Text>
-      <Segmented
-        label={title}
-        value={presets.includes(value) ? String(value) : ''}
-        options={presets.map((preset) => ({ value: String(preset), label: `${preset}${unit === 'min' ? 'm' : 'd'}` }))}
-        onChange={(next) => {
-          setTyped(null)
-          onChange(Number(next))
-        }}
-      />
-      <View style={styles.other}>
-        <Text style={[styles.line, { color: c.fgSubtle }]}>or</Text>
-        <TextInput
-          value={typed ?? String(value)}
-          onChangeText={(text) => {
-            setTyped(text)
-            const next = Number(text)
-            // Not one it can have (or not yet): as saved, so half a number is never sent.
-            onChange(Number.isInteger(next) && next >= limits.min && next <= limits.max ? next : saved)
-          }}
-          onBlur={() => setTyped(null)}
-          keyboardType="number-pad"
-          selectTextOnFocus
-          accessibilityLabel={`${title}, in ${unit}`}
-          style={[styles.number, { color: c.foreground, backgroundColor: c.wash, borderColor: valid ? c.border : c.danger }]}
-        />
-        <Text style={[styles.line, { color: valid ? c.fgSubtle : c.danger }]}>{valid ? unit : `Pick ${limits.min} to ${limits.max} ${unit}`}</Text>
-      </View>
-    </View>
+    <PickRow
+      first={first}
+      label={label}
+      line={line}
+      value={String(value)}
+      options={lengths.map((length) => ({ id: String(length), label: `${length} ${unit}${length === 1 ? '' : 's'}` }))}
+      onChange={(id) => onChange(Number(id))}
+      actions={[{ label: 'Other…', icon: <Icon ios="pencil" md="edit" size={18} color={c.fgMuted} />, onPress: () => void other() }]}
+    />
   )
 }
 
 const styles = StyleSheet.create({
   dot: { position: 'absolute', right: -3, bottom: -3, width: 12, height: 12, borderRadius: 6, borderWidth: 2 },
-  setting: { gap: 10, padding: 16 },
-  title: { fontSize: 15, fontWeight: '500' },
-  line: { fontSize: 13, lineHeight: 18 },
-  other: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  number: { width: 64, height: 36, borderRadius: 9, borderWidth: StyleSheet.hairlineWidth, textAlign: 'center', fontSize: 15, fontVariant: ['tabular-nums'], ...noFocusRing },
 })

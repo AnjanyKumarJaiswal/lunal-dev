@@ -18,6 +18,12 @@ const resetIn = (at: number) => {
 /** "copilot_pro" → "Copilot pro". */
 export const planName = (plan: string) => (plan.charAt(0).toUpperCase() + plan.slice(1)).replaceAll('_', ' ')
 
+/** The limit closest to running out: "5-hour 92% used". */
+export const tightestLimit = (limits: AgentLimits) => {
+  const tightest = [...limits.windows].sort((a, b) => b.usedPercent - a.usedPercent)[0]
+  return tightest && `${tightest.label} ${Math.round(tightest.usedPercent)}% used`
+}
+
 /** When the numbers were read: "just now", "5h ago". */
 export const limitsAge = (limits: AgentLimits) => {
   const age = shortAge(new Date(limits.at).toISOString())
