@@ -22,6 +22,14 @@ vi.mock('../src/services/daemon-service.js', () => ({
   },
 }))
 
+const urls = vi.hoisted(() => ({ public: false }))
+vi.mock('../src/lib/preview-url.js', () => ({
+  get previewsArePublic() {
+    return urls.public
+  },
+  previewOrigin: (id: string, port: number) => `https://${id}-${port}.example.com`,
+}))
+
 const { encrypt } = await import('../src/lib/crypto.ts')
 const { envFilesCurrent, liveSharedVars, mergeDotenv, noteFileVars, noteSharedVars, sharedVarChanges, updateEnvFiles } = await import('../src/services/sandbox-vars.ts')
 
@@ -33,6 +41,7 @@ const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encodi
 const sandbox = () => ({ id: 's', setup: { ...state.marks }, repos: [{ fullName: 'o/app', path: repo }] }) as unknown as Sandbox
 
 beforeEach(() => {
+  urls.public = false
   state.marks = {}
   state.calls = 0
   repo = mkdtempSync(join(tmpdir(), 'lunal-vars-'))
@@ -94,5 +103,33 @@ describe('shared variables of a running sandbox', () => {
     expect(await liveSharedVars('s')).toEqual({ A: '2' })
     row({ A: '1', B: '1' })
     expect(await liveSharedVars('s')).toEqual({ A: '1' })
+  })
+})
+
+describe('the address Expo gives a phone', () => {
+  const EXPO = 'EXPO_PACKAGER_PROXY_URL'
+  const ours = 'https://s-8081.example.com'
+  const row = (shared?: Record<string, string>) =>
+    (state.row = { id: 's', setup: { ...state.marks }, tasks: [{ environment: shared ? environment(shared) : null }] })
+  beforeEach(() => void (urls.public = true))
+
+  test('is the sandbox’s public link, with an environment or without', async () => {
+    row()
+    expect(await liveSharedVars('s')).toEqual({ [EXPO]: ours })
+    await noteSharedVars('s', { A: '1' })
+    row({ A: '2' })
+    expect(await liveSharedVars('s')).toEqual({ A: '2', [EXPO]: ours })
+  })
+  test('is the environment’s own when it has one, until that’s taken out', async () => {
+    await noteSharedVars('s', { [EXPO]: 'https://mine' })
+    row({ [EXPO]: 'https://mine' })
+    expect(await liveSharedVars('s')).toEqual({})
+    row({})
+    expect(await liveSharedVars('s')).toEqual({ [EXPO]: ours })
+  })
+  test('isn’t set where previews are only on this computer', async () => {
+    urls.public = false
+    row()
+    expect(await liveSharedVars('s')).toEqual({})
   })
 })

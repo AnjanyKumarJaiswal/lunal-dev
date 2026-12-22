@@ -1,6 +1,7 @@
 import type { Environment, Sandbox } from '../generated/prisma/client.js'
 import { decrypt, encrypt } from '../lib/crypto.js'
 import { HttpError } from '../lib/http-error.js'
+import { previewOrigin, previewsArePublic } from '../lib/preview-url.js'
 import { prisma } from '../lib/prisma.js'
 import { callSandbox } from './daemon-service.js'
 import { environmentVars, repoEnvironmentVars, splitRepoEnvKey } from './environment-service.js'
@@ -154,16 +155,31 @@ export const sharedVarChanges = (before: Record<string, string | null> | null, a
   return { env, next }
 }
 
-/** The shared variables an agent or terminal starting in the sandbox needs on top of the sandbox's own. */
+/** Expo's dev server, unless it's told another port. */
+const EXPO_PORT = 8081
+
+/**
+ * Set by Lunal in every agent and terminal. Expo puts this address in its QR
+ * code and in what it serves a phone, in place of the sandbox's own, which a
+ * phone can't reach. Only Expo reads it.
+ */
+const lunalVars = (sandboxId: string): Vars => (previewsArePublic ? { EXPO_PACKAGER_PROXY_URL: previewOrigin(sandboxId, EXPO_PORT) } : {})
+
+/** What an agent or terminal starting in the sandbox needs on top of the sandbox's own variables: Lunal's, then the shared ones that changed. */
 export const liveSharedVars = async (sandboxId: string): Promise<Vars> => {
   const sandbox = await prisma.sandbox.findUnique({
     where: { id: sandboxId },
     select: { id: true, setup: true, tasks: { select: { environment: true }, take: 1 } },
   })
   const environment = sandbox?.tasks[0]?.environment
-  if (!sandbox || !environment) return {}
+  if (!sandbox) return {}
+  if (!environment) return lunalVars(sandboxId)
+  const after = environmentVars(environment)
+  // The environment's own value wins. Set when the sandbox was made, it may not be among those sent.
+  const ours = Object.fromEntries(Object.entries(lunalVars(sandboxId)).filter(([name]) => own(after, name) === undefined))
   const before = read<Record<string, string | null>>(sandbox, 'sharedVars')
-  const { env, next } = sharedVarChanges(before, environmentVars(environment))
+  const { env, next } = sharedVarChanges(before, after)
   if (!before || Object.keys(next).some((name) => own(before, name) !== next[name])) await note(sandboxId, 'sharedVars', next)
-  return env
+  // Ours last: one of the same name taken out of the environment is sent empty.
+  return { ...env, ...ours }
 }
