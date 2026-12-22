@@ -159,7 +159,20 @@ function Github() {
   const status = useGithubStatus()
   const github = useGithubConnect()
   const data = status.data
-  if (!data) return <Text style={[styles.line, { color: c.fgMuted }]}>{status.isError ? apiErrorMessage(status.error) : 'Checking…'}</Text>
+  if (!data) {
+    if (!status.errorUpdateCount) return <Text style={[styles.line, { color: c.fgMuted }]}>Checking…</Text>
+    return (
+      <Section>
+        <Row
+          first
+          title="Couldn't check GitHub"
+          line={apiErrorMessage(status.error, 'Trying again…')}
+          tile={<Tile><GitHubIcon color={c.foreground} /></Tile>}
+          right={<Button small variant="secondary" label="Try again" loading={status.isFetching} onPress={() => void status.refetch()} />}
+        />
+      </Section>
+    )
+  }
   if (!data.configured) {
     return (
       <Text style={[styles.notice, { color: c.warning, backgroundColor: c.warningSoft }]}>

@@ -217,11 +217,11 @@ export default function NewTask() {
     ],
   })
 
-  const needsSetup = !setup.loading && !!me && (!me.onboardedAt || !setup.done.github || !setup.done.agent || !setup.done.sandbox || !setup.done.environment)
+  const needsSetup = !setup.loading && !!me && (!me.onboardedAt || setup.missing.length > 0)
 
   const submit = async (text: string) => {
     if (needsSetup) return router.push('/onboarding')
-    if (!environment || !chosenSandbox || !chosenAgent) return
+    if (!environment || !chosenSandbox || !chosenAgent) return notify("Couldn't start the task", "Your environments and keys haven't loaded. Check your connection, then try again.")
     if (billing.data?.enabled && !billing.data.licensed) return needsPlan()
     const files = await attachments.take().catch(() => null)
     if (!files) return notify("Couldn't read those files", 'Remove them and add them again.')

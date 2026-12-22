@@ -11,12 +11,17 @@ export const ONBOARDING_STEPS: OnboardingStep[] = ['heard', 'github', 'agent', '
 export const githubReady = (github: GithubStatus | undefined) =>
   !!github?.configured && github.connected && !github.needsReconnect && github.installations.length > 0
 
-/** Which onboarding steps are done. The star step is only ever done by finishing. */
+/**
+ * Which onboarding steps are done. The star step is only ever done by finishing.
+ * `missing`: those known not to be: one whose answer couldn't be loaded isn't in it.
+ */
 export function useOnboardingSteps(me: MeUser | null | undefined) {
   const credentials = useCredentials()
   const github = useGithubStatus()
   const environments = useEnvironments()
-  const loading = credentials.isLoading || github.isLoading || environments.isLoading
+  // The first answers only: trying again after a failure isn't loading, or a screen that
+  // waits for this and asks again when it opens would go back and forth for good.
+  const loading = [credentials, github, environments].some((query) => query.isLoading && !query.errorUpdateCount)
   const has = (kind: 'AGENT' | 'SANDBOX') => !!credentials.data?.some((c) => c.kind === kind && c.status === 'VALID')
   const done: Record<OnboardingStep, boolean> = {
     heard: !!me?.heardFrom,
@@ -27,7 +32,8 @@ export function useOnboardingSteps(me: MeUser | null | undefined) {
     environment: (environments.data?.length ?? 0) > 0,
     star: false,
   }
-  return { loading, done, next: ONBOARDING_STEPS.find((id) => !done[id]) ?? 'star' }
+  const known: Partial<Record<OnboardingStep, boolean>> = { github: !!github.data, agent: !!credentials.data, sandbox: !!credentials.data, environment: !!environments.data }
+  return { loading, done, missing: ONBOARDING_STEPS.filter((id) => known[id] && !done[id]), next: ONBOARDING_STEPS.find((id) => !done[id]) ?? 'star' }
 }
 
 const dismissedKey = (userId: string) => `lunal.onboarding-dismissed.${userId}`
