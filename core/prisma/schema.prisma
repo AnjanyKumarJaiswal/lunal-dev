@@ -74,6 +74,8 @@ model User {
   slackOAuthChallenges     SlackOAuthChallenge[]
   slackInstalledWorkspaces SlackInstallation[]     @relation("SlackInstallationInstalledBy")
   slackGrantedAdmins       SlackIntegrationAdmin[] @relation("SlackAdminGrantedBy")
+  slackAuditActions        SlackAdminAuditEvent[]  @relation("SlackAuditActor")
+  slackAuditTargets        SlackAdminAuditEvent[]  @relation("SlackAuditTarget")
 
   @@index([email])
 }
@@ -541,6 +543,7 @@ model SlackInstallation {
   updatedAt                DateTime                @updatedAt
 
   admins          SlackIntegrationAdmin[]
+  auditEvents     SlackAdminAuditEvent[]
   identityLinks   SlackIdentityLink[]
   channelRules    SlackChannelRule[]
   oauthChallenges SlackOAuthChallenge[]
@@ -669,4 +672,33 @@ model SlackAccountLinkChallenge {
 
   @@index([installationId, slackUserId])
   @@index([expiresAt])
+}
+
+enum SlackAdminAuditAction {
+  INSTALLED
+  REINSTALLED
+  ADMIN_GRANTED
+  ADMIN_REVOKED
+  DISCONNECTED
+  POLICY_UPDATED
+  CHANNEL_UPDATED
+  CHANNEL_DELETED
+  PROVIDER_REVOKED
+  PROVIDER_TOKEN_INVALIDATED
+}
+
+/// Non-secret audit trail of administrative and lifecycle changes for a Slack installation.
+model SlackAdminAuditEvent {
+  id             String                @id @default(cuid())
+  installationId String
+  installation   SlackInstallation     @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  actorUserId    String?
+  actor          User?                 @relation("SlackAuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  targetUserId   String?
+  target         User?                 @relation("SlackAuditTarget", fields: [targetUserId], references: [id], onDelete: SetNull)
+  action         SlackAdminAuditAction
+  metadata       Json?
+  createdAt      DateTime              @default(now())
+
+  @@index([installationId, createdAt])
 }
