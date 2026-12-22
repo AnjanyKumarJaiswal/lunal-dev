@@ -1,0 +1,74 @@
+import { createServer } from 'node:http'
+import express from 'express'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const storage = vi.hoisted(() => new Map<string, unknown>())
+
+vi.mock('../src/lib/r2.js', () => ({
+  r2Enabled: true,
+  getObject: async (key: string) => (storage.has(key) ? Response.json(storage.get(key)) : null),
+  presignGet: async (key: string) => `https://download.test/${key}`,
+}))
+vi.mock('../src/lib/crypto.js', () => ({
+  verifyDaemonToken: async (token: string) => (token === 'test' ? { status: 'RUNNING' } : null),
+}))
+vi.mock('../src/lib/prisma.js', () => ({ prisma: {} }))
+
+const first = 'a'.repeat(40)
+const next = 'b'.repeat(40)
+const { DAEMON_TARGETS } = await import('../src/services/daemon-binary.js')
+const sha256 = Object.fromEntries(DAEMON_TARGETS.map((target) => [target, '1'.repeat(64)]))
+
+beforeEach(() => {
+  storage.clear()
+  vi.resetModules()
+})
+
+describe('daemon artifacts', () => {
+  it('uses the original manifest until a versioned release is present', async () => {
+    const { daemonManifest } = await import('../src/services/daemon-binary.js')
+    storage.set('daemon/manifest.json', { build: first, sha256 })
+    expect(await daemonManifest()).toEqual({ build: first, sha256, versioned: false })
+  })
+
+  it('falls back to legacy when the versioned manifest is invalid', async () => {
+    const { daemonManifest } = await import('../src/services/daemon-binary.js')
+    storage.set('daemon/manifest.json', { build: first, sha256 })
+    storage.set('daemon/manifest-v2.json', { build: next, sha256: { 'linux-x64': 'invalid' } })
+    expect(await daemonManifest()).toEqual({ build: first, sha256, versioned: false })
+  })
+
+  it('accepts an older versioned bundle with a subset of targets', async () => {
+    const { daemonManifest } = await import('../src/services/daemon-binary.js')
+    const partial = { 'linux-x64': sha256['linux-x64'] }
+    storage.set('daemon/manifest-v2.json', { build: next, sha256: partial })
+    expect(await daemonManifest()).toEqual({ build: next, sha256: partial, versioned: true })
+  })
+
+  it('serves a requested complete build after the current pointer moves', async () => {
+    const { daemonBinaryRouter, daemonManifest } = await import('../src/services/daemon-binary.js')
+    storage.set('daemon/manifest.json', { build: first, sha256 })
+    storage.set('daemon/manifest-v2.json', { build: next, sha256 })
+    storage.set(`daemon/${first}/manifest.json`, { build: first, sha256 })
+    expect(await daemonManifest()).toEqual({ build: next, sha256, versioned: true })
+
+    const app = express().use(daemonBinaryRouter)
+    const server = createServer(app)
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    try {
+      const address = server.address()
+      if (!address || typeof address === 'string') throw new Error('No test HTTP port.')
+      const get = (path: string, token = 'test') =>
+        fetch(`http://127.0.0.1:${address.port}/binary/${path}`, { headers: { Authorization: `Bearer ${token}` } })
+
+      expect(await (await get(`${first}/linux-x64`)).text()).toBe(`https://download.test/daemon/${first}/lunal-daemon-linux-x64`)
+      expect(await (await get('linux-x64')).text()).toBe('https://download.test/daemon/lunal-daemon-linux-x64')
+      expect((await get(`${next}/linux-x64`)).status).toBe(404)
+      expect((await get(`${first}/unsupported`)).status).toBe(404)
+      expect((await get(`${first}/linux-x64`, 'invalid')).status).toBe(401)
+    } finally {
+      server.closeAllConnections()
+      await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())))
+    }
+  })
+})
