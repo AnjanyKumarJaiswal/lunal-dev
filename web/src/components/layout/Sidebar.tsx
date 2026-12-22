@@ -402,7 +402,6 @@ function EnvironmentGroup({
   onToggle: () => void
   onShowMore: () => void
 }) {
-  const navigate = useNavigate()
   // A thread at work that its shut group hides.
   const hiddenRunning = group.threads.some((t) => t.status === 'RUNNING' && !visible.includes(t))
   return (
@@ -417,10 +416,7 @@ function EnvironmentGroup({
             event.stopPropagation()
             onToggle()
           }}
-          className={cx(
-            'flex h-8 w-full items-center gap-2 rounded-[6px] pl-2.5 text-left text-[13.5px] font-medium text-fg-muted transition-colors duration-150 group-hover/env:bg-wash group-hover/env:text-foreground',
-            group.environmentId ? 'pr-9' : 'pr-2.5',
-          )}
+          className="flex h-8 w-full items-center gap-2 rounded-[6px] px-2.5 text-left text-[13.5px] font-medium text-fg-muted transition-colors duration-150 group-hover/env:bg-wash group-hover/env:text-foreground"
         >
           {/* The icon makes way for a chevron on hover. */}
           <span className="relative flex size-4 shrink-0 items-center justify-center text-fg-subtle">
@@ -437,16 +433,6 @@ function EnvironmentGroup({
           <span className="truncate">{group.name}</span>
           {hiddenRunning && <StatusIcon status="RUNNING" />}
         </button>
-        {group.environmentId && (
-          <IconButton
-            label={`New task in ${group.name}`}
-            size="xs"
-            onClick={() => void navigate('/tasks/new', { state: { environmentId: group.environmentId } })}
-            className="absolute! top-1 right-1 size-6! rounded-[6px]! text-fg-subtle opacity-0 transition-opacity duration-150 group-hover/env:opacity-100 hover:text-foreground focus-visible:opacity-100 touch:opacity-100"
-          >
-            <IconAdd className="size-3.5" />
-          </IconButton>
-        )}
       </div>
       {(open || visible.length > 0) && (
         <ul className="mt-0.5 flex flex-col gap-0.5">

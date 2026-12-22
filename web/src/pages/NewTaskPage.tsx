@@ -53,7 +53,7 @@ import { useGetMe } from '@/hooks/useMe'
 export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }) {
   const navigate = useNavigate()
   // Back from a task that couldn't be started: its prompt, to try again.
-  const returned = useLocation().state as { prompt?: string; planNeeded?: boolean; sandboxBlocked?: string; environmentId?: string } | null
+  const returned = useLocation().state as { prompt?: string; planNeeded?: boolean; sandboxBlocked?: string } | null
   const github = useGithubStatus()
   const githubReady = github.data?.configured === true && github.data.connected && !github.data.needsReconnect
   const environments = useEnvironments()
@@ -86,14 +86,7 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
   // The unsent message comes back, with the environment it was for.
   const [prompt, setPrompt] = useState(() => returned?.prompt ?? newTaskDraft()?.text ?? '')
   const attachments = useAttachments()
-  const [environmentId, setEnvironmentId] = useState(() => returned?.environmentId ?? newTaskDraft()?.environmentId ?? '')
-  // Picked from the sidebar (its environment's +), also while already here. Used once, so a reload keeps a later pick.
-  const pickedEnvironment = returned?.environmentId
-  useEffect(() => {
-    if (!pickedEnvironment) return
-    setEnvironmentId(pickedEnvironment)
-    navigate('/tasks/new', { replace: true })
-  }, [pickedEnvironment, navigate])
+  const [environmentId, setEnvironmentId] = useState(() => newTaskDraft()?.environmentId ?? '')
   // Kept as it's typed (a moment after), until it's sent.
   useEffect(() => {
     const timer = setTimeout(() => saveNewTaskDraft({ text: prompt, environmentId: environmentId || undefined, updatedAt: new Date().toISOString() }), 300)
