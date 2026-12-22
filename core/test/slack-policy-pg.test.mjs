@@ -293,6 +293,33 @@ try {
   assert.equal(ruleV1.policyVersion, 1)
   assert.equal(ruleV1.channelName, 'engineering')
 
+  // Private channel inheriting workspace threadContextEnabled: true with only channels:history must fail!
+  await prisma.slackInstallation.update({
+    where: { id: instA.id },
+    data: { threadContextEnabled: true },
+  })
+  mockChannelInfo({ id: 'G_PRIV_INH', name: 'priv-inh', is_private: true, is_member: true })
+  await assert.rejects(
+    () => upsertSlackChannelRule(instA.id, admin.id, 'G_PRIV_INH', { enabled: true }),
+    (err) => err?.code === 'missing_optional_scope',
+  )
+  // Overriding threadContextEnabled: false on that private channel succeeds.
+  const privDisabledCtx = await upsertSlackChannelRule(instA.id, admin.id, 'G_PRIV_INH', {
+    enabled: true,
+    threadContextEnabled: false,
+  })
+  assert.equal(privDisabledCtx.enabled, true)
+  assert.equal(privDisabledCtx.threadContextEnabled, false)
+  // Disable-only update succeeds even after the channel becomes archived / bot removed!
+  mockChannelInfo({ id: 'G_PRIV_INH', name: 'priv-inh', is_private: true, is_member: false, is_archived: true })
+  const privTurnedOff = await upsertSlackChannelRule(instA.id, admin.id, 'G_PRIV_INH', { enabled: false })
+  assert.equal(privTurnedOff.enabled, false)
+  assert.equal(privTurnedOff.policyVersion, 2)
+  await prisma.slackInstallation.update({
+    where: { id: instA.id },
+    data: { threadContextEnabled: false },
+  })
+
   mockChannelInfo({ id: 'C_ENG1', name: 'platform-eng', is_private: false, is_member: true })
   const ruleV2 = await upsertSlackChannelRule(instA.id, admin.id, 'C_ENG1', { enabled: true })
   assert.equal(ruleV2.id, ruleV1.id, 'channel rename must keep same rule ID')
@@ -324,6 +351,24 @@ try {
   })
   assert.equal(chDecision.allowed, true)
   assert.equal(chDecision.versions.channelPolicyVersion, 2)
+
+  // Fail closed when neither isDm nor channelId is provided.
+  const missingTarget = await authorizeSlackAction({
+    slackTeamId: teamIdA,
+    slackUserId: memberLink.slackUserId,
+  })
+  assert.equal(missingTarget.allowed, false)
+  assert.equal(missingTarget.reason, 'channel_not_enabled')
+
+  // Fail closed when requireContext is true and isPrivateChannel is omitted.
+  const missingVisibility = await authorizeSlackAction({
+    slackTeamId: teamIdA,
+    slackUserId: memberLink.slackUserId,
+    channelId: 'C_ENG1',
+    requireContext: true,
+  })
+  assert.equal(missingVisibility.allowed, false)
+  assert.equal(missingVisibility.reason, 'missing_scope')
 
   // Re-check with exact matching versions succeeds; any stale version fails!
   assert.equal(

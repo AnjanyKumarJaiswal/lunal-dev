@@ -335,6 +335,80 @@ export const upsertSlackChannelRule = async (
     await assertOwnedAgentCredential(actorUserId, input.defaultAgentCredentialId)
   }
 
+  // Allow admins to immediately disable an existing rule even if the channel was
+  // archived or the bot was removed from it.
+  const disableOnly =
+    input.enabled === false &&
+    input.allowSteering !== true &&
+    input.threadContextEnabled !== true &&
+    input.fileImportEnabled !== true
+
+  if (disableOnly) {
+    const existingRule = await prisma.slackChannelRule.findUnique({
+      where: {
+        installationId_slackChannelId: {
+          installationId,
+          slackChannelId,
+        },
+      },
+      select: { id: true },
+    })
+    if (existingRule) {
+      const saved = await prisma.$transaction(async (tx) => {
+        const locked = await tx.$queryRaw<{ id: string; slackTeamId: string }[]>`
+          SELECT id, "slackTeamId" FROM "SlackInstallation" WHERE "id" = ${installationId} FOR UPDATE
+        `
+        const inst = locked[0]
+        if (!inst) throw notFoundError('Slack installation not found.')
+        const admin = await tx.slackIntegrationAdmin.findUnique({
+          where: { installationId_userId: { installationId, userId: actorUserId } },
+          select: { id: true },
+        })
+        if (!admin) throw notFoundError('Slack installation not found.')
+
+        const rule = await tx.slackChannelRule.update({
+          where: { id: existingRule.id },
+          data: {
+            enabled: false,
+            ...(input.allowSteering !== undefined && { allowSteering: input.allowSteering }),
+            ...(input.threadContextEnabled !== undefined && { threadContextEnabled: input.threadContextEnabled }),
+            ...(input.fileImportEnabled !== undefined && { fileImportEnabled: input.fileImportEnabled }),
+            ...(input.outputMode !== undefined && { outputMode: input.outputMode }),
+            ...(input.defaultEnvironmentId !== undefined && { defaultEnvironmentId: input.defaultEnvironmentId }),
+            ...(input.defaultAgentCredentialId !== undefined && {
+              defaultAgentCredentialId: input.defaultAgentCredentialId,
+            }),
+            ...(input.defaultModel !== undefined && { defaultModel: input.defaultModel }),
+            ...(input.defaultEffort !== undefined && { defaultEffort: input.defaultEffort }),
+            policyVersion: { increment: 1 },
+          },
+        })
+
+        await tx.slackInstallation.update({
+          where: { id: installationId },
+          data: { policyVersion: { increment: 1 } },
+        })
+
+        await tx.slackAdminAuditEvent.create({
+          data: {
+            installationId,
+            actorUserId,
+            action: 'CHANNEL_UPDATED',
+            metadata: {
+              slackTeamId: inst.slackTeamId,
+              slackChannelId: rule.slackChannelId,
+              enabled: rule.enabled,
+              channelPolicyVersion: rule.policyVersion,
+            },
+          },
+        })
+
+        return rule
+      })
+      return toSlackChannelRuleView(saved)
+    }
+  }
+
   const botToken = loadActiveBotToken(installation)
   let info
   try {
@@ -371,23 +445,6 @@ export const upsertSlackChannelRule = async (
     const currentInst = await tx.slackInstallation.findUniqueOrThrow({ where: { id: installationId } })
     const caps = slackCapabilitiesFromScopes(normalizeSlackScopes(currentInst.grantedScopes))
 
-    if (input.threadContextEnabled === true) {
-      const hasHistory = info.isPrivate ? caps.privateChannelHistory : caps.publicChannelHistory
-      if (!hasHistory) {
-        const needed = info.isPrivate ? 'groups:history' : 'channels:history'
-        throw badRequest(
-          'missing_optional_scope',
-          `Enabling thread context on this channel requires the ${needed} scope. Reauthorize Slack with ${needed} first.`,
-        )
-      }
-    }
-    if (input.fileImportEnabled === true && !caps.fileImport) {
-      throw badRequest(
-        'missing_optional_scope',
-        'Enabling file import requires the files:read scope. Reauthorize Slack with files:read first.',
-      )
-    }
-
     const existing = await tx.slackChannelRule.findUnique({
       where: {
         installationId_slackChannelId: {
@@ -396,6 +453,33 @@ export const upsertSlackChannelRule = async (
         },
       },
     })
+
+    const nextEnabled = input.enabled !== undefined ? input.enabled : (existing?.enabled ?? false)
+    const nextThreadContextOverride =
+      input.threadContextEnabled !== undefined ? input.threadContextEnabled : (existing?.threadContextEnabled ?? null)
+    const effectiveThreadContext = nextThreadContextOverride ?? currentInst.threadContextEnabled
+
+    if (input.threadContextEnabled === true || (nextEnabled && effectiveThreadContext)) {
+      const hasHistory = info.isPrivate ? caps.privateChannelHistory : caps.publicChannelHistory
+      if (!hasHistory) {
+        const needed = info.isPrivate ? 'groups:history' : 'channels:history'
+        throw badRequest(
+          'missing_optional_scope',
+          `Thread context on this channel requires the ${needed} scope. Reauthorize Slack with ${needed} first, or disable thread context on this channel.`,
+        )
+      }
+    }
+
+    const nextFileImportOverride =
+      input.fileImportEnabled !== undefined ? input.fileImportEnabled : (existing?.fileImportEnabled ?? null)
+    const effectiveFileImport = nextFileImportOverride ?? currentInst.fileImportEnabled
+
+    if ((input.fileImportEnabled === true || (nextEnabled && effectiveFileImport)) && !caps.fileImport) {
+      throw badRequest(
+        'missing_optional_scope',
+        'File import requires the files:read scope. Reauthorize Slack with files:read first, or disable file import on this channel.',
+      )
+    }
 
     const rule = existing
       ? await tx.slackChannelRule.update({
@@ -511,23 +595,40 @@ export const updatePersonalSlackLinkDefaults = async (input: {
   userId: string
   defaultEnvironmentId: string | null
 }): Promise<SlackIdentityLinkView> => {
-  await assertOwnedEnvironment(input.userId, input.defaultEnvironmentId)
+  const updated = await prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "SlackInstallation" WHERE "id" = ${input.installationId} FOR UPDATE
+    `
+    if (!locked[0]) throw notFoundError('Slack installation not found.')
 
-  const existing = await prisma.slackIdentityLink.findUnique({
-    where: {
-      installationId_userId: {
+    if (input.defaultEnvironmentId) {
+      const envRow = await tx.environment.findFirst({
+        where: { id: input.defaultEnvironmentId, userId: input.userId },
+        select: { id: true },
+      })
+      if (!envRow) throw notFoundError('Environment not found.')
+    }
+
+    const res = await tx.slackIdentityLink.updateMany({
+      where: {
         installationId: input.installationId,
         userId: input.userId,
+        status: 'ACTIVE',
       },
-    },
-  })
-  if (!existing || existing.status !== 'ACTIVE') {
-    throw notFoundError('No active Slack link found for this workspace.')
-  }
+      data: { defaultEnvironmentId: input.defaultEnvironmentId },
+    })
+    if (res.count !== 1) {
+      throw notFoundError('No active Slack link found for this workspace.')
+    }
 
-  const updated = await prisma.slackIdentityLink.update({
-    where: { id: existing.id },
-    data: { defaultEnvironmentId: input.defaultEnvironmentId },
+    return tx.slackIdentityLink.findUniqueOrThrow({
+      where: {
+        installationId_userId: {
+          installationId: input.installationId,
+          userId: input.userId,
+        },
+      },
+    })
   })
   return toSlackIdentityLinkView(updated)
 }

@@ -179,20 +179,15 @@ export const authorizeSlackAction = async (
       if (!effectiveContext) {
         return deny('channel_not_enabled', 'Thread context import is disabled for this channel.')
       }
-      // `im:history` never unlocks channel history; check the exact channel history scope.
-      const hasHistoryScope =
-        input.isPrivateChannel === true
-          ? capabilities.privateChannelHistory
-          : input.isPrivateChannel === false
-            ? capabilities.publicChannelHistory
-            : capabilities.publicChannelHistory || capabilities.privateChannelHistory
+      // `im:history` never unlocks channel history, and omitted visibility fails closed.
+      if (typeof input.isPrivateChannel !== 'boolean') {
+        return deny('missing_scope', 'Channel visibility must be verified before reading thread context.')
+      }
+      const hasHistoryScope = input.isPrivateChannel
+        ? capabilities.privateChannelHistory
+        : capabilities.publicChannelHistory
       if (!hasHistoryScope) {
-        const needed =
-          input.isPrivateChannel === true
-            ? 'groups:history'
-            : input.isPrivateChannel === false
-              ? 'channels:history'
-              : 'channels:history or groups:history'
+        const needed = input.isPrivateChannel ? 'groups:history' : 'channels:history'
         return deny('missing_scope', `Thread context requires the ${needed} scope.`)
       }
     }
@@ -206,8 +201,11 @@ export const authorizeSlackAction = async (
         return deny('missing_scope', 'File import requires the files:read scope.')
       }
     }
-  } else if (expected?.channelPolicyVersion !== undefined && expected.channelPolicyVersion !== null) {
-    return deny('stale_version', 'Channel authorization cannot be reused without a channel.')
+  } else {
+    if (expected?.channelPolicyVersion !== undefined && expected.channelPolicyVersion !== null) {
+      return deny('stale_version', 'Channel authorization cannot be reused without a channel.')
+    }
+    return deny('channel_not_enabled', 'A direct message or enabled Slack channel is required.')
   }
 
   if (input.requiredScope && !capabilities[input.requiredScope]) {
