@@ -2,6 +2,7 @@ import { Image } from 'expo-image'
 import { useEffect, useState } from 'react'
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { GitHubIcon, GoogleIcon } from '@/components/BrandIcons'
 import Button from '@/components/Button'
 import TextField from '@/components/TextField'
 import { type AuthResult, useEmailAuth } from '@/hooks/useEmailAuth'
@@ -121,6 +122,7 @@ export default function SignIn() {
               <View style={styles.stack}>
                 <Button
                   label="Continue with Google"
+                  icon={<GoogleIcon />}
                   variant="secondary"
                   loading={oauthPending === 'oauth_google'}
                   disabled={busy || !!oauthPending}
@@ -128,6 +130,7 @@ export default function SignIn() {
                 />
                 <Button
                   label="Continue with GitHub"
+                  icon={<GitHubIcon color={c.foreground} />}
                   variant="secondary"
                   loading={oauthPending === 'oauth_github'}
                   disabled={busy || !!oauthPending}
