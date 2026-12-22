@@ -12,6 +12,7 @@ import { authRouter } from './routes/auth.js'
 import { catalogRouter } from './routes/catalog.js'
 import { credentialsRouter } from './routes/credentials.js'
 import { githubRouter } from './routes/github.js'
+import { slackRouter } from './routes/slack.js'
 import { sandboxesRouter } from './routes/sandboxes.js'
 import { environmentsRouter } from './routes/environments.js'
 import { feedbackRouter } from './routes/feedback.js'
@@ -101,6 +102,7 @@ app.use('/api/auth', authRouter)
 app.use('/api', catalogRouter)
 app.use('/api/credentials', credentialsRouter)
 app.use('/api/github', githubRouter)
+app.use('/api/slack', slackRouter)
 app.use('/api/sandboxes', sandboxesRouter)
 app.use('/api/settings', settingsRouter)
 app.use('/api/tasks', tasksRouter)
