@@ -1,7 +1,7 @@
 import { Image } from 'expo-image'
 import { router, usePathname } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { ScrollView, StyleSheet, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import AboveKeyboard from '@/components/AboveKeyboard'
 import Chip from '@/components/Chip'
@@ -15,6 +15,7 @@ import { connectChoices, openConnect, useAccessMenu, useAgentMenu } from '@/comp
 import { useBilling } from '@/hooks/useBilling'
 import { useEnvironments } from '@/hooks/useEnvironments'
 import { useRepoBranches } from '@/hooks/useGithub'
+import { useGreeting } from '@/hooks/useGreeting'
 import { useHarnesses } from '@/hooks/useHarnesses'
 import { useGetMe } from '@/hooks/useMe'
 import { useOnboardingSteps } from '@/hooks/useOnboarding'
@@ -47,6 +48,7 @@ const needsPlan = () => notify('Your account needs a plan', 'Starting tasks take
 export default function NewTask() {
   const c = useColors()
   const insets = useSafeAreaInsets()
+  const greeting = useGreeting()
   const environments = useEnvironments()
   const credentials = useCredentials()
   const providers = useProviderCatalog()
@@ -271,6 +273,9 @@ export default function NewTask() {
     <AboveKeyboard rest={bottom} gap={8} style={{ backgroundColor: c.background }}>
       <View style={styles.middle}>
         <Image source={require('@/assets/images/logo-sticker.webp')} style={styles.logo} accessibilityIgnoresInvertColors />
+        <Text maxFontSizeMultiplier={1.3} style={[styles.greeting, { color: c.fgMuted }]}>
+          {greeting}
+        </Text>
       </View>
       <View style={[styles.boxWrap, { paddingBottom: bottom }]}>
         <View style={styles.over}>
@@ -323,6 +328,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   middle: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   logo: { width: 104, aspectRatio: 336 / 341 },
+  greeting: { fontSize: 17, lineHeight: 23, fontWeight: '500', letterSpacing: -0.2, textAlign: 'center', marginTop: 16, paddingHorizontal: 24 },
   boxWrap: { paddingHorizontal: 10 },
   over: { flexDirection: 'row', alignItems: 'center', marginRight: 4, paddingLeft: 2, paddingBottom: 6 },
   start: { flex: 1, minWidth: 0, flexDirection: 'row' },
