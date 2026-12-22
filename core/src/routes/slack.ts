@@ -10,6 +10,11 @@ import {
   removeSlackIntegrationAdmin,
   startSlackInstall,
 } from '../services/slack-install-service.js'
+import {
+  confirmSlackLinkChallenge,
+  previewSlackLinkChallenge,
+  unlinkSlackIdentity,
+} from '../services/slack-link-service.js'
 
 export const slackRouter = Router()
 slackRouter.use(requireAuth)
@@ -90,4 +95,37 @@ slackRouter.delete('/installations/:id/admins/:userId', async (req, res) => {
     targetUserId: userId,
   })
   res.status(204).end()
+})
+
+/** Read-only preview of a personal Slack account-link challenge (never consumes or links). */
+slackRouter.get('/link/preview', async (req, res) => {
+  assertSlackEnabled()
+  const { token } = z.object({ token: z.string().min(1).max(512) }).parse(req.query)
+  const data = await previewSlackLinkChallenge({
+    token,
+    viewerUserId: req.user!.id,
+  })
+  res.json({ data })
+})
+
+/** Explicitly confirms and consumes a personal Slack account-link challenge for the caller. */
+slackRouter.post('/link/confirm', async (req, res) => {
+  assertSlackEnabled()
+  const { token } = z.object({ token: z.string().min(1).max(512) }).parse(req.body)
+  const data = await confirmSlackLinkChallenge({
+    token,
+    userId: req.user!.id,
+  })
+  res.json({ data })
+})
+
+/** Unlinks only the calling user's Slack identity in a workspace. */
+slackRouter.delete('/installations/:id/link', async (req, res) => {
+  assertSlackEnabled()
+  const { id } = z.object({ id: z.string().min(1).max(128) }).parse(req.params)
+  const data = await unlinkSlackIdentity({
+    installationId: id,
+    userId: req.user!.id,
+  })
+  res.json({ data })
 })

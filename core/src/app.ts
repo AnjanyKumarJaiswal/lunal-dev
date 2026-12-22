@@ -19,6 +19,7 @@ import { feedbackRouter } from './routes/feedback.js'
 import { settingsRouter } from './routes/settings.js'
 import { tasksRouter } from './routes/tasks.js'
 import { webhooksRouter } from './routes/webhooks.js'
+import { slackWebhooksRouter } from './routes/slack-webhooks.js'
 import { billingRouter } from './routes/billing.js'
 import { devtoolsRouter } from './services/devtools-service.js'
 import { daemonBinaryRouter } from './services/daemon-binary.js'
@@ -65,6 +66,13 @@ app.use(
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok' })
 })
+
+// Server-to-server (Slack HMAC signature verification on raw bytes), mounted before express.json().
+app.use(
+  '/api/webhooks/slack',
+  rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false }),
+  slackWebhooksRouter,
+)
 
 // Server-to-server (Svix), so it skips the API limiter and Clerk session auth.
 app.use(
