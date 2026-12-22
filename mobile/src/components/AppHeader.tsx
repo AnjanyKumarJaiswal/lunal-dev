@@ -1,4 +1,4 @@
-import { useNavigation, useRouter } from 'expo-router'
+import { useNavigation } from 'expo-router'
 import type { ReactNode } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -8,15 +8,13 @@ import { useColors } from '@/lib/theme'
 
 /**
  * The bar over every signed-in screen: the menu button (opens the sidebar), the
- * title (a line under it when there is one), and New task on the right, except on
- * New task itself.
+ * title (a line under it when there is one), and what a screen puts on the right.
  */
-export default function AppHeader({ title, subtitle, newTask = true, right }: { title?: string; subtitle?: string | null; newTask?: boolean; right?: ReactNode }) {
+export default function AppHeader({ title, subtitle, right }: { title?: string; subtitle?: string | null; right?: ReactNode }) {
   const c = useColors()
   const insets = useSafeAreaInsets()
   // Inside the drawer, the screen's navigation can open it.
   const navigation = useNavigation<{ openDrawer: () => void }>()
-  const router = useRouter()
   return (
     <View style={[styles.bar, { paddingTop: insets.top, backgroundColor: c.background }]}>
       <View style={styles.row}>
@@ -35,14 +33,8 @@ export default function AppHeader({ title, subtitle, newTask = true, right }: { 
             </Text>
           ) : null}
         </View>
-        {right ??
-          (newTask ? (
-            <HeaderButton label="New task" onPress={() => router.navigate('/')}>
-              <Icon ios="square.and.pencil" md="edit_square" size={21} color={c.foreground} />
-            </HeaderButton>
-          ) : (
-            <View style={styles.button} />
-          ))}
+        {/* As wide as the menu button, so the title stays in the middle. */}
+        {right ?? <View style={styles.button} />}
       </View>
     </View>
   )

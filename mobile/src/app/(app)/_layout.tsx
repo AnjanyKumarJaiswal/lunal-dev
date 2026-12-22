@@ -65,7 +65,7 @@ export default function AppLayout() {
         sceneStyle: { backgroundColor: c.background },
       }}
     >
-      <Drawer.Screen name="index" options={{ title: 'New task', header: () => <AppHeader newTask={false} /> }} />
+      <Drawer.Screen name="index" options={{ title: 'New task', header: () => <AppHeader /> }} />
       <Drawer.Screen name="tasks/[id]" options={{ title: 'Task' }} />
       <Drawer.Screen name="search" options={{ title: 'Search' }} />
       <Drawer.Screen name="environments" options={{ title: 'Environments' }} />
