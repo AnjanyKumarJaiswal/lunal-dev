@@ -254,8 +254,10 @@ const isEventStaleForCredential = (
   }
 
   if (typeof payload.event_time === 'number' && Number.isSafeInteger(payload.event_time) && payload.event_time > 0) {
-    const installedSec = Math.floor(credentialInstalledAt.getTime() / 1000)
-    return payload.event_time < installedSec
+    // Integer-second `event_time` lacks sub-second precision; round up so a
+    // pre-reinstall event from the same Unix second never kills a newer credential.
+    const installedCeilSec = Math.ceil(credentialInstalledAt.getTime() / 1000)
+    return payload.event_time < installedCeilSec
   }
 
   // Without a verifiable timestamp, refuse to invalidate an active credential.

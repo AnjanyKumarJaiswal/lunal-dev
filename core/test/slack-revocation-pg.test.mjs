@@ -235,7 +235,8 @@ try {
   assert.equal((await prisma.slackInstallation.findUnique({ where: { id: instB.id } })).status, 'DISCONNECTED')
 
   // 4. Delayed/duplicate lifecycle events never kill a newer reinstall.
-  const reinstallTime = new Date()
+  const reinstallBaseSec = Math.floor(Date.now() / 1000)
+  const reinstallTime = new Date(reinstallBaseSec * 1000 + 700)
   await prisma.slackInstallation.update({
     where: { id: instB.id },
     data: {
@@ -253,7 +254,7 @@ try {
     },
   })
 
-  const staleEventSec = Math.floor(reinstallTime.getTime() / 1000) - 30
+  const staleEventSec = reinstallBaseSec - 30
   const staleUninstall = await postEvent({
     type: 'event_callback',
     team_id: teamIdB,
@@ -263,6 +264,18 @@ try {
   })
   assert.equal(staleUninstall.status, 200)
   assert.equal(staleUninstall.body.ignored, 'stale_event')
+  assert.equal((await prisma.slackInstallation.findUnique({ where: { id: instB.id } })).status, 'ACTIVE')
+
+  // Same-second integer event_time (no event_ts) must also be treated as stale!
+  const sameSecondUninstall = await postEvent({
+    type: 'event_callback',
+    team_id: teamIdB,
+    api_app_id: 'A_LUNAL',
+    event_time: reinstallBaseSec,
+    event: { type: 'app_uninstalled' },
+  })
+  assert.equal(sameSecondUninstall.status, 200)
+  assert.equal(sameSecondUninstall.body.ignored, 'stale_event')
   assert.equal((await prisma.slackInstallation.findUnique({ where: { id: instB.id } })).status, 'ACTIVE')
 
   // App ID mismatch ignored.

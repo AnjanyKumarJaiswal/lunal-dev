@@ -173,6 +173,9 @@ export const completeSlackOAuthCallback = async (input: {
 
   const slackTeamId = oauth.team.id
   const grantedScopes = normalizeSlackScopes(oauth.grantedScopes)
+  // Capture timestamp after OAuth exchange finishes so an event fired while the
+  // exchange was in flight cannot look newer than the freshly installed credential.
+  const verifiedAt = new Date()
   const botCredential = {
     botToken: oauth.accessToken,
     teamId: slackTeamId,
@@ -218,7 +221,7 @@ export const completeSlackOAuthCallback = async (input: {
             secret,
             grantedScopes,
             installedByUserId: input.userId,
-            lastVerifiedAt: now,
+            lastVerifiedAt: verifiedAt,
           },
         })
 
@@ -290,7 +293,7 @@ export const completeSlackOAuthCallback = async (input: {
           version: { increment: 1 },
           secret,
           grantedScopes,
-          lastVerifiedAt: now,
+          lastVerifiedAt: verifiedAt,
           lastError: null,
           disconnectedAt: null,
         },
@@ -302,7 +305,7 @@ export const completeSlackOAuthCallback = async (input: {
           consumedAt: null,
           invalidatedAt: null,
         },
-        data: { invalidatedAt: now },
+        data: { invalidatedAt: verifiedAt },
       })
 
       await tx.slackAdminAuditEvent.create({
