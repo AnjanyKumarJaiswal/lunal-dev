@@ -61,6 +61,24 @@ describe('daemon artifacts', () => {
     expect(await daemonManifest()).toEqual({ build: first, sha256, versioned: false })
   })
 
+  it('caches a missing versioned manifest and preserves the legacy manifest on a later R2 error', async () => {
+    const { daemonManifest } = await import('../src/services/daemon-binary.js')
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(0)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const legacy = { build: first, sha256, versioned: false }
+    storage.set('daemon/manifest.json', { build: first, sha256 })
+    expect(await daemonManifest()).toEqual(legacy)
+
+    storage.set('daemon/manifest-v2.json', new Error('R2 unavailable'))
+    clock.mockReturnValue(100)
+    expect(await daemonManifest()).toEqual(legacy)
+    expect(warn).not.toHaveBeenCalled()
+
+    clock.mockReturnValue(300_001)
+    expect(await daemonManifest()).toEqual(legacy)
+    expect(warn).toHaveBeenCalledOnce()
+  })
+
   it('accepts an older versioned bundle with a subset of targets', async () => {
     const { daemonManifest } = await import('../src/services/daemon-binary.js')
     const partial = { 'linux-x64': sha256['linux-x64'] }

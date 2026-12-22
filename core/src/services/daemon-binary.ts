@@ -31,7 +31,7 @@ export interface DaemonManifest {
   versioned: boolean
 }
 
-let cached: { manifest: DaemonManifest | null; at: number } | null = null
+let versionedCached: { manifest: DaemonManifest | null; at: number } | null = null
 let legacyCached: { manifest: DaemonManifest; at: number } | null = null
 
 const readManifest = async (key: string, versioned: boolean): Promise<DaemonManifest | null> => {
@@ -66,15 +66,16 @@ const readLegacyManifest = async () => {
 /** The published manifest, or null when there's none (no R2, nothing published yet). */
 export const daemonManifest = async (): Promise<DaemonManifest | null> => {
   if (!r2Enabled) return null
-  if (cached && Date.now() - cached.at < CACHE_MS) return cached.manifest
+  if (versionedCached && Date.now() - versionedCached.at < CACHE_MS) {
+    return versionedCached.manifest ?? (await readLegacyManifest())
+  }
   try {
-    const manifest = (await readManifest(CURRENT_MANIFEST_KEY, true)) ?? (await readLegacyManifest())
-    // Let the legacy cache own its TTL, so an R2 error cannot refresh stale data here.
-    if (manifest?.versioned) cached = { manifest, at: Date.now() }
-    return manifest
+    const manifest = await readManifest(CURRENT_MANIFEST_KEY, true)
+    versionedCached = { manifest, at: Date.now() }
+    return manifest ?? (await readLegacyManifest())
   } catch (error) {
     logManifestError(error)
-    return cached?.manifest ?? null
+    return versionedCached?.manifest ?? legacyCached?.manifest ?? null
   }
 }
 

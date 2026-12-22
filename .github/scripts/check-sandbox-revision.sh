@@ -11,7 +11,7 @@ if ! git merge-base --is-ancestor "$revision" "$main"; then
   exit 1
 fi
 
-newer=$(git log -1 --full-history --diff-merges=first-parent --format=%H "$revision..$main" -- "${paths[@]}")
+newer=$(git log -1 --format=%H "$revision..$main" -- "${paths[@]}")
 if [[ -n "$newer" ]]; then
   echo "::error::Sandbox inputs changed after the build commit ($newer). Publish from the newer revision."
   exit 1
