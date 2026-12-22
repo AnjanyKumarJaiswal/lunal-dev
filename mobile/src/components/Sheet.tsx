@@ -25,7 +25,7 @@ export type SheetAction = {
 }
 
 type SheetLook = {
-  /** Side by side, the icon over the label, for two or three equal choices. */
+  /** Boxes, three to a row, the icon over the label, for equal choices. What's left over shares the last row. */
   tiles?: boolean
   /** A quiet line under them. */
   note?: string
@@ -119,24 +119,29 @@ function Actions({ actions }: { actions: SheetAction[] }) {
 function Tiles({ actions }: { actions: SheetAction[] }) {
   const c = useColors()
   const { close } = useSheet()
+  const rows = Array.from({ length: Math.ceil(actions.length / 3) }, (_, i) => actions.slice(i * 3, i * 3 + 3))
   return (
-    <View style={styles.tiles}>
-      {actions.map((action) => (
-        <Pressable
-          key={action.label}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !!action.disabled }}
-          disabled={action.disabled}
-          onPress={() => close(action.onPress)}
-          style={({ pressed }) => [styles.tile, { backgroundColor: pressed ? c.washStrong : c.wash, borderColor: c.border, opacity: action.disabled ? 0.55 : 1 }]}
-        >
-          {action.icon}
-          <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.tileLabel, { color: c.foreground }]}>
-            {action.label}
-          </Text>
-        </Pressable>
+    <SheetScroll contentContainerStyle={styles.tiles}>
+      {rows.map((row, i) => (
+        <View key={i} style={styles.tileRow}>
+          {row.map((action) => (
+            <Pressable
+              key={action.label}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !!action.disabled }}
+              disabled={action.disabled}
+              onPress={() => close(action.onPress)}
+              style={({ pressed }) => [styles.tile, { backgroundColor: pressed ? c.washStrong : c.wash, borderColor: c.border, opacity: action.disabled ? 0.55 : 1 }]}
+            >
+              {action.icon}
+              <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.tileLabel, { color: c.foreground }]}>
+                {action.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
       ))}
-    </View>
+    </SheetScroll>
   )
 }
 
@@ -177,8 +182,9 @@ const styles = StyleSheet.create({
   actions: { gap: SHEET_GAP },
   action: { height: ROW_HEIGHT + 4, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, borderRadius: 10 },
   actionLabel: { fontSize: 16 },
-  tiles: { flexDirection: 'row', gap: 8, paddingHorizontal: 8, paddingTop: 4 },
-  tile: { flex: 1, height: 92, alignItems: 'center', justifyContent: 'center', gap: 10, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
+  tiles: { gap: 8, paddingHorizontal: 8, paddingTop: 4 },
+  tileRow: { flexDirection: 'row', gap: 8 },
+  tile: { flex: 1, height: 92, alignItems: 'center', justifyContent: 'center', gap: 10, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 6 },
   tileLabel: { fontSize: 14, fontWeight: '500' },
   note: { fontSize: 12.5, textAlign: 'center', paddingTop: 12 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },

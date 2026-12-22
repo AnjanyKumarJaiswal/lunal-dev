@@ -15,7 +15,7 @@ import EmptyState from '@/components/EmptyState'
 import Icon from '@/components/Icon'
 import Loader from '@/components/Loader'
 import Logo from '@/components/Logo'
-import { usePicker } from '@/components/Picker'
+import { showActions } from '@/components/Sheet'
 import { Text } from '@/components/Text'
 import UsageGauge from '@/components/UsageGauge'
 import ChatTabs from '@/components/tasks/ChatTabs'
@@ -368,32 +368,27 @@ function OpenTask({ task }: { task: Task }) {
 function useViewsMenu(task: Task, onNewChat: () => void) {
   const c = useColors()
   const ready = !!task.sandbox?.workPath || task.hasSnapshot
-  const hint = ready ? undefined : 'Needs its sandbox'
-  const icon = (ios: Parameters<typeof Icon>[0]['ios'], md: Parameters<typeof Icon>[0]['md'], color = c.fgMuted) => <Icon ios={ios} md={md} size={20} color={color} />
+  const icon = (ios: Parameters<typeof Icon>[0]['ios'], md: Parameters<typeof Icon>[0]['md'], color = c.foreground) => <Icon ios={ios} md={md} size={24} color={color} />
+  const view = (name: 'changes' | 'files' | 'terminal' | 'browser' | 'desktop') => () => router.push({ pathname: `/tasks/[id]/${name}`, params: { id: task.id } })
   const prs = (task.sandbox?.repos ?? []).flatMap((repo) => (repo.pullRequestUrl ? [{ repo: repo.fullName, url: repo.pullRequestUrl }] : []))
-  return usePicker({
-    title: 'Task',
-    pages: [
-      {
-        key: 'views',
-        label: 'Open',
-        choices: [
-          { id: 'chat', label: 'New chat', icon: icon('plus.bubble', 'add_comment'), disabled: task.archived },
-          { id: 'changes', label: 'Changes', icon: icon('plus.forwardslash.minus', 'difference'), disabled: !ready, hint },
-          { id: 'files', label: 'Files', icon: icon('folder', 'folder'), disabled: !ready, hint },
-          { id: 'terminal', label: 'Terminal', icon: icon('terminal', 'terminal'), disabled: !ready, hint },
-          { id: 'browser', label: 'Browser', icon: icon('globe', 'language'), disabled: !ready, hint },
-          { id: 'desktop', label: 'Desktop', icon: icon('display', 'desktop_windows'), disabled: !ready, hint },
-          ...prs.map((pr) => ({ id: pr.url, label: 'View pull request', detail: prs.length > 1 ? pr.repo : undefined, icon: icon('arrow.triangle.pull', 'merge', c.success) })),
-        ],
-        onPick: (id) => () => {
-          if (id === 'chat') return onNewChat()
-          if (id.startsWith('http')) return void WebBrowser.openBrowserAsync(id)
-          router.push({ pathname: `/tasks/[id]/${id as 'changes' | 'files' | 'terminal' | 'browser' | 'desktop'}`, params: { id: task.id } })
-        },
-      },
-    ],
-  })
+  return () =>
+    showActions(
+      'Open',
+      [
+        { label: 'New chat', icon: icon('plus.bubble', 'add_comment'), disabled: task.archived, onPress: onNewChat },
+        { label: 'Changes', icon: icon('plus.forwardslash.minus', 'difference'), disabled: !ready, onPress: view('changes') },
+        { label: 'Files', icon: icon('folder', 'folder'), disabled: !ready, onPress: view('files') },
+        { label: 'Terminal', icon: icon('terminal', 'terminal'), disabled: !ready, onPress: view('terminal') },
+        { label: 'Browser', icon: icon('globe', 'language'), disabled: !ready, onPress: view('browser') },
+        { label: 'Desktop', icon: icon('display', 'desktop_windows'), disabled: !ready, onPress: view('desktop') },
+        ...prs.map((pr) => ({
+          label: prs.length > 1 ? `PR in ${pr.repo}` : 'View pull request',
+          icon: icon('arrow.triangle.pull', 'merge', c.success),
+          onPress: () => void WebBrowser.openBrowserAsync(pr.url),
+        })),
+      ],
+      { tiles: true, note: ready ? undefined : "The dimmed ones need the task's sandbox." },
+    )
 }
 
 const styles = StyleSheet.create({
