@@ -418,20 +418,17 @@ function EnvironmentGroup({
           }}
           className="flex h-8 w-full items-center gap-2 rounded-[6px] px-2.5 text-left text-[13.5px] font-medium text-fg-muted transition-colors duration-150 group-hover/env:bg-wash group-hover/env:text-foreground"
         >
-          {/* The icon makes way for a chevron on hover. */}
-          <span className="relative flex size-4 shrink-0 items-center justify-center text-fg-subtle">
-            <span className="flex transition-opacity duration-150 group-hover/env:opacity-0">
-              {group.environmentId ? <IconLayers className="size-4" /> : <FaGithub className="size-3.5" />}
-            </span>
-            <IconChevronRight
-              className={cx(
-                'absolute size-3.5 opacity-0 transition-[opacity,transform] duration-200 ease-soft group-hover/env:opacity-100',
-                open && 'rotate-90',
-              )}
-            />
+          <span className="flex size-4 shrink-0 items-center justify-center text-fg-subtle">
+            {group.environmentId ? <IconLayers className="size-4" /> : <FaGithub className="size-3.5" />}
           </span>
           <span className="truncate">{group.name}</span>
           {hiddenRunning && <StatusIcon status="RUNNING" />}
+          <IconChevronRight
+            className={cx(
+              'ml-auto size-3.5 shrink-0 text-fg-subtle opacity-0 transition-[opacity,transform] duration-200 ease-soft group-hover/env:opacity-100 touch:opacity-100',
+              open && 'rotate-90',
+            )}
+          />
         </button>
       </div>
       {(open || visible.length > 0) && (
