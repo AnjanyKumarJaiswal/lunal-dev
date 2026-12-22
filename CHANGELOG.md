@@ -6,6 +6,14 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.24 - 2026-12-22
+
+- Every agent can use your terminals and the desktop. It reads and types in the terminal tabs you have open, and starts, looks at, clicks and types on the same desktop you watch. When access asks first, typing and clicking ask, showing exactly what will be typed or where it will click. Looking never asks.
+- Blaxel sandboxes start from Debian, so the desktop runs and pnpm is there. When one fails to start, the app says why.
+- The sidebar loads threads as you scroll.
+- The usage card scrolls when you have many keys, with Manage agents kept under them.
+- Resizing the task sidebar follows the pointer at once.
+
 ## web 0.1.0-beta.23 - 2026-12-21
 
 - Run a task on macOS or Windows: with Instabox as the sandbox, pick it in the new task's OS menu. Both need Instabox's Pro plan, and are locked on the free one.
