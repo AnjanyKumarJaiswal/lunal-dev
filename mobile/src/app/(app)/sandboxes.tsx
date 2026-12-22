@@ -1,4 +1,4 @@
-import { router } from 'expo-router'
+import { router, usePathname } from 'expo-router'
 import { useState } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { Row, Section } from '@/components/Card'
@@ -112,10 +112,17 @@ function Running({ sandboxes, credentials, providers, checking }: { sandboxes: L
     })
   }
 
-  const open = (sandbox: ListedSandbox) => sandbox.task && router.navigate({ pathname: '/tasks/[id]', params: { id: sandbox.task.id } })
+  // Opened from Settings it's over the drawer, where the task is: back to that, not another one on top.
+  const pushed = usePathname().startsWith('/settings/')
+  const open = (sandbox: ListedSandbox) => {
+    if (!sandbox.task) return
+    const task = { pathname: '/tasks/[id]', params: { id: sandbox.task.id } } as const
+    if (pushed) router.dismissTo(task)
+    else router.navigate(task)
+  }
   const options = (sandbox: ListedSandbox) =>
     showActions(sandbox.task?.title ?? `${nameOf(sandbox.provider)} sandbox`, [
-      ...(sandbox.task ? [{ label: 'Open task', icon: <Icon ios="bubble.left" md="chat_bubble" color={c.fgMuted} />, onPress: () => void open(sandbox) }] : []),
+      ...(sandbox.task ? [{ label: 'Open task', icon: <Icon ios="bubble.left" md="chat_bubble" color={c.fgMuted} />, onPress: () => open(sandbox) }] : []),
       { label: 'Terminate', icon: <Icon ios="trash" md="delete" color={c.danger} />, destructive: true, separated: !!sandbox.task, onPress: () => void terminate(sandbox) },
     ])
 

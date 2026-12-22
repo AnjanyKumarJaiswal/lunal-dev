@@ -121,6 +121,10 @@ function Screens() {
         <Stack.Screen name="connector" options={{ ...pushed, title: '' }} />
         <Stack.Screen name="github" options={{ ...pushed, title: 'GitHub' }} />
         <Stack.Screen name="defaults" options={{ ...pushed, title: 'New tasks' }} />
+        {/* The drawer's own pages, opened from Settings: they go back to it. */}
+        <Stack.Screen name="settings/agents" options={{ ...pushed, title: 'Agents' }} />
+        <Stack.Screen name="settings/sandboxes" options={{ ...pushed, title: 'Sandboxes' }} />
+        <Stack.Screen name="settings/environments" options={{ ...pushed, title: 'Environments' }} />
         <Stack.Screen name="connect" options={{ ...sheet, title: '' }} />
         <Stack.Screen name="reveal" options={{ ...sheet, title: '' }} />
         <Stack.Screen name="text" options={{ ...sheet, title: '' }} />

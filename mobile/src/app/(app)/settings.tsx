@@ -71,9 +71,9 @@ export default function Settings() {
 
       <Section title="Connected">
         <Row first title="GitHub" value={githubValue} onPress={() => router.push('/github')} />
-        <Row title="Agents" onPress={() => router.navigate('/agents')} />
-        <Row title="Sandboxes" onPress={() => router.navigate('/sandboxes')} />
-        <Row title="Environments" onPress={() => router.navigate('/environments')} />
+        <Row title="Agents" onPress={() => router.push('/settings/agents')} />
+        <Row title="Sandboxes" onPress={() => router.push('/settings/sandboxes')} />
+        <Row title="Environments" onPress={() => router.push('/settings/environments')} />
       </Section>
 
       <Section title="App">
