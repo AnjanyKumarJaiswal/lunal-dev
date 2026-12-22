@@ -2,6 +2,7 @@ import { AuthenticateWithRedirectCallback } from '@clerk/react'
 import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
 import AppShell from '@/components/layout/AppShell'
 import ProtectedRoute from '@/components/shared/ProtectedRoute'
+import ReturnToApp from '@/components/auth/ReturnToApp'
 import RootRedirect from '@/components/shared/RootRedirect'
 import AuthPage from '@/pages/AuthPage'
 import DashboardPage from '@/pages/DashboardPage'
@@ -54,9 +55,11 @@ export default function App() {
       <Route
         path="/github/callback"
         element={
-          <ProtectedRoute skipOnboarding>
-            <GithubCallbackPage />
-          </ProtectedRoute>
+          <ReturnToApp>
+            <ProtectedRoute skipOnboarding>
+              <GithubCallbackPage />
+            </ProtectedRoute>
+          </ReturnToApp>
         }
       />
       <Route

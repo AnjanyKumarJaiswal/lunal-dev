@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { authorizedPartiesFor, clerkPartiesFor, isAllowedOrigin, isAzpAllowedWithoutOrigin } from '../src/lib/origins.ts'
+import { authorizedPartiesFor, clerkPartiesFor, isAllowedOrigin, isAzpAllowedWithoutOrigin, isNativeAzp, isNativeSocket } from '../src/lib/origins.ts'
 
 // WEB_ORIGINS for tests (test/setup.ts): http://localhost:3000,https://*.preview.example.com
 
@@ -56,5 +56,41 @@ describe('native apps (no Origin)', () => {
 
   test.each(['https://evil.com', 'https://abc.preview.example.com', '', 42])('refuses azp %j', (azp) => {
     expect(isAzpAllowedWithoutOrigin(azp)).toBe(false)
+  })
+})
+
+describe('WebSockets from the mobile app', () => {
+  test('dials with this server as its Origin, or none', () => {
+    expect(isNativeSocket('https://api.example.com', 'api.example.com')).toBe(true)
+    expect(isNativeSocket('http://192.168.1.5:4000', '192.168.1.5:4000')).toBe(true)
+    expect(isNativeSocket('https://api.example.com', 'API.example.com')).toBe(true)
+    expect(isNativeSocket(undefined, 'api.example.com')).toBe(true)
+  })
+
+  test('through a proxy or a tunnel', () => {
+    expect(isNativeSocket('https://api.example.com', '10.0.0.5:4000', 'api.example.com')).toBe(true)
+    expect(isNativeSocket('http://localhost:4000', '[::1]:4000', 'x.tunnel.example.com')).toBe(true)
+    expect(isNativeSocket('http://localhost:3001', '127.0.0.1:4000')).toBe(false)
+    expect(isNativeSocket('https://evil.com', 'localhost:4000', 'api.example.com')).toBe(false)
+  })
+
+  test('takes a token with no azp, or for a web origin of ours at the same address', () => {
+    expect(isNativeAzp(undefined, 'https://api.example.com')).toBe(true)
+    expect(isNativeAzp('https://abc.preview.example.com', 'https://abc.preview.example.com')).toBe(true)
+    expect(isNativeAzp('https://abc.preview.example.com', 'https://api.example.com')).toBe(false)
+    expect(isNativeAzp('https://evil.com', 'https://evil.com')).toBe(false)
+  })
+
+  test.each([
+    ['https://evil.com', 'api.example.com'],
+    ['https://api.example.com.evil.com', 'api.example.com'],
+    ['https://api.example.com:8443', 'api.example.com'],
+    ['https://sub.api.example.com', 'api.example.com'],
+    ['null', 'api.example.com'],
+    ['', 'api.example.com'],
+    ['file://', ''],
+    ['https://api.example.com', undefined],
+  ])('refuses %j at %j', (origin, host) => {
+    expect(isNativeSocket(origin, host)).toBe(false)
   })
 })

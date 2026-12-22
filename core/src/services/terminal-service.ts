@@ -8,7 +8,7 @@ import { clerkEnabled, env } from '../config/env.js'
 import { clerk } from '../lib/clerk.js'
 import { terminalTicket } from '../lib/crypto.js'
 import { HttpError } from '../lib/http-error.js'
-import { authorizedPartiesFor, isAllowedOrigin } from '../lib/origins.js'
+import { authorizedPartiesFor, isAllowedOrigin, isNativeAzp, isNativeSocket } from '../lib/origins.js'
 import { prisma } from '../lib/prisma.js'
 import { callDaemon, daemonStatus, daemonTokenVersion, followDaemon, notifyDaemon, waitForDaemon } from './daemon-gateway.js'
 import { ensureDaemon } from './daemon-service.js'
@@ -154,15 +154,16 @@ const fail = (socket: WebSocket, message: string, code?: 'taken') => {
   socket.close(1008, 'error')
 }
 
-/** Same checks as requireAuth, for a token that didn't come in a header. */
-const authenticate = async (token: string, origin?: string) => {
+/** Same checks as requireAuth, for a token that didn't come in a header. `native`: it may be the mobile app's, whose tokens name no origin. */
+const authenticate = async (token: string, origin: string | undefined, native: boolean) => {
   if (!clerkEnabled) return null
   const state = await clerk.authenticateRequest(
     new Request('http://localhost/api/terminal', { headers: { authorization: `Bearer ${token}` } }),
-    { authorizedParties: authorizedPartiesFor(origin), acceptsToken: 'session_token' },
+    { authorizedParties: native ? [] : authorizedPartiesFor(origin), acceptsToken: 'session_token' },
   )
   const auth = state.toAuth()
   if (!auth?.isAuthenticated || !auth.userId) return null
+  if (native && !isNativeAzp(auth.sessionClaims.azp, origin)) return null
   const user = await getOrProvisionUser(auth.userId)
   if (!user || user.blocked || !user.emailVerified) return null
   return user
@@ -406,7 +407,7 @@ const createShell = (userId: string, taskId: string, id: string, cols: number, r
   return shell
 }
 
-const handleConnection = (socket: WebSocket, taskId: string, origin?: string) => {
+const handleConnection = (socket: WebSocket, taskId: string, origin: string | undefined, native: boolean) => {
   /** The shell this browser is attached to. */
   let attached: Shell | null = null
   let starting = false
@@ -486,7 +487,7 @@ const handleConnection = (socket: WebSocket, taskId: string, origin?: string) =>
 
   const start = async (token: string, terminal: string, cols: number, rows: number, wake: boolean, flow: boolean, direct: boolean) => {
     starting = true
-    const user = await authenticate(token, origin).catch(() => null)
+    const user = await authenticate(token, origin, native).catch(() => null)
     clearTimeout(authTimer)
     if (!user) return fail(socket, 'Sign in again to use the terminal.')
 
@@ -569,13 +570,15 @@ export const createTerminalServer = () => {
   const handleUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const match = PATH.exec(req.url?.split('?')[0] ?? '')
     if (!match) return false
-    // Cross-site WebSocket hijacking: only our own web origins may connect.
-    if (!isAllowedOrigin(req.headers.origin)) {
+    // Cross-site WebSocket hijacking: only our own web origins and the mobile app may connect.
+    const origin = req.headers.origin
+    const native = isNativeSocket(origin, req.headers.host, req.headers['x-forwarded-host'])
+    if (!isAllowedOrigin(origin) && !native) {
       socket.write('HTTP/1.1 403 Forbidden\r\n\r\n')
       socket.destroy()
       return true
     }
-    wss.handleUpgrade(req, socket, head, (ws) => handleConnection(ws, match[1]!, req.headers.origin))
+    wss.handleUpgrade(req, socket, head, (ws) => handleConnection(ws, match[1]!, origin, native))
     return true
   }
 
