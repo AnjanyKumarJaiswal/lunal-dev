@@ -18,6 +18,7 @@ import {
 } from '../lib/slack.js'
 import { requireSlackIntegrationAdmin } from './slack-auth-service.js'
 import { mapSlackClientError } from './slack-install-service.js'
+import { markSlackInstallationReconnectRequired } from './slack-revocation-service.js'
 
 export interface SlackWorkspaceSummaryView {
   installation: SlackInstallationView
@@ -92,8 +93,18 @@ const loadActiveBotToken = (installation: {
   return decryptSlackBotCredential(installation.id, installation.slackTeamId, installation.secret).botToken
 }
 
-const mapChannelLookupError = (error: unknown): never => {
+const mapChannelLookupError = async (
+  error: unknown,
+  installation: { id: string; version: number },
+): Promise<never> => {
   if (error instanceof SlackError) {
+    if (error.isRevokedToken) {
+      await markSlackInstallationReconnectRequired({
+        installationId: installation.id,
+        expectedVersion: installation.version,
+        reason: error.code,
+      })
+    }
     if (error.code === 'not_in_channel') {
       throw badRequest('bot_not_in_channel', 'Invite the Lunal app to this channel before configuring it.')
     }
@@ -292,7 +303,7 @@ export const listAvailableSlackChannels = async (
   try {
     channels = await slackConversationsList(botToken)
   } catch (error) {
-    return mapChannelLookupError(error)
+    return mapChannelLookupError(error, installation)
   }
 
   return channels
@@ -414,7 +425,7 @@ export const upsertSlackChannelRule = async (
   try {
     info = await slackConversationsInfo(botToken, slackChannelId)
   } catch (error) {
-    return mapChannelLookupError(error)
+    return mapChannelLookupError(error, installation)
   }
 
   if (isSlackConnect(info)) {
