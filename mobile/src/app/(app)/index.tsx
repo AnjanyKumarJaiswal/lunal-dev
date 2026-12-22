@@ -270,7 +270,7 @@ export default function NewTask() {
   return (
     <AboveKeyboard rest={bottom} gap={8} style={{ backgroundColor: c.background }}>
       <View style={styles.middle}>
-        <Image source={require('@/assets/images/logo.webp')} style={[styles.logo, { borderColor: c.border }]} accessibilityIgnoresInvertColors />
+        <Image source={require('@/assets/images/logo-sticker.webp')} style={styles.logo} accessibilityIgnoresInvertColors />
       </View>
       <View style={[styles.boxWrap, { paddingBottom: bottom }]}>
         <View style={styles.over}>
@@ -322,7 +322,7 @@ export default function NewTask() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   middle: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  logo: { width: 56, height: 56, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, opacity: 0.9 },
+  logo: { width: 96, height: 107 },
   boxWrap: { paddingHorizontal: 10 },
   over: { flexDirection: 'row', alignItems: 'center', marginRight: 4, paddingLeft: 2, paddingBottom: 6 },
   start: { flex: 1, minWidth: 0, flexDirection: 'row' },
