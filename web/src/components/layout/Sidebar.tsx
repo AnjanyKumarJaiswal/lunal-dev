@@ -140,7 +140,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
         ) : tasks.isLoading || environments.isLoading ? (
           // The heading and its buttons are there at once; only the rows wait.
           <section className="mb-4">
-            <GroupHeading label="Environments" action={<EnvironmentsActions />} />
+            <GroupHeading label="Threads" action={<ThreadsActions />} />
             <ul aria-busy="true" aria-label="Loading threads" className="flex animate-pulse flex-col gap-0.5">
               {SKELETON_ROWS.map((row, index) => (
                 <RowSkeleton key={index} {...row} />
@@ -160,7 +160,7 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
               </section>
             )}
             <section className="mb-4">
-              <GroupHeading label="Environments" action={<EnvironmentsActions />} />
+              <GroupHeading label="Threads" action={<ThreadsActions />} />
               {rows.length === 0 && pinned.length === 0 ? (
                 <NoThreads />
               ) : (
@@ -220,8 +220,8 @@ function SearchEverything() {
   )
 }
 
-/** The Environments heading's buttons: search threads, and a new environment. */
-function EnvironmentsActions() {
+/** The Threads heading's buttons: search threads, and a new environment. */
+function ThreadsActions() {
   const navigate = useNavigate()
   return (
     <span className="-my-1 -mr-1.5 ml-auto flex items-center gap-0.5">
@@ -354,7 +354,7 @@ function ThreadsError({ error, retrying, onRetry }: { error: unknown; retrying: 
   if (error && error !== last) setLast(error)
   return (
     <section className="mb-4">
-      <GroupHeading label="Environments" action={<EnvironmentsActions />} />
+      <GroupHeading label="Threads" action={<ThreadsActions />} />
       <div role="alert" className="flex flex-col items-center gap-2 px-4 pt-6 pb-2 text-center">
         <span className="flex text-fg-subtle">
           <IconError className="size-5.5" />
