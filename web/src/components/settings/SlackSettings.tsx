@@ -11,6 +11,7 @@ import { cx } from '@/components/ui/cx'
 import Segmented from '@/components/ui/Segmented'
 import { Loading } from '@/components/ui/Spinner'
 import { useEnvironments } from '@/hooks/useEnvironments'
+import { useCredentials } from '@/hooks/useProviders'
 import {
   useDeleteSlackChannel,
   useDisconnectSlackInstallation,
@@ -24,6 +25,7 @@ import {
   useUpdateSlackLinkDefaults,
   useUpdateSlackPolicy,
   useUpsertSlackChannel,
+  type SlackChannelRuleInput,
   type SlackWorkspaceSummary,
 } from '@/hooks/useSlack'
 import { apiErrorMessage } from '@/lib/apiError'
@@ -118,6 +120,108 @@ function Toggle({
   )
 }
 
+const channelFieldClass = 'h-8 min-w-0 rounded-[8px] bg-wash px-2.5 text-[12.5px] text-foreground'
+
+function ChannelPolicyFields({
+  rule,
+  environments,
+  agents,
+  disabled,
+  onSave,
+}: {
+  rule: SlackChannelRuleView
+  environments: readonly { id: string; name: string }[]
+  agents: readonly { id: string; label: string }[]
+  disabled: boolean
+  onSave: (patch: SlackChannelRuleInput) => Promise<void>
+}) {
+  return (
+    <details className="basis-full">
+      <summary className="cursor-pointer text-[12.5px] text-fg-muted">Channel defaults and overrides</summary>
+      <form
+        key={rule.policyVersion}
+        className="mt-3 grid gap-3 sm:grid-cols-2"
+        onSubmit={(event) => {
+          event.preventDefault()
+          const fields = new FormData(event.currentTarget)
+          const value = (name: string) => String(fields.get(name) ?? '').trim() || null
+          const override = (name: string) => {
+            const setting = value(name)
+            return setting === null ? null : setting === 'true'
+          }
+          const output = value('outputMode')
+          const values = {
+            defaultEnvironmentId: value('defaultEnvironmentId'),
+            defaultAgentCredentialId: value('defaultAgentCredentialId'),
+            defaultModel: value('defaultModel'),
+            defaultEffort: value('defaultEffort'),
+            threadContextEnabled: override('threadContextEnabled'),
+            fileImportEnabled: override('fileImportEnabled'),
+            outputMode: output === 'SUMMARY' || output === 'STATUS_AND_LINK' ? output : null,
+          } satisfies SlackChannelRuleInput
+          const patch = Object.fromEntries(
+            Object.entries(values).filter(([key, value]) => rule[key as keyof typeof values] !== value),
+          )
+          if (Object.keys(patch).length) void onSave(patch)
+        }}
+      >
+        <label className="grid gap-1 text-[12.5px]">
+          Default environment
+          <select name="defaultEnvironmentId" defaultValue={rule.defaultEnvironmentId ?? ''} className={channelFieldClass} disabled={disabled}>
+            <option value="">Use requester default</option>
+            {rule.defaultEnvironmentId && !environments.some(({ id }) => id === rule.defaultEnvironmentId) && (
+              <option value={rule.defaultEnvironmentId}>Current environment (unavailable)</option>
+            )}
+            {environments.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1 text-[12.5px]">
+          Default agent credential
+          <select name="defaultAgentCredentialId" defaultValue={rule.defaultAgentCredentialId ?? ''} className={channelFieldClass} disabled={disabled}>
+            <option value="">Use workspace default</option>
+            {rule.defaultAgentCredentialId && !agents.some(({ id }) => id === rule.defaultAgentCredentialId) && (
+              <option value={rule.defaultAgentCredentialId}>Current credential (unavailable)</option>
+            )}
+            {agents.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1 text-[12.5px]">
+          Default model ID
+          <input name="defaultModel" defaultValue={rule.defaultModel ?? ''} maxLength={200} className={channelFieldClass} disabled={disabled} />
+        </label>
+        <label className="grid gap-1 text-[12.5px]">
+          Default effort
+          <input name="defaultEffort" defaultValue={rule.defaultEffort ?? ''} maxLength={64} className={channelFieldClass} disabled={disabled} />
+        </label>
+        {([
+          ['threadContextEnabled', 'Thread context', rule.threadContextEnabled],
+          ['fileImportEnabled', 'File import', rule.fileImportEnabled],
+        ] as const).map(([name, label, enabled]) => (
+          <label key={name} className="grid gap-1 text-[12.5px]">
+            {label}
+            <select name={name} defaultValue={enabled === null ? '' : String(enabled)} className={channelFieldClass} disabled={disabled}>
+              <option value="">Inherit workspace policy</option>
+              <option value="true">Enabled</option>
+              <option value="false">Disabled</option>
+            </select>
+          </label>
+        ))}
+        <label className="grid gap-1 text-[12.5px]">
+          Output visibility
+          <select name="outputMode" defaultValue={rule.outputMode ?? ''} className={channelFieldClass} disabled={disabled}>
+            <option value="">Inherit workspace policy</option>
+            <option value="STATUS_AND_LINK">Status &amp; link</option>
+            <option value="SUMMARY">Summary</option>
+          </select>
+        </label>
+        <div className="flex items-end">
+          <Button size="sm" type="submit" disabled={disabled}>Save channel settings</Button>
+        </div>
+      </form>
+    </details>
+  )
+}
+
 function WorkspaceCard({
   summary,
   enabled,
@@ -130,6 +234,8 @@ function WorkspaceCard({
   const isActive = installation.status === 'ACTIVE'
 
   const envs = useEnvironments()
+  const credentials = useCredentials()
+  const agentCredentials = (credentials.data ?? []).filter((credential) => credential.kind === 'AGENT' && credential.status === 'VALID')
   const startInstall = useStartSlackInstall()
   const disconnect = useDisconnectSlackInstallation()
   const updatePolicy = useUpdateSlackPolicy()
@@ -234,7 +340,8 @@ function WorkspaceCard({
 
   const onToggleChannel = async (
     rule: SlackChannelRuleView,
-    patch: { enabled?: boolean; allowSteering?: boolean; defaultEnvironmentId?: string | null },
+    patch: SlackChannelRuleInput,
+    successMessage?: string,
   ) => {
     try {
       await upsertChannel.mutateAsync({
@@ -242,6 +349,7 @@ function WorkspaceCard({
         channelId: rule.slackChannelId,
         rule: patch,
       })
+      if (successMessage) toast.success(successMessage)
     } catch (error) {
       toast.error("Couldn't update channel", { description: apiErrorMessage(error) })
     }
@@ -684,6 +792,13 @@ function WorkspaceCard({
                       <IconDelete />
                     </IconButton>
                   </div>
+                  <ChannelPolicyFields
+                    rule={rule}
+                    environments={envs.data ?? []}
+                    agents={agentCredentials}
+                    disabled={!enabled || !isActive || upsertChannel.isPending}
+                    onSave={(patch) => onToggleChannel(rule, patch, 'Channel settings saved')}
+                  />
                 </div>
               ))
             )}
