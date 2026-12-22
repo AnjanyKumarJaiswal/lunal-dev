@@ -6,6 +6,7 @@ import api from '@/lib/api'
 import Badge, { Dot } from '@/components/ui/Badge'
 import Menu, { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import Button, { IconButton } from '@/components/ui/Button'
+import SearchField, { NoMatches } from '@/components/ui/SearchField'
 import ProviderMark from '@/components/providers/ProviderMark'
 import {
   useDeleteCredential,
@@ -31,7 +32,7 @@ export type DialogState = {
 
 /**
  * One row per thing you can connect, the connected ones first, each with its
- * keys right under it.
+ * keys right under it. The search finds them by name, or by a key's label.
  */
 export function ConnectorSection({
   kind,
@@ -46,17 +47,30 @@ export function ConnectorSection({
   sandboxes: Sandbox[]
   onOpen: (dialog: DialogState) => void
 }) {
+  const [query, setQuery] = useState('')
   const keysOf = (id: string) => credentials.filter((credential) => credential.provider === id)
   const connected = catalog.filter((connector) => keysOf(connector.id).length > 0)
   const rest = catalog.filter((connector) => keysOf(connector.id).length === 0)
+  const q = query.trim().toLowerCase()
+  const matches = [...connected, ...rest].filter((connector) =>
+    [connector.name, ...keysOf(connector.id).map((key) => key.label)].some((text) => text.toLowerCase().includes(q)),
+  )
+  const what = kind === 'AGENT' ? 'agents' : 'providers'
 
   return (
-    // One card for all: connected ones first, each with its keys under it.
-    <ul className={rowsClass}>
-      {[...connected, ...rest].map((connector) => (
-        <ConnectorRow key={connector.id} connector={connector} kind={kind} keys={keysOf(connector.id)} sandboxes={sandboxes} onOpen={onOpen} />
-      ))}
-    </ul>
+    <>
+      <SearchField value={query} onChange={setQuery} label={`Search ${what}`} count={matches.length} />
+      {matches.length === 0 ? (
+        <NoMatches>{`No ${what} match.`}</NoMatches>
+      ) : (
+        // One card for all: connected ones first, each with its keys under it.
+        <ul className={rowsClass}>
+          {matches.map((connector) => (
+            <ConnectorRow key={connector.id} connector={connector} kind={kind} keys={keysOf(connector.id)} sandboxes={sandboxes} onOpen={onOpen} />
+          ))}
+        </ul>
+      )}
+    </>
   )
 }
 
