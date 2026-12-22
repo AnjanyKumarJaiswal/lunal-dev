@@ -1,5 +1,6 @@
 import { mergeLimits, withFullName, type AgentLimits, type AgentLogin, type AgentModel } from '@lunal/shared'
 import { z } from 'zod'
+import { inListOrder } from '../agents/model-list.js'
 import { getAgent } from '../agents/registry.js'
 import type { AgentDefinition } from '../agents/types.js'
 import { Prisma, type CredentialKind, type ProviderCredential } from '../generated/prisma/client.js'
@@ -140,7 +141,9 @@ export const toCredentialDto = (credential: ProviderCredential) => ({
   lastError: credential.lastError,
   limits: credential.limits,
   // Full names ("Opus 5.5"), also on lists saved before they were named so.
-  models: Array.isArray(credential.models) ? (credential.models as unknown as AgentModel[]).map(withFullName) : credential.models,
+  models: Array.isArray(credential.models)
+    ? inListOrder(credential.provider, (credential.models as unknown as AgentModel[]).map(withFullName))
+    : credential.models,
   commands: credential.commands,
   /**
    * This account's models are being read: from its provider, or by starting its agent in a

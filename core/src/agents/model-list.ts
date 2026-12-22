@@ -113,6 +113,32 @@ export const refreshModelList = () =>
 export const listedModels = (agentId: string): AgentModel[] | undefined => current.agents[agentId] ?? catalogModels[agentId]
 
 /**
+ * An agent's models in the order the list has them by hand, so the picker doesn't
+ * reshuffle once the agent reports its own. Ones the list doesn't have (older
+ * versions) come after, by family in that same order, newest first. Agents
+ * without a list by hand keep their own order.
+ */
+export const inListOrder = (agentId: string, models: AgentModel[]): AgentModel[] => {
+  const listed = current.agents[agentId]
+  if (!listed) return models
+  const family = (model: AgentModel) => model.label.split(' ')[0]!.toLowerCase()
+  const families = [...new Set(listed.map(family))]
+  // By name too: the agent may call the same model by another id ("fable" for "claude-fable-5-2").
+  const place = (model: AgentModel) => {
+    const byId = listed.findIndex((m) => m.id === model.id)
+    const at = byId >= 0 ? byId : listed.findIndex((m) => m.label === model.label)
+    if (at >= 0) return at
+    const group = families.indexOf(family(model))
+    return listed.length + (group >= 0 ? group : families.length)
+  }
+  return models.toSorted(
+    (a, b) =>
+      place(a) - place(b) ||
+      (families.includes(family(a)) ? b.label.localeCompare(a.label, 'en', { numeric: true }) : 0),
+  )
+}
+
+/**
  * The shared list for an agent, cut to the models a key can use: what its provider's
  * `GET /models` (at `url`) lists. Default and aliases (ids without a dash, like Claude
  * Code's "opus") always stay. Null when the list can't be read: the key then shows the
