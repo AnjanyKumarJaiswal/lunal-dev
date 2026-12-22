@@ -168,7 +168,7 @@ export default function Sidebar({ navigation }: { navigation: { closeDrawer: () 
         </Pressable>
         <NavRow label="New task" ios="square.and.pencil" md="edit_square" active={pathname === '/'} onPress={() => go('/')} />
         <NavRow label="Environments" ios="square.3.layers.3d" md="layers" active={pathname === '/environments'} onPress={() => go('/environments')} />
-        <NavRow label="Agents" ios="cpu" md="smart_toy" active={pathname === '/agents'} onPress={() => go('/agents')} />
+        <NavRow label="Agents" ios="robot" md="smart_toy" active={pathname === '/agents'} onPress={() => go('/agents')} />
         <NavRow label="Sandboxes" ios="shippingbox" md="deployed_code" active={pathname === '/sandboxes'} onPress={() => go('/sandboxes')} />
       </View>
 
