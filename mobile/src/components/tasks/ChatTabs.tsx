@@ -8,13 +8,14 @@ import type { TaskChat } from '@/hooks/useTasks'
 import { haptics } from '@/lib/feedback'
 import { useColors } from '@/lib/theme'
 
-/** A task's chats, once it has more than one: they share its sandbox and can run at once. Hold one to close it. */
+/** A task's chats, and + for another: they share its sandbox and can run at once. Hold one to close it, unless it's the only one. */
 export default function ChatTabs({ chats, activeId, agentOf, onSelect, onNew, onClose, canClose }: {
   chats: TaskChat[]
   activeId: string | undefined
   agentOf: (chat: TaskChat) => { id: string | undefined; name: string }
   onSelect: (id: string) => void
-  onNew: () => void
+  /** Left out when the task can't take another (it's archived). */
+  onNew?: () => void
   onClose: (id: string) => void
   canClose: (id: string) => boolean
 }) {
@@ -50,9 +51,11 @@ export default function ChatTabs({ chats, activeId, agentOf, onSelect, onNew, on
             </Pressable>
           )
         })}
-        <Pressable accessibilityRole="button" accessibilityLabel="New chat" hitSlop={8} onPress={onNew} style={({ pressed }) => [styles.add, pressed && { backgroundColor: c.washStrong }]}>
-          <Icon ios="plus" md="add" size={16} color={c.fgMuted} />
-        </Pressable>
+        {onNew && (
+          <Pressable accessibilityRole="button" accessibilityLabel="New chat" hitSlop={8} onPress={onNew} style={({ pressed }) => [styles.add, pressed && { backgroundColor: c.washStrong }]}>
+            <Icon ios="plus" md="add" size={16} color={c.fgMuted} />
+          </Pressable>
+        )}
       </ScrollView>
     </View>
   )
