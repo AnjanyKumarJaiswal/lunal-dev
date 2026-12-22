@@ -675,7 +675,7 @@ Nested corners stay concentric (outer = inner + padding), as on web. Avatars are
 #### 5.4.5 Sizes and spacing
 
 - **Controls are 44px tall:** buttons, fields, search fields. A compact button inside a row is 32px tall with `hitSlop` to 44. Icon-only buttons are a 44px square (the icon 20–22px).
-- **Rows are at least `ROW_HEIGHT`** (44 on iOS, 48 on Android; a title and a line under it: about 56). Sheet rows: `ROW_HEIGHT + 4` for actions, `+ 6` for choices.
+- **Rows are at least `ROW_HEIGHT`** (44 on iOS, 48 on Android; a title and a line under it: about 56). Sheet rows: `ROW_HEIGHT + 4` for actions, `+ 6` for choices, 4px apart (`SHEET_GAP`) so a pressed row never touches the picked one. A choice with a hint keeps the check's room, so the hints line up.
 - **Icons:** 18px in buttons (8px before the label), 20–22px for icon buttons and in rows, 14–16px beside small text. SF Symbols at the text's weight.
 - **Spacing:** a 4px rhythm with half steps (6, 10, 14). Gaps: 6px from a field's label to the field, 12px between fields and buttons in a form, 16px between a form's blocks, 8px from a section title to its card, 24–32px between sections. Card padding 16px.
 

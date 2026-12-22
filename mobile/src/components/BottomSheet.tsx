@@ -30,6 +30,8 @@ const RESIZE = { duration: 240, easing: CURVE }
 const OUT = { duration: 200, easing: Easing.out(Easing.quad) }
 /** The grabber and the title: a drag that starts here moves the sheet, however far its list is scrolled. */
 const HEADER = 62
+/** Between the rows of a sheet, so a pressed one doesn't touch the picked one. */
+export const SHEET_GAP = 4
 
 interface Sheet {
   /** Shuts it, then does `after`, once the way is clear for another screen, sheet or alert. */

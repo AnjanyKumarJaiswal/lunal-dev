@@ -1,7 +1,7 @@
 import { Redirect, router } from 'expo-router'
 import { type ReactNode, useEffect, useId, useState, useSyncExternalStore } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
-import BottomSheet, { SheetList, useSheet } from '@/components/BottomSheet'
+import BottomSheet, { SHEET_GAP, SheetList, useSheet } from '@/components/BottomSheet'
 import Icon from '@/components/Icon'
 import { haptics } from '@/lib/feedback'
 import { monoFont, noFocusRing, ROW_HEIGHT, useColors } from '@/lib/theme'
@@ -115,7 +115,7 @@ export function PickerSheet() {
 function Contents({ menu, onOpen }: { menu: PickerMenu; onOpen: (key: string) => void }) {
   const c = useColors()
   return (
-    <View>
+    <View style={styles.rows}>
       {menu.pages.map((page) => (
         <Pressable
           key={page.key}
@@ -176,6 +176,7 @@ function Choices({ page, onNext }: { page: PickerPage; onNext?: () => void }) {
         data={shown}
         keyExtractor={(choice) => choice.id}
         initialNumToRender={20}
+        ItemSeparatorComponent={Gap}
         style={query ? { height: all } : undefined}
         onContentSizeChange={(_, height) => {
           if (!query) setAll(height)
@@ -186,23 +187,29 @@ function Choices({ page, onNext }: { page: PickerPage; onNext?: () => void }) {
           <>
             {page.note ? <Text style={[styles.note, { color: c.fgSubtle }]}>{page.note}</Text> : null}
             {page.actions?.length ? <View style={[styles.line, { backgroundColor: c.border }]} /> : null}
-            {page.actions?.map((action) => (
-              <Pressable
-                key={action.label}
-                accessibilityRole="button"
-                onPress={() => close(action.onPress)}
-                style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.washStrong }]}
-              >
-                {action.icon}
-                <Text style={[styles.label, { color: c.foreground }]}>{action.label}</Text>
-              </Pressable>
-            ))}
+            {page.actions?.length ? (
+              <View style={styles.rows}>
+                {page.actions.map((action) => (
+                  <Pressable
+                    key={action.label}
+                    accessibilityRole="button"
+                    onPress={() => close(action.onPress)}
+                    style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.washStrong }]}
+                  >
+                    {action.icon}
+                    <Text style={[styles.label, { color: c.foreground }]}>{action.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
           </>
         }
       />
     </>
   )
 }
+
+const Gap = () => <View style={styles.gap} />
 
 function ChoiceRow({ choice, checked, mono, heading, onPress }: { choice: Choice; checked: boolean; mono?: boolean; heading?: string; onPress: () => void }) {
   const c = useColors()
@@ -234,7 +241,8 @@ function ChoiceRow({ choice, checked, mono, heading, onPress }: { choice: Choice
             </Text>
           ) : null}
         </View>
-        {checked && <Icon ios="checkmark" md="check" size={16} color={c.foreground} />}
+        {/* A row with a hint keeps the check's room, so the hints line up. */}
+        {checked || choice.hint ? <View style={styles.check}>{checked && <Icon ios="checkmark" md="check" size={16} color={c.foreground} />}</View> : null}
       </Pressable>
     </>
   )
@@ -244,6 +252,9 @@ const styles = StyleSheet.create({
   search: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, marginHorizontal: 8, marginBottom: 8 },
   searchInput: { flex: 1, height: 44, fontSize: 16, padding: 0, ...noFocusRing },
   heading: { fontSize: 12.5, fontWeight: '600', paddingHorizontal: 12, paddingTop: 10, paddingBottom: 6 },
+  rows: { gap: SHEET_GAP },
+  gap: { height: SHEET_GAP },
+  check: { width: 18, alignItems: 'center' },
   row: { minHeight: ROW, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 10, paddingHorizontal: 12 },
   rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   rowText: { flex: 1, gap: 1, paddingVertical: 6 },

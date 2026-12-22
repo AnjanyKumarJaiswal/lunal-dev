@@ -2,7 +2,7 @@ import { Redirect, router } from 'expo-router'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
-import BottomSheet, { SheetScroll, useSheet } from '@/components/BottomSheet'
+import BottomSheet, { SHEET_GAP, SheetScroll, useSheet } from '@/components/BottomSheet'
 import Button from '@/components/Button'
 import TextField from '@/components/TextField'
 import { ROW_HEIGHT, useColors } from '@/lib/theme'
@@ -84,7 +84,7 @@ function Actions({ actions }: { actions: SheetAction[] }) {
   const c = useColors()
   const { close } = useSheet()
   return (
-    <SheetScroll>
+    <SheetScroll contentContainerStyle={styles.actions}>
       {actions.map((action) => (
         <View key={action.label}>
           {action.separated && <View style={[styles.separator, { backgroundColor: c.border }]} />}
@@ -136,7 +136,8 @@ function Prompt({ request, onDone }: { request: Request; onDone: (value: string 
 }
 
 const styles = StyleSheet.create({
-  separator: { height: StyleSheet.hairlineWidth, marginVertical: 4, marginHorizontal: 12 },
+  separator: { height: StyleSheet.hairlineWidth, marginTop: 2, marginBottom: 6, marginHorizontal: 12 },
+  actions: { gap: SHEET_GAP },
   action: { height: ROW_HEIGHT + 4, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, borderRadius: 10 },
   actionLabel: { fontSize: 16 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
