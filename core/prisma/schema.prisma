@@ -66,9 +66,14 @@ model User {
   credentials  ProviderCredential[]
   sandboxes    Sandbox[]
   github       GitHubConnection?
-  tasks        Task[]
-  environments Environment[]
-  feedback     Feedback[]
+  tasks                    Task[]
+  environments             Environment[]
+  feedback                 Feedback[]
+  slackAdminOf             SlackIntegrationAdmin[]
+  slackIdentityLinks       SlackIdentityLink[]
+  slackOAuthChallenges     SlackOAuthChallenge[]
+  slackInstalledWorkspaces SlackInstallation[]     @relation("SlackInstallationInstalledBy")
+  slackGrantedAdmins       SlackIntegrationAdmin[] @relation("SlackAdminGrantedBy")
 
   @@index([email])
 }
@@ -400,8 +405,10 @@ model Environment {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  tasks     Task[]
-  snapshots EnvironmentSnapshot[]
+  tasks              Task[]
+  snapshots          EnvironmentSnapshot[]
+  slackChannelRules  SlackChannelRule[]
+  slackIdentityLinks SlackIdentityLink[]
 
   @@unique([userId, name])
   @@index([userId, updatedAt])
@@ -465,4 +472,201 @@ model Feedback {
   @@index([createdAt])
   @@index([reviewed, createdAt])
   @@index([userId])
+}
+
+enum SlackInstallationStatus {
+  /// Bot token stored and usable.
+  ACTIVE
+  /// Token was revoked or rejected by Slack; an integration admin must reinstall.
+  RECONNECT_REQUIRED
+  /// Disconnected by an integration admin or uninstalled from Slack.
+  DISCONNECTED
+}
+
+enum SlackOutputMode {
+  /// Default: post only the task status and an authenticated Lunal link.
+  STATUS_AND_LINK
+  /// Admin opt-in: include a concise result or failure summary in the thread.
+  SUMMARY
+}
+
+enum SlackIdentityLinkStatus {
+  ACTIVE
+  UNLINKED
+}
+
+/// One Slack workspace installation of the Lunal app. Keyed by Slack workspace ID;
+/// display names are metadata only. Installing grants no access to the installer's
+/// personal Lunal resources.
+model SlackInstallation {
+  id                       String                  @id @default(cuid())
+  /// Immutable Slack workspace ID (e.g. T01234567).
+  slackTeamId              String                  @unique
+  /// Display metadata only; renames never change routing or policy identity.
+  teamName                 String?
+  /// Recorded if present from Slack OAuth; org-wide installs are rejected in v1.
+  slackEnterpriseId        String?
+  appId                    String?
+  botUserId                String?
+  status                   SlackInstallationStatus @default(ACTIVE)
+  /// Bumped whenever the bot credential is replaced, revoked, disconnected, or uninstalled.
+  version                  Int                     @default(1)
+  /// Bumped whenever workspace-level or channel-level policy changes.
+  policyVersion            Int                     @default(1)
+  /// AES-256-GCM envelope of the bot credential, bound to (id, slackTeamId) via AAD (lib/slack.ts).
+  /// Null when disconnected or revoked. Never returned by the API.
+  secret                   String?
+  /// OAuth scopes granted by Slack for the current bot token.
+  grantedScopes            String[]                @default([])
+  /// Workspace policy defaults stay restrictive until an integration admin opts in.
+  dmEnabled                Boolean                 @default(false)
+  threadContextEnabled     Boolean                 @default(false)
+  fileImportEnabled        Boolean                 @default(false)
+  defaultOutputMode        SlackOutputMode         @default(STATUS_AND_LINK)
+  /// When true, only Slack user IDs in `allowedSlackUserIds` may invoke Lunal.
+  restrictToAllowedUsers   Boolean                 @default(false)
+  allowedSlackUserIds      String[]                @default([])
+  /// Workspace-level routing defaults (validated per requester before execution).
+  defaultAgentCredentialId String?
+  defaultModel             String?
+  defaultEffort            String?
+  /// Metadata only: who ran the initial install. Never grants access to their resources.
+  installedByUserId        String?
+  installedBy              User?                   @relation("SlackInstallationInstalledBy", fields: [installedByUserId], references: [id], onDelete: SetNull)
+  lastVerifiedAt           DateTime?
+  lastRevokedAt            DateTime?
+  lastError                String?
+  disconnectedAt           DateTime?
+  createdAt                DateTime                @default(now())
+  updatedAt                DateTime                @updatedAt
+
+  admins          SlackIntegrationAdmin[]
+  identityLinks   SlackIdentityLink[]
+  channelRules    SlackChannelRule[]
+  oauthChallenges SlackOAuthChallenge[]
+  linkChallenges  SlackAccountLinkChallenge[]
+
+  /// Supports composite foreign keys that guarantee child rows match this workspace ID.
+  @@unique([id, slackTeamId])
+  @@index([status])
+}
+
+/// Explicitly authorized Lunal administrator for one Slack installation.
+model SlackIntegrationAdmin {
+  id              String            @id @default(cuid())
+  installationId  String
+  installation    SlackInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  grantedByUserId String?
+  grantedBy       User?             @relation("SlackAdminGrantedBy", fields: [grantedByUserId], references: [id], onDelete: SetNull)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@unique([installationId, userId])
+  @@index([userId])
+}
+
+/// Explicit binding between a Slack user in one workspace and a Lunal account.
+/// One Slack identity maps to one Lunal user per workspace; a Lunal user may link
+/// in multiple workspaces, with at most one Slack identity per workspace.
+model SlackIdentityLink {
+  id                   String                  @id @default(cuid())
+  installationId       String
+  slackTeamId          String
+  installation         SlackInstallation       @relation(fields: [installationId, slackTeamId], references: [id, slackTeamId], onDelete: Cascade)
+  slackUserId          String
+  /// Display metadata only; never used for matching or authorization.
+  slackDisplayName     String?
+  slackUsername        String?
+  userId               String
+  user                 User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status               SlackIdentityLinkStatus @default(ACTIVE)
+  /// Bumped on unlink or relink so earlier actions stay invalid.
+  version              Int                     @default(1)
+  /// Optional personal default environment for this workspace (must belong to `userId`).
+  defaultEnvironmentId String?
+  defaultEnvironment   Environment?            @relation(fields: [defaultEnvironmentId], references: [id], onDelete: SetNull)
+  linkedAt             DateTime                @default(now())
+  unlinkedAt           DateTime?
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+
+  @@unique([slackTeamId, slackUserId])
+  @@unique([installationId, userId])
+  @@index([installationId, status])
+  @@index([userId, status])
+}
+
+/// Per-channel enablement, policy overrides, and routing defaults within one workspace.
+/// Keyed by immutable Slack channel ID; channelName is display metadata only.
+model SlackChannelRule {
+  id                       String            @id @default(cuid())
+  installationId           String
+  slackTeamId              String
+  installation             SlackInstallation @relation(fields: [installationId, slackTeamId], references: [id, slackTeamId], onDelete: Cascade)
+  slackChannelId           String
+  channelName              String?
+  enabled                  Boolean           @default(false)
+  /// Whether the task owner may steer/follow up from this channel.
+  allowSteering            Boolean           @default(false)
+  /// Optional overrides; null inherits the workspace installation setting.
+  threadContextEnabled     Boolean?
+  fileImportEnabled        Boolean?
+  outputMode               SlackOutputMode?
+  /// Default environment reference (never grants other users access to a private environment).
+  defaultEnvironmentId     String?
+  defaultEnvironment       Environment?      @relation(fields: [defaultEnvironmentId], references: [id], onDelete: SetNull)
+  defaultAgentCredentialId String?
+  defaultModel             String?
+  defaultEffort            String?
+  /// Bumped whenever this channel's rule changes.
+  policyVersion            Int               @default(1)
+  createdAt                DateTime          @default(now())
+  updatedAt                DateTime          @updatedAt
+
+  @@unique([installationId, slackChannelId])
+  @@unique([slackTeamId, slackChannelId])
+  @@index([installationId, enabled])
+}
+
+/// Short-lived, single-use OAuth state challenge for installing or reinstalling a Slack workspace.
+/// Bound to the initiating Lunal user and Clerk session. Stores only a hash of the opaque token.
+model SlackOAuthChallenge {
+  id             String             @id @default(cuid())
+  stateHash      String             @unique
+  userId         String
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId      String
+  /// Set when an existing integration admin initiates a reinstall/reauthorization.
+  installationId String?
+  installation   SlackInstallation? @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  createdAt      DateTime           @default(now())
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}
+
+/// Short-lived, single-use challenge issued from a verified Slack interaction to link a
+/// Slack user identity to a Lunal account. Stores only a hash of the opaque token.
+model SlackAccountLinkChallenge {
+  id                  String            @id @default(cuid())
+  tokenHash           String            @unique
+  installationId      String
+  slackTeamId         String
+  installation        SlackInstallation @relation(fields: [installationId, slackTeamId], references: [id, slackTeamId], onDelete: Cascade)
+  slackUserId         String
+  slackDisplayName    String?
+  slackUsername       String?
+  /// Installation version when issued; challenges become stale on reinstall or disconnect.
+  installationVersion Int
+  expiresAt           DateTime
+  consumedAt          DateTime?
+  invalidatedAt       DateTime?
+  createdAt           DateTime          @default(now())
+
+  @@index([installationId, slackUserId])
+  @@index([expiresAt])
 }
