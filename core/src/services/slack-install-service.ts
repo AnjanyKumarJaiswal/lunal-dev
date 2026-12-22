@@ -671,3 +671,33 @@ export const deleteUserWithSlackCleanup = async (
   })
   await revokeSlackTokensBestEffort(tokensToRevoke)
 }
+
+/** Operator-only recovery after verifying the replacement admin out of band. */
+export const recoverOrphanedSlackInstallation = async (slackTeamId: string, userId: string): Promise<void> => {
+  await prisma.$transaction(async (tx) => {
+    const [installation] = await tx.$queryRaw<{ id: string; status: string; lastError: string | null }[]>`
+      SELECT id, status, "lastError" FROM "SlackInstallation" WHERE "slackTeamId" = ${slackTeamId} FOR UPDATE
+    `
+    if (!installation) throw notFoundError('Slack installation not found.')
+    const installationId = installation.id
+    const adminCount = await tx.slackIntegrationAdmin.count({ where: { installationId } })
+    if (installation.status !== 'DISCONNECTED' || installation.lastError !== 'last_admin_deleted' || adminCount !== 0) {
+      throw conflict('slack_installation_not_orphaned', 'Only a disconnected workspace whose last admin was deleted can be recovered.')
+    }
+
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { blocked: true, emailVerified: true } })
+    if (!user || user.blocked || !user.emailVerified) {
+      throw badRequest('slack_admin_ineligible', 'The replacement admin must have an eligible Lunal account.')
+    }
+
+    await tx.slackIntegrationAdmin.create({ data: { installationId, userId } })
+    await tx.slackAdminAuditEvent.create({
+      data: {
+        installationId,
+        targetUserId: userId,
+        action: 'ADMIN_GRANTED',
+        metadata: { reason: 'operator_orphan_recovery' },
+      },
+    })
+  })
+}

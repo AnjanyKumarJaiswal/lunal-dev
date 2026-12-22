@@ -24,6 +24,7 @@ const {
   deleteUserWithSlackCleanup,
   grantSlackIntegrationAdmin,
   listSlackInstallationAdmins,
+  recoverOrphanedSlackInstallation,
   removeSlackIntegrationAdmin,
   startSlackInstall,
 } = await import('../src/services/slack-install-service.js')
@@ -498,6 +499,19 @@ try {
   assert.ok(delLinkAfter.invalidatedAt, 'pending link challenge must be invalidated on last-admin deletion')
   const delOAuthAfter = await prisma.slackOAuthChallenge.findUnique({ where: { id: pendingOAuthForDelete.id } })
   assert.equal(delOAuthAfter, null, 'deleted user OAuth challenge cascades away')
+
+  const replacement = await createUser('replacement')
+  await recoverOrphanedSlackInstallation(afterLastDelete.slackTeamId, replacement.id)
+  await assert.rejects(
+    () => recoverOrphanedSlackInstallation(afterLastDelete.slackTeamId, replacement.id),
+    { code: 'slack_installation_not_orphaned' },
+  )
+  const recoveryStart = await startSlackInstall({
+    userId: replacement.id,
+    sessionId: 'sess-recovery',
+    installationId: winnerRow.id,
+  })
+  assert.ok(stateFromUrl(recoveryStart.authorizeUrl))
 
   // Audit trail recorded all changes cleanly.
   const audits = await prisma.slackAdminAuditEvent.findMany({
