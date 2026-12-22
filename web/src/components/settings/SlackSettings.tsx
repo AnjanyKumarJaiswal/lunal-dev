@@ -610,10 +610,10 @@ function WorkspaceCard({
                   </p>
                 </div>
                 {enabled && isActive && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <select
                       aria-label="Select channel to enable"
-                      value={newChannelId}
+                      value={unconfiguredChannels.some((channel) => channel.id === newChannelId) ? newChannelId : ''}
                       onChange={(event) => setNewChannelId(event.target.value)}
                       className="h-8 max-w-[200px] rounded-[8px] bg-wash px-2.5 text-[12.5px] text-foreground shadow-[inset_0_0_0_var(--hairline)_var(--border)] outline-none"
                     >
@@ -624,10 +624,17 @@ function WorkspaceCard({
                         </option>
                       ))}
                     </select>
+                    <input
+                      aria-label="Slack channel ID"
+                      placeholder="Or enter channel ID"
+                      value={newChannelId}
+                      onChange={(event) => setNewChannelId(event.target.value)}
+                      className="h-8 w-40 rounded-[8px] bg-wash px-2.5 text-[12.5px]"
+                    />
                     <Button
                       size="sm"
                       icon={<IconAdd />}
-                      disabled={!newChannelId || upsertChannel.isPending}
+                      disabled={!newChannelId.trim() || upsertChannel.isPending}
                       onClick={() => void onAddChannel()}
                     >
                       Enable
