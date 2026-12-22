@@ -1,22 +1,33 @@
 {
   "version": 2,
-  "updatedAt": "2026-12-19",
+  "updatedAt": "2026-12-23",
   "agents": {
     "claude-code": [
       {
         "id": "opus",
-        "label": "Opus 5.5",
+        "label": "Opus 5.6",
         "description": "For complex work"
       },
       {
+        "id": "claude-opus-5-5",
+        "label": "Opus 5.5",
+        "description": "The previous Opus"
+      },
+      {
         "id": "claude-fable-5-2",
+        "aliases": ["fable"],
         "label": "Fable 5.2",
         "description": "For the hardest, longest tasks"
       },
       {
         "id": "sonnet",
-        "label": "Sonnet 5.5",
+        "label": "Sonnet 5.6",
         "description": "For everyday tasks"
+      },
+      {
+        "id": "claude-sonnet-5-5",
+        "label": "Sonnet 5.5",
+        "description": "The previous Sonnet"
       },
       {
         "id": "haiku",

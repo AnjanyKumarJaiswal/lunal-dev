@@ -7,7 +7,7 @@ import AgentLogo from '@/components/agents/AgentLogo'
 import SandboxLogo, { hasSandboxLogo } from '@/components/providers/SandboxLogo'
 import { cx } from '@/components/ui/cx'
 import { useEnvironments } from '@/hooks/useEnvironments'
-import { useAgentCatalog, useCredentials, useProviderCatalog } from '@/hooks/useProviders'
+import { findModel, useAgentCatalog, useCredentials, useProviderCatalog } from '@/hooks/useProviders'
 import type { TaskSummary } from '@/hooks/useTasks'
 
 /*
@@ -28,7 +28,7 @@ export function useThreadMeta(task: TaskSummary) {
   const provider = providers.data?.find((p) => p.id === sandboxKey?.provider)
   const environment = environments.data?.find((e) => e.id === task.environmentId)
   const models = agentKey?.models?.length ? agentKey.models : agent?.models
-  const model = task.model ? (models?.find((m) => m.id === task.model)?.label ?? task.model) : undefined
+  const model = task.model ? (findModel(models, task.model)?.label ?? task.model) : undefined
   const agentName = agent?.name ?? agentKey?.provider
   // Every agent its chats use, each agent once (two keys of one agent show one logo).
   const agentIds = [

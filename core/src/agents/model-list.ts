@@ -50,7 +50,8 @@ const parse = (value: unknown): ModelList | null => {
   for (const [agent, models] of Object.entries(agents)) {
     if (!Array.isArray(models)) return null
     const valid = models.filter(
-      (m): m is AgentModel => !!m && typeof m === 'object' && typeof m.id === 'string' && typeof m.label === 'string' && !!m.label,
+      (m): m is AgentModel =>
+        !!m && typeof m === 'object' && typeof m.id === 'string' && typeof m.label === 'string' && !!m.label && (m.aliases === undefined || Array.isArray(m.aliases)),
     )
     if (valid.length) clean[agent] = valid
   }
@@ -111,6 +112,36 @@ export const refreshModelList = () =>
 
 /** The models listed for an agent, or undefined when the list doesn't cover it. */
 export const listedModels = (agentId: string): AgentModel[] | undefined => current.agents[agentId] ?? catalogModels[agentId]
+
+/**
+ * An agent's models with the ids and in the order the list has them by hand, so
+ * the picker doesn't reshuffle or lose a choice once the agent reports its own.
+ * Ones the list doesn't have (older versions) come after, by family in that same
+ * order, newest first. Agents without a list by hand keep theirs as they are.
+ */
+export const asListed = (agentId: string, models: AgentModel[]): AgentModel[] => {
+  const listed = current.agents[agentId]
+  if (!listed) return models
+  const family = (model: AgentModel) => model.label.split(' ')[0]!.toLowerCase()
+  const families = [...new Set(listed.map(family))]
+  // The agent may call a model by its alias ("fable" for "claude-fable-5-2"). The name has
+  // to match too: an older agent's "fable" is an older Fable.
+  const withListedId = (model: AgentModel): AgentModel => {
+    const same = listed.find((m) => m.aliases?.includes(model.id) && m.label === model.label)
+    return same ? { ...model, id: same.id, aliases: same.aliases } : model
+  }
+  const place = (model: AgentModel) => {
+    const at = listed.findIndex((m) => m.id === model.id)
+    if (at >= 0) return at
+    const group = families.indexOf(family(model))
+    return listed.length + (group >= 0 ? group : families.length)
+  }
+  return models.map(withListedId).toSorted(
+    (a, b) =>
+      place(a) - place(b) ||
+      (families.includes(family(a)) ? b.label.localeCompare(a.label, 'en', { numeric: true }) : 0),
+  )
+}
 
 /**
  * The shared list for an agent, cut to the models a key can use: what its provider's

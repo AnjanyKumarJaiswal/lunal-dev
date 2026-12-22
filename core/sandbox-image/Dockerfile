@@ -74,7 +74,10 @@ RUN ARCH="$(dpkg --print-architecture | sed -e s/amd64/x64/)" \
 
 # Package managers: a repo's lockfile decides which one it uses. And the
 # coding agents' CLIs (core installs one a sandbox lacks, but that's slow).
-RUN npm install -g --no-fund --no-audit --loglevel=error pnpm yarn @anthropic-ai/claude-code \
+# Claude Code's version is named so that raising it rebuilds this layer: unnamed,
+# the build cache kept an old one, without the newest models.
+ARG CLAUDE_CODE_VERSION=2.1.356
+RUN npm install -g --no-fund --no-audit --loglevel=error pnpm yarn "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
     && curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr/local bash \
     && curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh \
     && rm -rf /root/.npm /root/.cache /root/.bun /tmp/*
