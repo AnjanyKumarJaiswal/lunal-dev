@@ -322,7 +322,7 @@ export default function NewTask() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   middle: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  logo: { width: 96, height: 107 },
+  logo: { width: 104, aspectRatio: 336 / 341 },
   boxWrap: { paddingHorizontal: 10 },
   over: { flexDirection: 'row', alignItems: 'center', marginRight: 4, paddingLeft: 2, paddingBottom: 6 },
   start: { flex: 1, minWidth: 0, flexDirection: 'row' },
