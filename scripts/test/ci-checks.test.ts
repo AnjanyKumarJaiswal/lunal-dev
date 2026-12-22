@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,7 +8,9 @@ import { expect, it } from 'vitest'
 const format = fileURLToPath(new URL('../format-check.mjs', import.meta.url))
 const changes = fileURLToPath(new URL('../../.github/scripts/ci-changes.sh', import.meta.url))
 
-function inRepo(run: (repo: string, base: string, write: (path: string, text: string) => void, git: (...args: string[]) => string) => void) {
+function inRepo(
+  run: (repo: string, base: string, write: (path: string, text: string) => void, git: (...args: string[]) => string) => void,
+) {
   const repo = mkdtempSync(join(tmpdir(), 'lunal-ci-checks-'))
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim()
   const write = (path: string, text: string) => {
@@ -49,14 +51,24 @@ it('checks and fixes changed source from a subdirectory, even with an initial-pu
   })
 })
 
-it.skipIf(process.platform === 'win32')('routes workflow-only changes and runs every integration check when the base is unavailable', () => {
-  inRepo((repo, base, write, git) => {
-    write('.github/actionlint.yml', 'self-hosted-runner: {}\n')
-    git('add', '.')
-    git('commit', '-qm', 'workflow config')
-    const detect = (sha: string) =>
-      execFileSync('bash', [changes], { cwd: repo, env: { ...process.env, BASE_SHA: sha, GITHUB_OUTPUT: '/dev/stdout' }, encoding: 'utf8' })
-    expect(detect(base)).toBe('migrations=false\nsandbox=false\nworkflows=true\n')
-    expect(detect('0'.repeat(40))).toBe('migrations=true\nsandbox=true\nworkflows=true\n')
-  })
-})
+it.skipIf(process.platform === 'win32')(
+  'routes workflow-only changes and runs every integration check when the base is unavailable',
+  () => {
+    inRepo((repo, base, write, git) => {
+      write('.github/actionlint.yml', 'self-hosted-runner: {}\n')
+      git('add', '.')
+      git('commit', '-qm', 'workflow config')
+      const detect = (sha: string) => {
+        const output = join(repo, 'outputs')
+        writeFileSync(output, '')
+        execFileSync('bash', [changes], {
+          cwd: repo,
+          env: { ...process.env, BASE_SHA: sha, GITHUB_OUTPUT: output },
+        })
+        return readFileSync(output, 'utf8')
+      }
+      expect(detect(base)).toBe('migrations=false\nsandbox=false\nworkflows=true\n')
+      expect(detect('0'.repeat(40))).toBe('migrations=true\nsandbox=true\nworkflows=true\n')
+    })
+  },
+)

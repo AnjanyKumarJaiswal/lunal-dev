@@ -4,7 +4,7 @@ set -euo pipefail
 # Compare the PR merge commit to its base, or the entire push range.
 # A missing base (e.g. a new branch) or diff error runs the checks.
 changed() {
-  if git diff --quiet "$BASE_SHA" HEAD -- "$@"; then
+  if git diff --quiet "$BASE_SHA" HEAD -- "$@" 2>/dev/null; then
     echo false
   else
     echo true
