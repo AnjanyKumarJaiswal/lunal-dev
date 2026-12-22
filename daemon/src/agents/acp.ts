@@ -1,13 +1,15 @@
 import type { AccessMode, AgentCommand, AgentModel, FileChange, PromptPart, RequestReply, StepBody, StepKind, TodoItem } from '@lunal/shared'
 import { historyPreamble, promptText, reason, Requests, type Driver, type DriverFactory, type Emit, type RunOutcome, type RunRequest } from './driver.ts'
 import { LineRpc, RpcError, spawnAgent } from './line-rpc.ts'
+import { describeLunalTool, goesAhead, lunalStep, lunalToolName, SERVER } from './lunal-tools.ts'
+import { ToolBridge } from './tool-bridge.ts'
 
 /*
  * Any agent that speaks ACP (the Agent Client Protocol): Gemini CLI, Qwen
  * Code, Copilot, Cursor, Goose, Kimi, Kiro… JSON-RPC over stdio. A
  * conversation is one ACP session; each run is a session/prompt. We don't
  * offer the agent our file system or terminals: it uses its own, in the
- * sandbox.
+ * sandbox. The user's terminals and the desktop it gets as an MCP server.
  *
  * ACP itself can't add to a prompt turn while it runs. Agents that advertise
  * the `_session/steering` extension (initialize's `_meta.steering.supported`)
@@ -53,9 +55,28 @@ const diffChanges = (content: unknown, kind: string): FileChange[] =>
 const pathsOf = (call: Json) =>
   (Array.isArray(call.locations) ? (call.locations as Json[]) : []).map((location) => str(location.path)).filter(Boolean)
 
+/** What a tool call was given: some agents (Gemini) only say it as text, in its content. */
+const inputOf = (call: Json): unknown => {
+  if (call.rawInput !== undefined && call.rawInput !== null) return call.rawInput
+  try {
+    const input = JSON.parse(textOf(call.content)) as unknown
+    return input && typeof input === 'object' ? input : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** A call's tool: one of ours by its name where the agent gives it (Qwen's title is only the input), else its title. */
+const nameOf = (call: Json) => {
+  const tool = str(((call._meta ?? {}) as Json).toolName)
+  return lunalToolName(tool) ? tool : str(call.title)
+}
+
 /** A tool call as a step, from its kind. */
 const stepOf = (call: Json): StepBody => {
   const title = str(call.title)
+  const ours = lunalStep(nameOf(call), inputOf(call))
+  if (ours) return ours
   const input = (call.rawInput ?? {}) as Json
   switch (call.kind) {
     case 'read':
@@ -115,12 +136,14 @@ export interface AcpOptions {
   midTurnQueue?: boolean
   /** Its mode for each access level, where guessing from the names would pick wrong. */
   modes?: Record<AccessMode, string>
+  /** Added to its environment. */
+  env?: Record<string, string>
   /** Its own way to steer a running turn, not advertised: Kiro's `_session/steer`, or Goose's `_goose/unstable/session/steer`. */
   steer?: 'kiro' | 'goose'
 }
 
-/** Allow options that change more than this call: a rule saved in the repo, or a switch out of the mode we put it in. */
-const SIDE_EFFECT = /project|switch/i
+/** Allow options that change more than was asked: a rule saved in the repo, every tool of an MCP server, or a switch out of the mode we put it in. */
+const SIDE_EFFECT = /project|server|switch/i
 
 /** Runs an ACP agent: `command` starts it in ACP mode. */
 export const acpDriver =
@@ -151,15 +174,30 @@ export const acpDriver =
     let access: AccessMode = 'full'
     let finish: ((outcome: RunOutcome) => void) | null = null
     let kinds = new Map<string, StepKind>()
+    /** What each call was given, for a permission request that leaves it out (Kimi's). */
+    let inputs = new Map<string, unknown>()
+    /** Calls shown as one of ours. */
+    let ours = new Set<string>()
     /** The reply or thought being streamed into, until another step comes between. */
     let streaming: { id: string; kind: 'reply' | 'thought' } | null = null
     let counter = 0
     let todoId: string | null = null
     const requests = new Requests(() => emit)
+    const tools = new ToolBridge(() => access)
 
     const endStreaming = () => {
       if (streaming) emit({ type: 'step.close', stepId: streaming.id, state: 'ok' })
       streaming = null
+    }
+
+    /** A call that only later says it's one of ours (Qwen's, made through its tool_call): its step says so from then. */
+    const name = (id: string, call: Json) => {
+      if (ours.has(id)) return
+      if (call.rawInput !== undefined && call.rawInput !== null) inputs.set(id, call.rawInput)
+      const body = lunalStep(nameOf(call), inputs.get(id))
+      if (!body) return
+      ours.add(id)
+      emit({ type: 'step.update', stepId: id, body })
     }
 
     const chunk = (kind: 'reply' | 'thought', text: string) => {
@@ -195,7 +233,9 @@ export const acpDriver =
           endStreaming()
           const id = str(update.toolCallId)
           if (kinds.has(id)) return
+          inputs.set(id, inputOf(update))
           const body = stepOf(update)
+          if (body.kind === 'tool' && body.source) ours.add(id)
           kinds.set(id, body.kind)
           emit({ type: 'step.open', stepId: id, body })
           const next = updateOf(update, body.kind)
@@ -208,6 +248,7 @@ export const acpDriver =
           const id = str(update.toolCallId)
           const kind = kinds.get(id)
           if (!kind) return
+          if (kind === 'tool') name(id, update)
           const next = updateOf(update, kind)
           if (next) emit({ type: 'step.update', stepId: id, body: next })
           const state = closedState(update.status)
@@ -293,9 +334,21 @@ export const acpDriver =
         const submit = pick(['allow_once', 'allow_always'])
         return answers && submit ? { outcome: { outcome: 'selected', optionId: submit }, answers } : { outcome: { outcome: 'cancelled' } }
       }
+      // The ask can be the first word of a call (Gemini's): it's a step from here on.
+      const callId = str(call.toolCallId)
+      if (callId && !kinds.has(callId) && str(call.title)) {
+        endStreaming()
+        inputs.set(callId, inputOf(call))
+        const body = stepOf(call)
+        if (body.kind === 'tool' && body.source) ours.add(callId)
+        kinds.set(callId, body.kind)
+        emit({ type: 'step.open', stepId: callId, body })
+      } else if (kinds.get(callId) === 'tool') name(callId, call)
+      const tool = nameOf(call)
       // Everything's allowed in full access, even if the agent asks anyway.
-      if (access === 'full') {
-        const allow = pick(['allow_always', 'allow_once'])
+      // One of ours that only looks is allowed this once: "always" can cover more than that tool.
+      if (access === 'full' || goesAhead(tool, access)) {
+        const allow = pick(access === 'full' ? ['allow_always', 'allow_once'] : ['allow_once'])
         if (allow) return { outcome: { outcome: 'selected', optionId: allow } }
       }
       const action = call.kind === 'execute' ? 'shell' : call.kind === 'edit' || call.kind === 'delete' || call.kind === 'move' ? 'edit' : 'other'
@@ -304,7 +357,7 @@ export const acpDriver =
         stepId: str(call.toolCallId) || undefined,
         kind: 'permission',
         action,
-        summary: str(call.title) || 'Use a tool',
+        summary: describeLunalTool(tool, inputOf(call) ?? inputs.get(callId)) ?? (str(call.title) || 'Use a tool'),
       })
       const decision = reply?.kind === 'permission' ? reply.decision : null
       const optionId =
@@ -313,7 +366,7 @@ export const acpDriver =
     }
 
     const start = () => {
-      const proc = spawnAgent(command, setup.cwd, setup.env)
+      const proc = spawnAgent(command, setup.cwd, { ...options.env, ...setup.env })
       const peer = new LineRpc(proc, {
         jsonrpcField: true,
         onNotification,
@@ -360,12 +413,26 @@ export const acpDriver =
       }
     }
 
+    /** Opens a session with our tools, or without them for an agent that won't have it. */
+    const withTools = async <T>(method: string, params: Json): Promise<T> => {
+      const bridge = await tools.command()
+      const open = (mcpServers: unknown[]) => withAuth(() => rpc!.request<T>(method, { ...params, mcpServers }))
+      if (!bridge) return open([])
+      const env = Object.entries(bridge.env).map(([name, value]) => ({ name, value }))
+      try {
+        return await open([{ name: SERVER, command: bridge.command, args: bridge.args, env }])
+      } catch (error) {
+        if (!(error instanceof RpcError)) throw error
+        return open([])
+      }
+    }
+
     const openSession = async () => {
       const wanted = sessionId ?? setup.sessionId
       if (wanted && canLoad) {
         loading = true
         try {
-          const loaded = await withAuth(() => rpc!.request<Json | null>('session/load', { sessionId: wanted, cwd: setup.cwd, mcpServers: [] }))
+          const loaded = await withTools<Json | null>('session/load', { sessionId: wanted, cwd: setup.cwd })
           sessionId = wanted
           readModes(loaded)
           readModels(loaded)
@@ -378,7 +445,7 @@ export const acpDriver =
       }
       // Its session didn't come back: the conversation goes with the next prompt instead.
       if (wanted && setup.history) lostHistory = setup.history
-      const created = await withAuth(() => rpc!.request<Json>('session/new', { cwd: setup.cwd, mcpServers: [] }))
+      const created = await withTools<Json>('session/new', { cwd: setup.cwd })
       sessionId = str(created.sessionId)
       readModes(created)
       readModels(created)
@@ -450,6 +517,8 @@ export const acpDriver =
         emit = request.emit
         access = request.access
         kinds = new Map()
+        inputs = new Map()
+        ours = new Set()
         streaming = null
         todoId = null
         let session = sessionId
@@ -532,6 +601,7 @@ export const acpDriver =
       },
       close() {
         requests.drop()
+        tools.close()
         rpc?.kill()
         rpc = null
       },

@@ -5,6 +5,8 @@ import type { AccessMode, AgentCommand, AgentLimits, AgentModel, FileChange, Lim
 import { VERSION } from '../config.ts'
 import { promptText, reason, Requests, type Driver, type DriverFactory, type Emit, type RunOutcome, type RunRequest } from './driver.ts'
 import { LineRpc, RpcError, spawnAgent } from './line-rpc.ts'
+import { describeLunalTool, goesAhead, lunalStep, SERVER } from './lunal-tools.ts'
+import { ToolBridge } from './tool-bridge.ts'
 
 /*
  * Codex, through its own server: `codex app-server`, JSON-RPC over stdio.
@@ -77,7 +79,7 @@ const stepOf = (item: Json): StepBody | null => {
     case 'fileChange':
       return { kind: 'edit', changes: fileChanges(item.changes) }
     case 'mcpToolCall':
-      return { kind: 'tool', name: str(item.tool), source: str(item.server) || undefined, input: item.arguments, output: '' }
+      return (item.server === SERVER ? lunalStep(str(item.tool), item.arguments) : null) ?? { kind: 'tool', name: str(item.tool), source: str(item.server) || undefined, input: item.arguments, output: '' }
     case 'dynamicToolCall':
       return { kind: 'tool', name: str(item.tool), source: str(item.namespace) || undefined, input: item.arguments, output: '' }
     case 'webSearch': {
@@ -126,13 +128,17 @@ export const codexDriver: DriverFactory = (setup) => {
 
   // The current run.
   let emit: Emit = () => {}
+  let access: AccessMode = 'full'
   let turnId: string | null = null
   /** Steers sent so far, to name their images. */
   let steers = 0
+  /** MCP tools asked about so far, to name the requests. */
+  let asks = 0
   let finish: ((outcome: RunOutcome) => void) | null = null
   let steps = new Map<string, StepBody>()
   let todoOpen = false
   const requests = new Requests(() => emit)
+  const tools = new ToolBridge(() => access)
 
   const onNotification = (method: string, raw: unknown) => {
     const params = (raw ?? {}) as Json
@@ -282,8 +288,24 @@ export const codexDriver: DriverFactory = (setup) => {
         }
         return { answers }
       }
-      case 'mcpServer/elicitation/request':
-        return { action: 'decline', content: null, _meta: null }
+      case 'mcpServer/elicitation/request': {
+        // How Codex asks before an MCP tool that does something. Anything else a server asks for isn't offered.
+        const meta = (params._meta ?? {}) as Json
+        if (meta.codex_approval_kind !== 'mcp_tool_call') return { action: 'decline', content: null, _meta: null }
+        // Its message is all that names the tool: Allow the <server> MCP server to run tool "<tool>"?
+        const tool = /tool "([^"]+)"/.exec(str(params.message))?.[1] ?? ''
+        const ours = params.serverName === SERVER
+        if (ours && goesAhead(tool, access)) return { action: 'accept', content: null, _meta: null }
+        const reply = await requests.ask({
+          id: `${id}:${++asks}`,
+          kind: 'permission',
+          action: 'tool',
+          summary: (ours && describeLunalTool(tool, meta.tool_params)) || str(params.message) || 'Use a tool',
+        })
+        if (reply?.kind !== 'permission') return { action: 'cancel', content: null, _meta: null }
+        if (reply.decision === 'deny') return { action: 'decline', content: null, _meta: null }
+        return { action: 'accept', content: null, _meta: reply.decision === 'allow-always' ? { persist: 'session' } : null }
+      }
       default:
         throw new RpcError(-32601, `Lunal doesn’t handle ${method}.`)
     }
@@ -348,9 +370,11 @@ export const codexDriver: DriverFactory = (setup) => {
   /** The thread this conversation uses: the one to continue, or a new one. */
   const thread = async (request: RunRequest) => {
     const policy = POLICY[request.access]
+    const bridge = await tools.command()
+    const config = bridge ? { [`mcp_servers.${SERVER}`]: { ...bridge, tool_timeout_sec: 120 } } : undefined
     if (threadId) {
       try {
-        await rpc!.request('thread/resume', { threadId, cwd: setup.cwd, approvalPolicy: policy.approvalPolicy, sandbox: policy.sandbox })
+        await rpc!.request('thread/resume', { threadId, cwd: setup.cwd, approvalPolicy: policy.approvalPolicy, sandbox: policy.sandbox, config })
         return
       } catch {
         // Gone (a new sandbox): start over.
@@ -362,6 +386,7 @@ export const codexDriver: DriverFactory = (setup) => {
       model: request.model,
       approvalPolicy: policy.approvalPolicy,
       sandbox: policy.sandbox,
+      config,
     })
     threadId = started.thread.id
   }
@@ -414,6 +439,7 @@ export const codexDriver: DriverFactory = (setup) => {
   const driver: Driver = {
     async run(request) {
       emit = request.emit
+      access = request.access
       steps = new Map()
       todoOpen = false
       turnId = null
@@ -469,6 +495,7 @@ export const codexDriver: DriverFactory = (setup) => {
     },
     close() {
       requests.drop()
+      tools.close()
       rpc?.kill()
       rpc = null
     },

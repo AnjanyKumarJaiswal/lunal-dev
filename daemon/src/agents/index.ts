@@ -31,14 +31,17 @@ export const DRIVERS: Record<AgentKind, DriverFactory> = {
   'claude-code': claudeDriver,
   codex: codexDriver,
   opencode: opencodeDriver,
-  gemini: acpDriver(['gemini', '--acp']),
+  // It starts no MCP servers in a folder it doesn't trust, and has nobody to ask: the sandbox is what's safe.
+  gemini: acpDriver(['gemini', '--acp'], { env: { GEMINI_CLI_TRUST_WORKSPACE: 'true' } }),
   // Over ACP, not its SDK: only there does it take messages mid-turn. Full access stays in its default mode,
-  // with every ask allowed, so its questions to the user still come to us.
-  qwen: acpDriver(['qwen', '--acp'], { midTurnQueue: true, modes: { full: 'default', confirm: 'default', plan: 'plan' } }),
+  // with every ask allowed, so its questions to the user still come to us. Its MCP servers are connected before
+  // the first prompt (else Lunal's tools are missing from it), and it names their tools to the model.
+  qwen: acpDriver(['qwen', '--acp'], { env: { QWEN_CODE_LEGACY_MCP_BLOCKING: '1' }, midTurnQueue: true, modes: { full: 'default', confirm: 'default', plan: 'plan' } }),
   copilot: copilotDriver,
   cursor: cursorDriver,
-  // Goose and Kiro steer through their own methods, which they don't advertise.
-  goose: acpDriver(['goose', 'acp'], { steer: 'goose' }),
+  // Goose and Kiro steer through their own methods, which they don't advertise. Goose's mode that asks first is
+  // "approve" (it starts in "auto"), and it has none for planning.
+  goose: acpDriver(['goose', 'acp'], { steer: 'goose', modes: { full: 'auto', confirm: 'approve', plan: 'approve' } }),
   // Kimi Code (the kimi-cli it replaced is retired), over ACP.
   kimi: acpDriver(['kimi', 'acp']),
   pi: piDriver,

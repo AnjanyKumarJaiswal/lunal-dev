@@ -68,12 +68,16 @@ export interface QueryAgent {
   stepOf(name: string, input: Json): StepBody
   /** What a permission request says for a tool, where its name alone wouldn't do. */
   describeTool?(name: string, input: Json): string | null
+  /** A tool the user needn't be asked about, at this access. */
+  goesAhead?(name: string, access: AccessMode): boolean
   open(options: {
     prompt: AsyncIterable<UserMessage>
     cwd: string
     env: Record<string, string>
     executable?: string
     permissionMode: string
+    /** The conversation's access now, for tools of ours it's given. */
+    access: () => AccessMode
     canUseTool: (name: string, input: Json, options: AskOptions) => Promise<Permission>
     stderr: (data: string) => void
     resume?: string
@@ -206,7 +210,7 @@ export const queryDriver = (agent: QueryAgent): DriverFactory => (setup) => {
       return { behavior: 'allow', updatedInput: { ...input, answers } }
     }
 
-    if (access === 'full') return { behavior: 'allow', updatedInput: input }
+    if (access === 'full' || agent.goesAhead?.(name, access)) return { behavior: 'allow', updatedInput: input }
     const reply: RequestReply | null = await requests.ask({
       id: `permission-${++requestSeq}`,
       stepId: toolId,
@@ -372,6 +376,7 @@ export const queryDriver = (agent: QueryAgent): DriverFactory => (setup) => {
       env: { ...process.env, ...setup.env } as Record<string, string>,
       executable: Bun.which(agent.command, { PATH: setup.env.PATH ?? process.env.PATH }) ?? undefined,
       permissionMode: mode,
+      access: () => access,
       canUseTool,
       stderr: (data) => stderr.push(data),
       resume: sessionId ?? undefined,

@@ -1,6 +1,8 @@
-import { MuseClient, type Session, type Turn } from '@muse-code/sdk'
+import { MuseCapabilityNotGrantedError, MuseClient, type Session, type Turn } from '@muse-code/sdk'
 import type { AccessMode, AgentLimits, AgentModel, PromptPart, StepBody, StepKind, TodoItem } from '@lunal/shared'
 import { historyPreamble, promptText, reason, Requests, StderrTail, type Driver, type DriverFactory, type Emit, type RunOutcome } from './driver.ts'
+import { describeLunalTool, goesAhead, lunalStep, SERVER } from './lunal-tools.ts'
+import { ToolBridge } from './tool-bridge.ts'
 
 /*
  * Muse Code (Meta) through its SDK, on `muse serve` in the sandbox (the Muse
@@ -34,6 +36,8 @@ const stepOf = (item: Item): StepBody => {
   const name = item.tool ?? ''
   const input = parse(item.args)
   const path = str(input.path) || str(input.file_path) || str(input.filePath)
+  const ours = lunalStep(name, input)
+  if (ours) return ours
   if (item.kind === 'userShell' || /bash|shell|exec|command/i.test(name)) return { kind: 'shell', command: item.commandText ?? str(input.command), output: '' }
   if (/todo/i.test(name)) return { kind: 'todo', items: todos(input.todos ?? input.items) }
   if (/web_?search/i.test(name)) return { kind: 'find', scope: 'web', query: str(input.query) }
@@ -82,6 +86,7 @@ export const museDriver: DriverFactory = (setup) => {
   let closed = new Set<string>()
   let spent = { input: 0, output: 0, cached: 0 }
   const requests = new Requests(() => emit)
+  const tools = new ToolBridge(() => access)
 
   const closeStep = (id: string, state: 'ok' | 'failed' | 'refused', error?: string) => {
     if (closed.has(id) || !steps.has(id)) return
@@ -124,15 +129,15 @@ export const museDriver: DriverFactory = (setup) => {
     const choices = request.availableChoices
     const pick = (...decisions: string[]) => choices.find((choice) => decisions.includes(choice.decision)) ?? null
     const deny = pick('denied', 'abort') ?? choices[choices.length - 1]!
-    if (access === 'full') return { choiceId: (pick('approved', 'approvedForSession') ?? choices[0]!).choiceId }
-    if (access === 'plan') return { choiceId: deny.choiceId }
     const subject = request.subject
+    if (access === 'full' || goesAhead(request.toolName, access)) return { choiceId: (pick('approved', 'approvedForSession') ?? choices[0]!).choiceId }
+    if (access === 'plan') return { choiceId: deny.choiceId }
     const reply = await requests.ask({
       id: `permission-${request.approvalId}`,
       stepId: request.itemId,
       kind: 'permission',
       action: subject.command ? 'shell' : subject.path ? 'edit' : 'tool',
-      summary: subject.command ?? subject.path ?? subject.kind,
+      summary: describeLunalTool(request.toolName, parse(request.rawArgs)) ?? subject.command ?? subject.path ?? subject.kind,
     })
     const decision = reply?.kind === 'permission' ? reply.decision : 'deny'
     const chosen = decision === 'allow-always' ? pick('approvedForSession', 'approved') : decision === 'allow' ? pick('approved') : null
@@ -192,10 +197,21 @@ export const museDriver: DriverFactory = (setup) => {
         if (limits) emit({ type: 'limits', limits })
       }
     })
-    const resumed = sessionId ? await client.resumeSession({ sessionId, onApproval }).catch(() => null) : null
+    const bridge = await tools.command()
+    const server = bridge && { transport: 'stdio' as const, ...bridge, mode: 'optional' as const, framing: 'lineDelimitedJson' as const }
+    /** Opens a session with our tools, or without where the host doesn't let one bring its own servers. */
+    const withTools = <T>(run: (options: { config?: { mcpServers: Record<string, NonNullable<typeof server>> } }) => Promise<T>) =>
+      server
+        ? run({ config: { mcpServers: { [SERVER]: server } } }).catch((error: unknown) => {
+            if (error instanceof MuseCapabilityNotGrantedError) return run({})
+            throw error
+          })
+        : run({})
+    const host = client
+    const resumed = sessionId ? await withTools((options) => host.resumeSession({ sessionId: sessionId!, onApproval, ...options })).catch(() => null) : null
     // Its session didn't come back: the conversation goes with the next prompt instead.
     if (sessionId && !resumed && setup.history) lostHistory = setup.history
-    session = resumed ?? (await client.startSession({ workspaceRoot: setup.cwd, ...(model ? { modelId: model } : {}) }))
+    session = resumed ?? (await withTools((options) => host.startSession({ workspaceRoot: setup.cwd, ...options, ...(model ? { modelId: model } : {}) })))
     session.onApproval(onApproval)
     if (session.sessionId !== sessionId) {
       sessionId = session.sessionId
@@ -292,6 +308,7 @@ export const museDriver: DriverFactory = (setup) => {
     },
     close() {
       requests.drop()
+      tools.close()
       const current = client
       client = null
       session = null

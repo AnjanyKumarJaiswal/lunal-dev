@@ -39,8 +39,8 @@ Start a few tasks, close your laptop, and come back to diffs. Each task runs in 
 - **Your own subscriptions.** Sign agents in with the plans you already pay for, even several at once. Provider keys, API keys and logins are stored encrypted (AES-256-GCM).
 - **Environments.** Up to 10 repos per environment, with setup and update scripts, per-repo scripts and environment variables. A sandbox reruns its scripts only when they change.
 - **Browser previews with DevTools.** Open the app running at `localhost` inside the sandbox in a preview tab, then inspect elements and read console logs and network requests.
-- **Computer use.** Every sandbox has a full Linux desktop. Your agent (Claude Code so far) can open pages, click and type to try your app, and you can watch the same screen live.
-- **Editor and terminal.** A Monaco editor and real terminals in the browser, with tabs for files, chats and terminals. Claude Code can read and type in the terminals you have open.
+- **Computer use.** Every sandbox has a full Linux desktop. Every agent can open pages, click and type to try your app, and you can watch the same screen live.
+- **Editor and terminal.** A Monaco editor and real terminals in the browser, with tabs for files, chats and terminals. Your agent can read and type in the terminals you have open.
 - **Files, search and Git.** Browse the file tree, search code, see the diff, commit, switch branches and open pull requests through a GitHub App.
 - **Work saved and restored.** Idle sandboxes pause on their own. With snapshots on, uncommitted changes and agent sessions come back when you return.
 - **Works on phones.** The whole app is responsive, with touch-friendly menus, sheets and a swipeable sidebar.

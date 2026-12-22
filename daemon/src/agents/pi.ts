@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AgentSession, AgentSessionEvent, ExtensionFactory, ModelRegistry } from '@mariozechner/pi-coding-agent'
+import type { AgentSession, AgentSessionEvent, ExtensionFactory, ModelRegistry, ToolDefinition } from '@mariozechner/pi-coding-agent'
 import type { AccessMode, AgentCommand, AgentModel, PromptPart, StepBody, StepKind } from '@lunal/shared'
 import { promptText, reason, Requests, type Driver, type DriverFactory, type Emit, type RunOutcome } from './driver.ts'
+import { describeLunalTool, goesAhead, lunalStep, lunalTools } from './lunal-tools.ts'
 
 /*
  * Pi through its SDK, which runs Pi's agent in the daemon's own process: a
@@ -54,7 +55,7 @@ const stepOf = (name: string, input: Json): StepBody => {
     case 'ls':
       return { kind: 'find', scope: 'files', query: path || '.' }
     default:
-      return { kind: 'tool', name, input, output: '' }
+      return lunalStep(name, input) ?? { kind: 'tool', name, input, output: '' }
   }
 }
 
@@ -107,7 +108,7 @@ export const piDriver: DriverFactory = (setup) => {
   const gate: ExtensionFactory = (pi) => {
     pi.on('tool_call', async (event) => {
       const name = event.toolName
-      if (READS.has(name) || access === 'full') return undefined
+      if (READS.has(name) || access === 'full' || goesAhead(name, access)) return undefined
       if (access === 'plan') return { block: true, reason: 'Plan mode: only reading is allowed. Describe the change instead of making it.' }
       const input = (event.input ?? {}) as Json
       const reply = await requests.ask({
@@ -115,7 +116,7 @@ export const piDriver: DriverFactory = (setup) => {
         stepId: event.toolCallId,
         kind: 'permission',
         action: name === 'bash' ? 'shell' : name === 'edit' || name === 'write' ? 'edit' : 'tool',
-        summary: name === 'bash' ? str(input.command) : str(input.path) || name,
+        summary: name === 'bash' ? str(input.command) : (describeLunalTool(name, input) ?? (str(input.path) || name)),
       })
       const decision = reply?.kind === 'permission' ? reply.decision : 'deny'
       if (decision === 'allow-always') {
@@ -126,6 +127,24 @@ export const piDriver: DriverFactory = (setup) => {
       return decision === 'allow' ? undefined : { block: true, reason: 'The user declined this.' }
     })
   }
+
+  /** The user's terminals and the desktop: Pi takes no MCP servers, so they go in as its own tools. */
+  const ours = lunalTools(() => access).map(
+    ({ name, description, schema, run }): ToolDefinition => ({
+      name,
+      label: name.replace(/_/g, ' '),
+      description,
+      promptSnippet: description,
+      // Pi's TypeBox schemas are JSON Schema, and it checks plain ones too.
+      parameters: schema as unknown as ToolDefinition['parameters'],
+      execute: async (_id, params) => {
+        const { content, isError } = await run(params)
+        // A tool of Pi's fails by throwing.
+        if (isError) throw new Error(content.map((part) => (part.type === 'text' ? part.text : '')).join('\n'))
+        return { content, details: undefined }
+      },
+    }),
+  )
 
   const onEvent = (event: AgentSessionEvent) => {
     switch (event.type) {
@@ -193,7 +212,8 @@ export const piDriver: DriverFactory = (setup) => {
       authStorage,
       modelRegistry,
       resourceLoader,
-      tools: TOOLS,
+      tools: [...TOOLS, ...ours.map((tool) => tool.name)],
+      customTools: ours,
       sessionManager: resume ? pi.SessionManager.open(sessionFile!) : pi.SessionManager.create(setup.cwd),
       ...(model ? { model: findModel(modelRegistry, model) } : {}),
     })

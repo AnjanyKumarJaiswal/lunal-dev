@@ -1,6 +1,8 @@
 import { CopilotClient, RuntimeConnection, type CopilotSession, type PermissionRequest, type PermissionRequestResult } from '@microsoft/copilot-sdk'
 import type { AccessMode, AgentCommand, AgentLimits, AgentModel, RequestReply, StepBody, StepKind, TodoItem } from '@lunal/shared'
 import { promptText, reason, Requests, StderrTail, type Driver, type DriverFactory, type Emit, type RunOutcome, type RunRequest } from './driver.ts'
+import { describeLunalTool, goesAhead, lunalStep, SERVER } from './lunal-tools.ts'
+import { ToolBridge } from './tool-bridge.ts'
 
 /*
  * GitHub Copilot through its SDK, on the `copilot` CLI installed in the
@@ -57,7 +59,7 @@ const stepOf = (name: string, input: Json): StepBody => {
     case 'task':
       return { kind: 'delegate', task: str(input.description) || str(input.prompt), helper: str(input.agent_type) || undefined, output: '' }
     default:
-      return { kind: 'tool', name, input, output: '' }
+      return lunalStep(name, input) ?? { kind: 'tool', name, input, output: '' }
   }
 }
 
@@ -114,6 +116,7 @@ export const copilotDriver: DriverFactory = (setup) => {
   let closed = new Set<string>()
   let spent = { input: 0, output: 0, cached: 0, cost: 0 }
   const requests = new Requests(() => emit)
+  const tools = new ToolBridge(() => access)
 
   const closeStep = (id: string, state: 'ok' | 'failed' | 'refused', error?: string) => {
     if (closed.has(id) || !steps.has(id)) return
@@ -195,14 +198,15 @@ export const copilotDriver: DriverFactory = (setup) => {
     const asked = request as unknown as Json
     const kind = str(asked.kind)
     const reads = kind === 'read'
-    if (access === 'full' || reads) return { kind: 'approve-once' }
+    const ours = kind === 'mcp' && asked.serverName === SERVER ? str(asked.toolName) : ''
+    if (access === 'full' || reads || goesAhead(ours, access)) return { kind: 'approve-once' }
     if (access === 'plan') return { kind: 'reject', feedback: 'Plan mode: look and plan, but don’t change anything or run commands.' }
     const reply: RequestReply | null = await requests.ask({
       id: `permission-${++requestSeq}`,
       stepId: str(asked.toolCallId) || undefined,
       kind: 'permission',
       action: kind === 'shell' ? 'shell' : kind === 'write' ? 'edit' : 'tool',
-      summary: str(asked.fullCommandText) || str(asked.fileName) || str(asked.url) || str(asked.toolName) || kind,
+      summary: describeLunalTool(ours, asked.args) || str(asked.fullCommandText) || str(asked.fileName) || str(asked.url) || str(asked.toolName) || kind,
       detail: str(asked.intention) || undefined,
     })
     if (reply?.kind === 'permission' && reply.decision === 'allow') return { kind: 'approve-once' }
@@ -234,11 +238,13 @@ export const copilotDriver: DriverFactory = (setup) => {
       ...(token ? { github: { token } } : {}),
     })
     await client.start()
+    const bridge = await tools.command()
     const config = {
       workingDirectory: setup.cwd,
       events: { streaming: true },
       permissions: { onRequest: onPermission },
       interaction: { onUserInputRequest: onUserInput },
+      ...(bridge ? { mcpServers: { [SERVER]: { type: 'stdio' as const, ...bridge, tools: ['*'], timeout: 120_000, deferTools: 'never' as const } } } : {}),
       ...(request.model ? { model: request.model } : {}),
       ...(request.effort ? { inference: { reasoningEffort: request.effort as 'low' | 'medium' | 'high' } } : {}),
     }
@@ -333,6 +339,7 @@ export const copilotDriver: DriverFactory = (setup) => {
     },
     close() {
       requests.drop()
+      tools.close()
       end()
     },
   }

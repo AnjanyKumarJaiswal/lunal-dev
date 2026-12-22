@@ -1,6 +1,6 @@
 import { query, type CanUseTool, type EffortLevel, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { StepBody, TodoItem } from '@lunal/shared'
-import { describeLunalTool, lunalServers, READ_ONLY_TOOLS } from './lunal-tools.ts'
+import { describeLunalTool, goesAhead, LOOKING_TOOLS, lunalServer, lunalStep, SERVER } from './lunal-tools.ts'
 import { queryDriver, type OpenQuery } from './sdk-query.ts'
 
 /* Claude Code through its Agent SDK, on the CLI installed in the sandbox (see sdk-query.ts). */
@@ -38,6 +38,8 @@ const stepOf = (name: string, input: Json): StepBody => {
     case 'Agent':
       return { kind: 'delegate', task: str(input.description) || str(input.prompt), helper: str(input.subagent_type) || undefined, output: '' }
     default: {
+      const ours = lunalStep(name, input)
+      if (ours) return ours
       // MCP tools are named mcp__<server>__<tool>.
       const mcp = /^mcp__(.+?)__(.+)$/.exec(name)
       return mcp ? { kind: 'tool', name: mcp[2]!, source: mcp[1], input, output: '' } : { kind: 'tool', name, input, output: '' }
@@ -67,6 +69,7 @@ export const claudeDriver = queryDriver({
   editTools: EDIT_TOOLS,
   stepOf,
   describeTool: describeLunalTool,
+  goesAhead,
   open: (options) =>
     query({
       prompt: options.prompt as AsyncIterable<SDKUserMessage>,
@@ -82,8 +85,8 @@ export const claudeDriver = queryDriver({
         allowDangerouslySkipPermissions: !isRoot,
         includePartialMessages: true,
         // The user's terminals and the sandbox's desktop. Looking never asks; typing and clicking do, unless access is full.
-        mcpServers: lunalServers(),
-        allowedTools: READ_ONLY_TOOLS,
+        mcpServers: { [SERVER]: lunalServer(options.access) },
+        allowedTools: LOOKING_TOOLS.map((name) => `mcp__${SERVER}__${name}`),
         canUseTool: options.canUseTool as unknown as CanUseTool,
         stderr: options.stderr,
         ...(options.resume ? { resume: options.resume } : {}),

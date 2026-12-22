@@ -2,6 +2,8 @@ import type { Subprocess } from 'bun'
 import { createOpencodeClient, type OpencodeClient } from '@opencode-ai/sdk/v2/client'
 import type { AccessMode, AgentCommand, AgentModel, PromptPart, RequestReply, StepBody, StepKind, TodoItem } from '@lunal/shared'
 import { promptText, reason, Requests, StderrTail, type Driver, type DriverFactory, type Emit, type RunOutcome, type RunRequest } from './driver.ts'
+import { describeLunalTool, goesAhead, LOOKING_TOOLS, lunalStep, lunalToolName, SERVER } from './lunal-tools.ts'
+import { ToolBridge, type BridgeCommand } from './tool-bridge.ts'
 
 /*
  * OpenCode, through its SDK's client to its own server: `opencode serve` on
@@ -50,7 +52,7 @@ const stepOf = (tool: string, input: Json): StepBody => {
       return { kind: 'delegate', task: str(input.description) || str(input.prompt), helper: str(input.subagent_type) || undefined, output: '' }
     default:
       if (EDIT_TOOLS.has(tool)) return { kind: 'edit', changes: path ? [{ path, op: 'modify' }] : [] }
-      return { kind: 'tool', name: tool, input, output: '' }
+      return lunalStep(tool, input) ?? { kind: 'tool', name: tool, input, output: '' }
   }
 }
 
@@ -101,9 +103,12 @@ export const opencodeDriver: DriverFactory = (setup) => {
   let messages = new Set<string>()
   let steps = new Map<string, StepKind>()
   let closed = new Set<string>()
+  /** What each tool call was given, by its call id: a permission request leaves it out. */
+  let inputs = new Map<string, Json>()
   let todoId: string | null = null
   let spent = { input: 0, output: 0, cached: 0, cost: 0 }
   const requests = new Requests(() => emit)
+  const tools = new ToolBridge(() => access)
 
   /** The server's client, once it's up. */
   const sdk = () => {
@@ -135,6 +140,7 @@ export const opencodeDriver: DriverFactory = (setup) => {
         const state = (part.state ?? {}) as Json
         const tool = str(part.tool)
         const input = (state.input ?? {}) as Json
+        if (state.status !== 'pending') inputs.set(str(part.callID), input)
         if (tool === 'todowrite') {
           const items = todos(input.todos)
           if (!items.length) return
@@ -222,13 +228,17 @@ export const opencodeDriver: DriverFactory = (setup) => {
     const id = str(request.id)
     if (access === 'full') return sdk().permission.reply({ requestID: id, reply: 'always' }).catch(() => {})
     const kind = str(request.permission)
+    if (goesAhead(kind, access)) return sdk().permission.reply({ requestID: id, reply: 'once' }).catch(() => {})
+    const callId = str((request.tool as Json | undefined)?.callID)
     const patterns = Array.isArray(request.patterns) ? (request.patterns as string[]) : []
+    // The call itself, with what it was given, comes a moment after the ask.
+    for (let waited = 0; lunalToolName(kind) && !inputs.has(callId) && waited < 1000; waited += 20) await Bun.sleep(20)
     const reply: RequestReply | null = await requests.ask({
       id,
-      stepId: str((request.tool as Json | undefined)?.callID) || undefined,
+      stepId: callId || undefined,
       kind: 'permission',
       action: kind === 'bash' ? 'shell' : EDIT_TOOLS.has(kind) || kind === 'edit' ? 'edit' : 'tool',
-      summary: patterns.join(' ') || kind,
+      summary: describeLunalTool(kind, inputs.get(callId)) ?? (patterns.join(' ') || kind),
     })
     const decision = reply?.kind === 'permission' ? reply.decision : 'deny'
     await sdk()
@@ -272,9 +282,9 @@ export const opencodeDriver: DriverFactory = (setup) => {
     })()
   }
 
-  const start = async () => launch(await customProvider(setup.env))
+  const start = async () => launch(await customProvider(setup.env), await tools.command())
 
-  const launch = (provider: Json | null) => {
+  const launch = (provider: Json | null, bridge: BridgeCommand | null) => {
     const child = Bun.spawn(['opencode', 'serve', '--port', '0', '--hostname', '127.0.0.1'], {
       cwd: setup.cwd,
       // It asks before edits, commands and fetches; in full access the driver says yes to each by itself.
@@ -282,7 +292,14 @@ export const opencodeDriver: DriverFactory = (setup) => {
         ...process.env,
         ...setup.env,
         OPENCODE_CONFIG_CONTENT: JSON.stringify({
-          permission: { edit: 'ask', bash: 'ask', webfetch: 'ask' },
+          permission: {
+            edit: 'ask',
+            bash: 'ask',
+            webfetch: 'ask',
+            [`${SERVER}_*`]: 'ask',
+            ...Object.fromEntries(LOOKING_TOOLS.map((name) => [`${SERVER}_${name}`, 'allow'])),
+          },
+          ...(bridge && { mcp: { [SERVER]: { type: 'local', command: [bridge.command, ...bridge.args], environment: bridge.env, timeout: 120_000 } } }),
           ...(provider && { provider: { custom: provider } }),
         }),
       },
@@ -379,6 +396,7 @@ export const opencodeDriver: DriverFactory = (setup) => {
       messages = new Set()
       steps = new Map()
       closed = new Set()
+      inputs = new Map()
       todoId = null
       spent = { input: 0, output: 0, cached: 0, cost: 0 }
       const outcome = new Promise<RunOutcome>((resolve) => {
@@ -477,6 +495,7 @@ export const opencodeDriver: DriverFactory = (setup) => {
     },
     close() {
       requests.drop()
+      tools.close()
       events?.abort()
       proc?.kill()
       proc = null

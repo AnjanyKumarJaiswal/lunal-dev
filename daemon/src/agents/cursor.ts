@@ -1,7 +1,8 @@
 import { join } from 'node:path'
-import type { SDKAgent, Run } from '@cursor/sdk'
+import type { SDKAgent, SDKCustomTool, Run } from '@cursor/sdk'
 import type { AccessMode, AgentModel, StepBody, StepKind, TodoItem } from '@lunal/shared'
 import { promptText, reason, type Driver, type DriverFactory, type Emit, type RunOutcome } from './driver.ts'
+import { lunalStep, lunalTools } from './lunal-tools.ts'
 
 /*
  * Cursor through its SDK, which runs Cursor's agent itself (no CLI): a local
@@ -9,7 +10,8 @@ import { promptText, reason, type Driver, type DriverFactory, type Emit, type Ru
  * stream the reply and thinking; its messages report tool calls and usage.
  * The SDK needs its own native helpers (sandbox, ripgrep) beside it on disk,
  * so it isn't built into the daemon: it's installed in the sandbox with npm
- * and loaded from there. It has no permission prompts.
+ * and loaded from there. It has no permission prompts. The user's terminals and
+ * the desktop go in as its custom tools, which run here.
  */
 
 type Json = Record<string, unknown>
@@ -63,8 +65,11 @@ const stepOf = (name: string, input: Json): StepBody => {
       return { kind: 'todo', items: todos(input.todos) }
     case 'task':
       return { kind: 'delegate', task: str(input.description) || str(input.prompt), output: '' }
-    default:
-      return { kind: 'tool', name, input, output: '' }
+    default: {
+      // A custom tool comes as an MCP call, which names it in its arguments.
+      const called = str(input.toolName) || str(input.name) || name
+      return lunalStep(called, input.args ?? input.arguments ?? {}) ?? { kind: 'tool', name, input, output: '' }
+    }
   }
 }
 
@@ -83,11 +88,19 @@ export const cursorDriver: DriverFactory = (setup) => {
 
   // The current run.
   let emit: Emit = () => {}
+  let access: AccessMode = 'full'
   let stopping = false
   let steps = new Map<string, StepKind>()
   let closed = new Set<string>()
   let writing: { id: string; kind: 'reply' | 'thought' } | null = null
   let warned = false
+
+  const customTools = Object.fromEntries(
+    lunalTools(() => access).map(({ name, description, schema, looks, run }): [string, SDKCustomTool] => [
+      name,
+      { description, inputSchema: schema as SDKCustomTool['inputSchema'], annotations: { readOnlyHint: looks }, execute: (args) => run(args) },
+    ]),
+  )
 
   const closeStep = (id: string, state: 'ok' | 'failed' | 'refused', error?: string) => {
     if (closed.has(id) || !steps.has(id)) return
@@ -162,7 +175,7 @@ export const cursorDriver: DriverFactory = (setup) => {
     const options = {
       apiKey: setup.env.CURSOR_API_KEY,
       model: { id: model || DEFAULT_MODEL },
-      local: { cwd: setup.cwd },
+      local: { cwd: setup.cwd, customTools },
     }
     agent = agentId ? await Agent.resume(agentId, options).catch(() => Agent.create(options)) : await Agent.create(options)
     if (agent.agentId !== agentId) {
@@ -174,6 +187,7 @@ export const cursorDriver: DriverFactory = (setup) => {
   const driver: Driver = {
     async run(request) {
       emit = request.emit
+      access = request.access
       stopping = false
       steps = new Map()
       closed = new Set()
