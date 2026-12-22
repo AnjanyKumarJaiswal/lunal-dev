@@ -52,6 +52,7 @@ import { quickInput } from '@/lib/quickInput'
 import { useCommands } from '@/lib/shortcuts/dispatcher'
 import { useShortcutHint } from '@/lib/shortcuts/store'
 import { parseTarget } from '@/lib/gitStatus'
+import AgentLogo from '@/components/agents/AgentLogo'
 import AgentMenu from '@/components/tasks/AgentMenu'
 import Markdown from '@/components/tasks/Markdown'
 import SidebarResizer from '@/components/tasks/SidebarResizer'
@@ -375,6 +376,8 @@ function TaskView({ task, saved }: { task: Task; saved: TaskLayout | null }) {
     setFarFromBottom(fromBottom > 300)
     setScrolled(el.scrollTop > 4)
   }
+  /** Nothing said in the chat yet: its agent, whose logo stands in the middle (once it's known). */
+  const emptyAgent = chat && !messages.length && !steering[chat.id]?.length && agentOf(harness).id ? agentOf(harness) : null
   const running = chat?.status === 'RUNNING'
   const [access, setAccess] = useAccessMode()
   const refreshTask = useRefreshTask(task.id)
@@ -619,8 +622,23 @@ function TaskView({ task, saved }: { task: Task; saved: TaskLayout | null }) {
             <div
               ref={scrollRef}
               onScroll={(event) => measureScroll(event.currentTarget)}
-              className="min-h-0 flex-1 overflow-y-auto"
+              className={cx('min-h-0 flex-1 overflow-y-auto', emptyAgent && 'relative')}
             >
+              {emptyAgent && (
+                <div className="pointer-events-none absolute inset-0 grid place-items-center">
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={emptyAgent.id}
+                      initial={{ opacity: 0, scale: 0.9 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.1 } }}
+                      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    >
+                      <AgentLogo agent={emptyAgent.id} name={emptyAgent.name} className="size-12" />
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+              )}
               <ol ref={listRef} className="chat-log mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 pt-4 pb-10 sm:pt-8">
                 {messages.map((message) =>
                   message.role === 'USER' ? (
