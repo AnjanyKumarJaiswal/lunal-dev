@@ -19,6 +19,7 @@ import GeneralSettings from '@/pages/settings/GeneralSettings'
 import IntegrationsSettings from '@/pages/settings/IntegrationsSettings'
 import PlanSettings from '@/pages/settings/PlanSettings'
 import GithubSettingsPage from '@/components/settings/GithubSettings'
+import SlackSettingsPage from '@/components/settings/SlackSettings'
 import SandboxesSettings from '@/pages/settings/SandboxesSettings'
 import OnboardingPage from '@/pages/OnboardingPage'
 import TaskPage from '@/pages/TaskPage'
@@ -106,6 +107,7 @@ export default function App() {
         <Route path="/settings/environments/new" element={<EnvironmentPage />} />
         <Route path="/settings/environments/:environmentId" element={<EnvironmentPage />} />
         <Route path="/settings/integrations/github" element={<GithubSettingsPage />} />
+        <Route path="/settings/integrations/slack" element={<SlackSettingsPage />} />
         <Route path="/settings/connections" element={<OldConnections />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
