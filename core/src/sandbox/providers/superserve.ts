@@ -57,7 +57,6 @@ export const superserveProvider: SandboxProvider = {
     capabilities: { portsAtCreate: false, pauseWhenIdle: true, snapshots: true },
     // Sized by the template.
     sizes: [],
-    beta: true,
   },
 
   verify: (credentials) =>

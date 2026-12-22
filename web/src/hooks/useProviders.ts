@@ -28,8 +28,6 @@ export interface ConnectorInfo {
   primaryField: string
   /** Agents only: sign in with an existing subscription instead of an API key. */
   subscription?: SubscriptionLogin
-  /** Not yet run against a real account. */
-  beta?: boolean
 }
 
 export interface SubscriptionLogin {

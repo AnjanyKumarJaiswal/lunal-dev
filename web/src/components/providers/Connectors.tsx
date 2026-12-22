@@ -94,9 +94,6 @@ function ConnectorRow({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1">
             <h3 className="truncate text-sm font-medium tracking-[-0.01em]">{connector.name}</h3>
-            {connector.beta && (
-              <span className="shrink-0 rounded-[5px] bg-wash-strong px-1.5 py-px text-[11px] font-medium text-fg-muted">Beta</span>
-            )}
             <a
               href={connector.website}
               target="_blank"

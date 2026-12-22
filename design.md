@@ -144,7 +144,6 @@ What the app actually does. Where these differ from the general notes below, **t
 - Status chips: green with a check for good states, gray (`wash-strong`) for neutral ones, never the dark tray.
 
 **Keys and usage** (Agents, Sandboxes)
-- A connector not yet run against a real account shows a small gray **Beta** chip after its name (`wash-strong`, like the plan chip).
 - A machine size with no list price shows no price, not $0.00.
 - An agent key's **usage keeps itself current**: read when the key is added or replaced, again in the background whenever it's over 5 minutes old and the keys are listed, and the page picks new numbers up every minute and on coming back to the tab. No refresh button needed (the one in the row still forces it).
 - A connector's keys sit in one hairline-edged box under its name, one key per row, with hairlines between rows (no wash behind the row). Each row shows: a status dot, the label, `••••hint`, and the plan as a small `wash-strong` chip ("Free plan"). On the right: "Usage as of 5m ago", a refresh button (checks the key and its usage), then the ⋯ menu.
