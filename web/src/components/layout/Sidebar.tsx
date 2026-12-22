@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { IconAdd, IconArchive, IconSearch, IconBot, IconChat, IconCheck, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconError, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconReload, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
+import { IconAdd, IconArchive, IconSearch, IconBot, IconChat, IconCheck, IconChevronDown, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconError, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconReload, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
 import Button, { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import Dialog from '@/components/ui/Dialog'
@@ -440,19 +440,17 @@ function EnvironmentGroup({
             <li className={cx('flex h-8 items-center text-[13px] text-fg-faint', NESTED_INDENT)}>{emptyLabel}</li>
           )}
           {open && visible.length < group.threads.length && (
-            <li>
+            <li className="flex h-8 items-center justify-center">
               <button
                 type="button"
                 onClick={(event) => {
                   event.stopPropagation()
                   onShowMore()
                 }}
-                className={cx(
-                  'flex h-8 w-full items-center rounded-[6px] pr-2.5 text-[13px] text-fg-subtle transition-colors hover:bg-wash hover:text-foreground',
-                  NESTED_INDENT,
-                )}
+                className="flex h-6 items-center gap-1 rounded-[6px] bg-wash pr-2 pl-2.5 text-[12.5px] font-medium text-fg-muted transition-colors duration-150 hover:bg-wash-strong hover:text-foreground"
               >
                 Show more
+                <IconChevronDown className="size-3" />
               </button>
             </li>
           )}
