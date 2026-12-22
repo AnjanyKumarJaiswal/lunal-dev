@@ -7,13 +7,14 @@ import { DurationSetting } from '@/components/settings/settingsParts'
 import { EmptyState } from '@/components/ui/Card'
 import Segmented from '@/components/ui/Segmented'
 import { Loading } from '@/components/ui/Spinner'
-import { useActiveSandboxes, useCredentials, useProviderCatalog, type ProviderInfo } from '@/hooks/useProviders'
+import { useActiveSandboxes, useCredentials, useProviderCatalog, useSandboxSync, type ProviderInfo } from '@/hooks/useProviders'
 import { useSettings } from '@/hooks/useSettings'
 
 export default function SandboxesSettings() {
   const providers = useProviderCatalog()
   const credentials = useCredentials()
   const sandboxes = useActiveSandboxes()
+  const sync = useSandboxSync()
   const settings = useSettings()
   const [dialog, setDialog] = useState<DialogState>(null)
   const keys = (credentials.data ?? []).filter((c) => c.kind === 'SANDBOX')
@@ -56,7 +57,14 @@ export default function SandboxesSettings() {
         ))}
 
       {tab === 'settings' && (
-        <SandboxList sandboxes={sandboxes.data ?? []} credentials={keys} providersById={providersById} className="mt-6" />
+        <SandboxList
+          sandboxes={sandboxes.data ?? []}
+          credentials={keys}
+          providersById={providersById}
+          checking={sync.isFetching}
+          onCheck={() => void sync.refetch()}
+          className="mt-6!"
+        />
       )}
       {tab === 'settings' && data && (
         <SettingsSection
