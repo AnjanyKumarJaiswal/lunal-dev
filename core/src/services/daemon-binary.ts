@@ -32,34 +32,41 @@ export interface DaemonManifest {
 }
 
 let cached: { manifest: DaemonManifest | null; at: number } | null = null
+let legacyCached: { manifest: DaemonManifest; at: number } | null = null
 
 const readManifest = async (key: string, versioned: boolean): Promise<DaemonManifest | null> => {
-  const response = await getObject(key)
-  if (!response) return null
-  const body = (await response.json()) as Partial<DaemonManifest> | null
-  if (!body || typeof body.build !== 'string' || !body.sha256 || typeof body.sha256 !== 'object') {
-    throw new Error('Invalid daemon manifest.')
+  try {
+    const response = await getObject(key)
+    if (!response) return null
+    const body = (await response.json()) as Partial<DaemonManifest> | null
+    if (!body || typeof body.build !== 'string' || !body.sha256 || typeof body.sha256 !== 'object' || Array.isArray(body.sha256)) {
+      return null
+    }
+    const hashes = Object.values(body.sha256)
+    if (versioned && (!commitSha.test(body.build) || !hashes.length || !hashes.every((hash) => typeof hash === 'string' && checksum.test(hash)))) {
+      return null
+    }
+    return { build: body.build, sha256: body.sha256, versioned }
+  } catch (error) {
+    console.warn('[daemon] manifest unreadable', error instanceof Error ? error.message : error)
+    return null
   }
-  if (versioned && (!commitSha.test(body.build) || !DAEMON_TARGETS.every((target) => checksum.test(body.sha256?.[target] ?? '')))) {
-    throw new Error('Incomplete versioned daemon manifest.')
-  }
-  return { build: body.build, sha256: body.sha256, versioned }
+}
+
+const readLegacyManifest = async () => {
+  if (legacyCached && Date.now() - legacyCached.at < CACHE_MS) return legacyCached.manifest
+  const manifest = await readManifest(LEGACY_MANIFEST_KEY, false)
+  if (manifest) legacyCached = { manifest, at: Date.now() }
+  return manifest
 }
 
 /** The published manifest, or null when there's none (no R2, nothing published yet). */
 export const daemonManifest = async (): Promise<DaemonManifest | null> => {
   if (!r2Enabled) return null
   if (cached && Date.now() - cached.at < CACHE_MS) return cached.manifest
-  let manifest: DaemonManifest | null = null
-  try {
-    manifest = (await readManifest(CURRENT_MANIFEST_KEY, true)) ?? (await readManifest(LEGACY_MANIFEST_KEY, false))
-  } catch (error) {
-    console.warn('[daemon] manifest unreadable', error instanceof Error ? error.message : error)
-    // Keep the last good one rather than dropping back to baked binaries.
-    if (cached) return cached.manifest
-  }
-  cached = { manifest, at: Date.now() }
-  return manifest
+  const manifest = (await readManifest(CURRENT_MANIFEST_KEY, true)) ?? (await readLegacyManifest())
+  if (manifest) cached = { manifest, at: Date.now() }
+  return manifest ?? cached?.manifest ?? null
 }
 
 /** How long a download link works: enough to start the download. */
@@ -89,7 +96,7 @@ daemonBinaryRouter.get<{ target: string; build?: string }>(['/binary/:target', '
       return
     }
     const prefix = build ? `${PREFIX}/${build}` : PREFIX
-    const manifest = await readManifest(`${prefix}/manifest.json`, Boolean(build))
+    const manifest = build ? await readManifest(`${prefix}/manifest.json`, true) : await readLegacyManifest()
     if (!manifest?.sha256[target] || (build && manifest.build !== build)) {
       res.status(404).json({ error: { code: 'not_found', message: 'No daemon published for that platform.' } })
       return
