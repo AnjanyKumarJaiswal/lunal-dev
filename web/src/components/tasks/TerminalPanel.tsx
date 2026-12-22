@@ -15,6 +15,7 @@ import { getAuthToken } from '@/lib/authToken'
 import { isLocalUrl } from '@/lib/localAddress'
 import { LocalEcho } from '@/lib/localEcho'
 import { cleanLayout, type SavedTerminals } from '@/lib/taskLayout'
+import { redrawWithFont } from '@/lib/terminalFont'
 import { shortcutFor } from '@/lib/terminalKeys'
 
 /** `elsewhere`: another window took the shell; one shows it at a time. */
@@ -386,22 +387,19 @@ function TerminalSession({
     term.open(container)
     // Drawn on the GPU, as VS Code does: heavy output and full-screen apps stay smooth. Without WebGL,
     // or if the GPU drops it, xterm's own renderer takes over.
-    let webgl: WebglAddon | null = null
+    let stopRedraw = () => {}
     try {
       const addon = new WebglAddon()
       addon.onContextLoss(() => {
+        stopRedraw()
         addon.dispose()
-        webgl = null
       })
       term.loadAddon(addon)
-      webgl = addon
+      // The web font may arrive after the terminal opened: its letters are drawn again once it's in.
+      stopRedraw = redrawWithFont(addon, () => document.fonts.load('13px "JetBrains Mono"'))
     } catch {
       // No WebGL2 here.
     }
-    // The web font may arrive after the terminal opened: its letters are drawn again once it's in.
-    void document.fonts.load('13px "JetBrains Mono"').then(() => {
-      if (termRef.current === term) webgl?.clearTextureAtlas()
-    })
     term.attachCustomKeyEventHandler((event) => {
       const data = shortcutFor(event)
       if (data === null) return true
@@ -662,6 +660,7 @@ function TerminalSession({
       direct = null
       ws?.close()
       socket.close()
+      stopRedraw()
       term.dispose()
       termRef.current = null
       fitRef.current = null
