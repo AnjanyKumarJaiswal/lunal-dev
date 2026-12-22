@@ -86,11 +86,11 @@ It hands the daemon its sandbox's token without showing it, so the token never l
 Run the checks before you push:
 
 ```sh
-pnpm check              # typecheck (shared, core, web, daemon, cli), lint web, run the tests
+pnpm check              # typecheck the workspace, lint, check formatting, and run tests
 pnpm build              # optional: build every package that has a build script
 ```
 
-Or one at a time: `pnpm typecheck`, `pnpm lint`, `pnpm test`.
+Run individual checks with `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, and `pnpm test`. Use `pnpm format` to format changed JavaScript and TypeScript files.
 
 ### Tests
 
