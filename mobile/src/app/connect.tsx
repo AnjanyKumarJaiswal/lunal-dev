@@ -1,7 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { useState } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import Button from '@/components/Button'
 import EmptyState from '@/components/EmptyState'
 import { HeaderButton } from '@/components/AppHeader'
@@ -13,6 +13,7 @@ import Page from '@/components/Page'
 import PickField from '@/components/PickField'
 import Segmented from '@/components/Segmented'
 import { Copy } from '@/components/tasks/TimelineRow'
+import { Text } from '@/components/Text'
 import TextField from '@/components/TextField'
 import {
   type ConnectorInfo,

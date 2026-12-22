@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect } from 'react'
-import { StyleSheet, Text, type TextStyle, View } from 'react-native'
+import { StyleSheet, type TextStyle, View } from 'react-native'
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated'
+import { Text } from '@/components/Text'
 import { useColors } from '@/lib/theme'
 
 /*

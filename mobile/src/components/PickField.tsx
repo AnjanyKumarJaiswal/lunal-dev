@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import Icon from '@/components/Icon'
 import { type Choice, type PickerPage, usePicker } from '@/components/Picker'
+import { Text } from '@/components/Text'
 import { monoFont, useColors } from '@/lib/theme'
 
 interface Pick {

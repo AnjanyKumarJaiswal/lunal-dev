@@ -1,8 +1,9 @@
 import { memo, useId } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 import Icon from '@/components/Icon'
 import MARKS from '@/components/marks.json'
+import { Text } from '@/components/Text'
 import { useColors, useIsDark } from '@/lib/theme'
 
 /*

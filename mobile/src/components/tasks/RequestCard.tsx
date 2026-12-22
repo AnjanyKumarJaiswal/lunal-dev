@@ -1,8 +1,9 @@
 import type { RequestReply, UserRequest } from '@lunal/shared'
 import { useEffect, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import Button from '@/components/Button'
 import Icon from '@/components/Icon'
+import { Text, TextInput } from '@/components/Text'
 import { haptics } from '@/lib/feedback'
 import { monoFont, noFocusRing, useColors } from '@/lib/theme'
 

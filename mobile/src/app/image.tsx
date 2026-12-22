@@ -1,10 +1,11 @@
 import { Image } from 'expo-image'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Icon from '@/components/Icon'
 import { useAuthHeaders } from '@/components/tasks/Attachments'
+import { Text } from '@/components/Text'
 import { apiUrl } from '@/lib/config'
 
 /** A picture on its own, black around it: pinch to zoom on iOS, tap it (or ×) to close. */

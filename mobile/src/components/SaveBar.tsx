@@ -1,8 +1,9 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { KeyboardStickyView } from 'react-native-keyboard-controller'
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Button from '@/components/Button'
+import { Text } from '@/components/Text'
 import { useColors } from '@/lib/theme'
 
 /** How much room a page leaves for it (Page's `bottom`). */

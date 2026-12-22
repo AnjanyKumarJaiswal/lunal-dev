@@ -1,7 +1,7 @@
 import { randomUUID } from 'expo-crypto'
 import { router, Stack, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { GitHubIcon } from '@/components/BrandIcons'
 import Button from '@/components/Button'
 import { Row, Section } from '@/components/Card'
@@ -14,6 +14,7 @@ import PickField from '@/components/PickField'
 import SaveBar, { SAVE_BAR } from '@/components/SaveBar'
 import Segmented from '@/components/Segmented'
 import { promptText } from '@/components/Sheet'
+import { Text, TextInput } from '@/components/Text'
 import TextField from '@/components/TextField'
 import {
   type Environment,

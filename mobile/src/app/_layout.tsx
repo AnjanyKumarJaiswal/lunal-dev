@@ -1,20 +1,22 @@
 import { ClerkProvider, useAuth } from '@clerk/expo'
 import { tokenCache } from '@clerk/expo/token-cache'
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
+import { useFonts } from 'expo-font'
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { StyleSheet, Text, useColorScheme, View } from 'react-native'
+import { StyleSheet, useColorScheme, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
 import { bottomSheet } from '@/components/BottomSheet'
 import { SheetHost } from '@/components/Sheet'
+import { Text } from '@/components/Text'
 import { clerkPublishableKey } from '@/lib/config'
 import { clearPrefs } from '@/lib/prefs'
 import { forgetQueries, keepQueries, restoreQueries } from '@/lib/queryCache'
-import { useColors } from '@/lib/theme'
+import { sansFont, useColors } from '@/lib/theme'
 
 /** A link opened from outside still has the app under it, so Back goes somewhere. */
 export const unstable_settings = { anchor: '(app)' }
@@ -23,6 +25,19 @@ export const unstable_settings = { anchor: '(app)' }
 // hands its result back to the app and closes it.
 WebBrowser.maybeCompleteAuthSession()
 void SplashScreen.preventAutoHideAsync()
+
+/** One family, so `fontWeight` and `fontStyle` pick the face as they do with the system font. */
+const FONTS = [
+  {
+    fontFamily: sansFont,
+    fontDefinitions: [
+      { path: require('@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf'), weight: 400 },
+      { path: require('@expo-google-fonts/inter/400Regular_Italic/Inter_400Regular_Italic.ttf'), weight: 400, style: 'italic' as const },
+      { path: require('@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf'), weight: 500 },
+      { path: require('@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf'), weight: 600 },
+    ],
+  },
+]
 
 export default function RootLayout() {
   const dark = useColorScheme() === 'dark'
@@ -56,17 +71,20 @@ export default function RootLayout() {
   )
 }
 
-/** Signed in: the app. Signed out: sign-in. The splash screen stays up until Clerk knows which. */
+/** Signed in: the app. Signed out: sign-in. The splash screen stays up until Clerk knows which and the font is in. */
 function RootStack() {
   const { isLoaded } = useAuth()
+  // It comes with the app, so it's quick; if it fails, the system font stands in.
+  const [fontsLoaded, fontError] = useFonts(FONTS)
+  const ready = isLoaded && (fontsLoaded || !!fontError)
 
   useEffect(() => {
-    if (isLoaded) void SplashScreen.hideAsync()
-  }, [isLoaded])
+    if (ready) void SplashScreen.hideAsync()
+  }, [ready])
 
   // Until Clerk knows, guarding would bounce a deep link (say /settings) to sign-in and
   // then home. Render nothing; the splash screen covers it.
-  return isLoaded ? <Screens /> : null
+  return ready ? <Screens /> : null
 }
 
 function Screens() {
@@ -83,7 +101,7 @@ function Screens() {
     headerShadowVisible: false,
     headerStyle: { backgroundColor: c.background },
     headerTintColor: c.foreground,
-    headerTitleStyle: { fontSize: 17, fontWeight: '600' },
+    headerTitleStyle: { fontFamily: sansFont, fontSize: 17, fontWeight: '600' },
   } as const
   const sheet = { ...pushed, presentation: 'modal' } as const
 

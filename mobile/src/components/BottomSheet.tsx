@@ -1,12 +1,13 @@
 import { router } from 'expo-router'
 import { createContext, type ReactNode, use, useEffect, useRef, useState } from 'react'
-import { BackHandler, type FlatListProps, Keyboard, type LayoutChangeEvent, Platform, Pressable, type ScrollViewProps, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { BackHandler, type FlatListProps, Keyboard, type LayoutChangeEvent, Platform, Pressable, type ScrollViewProps, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { GestureDetector, type PanGesture, useNativeGesture, usePanGesture } from 'react-native-gesture-handler'
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller'
 import Animated, { Easing, scrollTo, type SharedValue, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { scheduleOnRN } from 'react-native-worklets'
 import Icon from '@/components/Icon'
+import { Text } from '@/components/Text'
 import { useColors } from '@/lib/theme'
 
 /*

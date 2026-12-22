@@ -1,4 +1,5 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { Text } from '@/components/Text'
 import { useColors } from '@/lib/theme'
 
 export default function Loader({ message }: { message?: string }) {

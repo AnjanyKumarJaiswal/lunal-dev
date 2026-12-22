@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import Icon from '@/components/Icon'
+import { Text } from '@/components/Text'
 import { useColors } from '@/lib/theme'
 
 /** A screen with nothing to show yet: a thin icon, a title and a line, centered (design.md 5.1). */

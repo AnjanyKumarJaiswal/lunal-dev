@@ -1,5 +1,6 @@
 import type { AgentLimits, LimitWindow } from '@lunal/shared'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
+import { Text } from '@/components/Text'
 import { shortAge } from '@/lib/time'
 import { useColors } from '@/lib/theme'
 

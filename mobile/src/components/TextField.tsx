@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react'
-import { StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native'
+import { StyleSheet, type TextInputProps, View } from 'react-native'
+import { Text, TextInput } from '@/components/Text'
 import { monoFont, noFocusRing, useColors } from '@/lib/theme'
 
 type Props = TextInputProps & {

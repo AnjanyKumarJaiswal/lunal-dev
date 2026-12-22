@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import Icon from '@/components/Icon'
+import { Text } from '@/components/Text'
 import { monoFont, useColors } from '@/lib/theme'
 
 /** A settings group: its title above, then one card of rows divided by hairlines (design.md 5.1). `action` sits at the title's right. */

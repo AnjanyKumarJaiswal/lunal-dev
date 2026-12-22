@@ -1,8 +1,9 @@
 import { useNavigation, useRouter } from 'expo-router'
 import type { ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Icon from '@/components/Icon'
+import { Text } from '@/components/Text'
 import { useColors } from '@/lib/theme'
 
 /**

@@ -1,9 +1,10 @@
 import { Redirect, router } from 'expo-router'
 import { type ReactNode, useEffect, useState } from 'react'
-import { Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Alert, Modal, Platform, Pressable, StyleSheet, View } from 'react-native'
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
 import BottomSheet, { SHEET_GAP, SheetScroll, useSheet } from '@/components/BottomSheet'
 import Button from '@/components/Button'
+import { Text } from '@/components/Text'
 import TextField from '@/components/TextField'
 import { ROW_HEIGHT, useColors } from '@/lib/theme'
 

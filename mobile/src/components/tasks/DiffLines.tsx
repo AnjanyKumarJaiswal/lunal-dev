@@ -1,5 +1,6 @@
 import { memo } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
+import { Text } from '@/components/Text'
 import { monoFont, useColors } from '@/lib/theme'
 
 /** A unified diff, colored, scrolling sideways. A long one shows its start. */

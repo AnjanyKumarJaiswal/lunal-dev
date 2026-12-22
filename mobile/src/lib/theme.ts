@@ -67,6 +67,9 @@ export type Colors = typeof light
 
 export const useColors = (): Colors => (useColorScheme() === 'dark' ? dark : light)
 
+/** All other text: Inter, loaded in the root layout, applied by our `Text` and `TextInput`. */
+export const sansFont = 'Inter'
+
 /** Mono text (code, keys, branches, paths). */
 export const monoFont = Platform.select({ ios: 'Menlo', default: 'monospace' })
 

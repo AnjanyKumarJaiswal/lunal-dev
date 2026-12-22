@@ -1,6 +1,6 @@
 import { router } from 'expo-router'
 import { useState } from 'react'
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import Button from '@/components/Button'
 import { Row, Section } from '@/components/Card'
 import LoadFailed from '@/components/LoadFailed'
@@ -21,6 +21,7 @@ import {
   useProviderCatalog,
   useSandboxSync,
 } from '@/hooks/useProviders'
+import { Text, TextInput } from '@/components/Text'
 import { useRefresh } from '@/hooks/useRefresh'
 import { type Settings, useSettings } from '@/hooks/useSettings'
 import { apiErrorMessage } from '@/lib/api'

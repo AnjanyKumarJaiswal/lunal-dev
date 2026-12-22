@@ -1,7 +1,8 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import BottomSheet, { SheetScroll } from '@/components/BottomSheet'
 import Limits, { limitsAge, planName } from '@/components/Limits'
 import Logo from '@/components/Logo'
+import { Text } from '@/components/Text'
 import { useHarnesses } from '@/hooks/useHarnesses'
 import { useColors } from '@/lib/theme'
 

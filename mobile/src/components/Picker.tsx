@@ -1,8 +1,9 @@
 import { Redirect, router } from 'expo-router'
 import { type ReactNode, useEffect, useId, useState, useSyncExternalStore } from 'react'
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import BottomSheet, { SHEET_GAP, SheetList, useSheet } from '@/components/BottomSheet'
 import Icon from '@/components/Icon'
+import { Text, TextInput } from '@/components/Text'
 import { haptics } from '@/lib/feedback'
 import { monoFont, noFocusRing, ROW_HEIGHT, useColors } from '@/lib/theme'
 

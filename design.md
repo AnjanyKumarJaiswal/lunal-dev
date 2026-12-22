@@ -596,7 +596,7 @@ Tokens live in `mobile/src/lib/theme.ts` (`useColors()`). Shared pieces live in 
 
 ### 5.3 The look in one paragraph
 
-Web's look on a phone. Calm, neutral and precise: almost everything is grayscale, near-black ink on white (or soft white on near-black), with color only for meaning and the brand's raspberry for what's yours. Type is the system font, a size up from web: 15px for body and buttons, 13–13.5px for labels and secondary lines, 17px for titles. Edges are one-device-pixel hairlines (`StyleSheet.hairlineWidth`, web's 0.5px on a retina screen), never thicker. Corners are a little tight and nest. Controls are 44px tall. Motion uses web's one soft curve, but mostly comes from the platform: pushes, sheets, swipes. Every color has a dark value.
+Web's look on a phone. Calm, neutral and precise: almost everything is grayscale, near-black ink on white (or soft white on near-black), with color only for meaning and the brand's raspberry for what's yours. Type is Inter, a size up from web: 15px for body and buttons, 13–13.5px for labels and secondary lines, 17px for titles. Edges are one-device-pixel hairlines (`StyleSheet.hairlineWidth`, web's 0.5px on a retina screen), never thicker. Corners are a little tight and nest. Controls are 44px tall. Motion uses web's one soft curve, but mostly comes from the platform: pushes, sheets, swipes. Every color has a dark value.
 
 
 ### 5.4 Tokens
@@ -629,7 +629,7 @@ Soft status is always **a tinted fill with darker text of the same hue**, never 
 
 #### 5.4.2 Typography
 
-- **Font: the system font** (SF Pro on iOS, Roboto on Android), not Inter. It's what the platform's own controls, Dynamic Type and the keyboard use, and needs no font loading. Mono (code, keys, branches, paths): `Menlo` on iOS, `monospace` on Android.
+- **Font: Inter**, as on web, in 400, 400 italic, 500 and 600 (`@expo-google-fonts/inter`, loaded in the root layout as one family, `sansFont`, so `fontWeight` picks the face; the splash screen waits for it). React Native has no default font to set, so **text always goes through our `Text` and `TextInput`** (`mobile/src/components/Text.tsx`), never react-native's own; text inside text keeps its parent's font. What the system draws (alerts, the share sheet, the keyboard) stays in the system font. Mono (code, keys, branches, paths): `Menlo` on iOS, `monospace` on Android.
 - **Weights:** 500 for labels, buttons and badges; 400 for body; 600 for titles and the wordmark. No 700.
 - **Scale** (a step up from web, since a phone is held closer but its text must read at arm's length):
 
@@ -729,7 +729,7 @@ Nested corners stay concentric (outer = inner + padding), as on web. Avatars are
 - Safe areas on every screen; 16–24px from the edges; capped width on tablets.
 - 44pt / 48dp hit targets; nothing hover-only; a pressed state on everything that can be pressed.
 - Hairline edges (`StyleSheet.hairlineWidth`), 10px corners on controls and 12px on cards, concentric nesting.
-- System font; 15px body, 16px in fields, 17px titles; weights 400 / 500 / 600; tabular numbers where they change; works at the largest Dynamic Type.
+- Inter, through our `Text` and `TextInput`; 15px body, 16px in fields, 17px titles; weights 400 / 500 / 600; tabular numbers where they change; works at the largest Dynamic Type.
 - Fields set their keyboard and autofill; the keyboard never covers the field; no autofocus that hides the screen.
 - Loading is the splash, the coin, skeletons or a button's spinner; every list has an empty and an error state.
 - Native animations; ours on web's curve; Reduce Motion and Reduce Transparency respected.
