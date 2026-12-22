@@ -23,6 +23,8 @@ interface Mark {
 }
 const marks = MARKS as Record<string, Mark>
 
+export const hasLogo = (id: string) => id in marks
+
 /** An agent's or a sandbox provider's mark, by id. One without a mark gets the robot. */
 const Logo = memo(function Logo({ id, size = 18, faded }: { id: string | undefined; size?: number; /** Not connected yet. */ faded?: boolean }) {
   const c = useColors()

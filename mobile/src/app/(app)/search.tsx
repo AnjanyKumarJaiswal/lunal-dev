@@ -72,10 +72,10 @@ export default function Search() {
 /** A thread, and under it the message it was found by. That opens the chat it's in. */
 function Result({ result: { task, match }, words }: { result: ThreadSearchResult; words: string[] }) {
   const c = useColors()
-  if (!match) return <ThreadRow task={task} active={false} />
+  if (!match) return <ThreadRow task={task} active={false} ring={c.background} />
   return (
     <View>
-      <ThreadRow task={task} active={false} />
+      <ThreadRow task={task} active={false} ring={c.background} />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${match.source === 'user' ? 'You' : 'Agent'}: ${match.snippet}`}
