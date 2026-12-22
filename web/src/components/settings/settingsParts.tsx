@@ -282,7 +282,7 @@ export function BranchSettings({ settings }: { settings: Settings }) {
   }
 
   return (
-    <SettingsSection id="branches" title="Branches" description="For environments set to give each task its own branch, named from its first message. Otherwise tasks work on the base branch.">
+    <SettingsSection id="branches" title="Branches" description="For environments that use their own branch per task.">
       <div className={rowsClass}>
         <div className={rowClass}>
           <div className={rowTextClass}>
