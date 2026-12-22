@@ -12,7 +12,7 @@ import { takeAuthNotice } from '@/lib/authNotice'
 import { useColors } from '@/lib/theme'
 
 /**
- * signin / signup: email and password (plus Google and GitHub).
+ * signin / signup: email and password, then Google and GitHub.
  * verify: a 6-digit code, for a new account's email or a sign-in's second factor.
  * forgot / reset: a code by email, then a new password.
  */
@@ -121,31 +121,6 @@ export default function SignIn() {
           {(step === 'signin' || step === 'signup') && (
             <>
               <View style={styles.stack}>
-                <Button
-                  label="Continue with Google"
-                  icon={<GoogleIcon />}
-                  variant="secondary"
-                  loading={oauthPending === 'oauth_google'}
-                  disabled={busy || !!oauthPending}
-                  onPress={() => void oauth('oauth_google')}
-                />
-                <Button
-                  label="Continue with GitHub"
-                  icon={<GitHubIcon color={c.foreground} />}
-                  variant="secondary"
-                  loading={oauthPending === 'oauth_github'}
-                  disabled={busy || !!oauthPending}
-                  onPress={() => void oauth('oauth_github')}
-                />
-              </View>
-
-              <View style={styles.divider}>
-                <View style={[styles.rule, { backgroundColor: c.border }]} />
-                <Text style={[styles.or, { color: c.fgSubtle }]}>or</Text>
-                <View style={[styles.rule, { backgroundColor: c.border }]} />
-              </View>
-
-              <View style={styles.stack}>
                 <TextField
                   label="Email"
                   value={email}
@@ -175,6 +150,32 @@ export default function SignIn() {
               </View>
 
               {step === 'signin' && <Link label="Forgot password?" onPress={() => go('forgot')} />}
+
+              <View style={styles.divider}>
+                <View style={[styles.rule, { backgroundColor: c.border }]} />
+                <Text style={[styles.or, { color: c.fgSubtle }]}>or</Text>
+                <View style={[styles.rule, { backgroundColor: c.border }]} />
+              </View>
+
+              <View style={styles.stack}>
+                <Button
+                  label="Continue with Google"
+                  icon={<GoogleIcon />}
+                  variant="secondary"
+                  loading={oauthPending === 'oauth_google'}
+                  disabled={busy || !!oauthPending}
+                  onPress={() => void oauth('oauth_google')}
+                />
+                <Button
+                  label="Continue with GitHub"
+                  icon={<GitHubIcon color={c.foreground} />}
+                  variant="secondary"
+                  loading={oauthPending === 'oauth_github'}
+                  disabled={busy || !!oauthPending}
+                  onPress={() => void oauth('oauth_github')}
+                />
+              </View>
+
               <Link
                 label={step === 'signin' ? "Don't have an account? Sign up" : 'Already have an account? Sign in'}
                 onPress={() => go(step === 'signin' ? 'signup' : 'signin')}

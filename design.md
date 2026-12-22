@@ -559,8 +559,9 @@ Tokens live in `mobile/src/lib/theme.ts` (`useColors()`). Shared pieces live in 
 - Centered in the screen, at most 380px wide, 24px from the edges. Web's sign-in page, adapted:
   - **The brand:** the logo (40px, 10px corners, hairline edge) with **Lunal** (22px semibold, −0.4 letter spacing) beside it on the logo's bottom edge, a **Beta** pill (`washStrong`, 11px medium, `fgMuted`), and under them the tagline "Run your coding agents in the cloud." in `fgMuted`, 14px.
   - **The step's title**, 17px semibold: Sign in, Create your account, Check your email, Reset your password, Choose a new password. A muted 14px line under it when there's something to say ("We sent a 6-digit code…").
-  - **Continue with Google** and **Continue with GitHub**: secondary buttons with their 18px marks before the label (Google in its four colors, GitHub in the text color). A hairline divider with "or" (12.5px `fgSubtle`). Then Email, Password and the primary button (**Sign in** / **Create account**).
-  - Under them, centered 13.5px links in `fgMuted` (`foreground` while pressed): **Forgot password?** (sign-in only), then "Don't have an account? Sign up" / "Already have an account? Sign in".
+  - Email, Password and the primary button (**Sign in** / **Create account**), then **Forgot password?** (sign-in only).
+  - A hairline divider with "or" (12.5px `fgSubtle`), then **Continue with Google** and **Continue with GitHub**: secondary buttons with their 18px marks before the label (Google in its four colors, GitHub in the text color).
+  - Last, "Don't have an account? Sign up" / "Already have an account? Sign in". Links are centered, 13.5px in `fgMuted` (`foreground` while pressed).
   - The code step: one Code field (number pad, 6 digits, autofill from the email), **Verify**, then **Send a new code** and **Back**.
 - No theme switch and no links bar (web's top-right Sponsors, Discord and GitHub icons): a phone has no room for them on this screen. They belong in Settings → About.
 - Google and GitHub open the system browser (an auth session) and come back to `lunal://sso-callback`.
