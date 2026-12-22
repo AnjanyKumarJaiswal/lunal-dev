@@ -10,6 +10,7 @@ import { notify } from '@/lib/feedback'
 const MAX_ATTACHMENTS = 10
 const MAX_FILE_BYTES = 5 * 1024 * 1024
 const MAX_TOTAL_BYTES = 10 * 1024 * 1024
+export const ATTACHMENT_LIMITS = `Up to ${MAX_ATTACHMENTS} files, ${MAX_FILE_BYTES / 1024 / 1024} MB each, ${MAX_TOTAL_BYTES / 1024 / 1024} MB together`
 
 /** A file picked for the next prompt. */
 export interface Attachment {

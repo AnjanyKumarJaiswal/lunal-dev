@@ -296,9 +296,8 @@ export default function NewTask() {
           footer={
             <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={styles.fill} contentContainerStyle={styles.inside}>
               <Chip
-                name="Sandbox"
-                label={provider?.name ?? 'Sandbox'}
-                detail={chosenOs === 'linux' ? sizeLabel : OS_NAMES[chosenOs]}
+                name={provider ? `Sandbox, ${provider.name}` : 'Sandbox'}
+                label={(chosenOs === 'linux' ? sizeLabel : OS_NAMES[chosenOs]) ?? provider?.name ?? 'Sandbox'}
                 icon={provider && <Logo id={provider.id} size={14} />}
                 onPress={() => openSandbox()}
               />

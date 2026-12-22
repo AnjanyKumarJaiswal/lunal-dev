@@ -23,11 +23,18 @@ export type SheetAction = {
   onPress: () => void
 }
 
-let asked: { title?: string; actions: SheetAction[] } | null = null
+type SheetLook = {
+  /** Side by side, the icon over the label, for two or three equal choices. */
+  tiles?: boolean
+  /** A quiet line under them. */
+  note?: string
+}
+
+let asked: ({ title?: string; actions: SheetAction[] } & SheetLook) | null = null
 
 /** What an action does runs once the sheet has closed. */
-export function showActions(title: string | undefined, actions: SheetAction[]) {
-  asked = { title, actions }
+export function showActions(title: string | undefined, actions: SheetAction[], look?: SheetLook) {
+  asked = { title, actions, ...look }
   router.navigate('/actions')
 }
 
@@ -71,11 +78,13 @@ export function SheetHost() {
 
 /** The sheet `showActions` opens. */
 export function ActionsSheet() {
+  const c = useColors()
   const [request] = useState(asked)
   if (!request) return <Redirect href="/" />
   return (
     <BottomSheet title={request.title}>
-      <Actions actions={request.actions} />
+      {request.tiles ? <Tiles actions={request.actions} /> : <Actions actions={request.actions} />}
+      {request.note ? <Text style={[styles.note, { color: c.fgSubtle }]}>{request.note}</Text> : null}
     </BottomSheet>
   )
 }
@@ -101,6 +110,30 @@ function Actions({ actions }: { actions: SheetAction[] }) {
         </View>
       ))}
     </SheetScroll>
+  )
+}
+
+function Tiles({ actions }: { actions: SheetAction[] }) {
+  const c = useColors()
+  const { close } = useSheet()
+  return (
+    <View style={styles.tiles}>
+      {actions.map((action) => (
+        <Pressable
+          key={action.label}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !!action.disabled }}
+          disabled={action.disabled}
+          onPress={() => close(action.onPress)}
+          style={({ pressed }) => [styles.tile, { backgroundColor: pressed ? c.washStrong : c.wash, borderColor: c.border, opacity: action.disabled ? 0.55 : 1 }]}
+        >
+          {action.icon}
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.tileLabel, { color: c.foreground }]}>
+            {action.label}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
   )
 }
 
@@ -140,6 +173,10 @@ const styles = StyleSheet.create({
   actions: { gap: SHEET_GAP },
   action: { height: ROW_HEIGHT + 4, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, borderRadius: 10 },
   actionLabel: { fontSize: 16 },
+  tiles: { flexDirection: 'row', gap: 8, paddingHorizontal: 8, paddingTop: 4 },
+  tile: { flex: 1, height: 92, alignItems: 'center', justifyContent: 'center', gap: 10, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
+  tileLabel: { fontSize: 14, fontWeight: '500' },
+  note: { fontSize: 12.5, textAlign: 'center', paddingTop: 12 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   card: { width: '100%', maxWidth: 360, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, padding: 20, gap: 16 },
   cardTitle: { fontSize: 17, fontWeight: '600' },

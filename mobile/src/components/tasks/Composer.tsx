@@ -5,7 +5,7 @@ import HideKeyboard from '@/components/HideKeyboard'
 import Icon from '@/components/Icon'
 import { showActions } from '@/components/Sheet'
 import { AttachmentTray } from '@/components/tasks/Attachments'
-import type { AttachmentsState } from '@/lib/attachments'
+import { ATTACHMENT_LIMITS, type AttachmentsState } from '@/lib/attachments'
 import { usePref } from '@/lib/prefs'
 import { offeredCommands, PAGE, suggestionsFor, triggerAt, type Suggestion } from '@/lib/suggest'
 import { monoFont, noFocusRing, useColors } from '@/lib/theme'
@@ -113,11 +113,15 @@ export default function Composer({
     } else if (canSend) onSubmit(text)
   }
   const attach = () =>
-    showActions('Add to your message', [
-      { label: 'Photo library', icon: <Icon ios="photo.on.rectangle" md="photo_library" color={c.fgMuted} />, onPress: () => void attachments.photos() },
-      { label: 'Take a photo', icon: <Icon ios="camera" md="photo_camera" color={c.fgMuted} />, onPress: () => void attachments.camera() },
-      { label: 'Files', icon: <Icon ios="folder" md="folder" color={c.fgMuted} />, onPress: () => void attachments.files() },
-    ])
+    showActions(
+      'Add to your message',
+      [
+        { label: 'Camera', icon: <Icon ios="camera" md="photo_camera" size={24} color={c.foreground} />, onPress: () => void attachments.camera() },
+        { label: 'Photos', icon: <Icon ios="photo.on.rectangle" md="photo_library" size={24} color={c.foreground} />, onPress: () => void attachments.photos() },
+        { label: 'Files', icon: <Icon ios="folder" md="folder" size={24} color={c.foreground} />, onPress: () => void attachments.files() },
+      ],
+      { tiles: true, note: ATTACHMENT_LIMITS },
+    )
 
   const stop = onStop && !text
 
