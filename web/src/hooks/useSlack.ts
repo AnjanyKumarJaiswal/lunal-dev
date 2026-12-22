@@ -238,3 +238,21 @@ export const useRemoveSlackAdmin = () => {
     },
   })
 }
+
+export interface DisconnectSlackResult {
+  disconnected: true
+  providerRevoked: boolean
+  warning: string | null
+  installation: SlackInstallationView
+}
+
+export const useDisconnectSlackInstallation = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (installationId: string) =>
+      (await api.post(`/slack/installations/${installationId}/disconnect`)).data.data as DisconnectSlackResult,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: SLACK_STATUS_KEY })
+    },
+  })
+}

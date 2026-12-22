@@ -13,6 +13,7 @@ import { Loading } from '@/components/ui/Spinner'
 import { useEnvironments } from '@/hooks/useEnvironments'
 import {
   useDeleteSlackChannel,
+  useDisconnectSlackInstallation,
   useGrantSlackAdmin,
   useRemoveSlackAdmin,
   useSlackAdmins,
@@ -130,6 +131,7 @@ function WorkspaceCard({
 
   const envs = useEnvironments()
   const startInstall = useStartSlackInstall()
+  const disconnect = useDisconnectSlackInstallation()
   const updatePolicy = useUpdateSlackPolicy()
   const updateDefaults = useUpdateSlackLinkDefaults()
   const unlink = useUnlinkSlackIdentity()
@@ -161,6 +163,26 @@ function WorkspaceCard({
       window.location.assign(result.authorizeUrl)
     } catch (error) {
       toast.error("Couldn't start Slack reauthorization", { description: apiErrorMessage(error) })
+    }
+  }
+
+  const onDisconnect = async () => {
+    const ok = await confirm({
+      title: `Disconnect ${installation.teamName ?? installation.slackTeamId}?`,
+      description:
+        'Lunal will immediately clear the bot token and stop handling commands or events. Your policy settings are preserved if you reconnect later.',
+      confirmLabel: 'Disconnect',
+    })
+    if (!ok) return
+    try {
+      const result = await disconnect.mutateAsync(installation.id)
+      if (result.warning) {
+        toast.info('Workspace disconnected', { description: result.warning })
+      } else {
+        toast.success('Workspace disconnected')
+      }
+    } catch (error) {
+      toast.error("Couldn't disconnect workspace", { description: apiErrorMessage(error) })
     }
   }
 
@@ -315,9 +337,20 @@ function WorkspaceCard({
             }
           >
             {isAdmin && enabled && (
-              <Button onClick={() => void onReauthorize()} loading={startInstall.isPending}>
-                {installation.status === 'ACTIVE' ? 'Reauthorize' : 'Reconnect'}
-              </Button>
+              <div className="flex items-center gap-2">
+                {installation.status !== 'DISCONNECTED' && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => void onDisconnect()}
+                    loading={disconnect.isPending}
+                  >
+                    Disconnect
+                  </Button>
+                )}
+                <Button onClick={() => void onReauthorize()} loading={startInstall.isPending}>
+                  {installation.status === 'ACTIVE' ? 'Reauthorize' : 'Reconnect'}
+                </Button>
+              </div>
             )}
           </SettingRow>
 
