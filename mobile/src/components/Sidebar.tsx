@@ -20,7 +20,7 @@ import { ROW_HEIGHT, useColors } from '@/lib/theme'
  */
 
 type Item =
-  | { type: 'heading'; key: string; label: string; action?: boolean }
+  | { type: 'heading'; key: string; label: string }
   | { type: 'thread'; key: string; task: TaskSummary }
   | { type: 'empty'; key: string }
   | { type: 'skeleton'; key: string; width: number }
@@ -73,17 +73,17 @@ export default function Sidebar({ navigation }: { navigation: { closeDrawer: () 
 
   const items: Item[] = []
   if (!tasks.data && tasks.errorUpdateCount > 0) {
-    items.push({ type: 'heading', key: 'h-threads', label: 'Threads', action: true })
+    items.push({ type: 'heading', key: 'h-threads', label: 'Threads' })
     items.push({ type: 'error', key: 'error', message: tasks.error?.message ?? "Couldn't reach the server. Check your connection." })
   } else if (tasks.isLoading) {
-    items.push({ type: 'heading', key: 'h-threads', label: 'Threads', action: true })
+    items.push({ type: 'heading', key: 'h-threads', label: 'Threads' })
     SKELETON_ROWS.forEach((width, i) => items.push({ type: 'skeleton', key: `s-${i}`, width }))
   } else {
     if (pinned.length) {
       items.push({ type: 'heading', key: 'h-pinned', label: 'Pinned' })
       pinned.forEach((task) => items.push({ type: 'thread', key: task.id, task }))
     }
-    items.push({ type: 'heading', key: 'h-threads', label: 'Threads', action: true })
+    items.push({ type: 'heading', key: 'h-threads', label: 'Threads' })
     if (!rest.length) items.push({ type: 'empty', key: 'empty' })
     rest.forEach((task) => items.push({ type: 'thread', key: task.id, task }))
     if (hasMore) items.push({ type: 'more', key: 'more' })
@@ -106,7 +106,6 @@ export default function Sidebar({ navigation }: { navigation: { closeDrawer: () 
         return (
           <View style={[styles.heading, { backgroundColor: c.sidebar }]}>
             <Text style={[styles.headingText, { color: c.fgMuted }]}>{item.label}</Text>
-            {item.action && <SmallIconButton label="New task" ios="plus" md="add" onPress={() => go('/')} />}
           </View>
         )
       case 'thread':
@@ -205,21 +204,6 @@ function NavRow({ label, ios, md, active, onPress }: { label: string; ios: Param
   )
 }
 
-function SmallIconButton({ label, ios, md, onPress }: { label: string; ios: Parameters<typeof Icon>[0]['ios']; md: Parameters<typeof Icon>[0]['md']; onPress: () => void }) {
-  const c = useColors()
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      hitSlop={10}
-      style={({ pressed }) => [styles.smallButton, pressed && { backgroundColor: c.washStrong }]}
-    >
-      <Icon ios={ios} md={md} size={16} color={c.fgSubtle} />
-    </Pressable>
-  )
-}
-
 function SkeletonRow({ width }: { width: number }) {
   const c = useColors()
   return (
@@ -302,7 +286,6 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: 8, paddingBottom: 16 },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 12, paddingBottom: 6 },
   headingText: { fontSize: 12.5, fontWeight: '600' },
-  smallButton: { width: 28, height: 28, borderRadius: 6, alignItems: 'center', justifyContent: 'center', marginRight: -6 },
   skeleton: { paddingHorizontal: 12, paddingVertical: 10, gap: 8 },
   skeletonLine: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   bar: { borderRadius: 999 },
