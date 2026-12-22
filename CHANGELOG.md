@@ -6,6 +6,12 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.29 - 2026-12-23
+
+- New Claude Code models show in the picker right away. Before, an account that had used an older Claude Code kept seeing its old list. Open chats move to the new version with your next message.
+- Codex, OpenCode, Pi and Qwen, and Gemini and Kimi with an API key, are checked for new models once a day.
+- Agents in a sandbox no longer stay on the version they were installed with: one that's over a week old is updated before your message runs. If that fails, the old one goes on working.
+
 ## web 0.1.0-beta.28 - 2026-12-23
 
 - Claude Code has Opus 5.6 and Sonnet 5.6, with Opus 5.5 and Sonnet 5.5 still in the list. A sandbox with an older Claude Code updates it.
