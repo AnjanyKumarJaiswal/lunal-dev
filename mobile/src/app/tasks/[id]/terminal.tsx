@@ -84,7 +84,7 @@ function Terminals({ task }: { task: Task }) {
   const view = useRef<WebView<object>>(null)
   // Its first colors only: later ones are sent, as a new source would load the page again.
   const [source] = useState(() => ({
-    html: TERMINAL_HTML.replace('__THEME__', theme).replace('__BACKGROUND__', theme === 'dark' ? '#111113' : '#ffffff'),
+    html: TERMINAL_HTML.replace('__THEME__', theme).replace('__BACKGROUND__', c.background).replace('__FOREGROUND__', c.foreground),
     // The page's origin is core's, which is what core lets in.
     baseUrl: new URL(apiUrl).origin,
   }))
@@ -122,8 +122,8 @@ function Terminals({ task }: { task: Task }) {
   }, [loaded, active, task.id, tell])
 
   useEffect(() => {
-    if (loaded) tell({ type: 'theme', theme })
-  }, [loaded, theme, tell])
+    if (loaded) tell({ type: 'theme', theme, background: c.background, foreground: c.foreground })
+  }, [loaded, theme, c.background, c.foreground, tell])
 
   useEffect(() => {
     let leftAt = 0

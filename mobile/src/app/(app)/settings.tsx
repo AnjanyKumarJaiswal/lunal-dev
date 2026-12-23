@@ -21,8 +21,9 @@ import { type ConnectorInfo, type CredentialKind, findModel, resolveModel, useAg
 import { useRefresh } from '@/hooks/useRefresh'
 import { useSettings } from '@/hooks/useSettings'
 import { apiErrorMessage } from '@/lib/api'
+import { themeById } from '@/lib/colorThemes'
 import { confirmDestructive, notify } from '@/lib/feedback'
-import { ACCESS_OPTIONS, APPEARANCE_OPTIONS, useAccessMode, useAppearance } from '@/lib/prefs'
+import { ACCESS_OPTIONS, APPEARANCE_OPTIONS, useAccessMode, useAppearance, useColorTheme } from '@/lib/prefs'
 import { useColors } from '@/lib/theme'
 
 const SUPPORT_EMAIL = 'therinkit@gmail.com'
@@ -40,7 +41,9 @@ export default function Settings() {
   const settings = useSettings()
   const billing = useBilling()
   const [access, setAccess] = useAccessMode()
-  const [appearance, setAppearance] = useAppearance()
+  const [appearance] = useAppearance()
+  const mode = APPEARANCE_OPTIONS.find((option) => option.value === appearance)!.label
+  const theme = themeById(useColorTheme())
   const model = useDefaultModel()
   const refresh = useRefresh(refetchMe, github.refetch, credentials.refetch, environments.refetch, settings.refetch, billing.refetch)
   if (!me) return null
@@ -104,13 +107,12 @@ export default function Settings() {
       </Section>
 
       <Section title="App">
-        <PickRow
+        <Row
           first
-          label="Appearance"
+          title="Appearance"
+          value={theme.id === 'lunal' ? mode : `${mode} · ${theme.name}`}
           tile={<IconTile ios="circle.lefthalf.filled" md="contrast" />}
-          value={appearance}
-          options={APPEARANCE_OPTIONS.map((option) => ({ id: option.value, label: option.label, detail: option.hint }))}
-          onChange={(id) => setAppearance(APPEARANCE_OPTIONS.find((option) => option.value === id)!.value)}
+          onPress={() => router.push('/settings/appearance')}
         />
         {/* A server without payments has no plans. */}
         {billing.data?.enabled ? <Row title="Plan" value={billing.data.licensed ? 'Self-host' : 'None yet'} tile={<IconTile ios="key" md="key" />} /> : null}
