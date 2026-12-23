@@ -27,7 +27,7 @@ const FLAKE_SNOW = 30
 const CORNER = 16
 /** From the box's right edge to the chimney, and from it to the reindeer. */
 const CHIMNEY_INSET = 26
-const CHIMNEY_GAP = 12
+const CHIMNEY_GAP = 44
 /** How near the chimney (CSS pixels, from its middle) he can be dropped. */
 const DROP_REACH = 46
 /** Moved less than this, a press on him is a click. */
@@ -38,7 +38,7 @@ const WIND_REACH = 110
 const FIRST_WAIT = 1800
 const AGAIN_WAIT = 2600
 const FLIGHT = 5200
-const SLIDE = 1100
+const SLIDE = 2200
 const LEAVE = 3000
 /** He waves on landing, then now and then. */
 const WAVE_EVERY = 9000
@@ -48,8 +48,9 @@ const WAVE_FOR = 2100
 const OVER = 200
 const DOWN = 420
 const INSIDE = 2400
-const UP = 1300
-const HOP = 850
+const RISE = 900
+const UP = 2300
+const HOP = 1200
 /** Then he's off. */
 const OFF_AFTER = 1800
 
@@ -95,6 +96,8 @@ let delivered = false
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const out = (t: number) => 1 - (1 - t) ** 3
+/** Slow at both ends. */
+const ease = (t: number) => t * t * (3 - 2 * t)
 
 /** A point on a cubic curve, and the slope there. */
 const along = ([a, b, c, d]: [Point, Point, Point, Point], t: number) => {
@@ -229,7 +232,7 @@ export default function SnowField({ landing, className }: { landing: RefObject<H
       { long, home, ground }: Places,
       box: Box,
       now: number,
-    ): { x: number; y: number; angle: number; flying: boolean } | null => {
+    ): { x: number; y: number; angle: number; flying: boolean; gait?: number } | null => {
       const age = now - stageStart
       const slideFrom = home - Math.min(90, box.width * 0.14)
 
@@ -239,18 +242,22 @@ export default function SnowField({ landing, className }: { landing: RefObject<H
       }
       if (stage === 'flight') {
         const t = Math.min(1, age / FLIGHT)
+        // Level by the time he touches down, and at the speed the slide starts with: no bump, no stop between them.
+        const level = Math.max(160, width * 0.25)
+        const touchdown = (((2 * (home - slideFrom)) / SLIDE) * FLIGHT) / (3 * level)
         const at = along(
           [
             [-long - 40, height * 0.16],
             [width * 0.3 - long * 0.3, -height * 0.06],
-            [slideFrom - Math.max(180, width * 0.22), ground - 120],
+            [slideFrom - level, ground],
             [slideFrom, ground],
           ],
-          1 - (1 - t) ** 1.5,
+          t + (1 - touchdown) * (t - t * t),
         )
         if (t === 1) {
-          puff(slideFrom + long * 0.35, ground, 26, now)
-          go('slide', now)
+          puff(slideFrom + long * 0.35, ground, 8, now)
+          // From when he touched down, not from this frame, or he'd stand still for a moment.
+          go('slide', Math.max(stageStart + FLIGHT, now - 50))
         }
         // Up and down with the gallop, less as he comes in, and level as he touches down.
         const low = clamp((ground - at.y) / 90, 0, 1)
@@ -258,14 +265,15 @@ export default function SnowField({ landing, className }: { landing: RefObject<H
       }
       if (stage === 'slide') {
         const t = Math.min(1, age / SLIDE)
-        const x = mix(slideFrom, home, out(t))
-        if (t < 0.6 && Math.random() < 0.6) puff(x + long * 0.3, ground, 1, now)
+        const x = mix(slideFrom, home, t * (2 - t))
+        // Less and less snow thrown up, and slower and slower steps, as he comes to a stop.
+        if (Math.random() < 0.7 * (1 - t) ** 1.5) puff(x + long * 0.3, ground, 1, now)
         if (t === 1) {
           rider = { at: 'seat', since: now, x: 0, y: 0 }
           doneAt = 0
           go('parked', now)
         }
-        return { x, y: ground, angle: 0, flying: t < 0.35 }
+        return { x, y: ground, angle: 0, flying: t < 0.85, gait: stageStart + SLIDE * (t - (t * t) / 2) }
       }
       if (stage === 'parked') {
         if (doneAt && rider.at === 'seat' && now - doneAt > OFF_AFTER) go('leave', now)
@@ -353,13 +361,15 @@ export default function SnowField({ landing, className }: { landing: RefObject<H
           if (age > INSIDE) next('up')
           return null
         case 'up': {
-          // Out as far as his belt, a wave, then all the way.
-          const y = mix(hidden, chimney.top - 14 * size, out(Math.min(1, age / 350)))
+          // Out as far as his belt, then a wave.
+          const y = mix(hidden, chimney.top - 14 * size, ease(Math.min(1, age / RISE)))
           if (age > UP) next('hop', middle, y)
-          return { x: middle, y, angle: 0, wave: age > 350 }
+          return { x: middle, y, angle: 0, wave: age > RISE && age < UP - 250 }
         }
         case 'hop': {
           const t = Math.min(1, age / HOP)
+          // Up before across, so his boots are out of the chimney before he's off to the side.
+          const s = ease(t)
           const high = Math.max(60, Math.abs(rider.x - seat.x) * 0.22)
           if (t === 1) {
             next('seat')
@@ -367,7 +377,7 @@ export default function SnowField({ landing, className }: { landing: RefObject<H
             if (cameBack) doneAt = now
             cameBack = false
           }
-          return { x: mix(rider.x, seat.x, t), y: mix(rider.y, seat.y, t) - Math.sin(t * Math.PI) * high, angle: 0, wave: false }
+          return { x: mix(rider.x, seat.x, s * s), y: mix(rider.y, seat.y, s) - Math.sin(s * Math.PI) * high, angle: 0, wave: false }
         }
       }
     }
@@ -429,7 +439,11 @@ export default function SnowField({ landing, className }: { landing: RefObject<H
         const place = places(box)
         const { size, pairs, long, chimney } = place
         const team = teamNow(place, box, now)
-        const out = stage === 'parked' ? riderNow(place, now) : null
+        const moving = stage === 'parked' ? riderNow(place, now) : null
+        // Just sat down: the sleigh draws him from here on.
+        const out = rider.at === 'seat' ? null : moving
+        // Coming down into the sleigh he's behind its side already, or his legs would vanish as he sits.
+        const boarding = out && rider.at === 'hop' && now - rider.since > HOP / 2 ? out : null
         /** Draws at (x, y) in the drawing's own pixels, on whole device pixels so they stay even. */
         const at = (x: number, y: number, angle: number, paint: () => void, turn = 0) => {
           ctx.save()
@@ -448,16 +462,25 @@ export default function SnowField({ landing, className }: { landing: RefObject<H
             team.x,
             team.y,
             team.angle,
-            () => art.team(ctx, { pairs, flying: team.flying, rider: seated ? (waving ? 'wave' : 'reins') : null, time: now }),
+            () =>
+              art.team(ctx, {
+                pairs,
+                flying: team.flying,
+                rider: seated ? (waving ? 'wave' : 'reins') : boarding ? 'none' : null,
+                riderAt: boarding ? { x: (boarding.x - team.x) / size, y: (boarding.y - team.y) / size } : undefined,
+                time: team.gait ?? now,
+              }),
             long / 2,
           )
         }
         const drawRider = () => {
-          if (out) at(out.x, out.y, out.angle, () => art.santa(ctx, out.wave ? 'wave' : 'none', now), (SANTA_SIZE.width * size) / 2)
+          if (out && !boarding)
+            at(out.x, out.y, out.angle, () => art.santa(ctx, out.wave ? 'wave' : 'none', now), (SANTA_SIZE.width * size) / 2)
         }
         const drawChimney = () => at(chimney.x, box.top, 0, () => art.chimney(ctx))
-        // Going down it he's behind its front; flying off, the sleigh passes before it.
-        const behind = rider.at === 'down' || rider.at === 'up'
+        // In it he's behind its front, until his boots are out; flying off, the sleigh passes before it.
+        const climbing = rider.at === 'hop' && cameBack && !!out && out.y + SANTA_SIZE.height * size > chimney.top + 2 * size
+        const behind = rider.at === 'down' || rider.at === 'up' || climbing
         if (stage !== 'leave') drawTeam()
         if (behind) drawRider()
         drawChimney()

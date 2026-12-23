@@ -208,9 +208,12 @@ export const createSanta = (dark: boolean) => {
     } else if (pose === 'reins') ctx.drawImage(arms.reins, 8, 11)
   }
 
-  /** The sleigh and its reindeer, from the runners' left end up. `rider`: Santa in it, or null while he's out. */
-  const team = (ctx: CanvasRenderingContext2D, options: { pairs: number; flying: boolean; rider: SantaPose | null; time: number }) => {
-    const { pairs, flying, rider, time } = options
+  /** The sleigh and its reindeer, from the runners' left end up. `rider`: Santa in it (at `riderAt` while he's getting in), or null while he's out. */
+  const team = (
+    ctx: CanvasRenderingContext2D,
+    options: { pairs: number; flying: boolean; rider: SantaPose | null; riderAt?: { x: number; y: number }; time: number },
+  ) => {
+    const { pairs, flying, rider, riderAt, time } = options
     ctx.imageSmoothingEnabled = false
     const top = -TEAM_HEIGHT
     // Each a step behind the one before it.
@@ -242,7 +245,7 @@ export const createSanta = (dark: boolean) => {
     }
     if (rider) {
       ctx.save()
-      ctx.translate(SEAT.x, top + SEAT.y)
+      ctx.translate(riderAt?.x ?? SEAT.x, riderAt?.y ?? top + SEAT.y)
       santa(ctx, rider, time)
       ctx.restore()
     }
