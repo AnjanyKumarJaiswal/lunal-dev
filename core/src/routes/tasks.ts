@@ -6,6 +6,7 @@ import { desktopAction, desktopScreenshot, startDesktop, stopDesktop } from '../
 import { createEntry, deleteEntries, listFiles, readFile, renameEntry, writeFile } from '../services/file-service.js'
 import { fileIndex, replaceInFiles, searchFiles, searchQuery } from '../services/search-service.js'
 import { discardFiles, getGitState, gitOperation, readGitVersion, runGit, stageFiles } from '../services/git-service.js'
+import { reachablePreview } from '../services/preview-lan.js'
 import { openPreview } from '../services/preview-service.js'
 import { listTaskTerminals } from '../services/terminal-service.js'
 import { BRANCH_PATTERN, REPO_PATTERN } from '../services/github-service.js'
@@ -284,7 +285,8 @@ tasksRouter.put('/:id/files/content', async (req, res) => {
 /** Starts the task's desktop and returns the link to its viewer. */
 tasksRouter.post('/:id/desktop', async (req, res) => {
   const { id } = idParam.parse(req.params)
-  res.json({ data: await startDesktop(req.user!.id, id) })
+  const session = await startDesktop(req.user!.id, id)
+  res.json({ data: { ...session, url: await reachablePreview(req, session.url) } })
 })
 
 /** Shuts the task's desktop down, with everything open on it. */
@@ -391,5 +393,6 @@ tasksRouter.delete('/:id', async (req, res) => {
 tasksRouter.post('/:id/preview', async (req, res) => {
   const { id } = idParam.parse(req.params)
   const { port } = z.object({ port: z.number().int().min(1).max(65535) }).parse(req.body)
-  res.json({ data: await openPreview(req.user!.id, id, port) })
+  const preview = await openPreview(req.user!.id, id, port)
+  res.json({ data: { ...preview, url: await reachablePreview(req, preview.url) } })
 })

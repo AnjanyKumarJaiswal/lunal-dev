@@ -2,7 +2,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useRef, useState } from 'react'
 import { BackHandler, Platform, StyleSheet, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import Animated from 'react-native-reanimated'
 import { WebView, type WebViewNavigation } from 'react-native-webview'
 import Button from '@/components/Button'
 import EmptyState from '@/components/EmptyState'
@@ -17,57 +17,65 @@ import { parseAddress } from '@/lib/localAddress'
 import { getPref, setPref } from '@/lib/prefs'
 import { noFocusRing, useColors } from '@/lib/theme'
 
-/** Where dev servers usually are. */
-const USUAL = ['3000', '5173', '8080']
-
-/** The sandbox's own servers, seen from the phone. */
+/** The sandbox's own servers, seen from the phone: web's Browser, its toolbar over the page. */
 export default function BrowserScreen() {
   return <WithSandbox>{(task) => <Browser key={task.id} task={task} />}</WithSandbox>
 }
 
 interface Page {
   port: number
-  /** The preview's address, without a slash at its end. */
+  /** The preview's address, without a slash at its end: a path goes after it. */
+  base: string
+  /** Where its pages are, once open. */
   origin: string
   /** Where it was opened: what's gone to from there is the web view's own. */
   url: string
 }
 
+const hostOf = (address: string) => address.match(/^[^/?#]*/)?.[0] ?? address
+/** The gateway's page while nothing answers. It tries again by itself every few seconds. */
+const NOTHING = /^Nothing is running on port \d+$/
+
 function Browser({ task }: { task: Task }) {
   const { address: asked } = useLocalSearchParams<{ address?: string }>()
   const c = useColors()
-  const insets = useSafeAreaInsets()
   const view = useRef<WebView<object>>(null)
   const key = `lunal.address.${task.id}`
-  const [address, setAddress] = useState(() => asked ?? getPref(key))
+  const [address, setAddress] = useState(() => asked || getPref(key) || 'localhost:3000')
   const [page, setPage] = useState<Page | null>(null)
+  /** Bumped to open the page anew. */
+  const [opens, setOpens] = useState(0)
   const [nav, setNav] = useState<Pick<WebViewNavigation, 'canGoBack' | 'canGoForward' | 'url' | 'title'> | null>(null)
   const [state, setState] = useState<'idle' | 'opening' | 'loading'>('idle')
-  const [progress, setProgress] = useState(0)
+  /** Nothing answers on the port yet. */
+  const [quiet, setQuiet] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const typing = useRef(false)
+  const [editing, setEditing] = useState(false)
   const latest = useRef(0)
 
   const go = async (to: string) => {
     const target = parseAddress(to)
-    if (!target) return setProblem('Only servers in the sandbox open here: type a port, like 3000 or localhost:3000/docs.')
+    if (!target) {
+      latest.current++
+      setState('idle')
+      return setProblem('Enter a local address, like localhost:3000 or just 3000.')
+    }
     const mine = ++latest.current
     setProblem(null)
+    setQuiet(false)
     setState('opening')
+    const shown = `localhost:${target.port}${target.path === '/' ? '' : target.path}`
+    setAddress(shown)
     try {
       // A sandbox saved while idle takes a while to come back.
       const { url } = await api.post<{ url: string }>(`/tasks/${task.id}/preview`, { port: target.port }, { timeout: 180_000 })
       if (latest.current !== mine) return
-      const origin = url.replace(/\/$/, '')
-      const shown = `localhost:${target.port}${target.path === '/' ? '' : target.path}`
-      setAddress(shown)
+      const base = url.replace(/\/$/, '')
       setPref(key, shown)
       setNav(null)
       setState('loading')
-      setProgress(0)
-      setPage({ port: target.port, origin, url: `${origin}${target.path}` })
-      // The same address again.
-      if (page?.url === `${origin}${target.path}`) view.current?.reload()
+      setPage({ port: target.port, base, origin: new URL(url).origin, url: `${base}${target.path}` })
+      setOpens((count) => count + 1)
     } catch (error) {
       if (latest.current !== mine) return
       setState('idle')
@@ -78,9 +86,10 @@ function Browser({ task }: { task: Task }) {
   // The link this was opened with, or where it was last.
   const first = useRef(false)
   useEffect(() => {
-    if (first.current || !address) return
+    if (first.current) return
     first.current = true
-    void go(address)
+    const last = asked || getPref(key)
+    if (last) void go(last)
   })
 
   // Android's Back goes back in the page first.
@@ -94,61 +103,98 @@ function Browser({ task }: { task: Task }) {
     return () => watch.remove()
   }, [back])
 
+  /** The path a page of the preview is at; null on its way in, or on another site. */
+  const pathOf = (url: string | undefined) => {
+    if (!page || !url?.startsWith(page.origin)) return null
+    const path = url.slice(page.origin.length)
+    return path.startsWith('/__lunal/') ? null : path || '/'
+  }
   const onNavigate = (next: WebViewNavigation) => {
     setNav(next)
-    if (!page || typing.current || !next.url.startsWith(page.origin)) return
-    const path = next.url.slice(page.origin.length)
+    const path = pathOf(next.url)
+    if (!page || editing || path === null) return
     const shown = `localhost:${page.port}${path === '/' ? '' : path}`
     setAddress(shown)
     setPref(key, shown)
   }
+  const outside = () => {
+    if (!page) return
+    const path = pathOf(nav?.url)
+    const elsewhere = nav?.url && /^https?:/i.test(nav.url) && !nav.url.startsWith(page.origin)
+    void WebBrowser.openBrowserAsync(elsewhere ? nav.url : path === null ? page.url : `${page.base}${path}`)
+  }
 
+  const busy = state === 'opening' || (state === 'loading' && !quiet)
+  const title = nav?.title && !quiet && !/^https?:/.test(nav.title) ? nav.title : 'Browser'
+  const host = hostOf(address)
   return (
     <View style={[styles.fill, { backgroundColor: c.background }]}>
-      <Stack.Screen options={{ title: nav?.title && !nav.title.startsWith('http') ? nav.title : 'Browser' }} />
-      <View style={[styles.address, { backgroundColor: c.wash, borderColor: c.border }]}>
-        <Icon ios="globe" md="language" size={16} color={c.fgSubtle} />
-        <TextInput
-          value={address}
-          onChangeText={setAddress}
-          onFocus={() => (typing.current = true)}
-          onBlur={() => (typing.current = false)}
-          onSubmitEditing={() => void go(address)}
-          placeholder="Port, like localhost:3000"
-          placeholderTextColor={c.fgFaint}
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          keyboardType="url"
-          returnKeyType="go"
-          selectTextOnFocus
-          accessibilityLabel="Address"
-          style={[styles.input, { color: c.foreground }]}
+      <Stack.Screen options={{ title }} />
+      <View style={[styles.bar, { backgroundColor: c.tray, borderColor: c.border }]}>
+        <IconButton label="Back" ios="arrow.left" md="arrow_back" color={c.fgMuted} disabled={!page || !nav?.canGoBack} onPress={() => view.current?.goBack()} />
+        <IconButton label="Forward" ios="arrow.right" md="arrow_forward" color={c.fgMuted} disabled={!page || !nav?.canGoForward} onPress={() => view.current?.goForward()} />
+        <IconButton
+          label={busy && page ? 'Stop' : 'Reload'}
+          ios={busy && page ? 'xmark' : 'arrow.clockwise'}
+          md={busy && page ? 'close' : 'refresh'}
+          size={17}
+          color={c.fgMuted}
+          disabled={!page || state === 'opening'}
+          onPress={() => {
+            if (state === 'loading' && !quiet) {
+              view.current?.stopLoading()
+              return setState('idle')
+            }
+            haptics.press()
+            // It's not on the screen after a failure: opened again.
+            if (problem) return void go(address)
+            setState('loading')
+            view.current?.reload()
+          }}
         />
-        {page && (
-          <IconButton
-            label={state === 'loading' ? 'Stop' : 'Reload'}
-            ios={state === 'loading' ? 'xmark' : 'arrow.clockwise'}
-            md={state === 'loading' ? 'close' : 'refresh'}
-            size={15}
-            onPress={() => {
-              if (state === 'loading') {
-                view.current?.stopLoading()
-                return setState('idle')
-              }
-              haptics.press()
-              setProblem(null)
-              setState('loading')
-              view.current?.reload()
-            }}
-          />
+        {/* The omnibox: a pill, the host bright and the rest dimmed until you tap in. */}
+        <View style={[styles.omnibox, { backgroundColor: editing ? c.washStrong : c.wash, borderColor: editing ? c.borderStrong : 'transparent' }]}>
+          <Icon ios={page ? 'info.circle' : 'globe'} md={page ? 'info' : 'language'} size={16} color={c.fgMuted} />
+          <View style={styles.fill}>
+            <TextInput
+              value={address}
+              onChangeText={setAddress}
+              onFocus={() => setEditing(true)}
+              onBlur={() => setEditing(false)}
+              onSubmitEditing={() => void go(address)}
+              placeholder="localhost:3000"
+              placeholderTextColor={c.fgFaint}
+              autoCapitalize="none"
+              autoCorrect={false}
+              spellCheck={false}
+              keyboardType="url"
+              returnKeyType="go"
+              selectTextOnFocus
+              accessibilityLabel="Address"
+              style={[styles.input, { color: editing || !address ? c.foreground : 'transparent' }]}
+            />
+            {!editing && !!address && (
+              <View style={styles.shown} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <Text numberOfLines={1} style={[styles.address, { color: c.foreground }]}>
+                  {host}
+                  <Text style={{ color: c.fgMuted }}>{address.slice(host.length)}</Text>
+                </Text>
+              </View>
+            )}
+          </View>
+        </View>
+        <IconButton label="Open in the phone's browser" ios={Platform.OS === 'ios' ? 'safari' : 'globe'} md="open_in_new" color={c.fgMuted} disabled={!page} onPress={outside} />
+        {busy && (
+          <View style={styles.track} pointerEvents="none">
+            <Animated.View style={[styles.sweep, SWEEP, { backgroundColor: c.info }]} />
+          </View>
         )}
       </View>
-      <View style={styles.track}>{state === 'loading' && <View style={[styles.bar, { backgroundColor: c.accent, width: `${Math.max(8, progress * 100)}%` }]} />}</View>
 
       <View style={styles.fill}>
         {page && !problem && (
           <WebView
+            key={opens}
             ref={view}
             source={{ uri: page.url }}
             // The page is whatever runs in the sandbox: it opens web pages here, and nothing else on the phone.
@@ -157,9 +203,14 @@ function Browser({ task }: { task: Task }) {
             setSupportMultipleWindows={false}
             onNavigationStateChange={onNavigate}
             onLoadStart={() => setState('loading')}
-            onLoadProgress={({ nativeEvent }) => setProgress(nativeEvent.progress)}
-            onLoadEnd={() => setState('idle')}
-            onError={({ nativeEvent }) => setProblem(nativeEvent.description || "The page didn't load.")}
+            onLoadEnd={({ nativeEvent }) => {
+              setState('idle')
+              setQuiet(NOTHING.test(nativeEvent.title))
+            }}
+            onError={({ nativeEvent }) => {
+              setState('idle')
+              setProblem(nativeEvent.description || "The page didn't load.")
+            }}
             onContentProcessDidTerminate={() => view.current?.reload()}
             allowsBackForwardNavigationGestures
             allowsInlineMediaPlayback
@@ -168,60 +219,52 @@ function Browser({ task }: { task: Task }) {
             style={styles.fill}
           />
         )}
-        {problem ? (
+        {(!page || problem || quiet) && (
           <View style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
-            <EmptyState ios="exclamationmark.circle" md="error" title="Couldn't open it" line={problem}>
-              <View style={styles.retry}>
-                <Button label="Try again" variant="secondary" onPress={() => void go(address)} />
-              </View>
-            </EmptyState>
+            {state === 'opening' ? (
+              <EmptyState ios="globe" md="language" title={`Opening ${host}`} line="A sandbox that was asleep takes a moment to wake up" />
+            ) : problem ? (
+              <EmptyState ios="globe" md="language" title={`Couldn’t open ${host}`} line={problem}>
+                <View style={styles.actions}>
+                  <Button small variant="secondary" label="Try again" onPress={() => void go(address)} />
+                </View>
+              </EmptyState>
+            ) : (
+              <EmptyState
+                ios="globe"
+                md="language"
+                title={quiet && page ? `Nothing is running on port ${page.port}` : 'No page open'}
+                line={quiet ? 'Start a dev server in the Terminal. The page opens here once it answers' : 'Start a dev server in the Terminal, then open its address above'}
+              >
+                <View style={styles.actions}>
+                  <Button small variant="secondary" label="Terminal" icon={<Icon ios="terminal" md="terminal" size={15} color={c.foreground} />} onPress={() => router.push({ pathname: '/tasks/[id]/terminal', params: { id: task.id } })} />
+                  {!page && <Button small label={`Open ${host}`} onPress={() => void go(address)} />}
+                </View>
+              </EmptyState>
+            )}
           </View>
-        ) : (
-          !page &&
-          (state === 'opening' ? (
-            <EmptyState ios="globe" md="language" title="Opening…" line={address} />
-          ) : (
-            <EmptyState ios="globe" md="language" title="Open a server" line="See what's running in the sandbox, by its port.">
-              <View style={styles.usual}>
-                {USUAL.map((port) => (
-                  <Button key={port} small variant="secondary" label={port} onPress={() => void go(port)} />
-                ))}
-              </View>
-            </EmptyState>
-          ))
         )}
       </View>
-
-      {page && (
-        <View style={[styles.tools, { borderTopColor: c.border, paddingBottom: Math.max(insets.bottom, 6) }]}>
-          <IconButton label="Back" ios="chevron.left" md="arrow_back" size={20} color={c.foreground} disabled={!nav?.canGoBack} onPress={() => view.current?.goBack()} />
-          <IconButton label="Forward" ios="chevron.right" md="arrow_forward" size={20} color={c.foreground} disabled={!nav?.canGoForward} onPress={() => view.current?.goForward()} />
-          <Text numberOfLines={1} style={[styles.where, { color: c.fgSubtle }]}>
-            {state === 'opening' ? 'Opening…' : ''}
-          </Text>
-          <IconButton
-            label="Open in the phone's browser"
-            ios={Platform.OS === 'ios' ? 'safari' : 'globe'}
-            md="open_in_new"
-            size={20}
-            color={c.foreground}
-            onPress={() => void WebBrowser.openBrowserAsync(nav?.url && /^https?:/i.test(nav.url) ? nav.url : page.url)}
-          />
-          <IconButton label="Terminal" ios="terminal" md="terminal" size={19} color={c.foreground} onPress={() => router.push({ pathname: '/tasks/[id]/terminal', params: { id: task.id } })} />
-        </View>
-      )}
     </View>
   )
 }
 
+/** Web's: along the edge, over and over, while something loads. */
+const SWEEP = {
+  animationName: { from: { left: '-25%' }, to: { left: '100%' } },
+  animationDuration: '1.2s',
+  animationTimingFunction: 'ease-in-out',
+  animationIterationCount: 'infinite',
+} as const
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  address: { height: 40, flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginTop: 4, marginBottom: 6, paddingLeft: 12, paddingRight: 2, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
-  input: { flex: 1, height: '100%', fontSize: 15, paddingVertical: 0, ...noFocusRing },
-  track: { height: 2 },
-  bar: { height: 2, borderRadius: 1 },
-  retry: { marginTop: 12, minWidth: 140 },
-  usual: { flexDirection: 'row', gap: 8, marginTop: 14 },
-  tools: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 6, paddingHorizontal: 14, borderTopWidth: StyleSheet.hairlineWidth },
-  where: { flex: 1, textAlign: 'center', fontSize: 13 },
+  bar: { height: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
+  omnibox: { flex: 1, height: 36, flexDirection: 'row', alignItems: 'center', gap: 7, marginHorizontal: 5, paddingLeft: 10, paddingRight: 12, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth },
+  input: { height: 36, fontSize: 14.5, padding: 0, ...noFocusRing },
+  shown: { ...StyleSheet.absoluteFill, justifyContent: 'center' },
+  address: { fontSize: 14.5 },
+  track: { position: 'absolute', left: 0, right: 0, bottom: -1, height: 2, overflow: 'hidden' },
+  sweep: { position: 'absolute', width: '25%', height: 2, borderRadius: 1 },
+  actions: { flexDirection: 'row', gap: 8, marginTop: 14 },
 })

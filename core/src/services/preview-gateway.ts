@@ -272,7 +272,7 @@ const page = (res: ServerResponse, status: number, title: string, detail: string
   if (res.headersSent) return void res.destroy()
   res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
   res.end(
-    `<!doctype html><meta charset="utf-8"><title>${title}</title>${retry ? '<meta http-equiv="refresh" content="3">' : ''}` +
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${retry ? '<meta http-equiv="refresh" content="3">' : ''}` +
       `<body style="font:14px system-ui;padding:32px;color:#555"><h2 style="color:#111">${title}</h2><p>${detail}</p></body>`,
   )
 }
