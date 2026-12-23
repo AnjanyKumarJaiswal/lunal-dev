@@ -4,6 +4,7 @@ import type { AccessMode, RequestReply, RunState } from '@lunal/shared'
 import { retryWhileWaking, wakingRetryDelay } from '@/lib/waking'
 import { randomUUID } from 'expo-crypto'
 import { api } from '@/lib/api'
+import { restaged } from '@/lib/gitStatus'
 import { forgetChat } from '@/lib/lastChat'
 import type { Sandbox } from '@/hooks/useProviders'
 import type { AttachmentInfo, AttachmentPayload } from '@/lib/attachments'
@@ -746,12 +747,20 @@ export const useGitFile = (taskId: string, path: string, ref: 'HEAD' | 'index', 
     retryDelay: wakingRetryDelay,
   })
 
-/** Git actions refresh the changes and the history. */
-const useGitAction = <T, R = unknown>(taskId: string, action: 'run' | 'stage' | 'discard') => {
+const gitActionKey = (taskId: string) => ['task-git-action', taskId] as const
+
+/** Git actions run one after another (git locks its index), then refresh the changes and the history. */
+const useGitAction = <T, R = unknown>(taskId: string, action: 'run' | 'stage' | 'discard', onStart?: (input: T) => Promise<() => void>) => {
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: gitActionKey(taskId),
+    scope: { id: `task-git-${taskId}` },
+    onMutate: onStart,
     mutationFn: (input: T) => api.post<R>(`/tasks/${taskId}/git/${action}`, input, SLOW),
+    onError: (_error, _input, undo) => undo?.(),
     onSettled: () => {
+      // Others are waiting: what git says now would undo what they already show.
+      if (queryClient.isMutating({ mutationKey: gitActionKey(taskId) }) > 1) return
       void queryClient.invalidateQueries({ queryKey: taskGitKey(taskId) })
       void queryClient.invalidateQueries({ queryKey: [...taskFilesKey(taskId), 'dir'] })
       // Discarding, pulling, stashing and checking out change files on disk.
@@ -777,7 +786,20 @@ export type GitOperation =
   | { op: 'addRemote'; name: string; url: string }
 
 export const useGitRun = (taskId: string) => useGitAction<{ repo: string; operation: GitOperation }, { output: string }>(taskId, 'run')
-export const useGitStage = (taskId: string) => useGitAction<{ repo: string; paths: string[]; stage: boolean }>(taskId, 'stage')
+/** Stages files, or takes them out: they move over at once, and back if git refuses. */
+export const useGitStage = (taskId: string) => {
+  const queryClient = useQueryClient()
+  return useGitAction<{ repo: string; paths: string[]; stage: boolean }>(taskId, 'stage', async ({ paths, stage }) => {
+    const queryKey = [...taskFilesKey(taskId), 'dir']
+    await queryClient.cancelQueries({ queryKey })
+    const before = queryClient.getQueriesData<DirListing>({ queryKey })
+    const moved = new Set(paths)
+    queryClient.setQueriesData<DirListing>({ queryKey }, (dir) =>
+      dir && { ...dir, changed: dir.changed.map((file) => (moved.has(file.path) ? { ...file, status: restaged(file.status, stage) ?? file.status } : file)) },
+    )
+    return () => before.forEach(([key, data]) => queryClient.setQueryData(key, data))
+  })
+}
 export const useGitDiscard = (taskId: string) => useGitAction<{ repo: string; paths: string[] }>(taskId, 'discard')
 
 /** What Search in Files looks for: its toggles and include/exclude globs. */

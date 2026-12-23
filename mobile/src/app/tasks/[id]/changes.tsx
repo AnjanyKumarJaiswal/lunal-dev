@@ -1,11 +1,12 @@
 import { router } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
-import { useMemo, useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { type ReactNode, useMemo, useState } from 'react'
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native'
 import Button from '@/components/Button'
-import { Section } from '@/components/Card'
+import { Row, Section, Tile } from '@/components/Card'
 import EmptyState from '@/components/EmptyState'
 import { GitHubIcon } from '@/components/BrandIcons'
+import HideKeyboard from '@/components/HideKeyboard'
 import Icon from '@/components/Icon'
 import IconButton from '@/components/IconButton'
 import LoadFailed from '@/components/LoadFailed'
@@ -14,8 +15,8 @@ import Page from '@/components/Page'
 import { type Choice, type PickerPage, usePicker } from '@/components/Picker'
 import { promptText, showActions } from '@/components/Sheet'
 import WithSandbox, { isLocked } from '@/components/tasks/WithSandbox'
-import { Text } from '@/components/Text'
-import TextField from '@/components/TextField'
+import { Text, TextInput } from '@/components/Text'
+import { useBranchMenu } from '@/hooks/useBranchMenu'
 import { useRefresh } from '@/hooks/useRefresh'
 import {
   type GitCommit,
@@ -32,10 +33,10 @@ import {
 import { apiErrorMessage } from '@/lib/api'
 import { confirmDestructive, haptics, notify } from '@/lib/feedback'
 import { changeStyle } from '@/lib/gitStatus'
-import { monoFont, useColors } from '@/lib/theme'
+import { type Colors, monoFont, noFocusRing, useColors } from '@/lib/theme'
 import { shortAge } from '@/lib/time'
 
-/** Changes: what differs in each repo, to look at, stage, commit and push, then its recent commits. */
+/** Changes: per repo, where its branch stands, a commit to write, the changed files, then its recent commits. */
 export default function ChangesScreen() {
   return <WithSandbox>{(task) => <Changes task={task} />}</WithSandbox>
 }
@@ -45,8 +46,11 @@ function Changes({ task }: { task: Task }) {
   const git = useTaskGit(task)
   const refresh = useRefresh(root.refetch, git.refetch)
   const repos = git.data?.repos ?? []
+  const pulls = usePullRequestRows(task, repos, changes.size > 0)
   const failed = (!root.data && root.error) || (!git.data && git.error)
 
+  // Nothing is read until the repo is in the sandbox.
+  if (!task.sandbox?.workPath) return <EmptyState ios="arrow.triangle.branch" md="account_tree" title="Nothing to show yet" line="The changes are here once the sandbox is up and has the repository." />
   if (failed) return <LoadFailed title="Couldn't read the changes" error={failed} retrying={root.isFetching || git.isFetching} onRetry={() => void Promise.all([root.refetch(), git.refetch()])} />
   if (!root.data || !git.data) {
     return (
@@ -59,9 +63,9 @@ function Changes({ task }: { task: Task }) {
   return (
     <Page refreshControl={refresh}>
       {repos.map((repo) => (
-        <Repo key={repo.fullName} task={task} repo={repo} several={repos.length > 1} changes={changes} />
+        <Repo key={repo.fullName} task={task} repo={repo} several={repos.length > 1} changes={changes} pulls={repos.length > 1 ? [] : pulls} />
       ))}
-      <PullRequest task={task} repos={repos} changed={changes.size > 0} />
+      {repos.length > 1 && pulls.length > 0 && <Section title="Pull requests">{pulls.map((row, i) => row(i === 0))}</Section>}
       {repos.map((repo) => (
         <Commits key={repo.fullName} repo={repo} several={repos.length > 1} />
       ))}
@@ -72,7 +76,21 @@ function Changes({ task }: { task: Task }) {
 type Changed = { path: string; code: string }
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
-function Repo({ task, repo, several, changes }: { task: Task; repo: GitRepoState; several: boolean; changes: Map<string, string> }) {
+/** Where the branch stands against GitHub, in words. */
+const standing = (repo: GitRepoState) => {
+  if (!repo.upstream) return 'Not on GitHub yet'
+  return [repo.behind > 0 && `${repo.behind} to pull`, repo.ahead > 0 && `${repo.ahead} to push`].filter(Boolean).join(' · ') || 'Up to date with GitHub'
+}
+
+/** A row's icon tile, or a spinner while what it does runs. */
+function RowIcon({ busy, ...icon }: { busy?: boolean; ios: Parameters<typeof Icon>[0]['ios']; md: Parameters<typeof Icon>[0]['md'] }) {
+  const c = useColors()
+  return <Tile>{busy ? <ActivityIndicator size="small" color={c.fgSubtle} /> : <Icon {...icon} size={16} color={c.fgMuted} />}</Tile>
+}
+
+type PullRow = (first: boolean) => ReactNode
+
+function Repo({ task, repo, several, changes, pulls }: { task: Task; repo: GitRepoState; several: boolean; changes: Map<string, string>; pulls: PullRow[] }) {
   const c = useColors()
   const [message, setMessage] = useState('')
   const run = useGitRun(task.id)
@@ -80,7 +98,10 @@ function Repo({ task, repo, several, changes }: { task: Task; repo: GitRepoState
   const discard = useGitDiscard(task.id)
   const busy = run.isPending
   const locked = isLocked(task)
-  const target = repo.upstream ?? `origin/${repo.branch}`
+  const branches = useBranchMenu(task)
+  /** What's running now, to spin where it was pressed. */
+  const running = busy ? run.variables?.operation : undefined
+  const syncing = running?.op === 'sync' || running?.op === 'push'
 
   // Porcelain "XY": X is what's staged, Y what isn't; "??" is a new file.
   const { staged, unstaged } = useMemo(() => {
@@ -129,35 +150,42 @@ function Repo({ task, repo, several, changes }: { task: Task; repo: GitRepoState
     discard.mutate({ repo: repo.fullName, paths: files.map((file) => file.path) }, { onError: failed("Couldn't discard") })
   }
   const setStaged = (files: Changed[], on: boolean) =>
-    stage.mutate({ repo: repo.fullName, paths: files.map((file) => file.path), stage: on }, { onError: failed(on ? "Couldn't stage" : "Couldn't unstage") })
+    // Core takes 1000 paths at most.
+    files.length > 1000 ? void exec({ op: on ? 'stageAll' : 'unstageAll' }, on ? 'Stage all' : 'Unstage all') : stage.mutate({ repo: repo.fullName, paths: files.map((file) => file.path), stage: on }, { onError: failed(on ? "Couldn't stage" : "Couldn't unstage") })
 
   const menu = useGitMenu({ repo, busy, staged: staged.length, unstaged: unstaged.length, exec, commit })
   const moves = repo.ahead > 0 || repo.behind > 0 || !repo.upstream
   const dirty = staged.length + unstaged.length > 0
 
+  const total = new Set([...staged, ...unstaged].map((file) => file.path)).size
+  const empty = !message.trim()
+
   return (
     <View style={styles.repo}>
-      <View style={styles.repoHead}>
-        <View style={styles.fill}>
-          {several && (
-            <Text numberOfLines={1} style={[styles.repoName, { color: c.foreground }]}>
-              {repo.fullName}
-            </Text>
-          )}
-          <View style={styles.branch}>
-            <Icon ios="arrow.triangle.branch" md="account_tree" size={13} color={c.fgSubtle} />
-            <Text numberOfLines={1} style={[styles.branchName, { color: c.fgMuted }]}>
-              {repo.branch}
-            </Text>
-            {(repo.ahead > 0 || repo.behind > 0) && (
-              <Text style={[styles.counts, { color: c.fgSubtle }]}>{[repo.behind > 0 && `${repo.behind}↓`, repo.ahead > 0 && `${repo.ahead}↑`].filter(Boolean).join(' ')}</Text>
-            )}
-          </View>
-        </View>
-        {!locked && <IconButton label={`Git actions for ${repo.fullName}`} ios="ellipsis" md="more_horiz" loading={busy} onPress={() => menu()} />}
-      </View>
+      <Section title={several ? repo.fullName : undefined} footer={locked ? (task.archived ? 'This task is archived.' : 'The agent is working: changes can be committed once it stops.') : undefined}>
+        <Row
+          first
+          mono
+          tile={<RowIcon ios="arrow.triangle.branch" md="account_tree" />}
+          title={repo.branch}
+          line={standing(repo)}
+          onPress={locked ? undefined : () => branches.open(repo.fullName)}
+          chevron={false}
+          action={locked ? undefined : <IconButton label={`Git actions for ${repo.fullName}`} ios="ellipsis" md="more_horiz" loading={busy && !syncing && running?.op !== 'commit'} onPress={() => menu()} />}
+        />
+        {!locked && moves && (
+          <Row
+            tile={<RowIcon ios={repo.upstream ? 'arrow.triangle.2.circlepath' : 'arrow.up'} md={repo.upstream ? 'sync' : 'arrow_upward'} busy={syncing} />}
+            title={repo.upstream ? 'Sync with GitHub' : 'Publish branch'}
+            chevron={false}
+            onPress={() => {
+              if (!busy) void (repo.upstream ? exec({ op: 'sync' }, 'Sync') : exec({ op: 'push' }, 'Publish'))
+            }}
+          />
+        )}
+        {pulls.map((row) => row(false))}
+      </Section>
 
-      {locked && <Text style={[styles.note, { color: c.fgSubtle }]}>{task.archived ? 'This task is archived.' : 'The agent is working: changes can be committed once it stops.'}</Text>}
       {repo.inProgress && !locked && (
         <View style={[styles.progress, { backgroundColor: c.warningSoft }]}>
           <Text style={[styles.note, styles.fill, { color: c.warning }]}>{repo.inProgress === 'rebase' ? 'Rebase' : 'Merge'} in progress: fix the conflicts, stage them, then commit.</Text>
@@ -166,42 +194,33 @@ function Repo({ task, repo, several, changes }: { task: Task; repo: GitRepoState
       )}
 
       {!locked && dirty && (
-        <>
-          <TextField
-            label={staged.length ? `Commit ${plural(staged.length, 'staged file')}` : 'Commit everything'}
+        <View style={[styles.commitBox, { backgroundColor: c.surface, borderColor: c.border }]}>
+          <TextInput
+            accessibilityLabel="Commit message"
             value={message}
             onChangeText={setMessage}
-            placeholder={`Message for “${repo.branch}”`}
+            placeholder="Commit message"
+            placeholderTextColor={c.fgFaint}
             multiline
             autoCapitalize="sentences"
-            autoCorrect
-            style={styles.message}
+            style={[styles.message, { color: c.foreground }]}
           />
-          <View style={styles.actions}>
-            <View style={styles.fill}>
-              <Button label="Commit" variant="secondary" disabled={!message.trim() || busy} onPress={() => void commit()} />
-            </View>
-            <View style={styles.fill}>
-              <Button label="Commit and push" loading={busy} disabled={!message.trim()} onPress={() => void commit('push')} />
-            </View>
+          <View style={styles.commitFoot}>
+            <Text numberOfLines={1} style={[styles.what, { color: c.fgSubtle }]}>
+              {staged.length ? `${staged.length} staged` : total === 1 ? '1 file' : `All ${total} files`}
+            </Text>
+            <HideKeyboard />
+            <Button small label="Commit" variant="soft" loading={running?.op === 'commit' && running.then === 'none'} disabled={empty || busy} onPress={() => void commit()} />
+            <Button small label="Commit & push" loading={running?.op === 'commit' && running.then !== 'none'} disabled={empty || busy} onPress={() => void commit('push')} />
           </View>
-        </>
-      )}
-      {!locked && !dirty && moves && (
-        <Button
-          loading={busy}
-          label={repo.upstream ? `Sync ${[repo.behind > 0 && `${repo.behind}↓`, repo.ahead > 0 && `${repo.ahead}↑`].filter(Boolean).join(' ')}` : 'Publish branch'}
-          onPress={() => void (repo.upstream ? exec({ op: 'sync' }, 'Sync') : exec({ op: 'push' }, 'Publish'))}
-        />
+        </View>
       )}
 
       {!dirty && (
-        <Section>
-          <View style={styles.clean}>
-            <Icon ios="checkmark.circle" md="check_circle" size={20} color={c.fgSubtle} />
-            <Text style={[styles.note, { color: c.fgMuted }]}>No changes to commit{repo.upstream ? `, compared with ${target}` : ''}.</Text>
-          </View>
-        </Section>
+        <View style={styles.clean}>
+          <Icon ios="checkmark.circle" md="check_circle" size={28} color={c.fgFaint} />
+          <Text style={[styles.note, { color: c.fgMuted }]}>No changes to commit</Text>
+        </View>
       )}
       <Files
         title="Staged"
@@ -210,8 +229,8 @@ function Repo({ task, repo, several, changes }: { task: Task; repo: GitRepoState
         folder={repo.folder}
         locked={locked}
         taskId={task.id}
-        all={{ label: 'Unstage all', run: () => void exec({ op: 'unstageAll' }, 'Unstage all') }}
-        onToggle={(file) => setStaged([file], false)}
+        all={{ label: 'Unstage all', run: () => setStaged(staged, false) }}
+        onToggle={(file) => void setStaged([file], false)}
       />
       <Files
         title="Changes"
@@ -220,8 +239,8 @@ function Repo({ task, repo, several, changes }: { task: Task; repo: GitRepoState
         folder={repo.folder}
         locked={locked}
         taskId={task.id}
-        all={{ label: 'Stage all', run: () => void exec({ op: 'stageAll' }, 'Stage all') }}
-        onToggle={(file) => setStaged([file], true)}
+        all={{ label: 'Stage all', run: () => setStaged(unstaged, true) }}
+        onToggle={(file) => void setStaged([file], true)}
         onDiscard={(file) => void drop([file])}
       />
     </View>
@@ -229,6 +248,7 @@ function Repo({ task, repo, several, changes }: { task: Task; repo: GitRepoState
 }
 
 const PAGE = 60
+const SOFT = { success: 'successSoft', danger: 'dangerSoft', info: 'infoSoft', warning: 'warningSoft' } as const satisfies Record<string, keyof Colors>
 
 /** Changed files: a tap shows what changed, the + or − stages it, a long press has the rest. */
 function Files({
@@ -269,9 +289,9 @@ function Files({
       title={`${title} · ${files.length}`}
       action={
         locked ? undefined : (
-          <Text accessibilityRole="button" suppressHighlighting onPress={all.run} style={[styles.all, { color: c.foreground }]}>
-            {all.label}
-          </Text>
+          <Pressable accessibilityRole="button" hitSlop={12} onPress={all.run} style={({ pressed }) => pressed && { opacity: 0.6 }}>
+            <Text style={[styles.all, { color: c.foreground }]}>{all.label}</Text>
+          </Pressable>
         )
       }
     >
@@ -288,7 +308,9 @@ function Files({
               onLongPress={() => options(file)}
               style={({ pressed }) => [styles.fileOpen, pressed && { backgroundColor: c.wash }]}
             >
-              <Text style={[styles.letter, { color: c[style.color] }]}>{style.label}</Text>
+              <View style={[styles.letter, { backgroundColor: c[SOFT[style.color]] }]}>
+                <Text style={[styles.letterText, { color: c[style.color] }]}>{style.label}</Text>
+              </View>
               <View style={styles.fill}>
                 <Text numberOfLines={1} style={[styles.fileName, { color: c.foreground }, style.label === 'D' && styles.gone]}>
                   {inside.slice(slash + 1)}
@@ -470,49 +492,58 @@ function useGitMenu({
   })
 }
 
-/** Opens a pull request with the work so far, or the one that's there. */
-function PullRequest({ task, repos, changed }: { task: Task; repos: GitRepoState[]; changed: boolean }) {
+/** The pull request with the work so far: one to look at, and to open or update. */
+function usePullRequestRows(task: Task, repos: GitRepoState[], changed: boolean): PullRow[] {
   const c = useColors()
   const open = useOpenTaskPullRequest(task.id)
   const links = (task.sandbox?.repos ?? []).filter((repo) => repo.pullRequestUrl)
   const ahead = repos.some((repo) => repo.ahead > 0 || !repo.upstream)
   const ownBranch = task.sandbox?.repos.some((repo) => repo.branch !== repo.baseBranch)
   const canOpen = !isLocked(task) && ownBranch && (changed || ahead || !links.length)
-  if (!links.length && !canOpen) return null
-  return (
-    <View style={styles.pulls}>
-      {links.map((repo) => (
-        <Button
-          key={repo.fullName}
-          variant="secondary"
-          icon={<GitHubIcon size={16} color={c.foreground} />}
-          label={links.length > 1 ? `View pull request · ${repo.fullName.split('/')[1]}` : 'View pull request'}
-          onPress={() => void WebBrowser.openBrowserAsync(repo.pullRequestUrl!)}
-        />
-      ))}
-      {canOpen && (
-        <Button
-          variant="secondary"
-          loading={open.isPending}
-          label={links.length ? 'Update pull request' : 'Open pull request'}
-          icon={<Icon ios="arrow.triangle.pull" md="merge" size={16} color={c.foreground} />}
-          onPress={() =>
-            open.mutate(undefined, {
-              onSuccess: (pull) => {
-                haptics.success()
-                if (pull.created) void WebBrowser.openBrowserAsync(pull.url)
-              },
-              onError: (error) => {
-                haptics.error()
-                notify("Couldn't open a pull request", apiErrorMessage(error))
-              },
-            })
-          }
-        />
-      )}
-      {open.isPending && <Text style={[styles.note, styles.center, { color: c.fgSubtle }]}>Committing and pushing the work…</Text>}
-    </View>
-  )
+  const start = () =>
+    open.mutate(undefined, {
+      onSuccess: (pull) => {
+        haptics.success()
+        if (pull.created) void WebBrowser.openBrowserAsync(pull.url)
+      },
+      onError: (error) => {
+        haptics.error()
+        notify("Couldn't open a pull request", apiErrorMessage(error))
+      },
+    })
+  return [
+    ...links.map((repo): PullRow => (first) => (
+      <Row
+        key={repo.fullName}
+        first={first}
+        tile={
+          <Tile>
+            <GitHubIcon size={16} color={c.fgMuted} />
+          </Tile>
+        }
+        title="View pull request"
+        line={links.length > 1 ? repo.fullName : undefined}
+        onPress={() => void WebBrowser.openBrowserAsync(repo.pullRequestUrl!)}
+      />
+    )),
+    ...(canOpen
+      ? [
+          (first: boolean) => (
+            <Row
+              key="open"
+              first={first}
+              tile={<RowIcon ios="arrow.triangle.pull" md="merge" busy={open.isPending} />}
+              title={links.length ? 'Update pull request' : 'Open pull request'}
+              chevron={false}
+              line={open.isPending ? 'Committing and pushing the work…' : changed ? 'Commits and pushes everything first' : undefined}
+              onPress={() => {
+                if (!open.isPending) start()
+              }}
+            />
+          ),
+        ]
+      : []),
+  ]
 }
 
 /** Recent commits, newest first: those not pushed yet are marked. */
@@ -523,7 +554,7 @@ function Commits({ repo, several }: { repo: GitRepoState; several: boolean }) {
   return (
     <Section title={several ? `Commits · ${repo.fullName.split('/')[1]}` : 'Commits'}>
       {repo.commits.slice(0, shown).map((commit, i) => (
-        <Commit key={commit.hash} commit={commit} pushed={i >= repo.ahead} first={i === 0} />
+        <Commit key={commit.hash} commit={commit} branch={repo.branch} pushed={i >= repo.ahead} first={i === 0} />
       ))}
       {repo.commits.length > shown && (
         <Pressable accessibilityRole="button" onPress={() => setShown(repo.commits.length)} style={({ pressed }) => [styles.more, { borderTopColor: c.border }, pressed && { backgroundColor: c.wash }]}>
@@ -534,9 +565,10 @@ function Commits({ repo, several }: { repo: GitRepoState; several: boolean }) {
   )
 }
 
-function Commit({ commit, pushed, first }: { commit: GitCommit; pushed: boolean; first: boolean }) {
+function Commit({ commit, branch, pushed, first }: { commit: GitCommit; branch: string; pushed: boolean; first: boolean }) {
   const c = useColors()
-  const refs = commit.refs.map((ref) => ref.replace(/^HEAD -> /, '').replace(/^tag: /, '')).filter((ref) => ref !== 'HEAD' && !ref.endsWith('/HEAD'))
+  // The branch it's on is at the top of the page already.
+  const refs = commit.refs.map((ref) => ref.replace(/^HEAD -> /, '').replace(/^tag: /, '')).filter((ref) => ref !== 'HEAD' && ref !== branch && !ref.endsWith('/HEAD'))
   return (
     <View style={[styles.commit, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}>
       <View style={[styles.dot, pushed ? { backgroundColor: c.fgFaint } : { backgroundColor: c.info }]} />
@@ -563,27 +595,23 @@ function Commit({ commit, pushed, first }: { commit: GitCommit; pushed: boolean;
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  center: { textAlign: 'center' },
-  repo: { gap: 14 },
-  repoHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 4, minHeight: 36 },
-  repoName: { fontSize: 16, fontWeight: '600', letterSpacing: -0.2 },
-  branch: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  branchName: { flexShrink: 1, fontFamily: monoFont, fontSize: 13 },
-  counts: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  repo: { gap: 16 },
   note: { fontSize: 13.5, lineHeight: 19 },
   progress: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 10, padding: 12 },
-  message: { minHeight: 64, maxHeight: 160 },
-  actions: { flexDirection: 'row', gap: 10 },
-  clean: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
-  all: { fontSize: 13, fontWeight: '500', paddingVertical: 2 },
+  commitBox: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
+  message: { minHeight: 60, maxHeight: 160, paddingHorizontal: 14, paddingTop: 13, paddingBottom: 6, fontSize: 16, textAlignVertical: 'top', ...noFocusRing },
+  commitFoot: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 14, paddingRight: 9, paddingBottom: 9 },
+  what: { flex: 1, fontSize: 13 },
+  clean: { alignItems: 'center', gap: 8, paddingVertical: 20 },
+  all: { fontSize: 13, fontWeight: '500' },
   file: { flexDirection: 'row', alignItems: 'center', paddingRight: 8 },
   fileOpen: { flex: 1, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 14, paddingRight: 6, paddingVertical: 6 },
-  letter: { width: 14, textAlign: 'center', fontSize: 13, fontWeight: '600' },
+  letter: { width: 24, height: 24, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  letterText: { fontSize: 12, fontWeight: '600' },
   fileName: { fontSize: 14.5 },
   gone: { textDecorationLine: 'line-through' },
   folder: { fontSize: 12.5, lineHeight: 17 },
   more: { minHeight: 46, alignItems: 'center', justifyContent: 'center', borderTopWidth: StyleSheet.hairlineWidth },
-  pulls: { gap: 8 },
   commit: { flexDirection: 'row', gap: 12, paddingHorizontal: 14, paddingVertical: 11 },
   dot: { width: 8, height: 8, borderRadius: 4, marginTop: 6 },
   subject: { fontSize: 14, lineHeight: 19 },
