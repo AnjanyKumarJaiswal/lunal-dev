@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeSlackShortcut, normalizeSlackTaskEvent, parseSlackTaskInteraction } from '../src/lib/slack-task-input.js'
-import { selectSlackRoute } from '../src/services/slack-task-routing.js'
+import { resolveSlackDefaults, selectSlackRoute } from '../src/services/slack-task-routing.js'
 
 const choices = {
   environments: [{ id: 'personal', name: 'Personal' }, { id: 'channel', name: 'Channel' }],
@@ -49,6 +49,17 @@ describe('Slack task routing', () => {
       kind: 'ready', environmentId: 'personal', agentCredentialId: 'owned-agent', model: 'model',
     })
     expect(selectSlackRoute(choices, { environmentId: 'channel' })).toMatchObject({ kind: 'ready', environmentId: 'channel' })
+  })
+
+  it('drops inaccessible saved defaults without mixing presets or losing the personal environment', () => {
+    const workspace = { defaultAgentCredentialId: 'owned-agent', defaultModel: 'model', defaultEffort: 'low' }
+    const channel = { defaultEnvironmentId: 'private-env', defaultAgentCredentialId: 'private-agent', defaultModel: 'other', defaultEffort: 'high' }
+    expect(resolveSlackDefaults(choices, channel, workspace, 'personal')).toEqual({
+      environmentId: 'personal', agentCredentialId: 'owned-agent', model: 'model', effort: 'low',
+    })
+    expect(resolveSlackDefaults(choices, { ...channel, defaultAgentCredentialId: 'owned-agent', defaultModel: null, defaultEffort: null }, workspace, 'personal')).toEqual({
+      environmentId: 'personal', agentCredentialId: 'owned-agent', model: undefined, effort: undefined,
+    })
   })
 
   it('asks before using inaccessible, missing, incompatible or ambiguous defaults', () => {

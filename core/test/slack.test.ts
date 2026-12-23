@@ -297,6 +297,8 @@ describe('Slack app manifest', () => {
     expect(manifest).toContain('callback_id: ask_lunal')
     expect(manifest).toContain('/api/webhooks/slack/interactions')
     expect(manifest).toContain('command: /lunal')
+    expect(manifest).toContain('messages_tab_enabled: true')
+    expect(manifest).toContain('messages_tab_read_only_enabled: false')
     for (const scope of SLACK_REQUIRED_BOT_SCOPES) {
       expect(manifest).toContain(`      - ${scope}`)
     }

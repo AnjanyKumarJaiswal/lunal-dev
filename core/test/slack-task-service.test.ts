@@ -18,7 +18,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../src/lib/prisma.js', () => ({
   prisma: { slackTaskRequest: { updateMany: mocks.claim }, taskChat: { findFirst: mocks.findChat } },
 }))
-vi.mock('../src/lib/slack-client.js', () => ({ slackApiRequest: mocks.post }))
+vi.mock('../src/lib/slack-client.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/lib/slack-client.js')>(),
+  slackApiRequest: mocks.post,
+}))
 vi.mock('../src/services/github-service.js', () => ({ getRepoAccess: mocks.repo }))
 vi.mock('../src/services/task-service.js', () => ({ createTask: mocks.createTask, sendMessage: mocks.send }))
 vi.mock('../src/services/slack-task-modal.js', () => ({
@@ -32,6 +35,7 @@ vi.mock('../src/services/slack-task-routing.js', () => ({
   authorizeSlackTaskInput: mocks.authorize,
   loadSlackTaskRouting: vi.fn(async () => ({ choices: {}, defaults: {} })),
   slackTaskInstallation: vi.fn(async () => ({ installation: { id: 'installation', botUserId: 'U9999', version: 1 }, token: 'fixture' })),
+  withSlackTaskToken: (connection: { token: string }, operation: (token: string) => unknown) => operation(connection.token),
   selectSlackRoute: vi.fn(() => ({ kind: 'ready', environmentId: 'env1', agentCredentialId: 'cred1', model: 'test-model' })),
 }))
 
@@ -81,12 +85,35 @@ describe('Slack task dispatch', () => {
     }), undefined, expect.any(Object))
   })
 
+  it('reports that a committed task started when access changes before the acknowledgement', async () => {
+    mocks.authorize
+      .mockResolvedValueOnce({ allowed: true, lunalUserId: 'owner', installation: { id: 'installation' }, versions })
+      .mockResolvedValueOnce({ allowed: true, lunalUserId: 'owner', installation: { id: 'installation' }, versions })
+      .mockResolvedValueOnce({ allowed: false, message: 'Channel access changed.' })
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await dispatchSlackTaskEvent(input)
+      expect(mocks.createBinding).toHaveBeenCalledOnce()
+      expect(mocks.post).toHaveBeenCalledWith('chat.postEphemeral', 'fixture', {
+        body: expect.objectContaining({ text: expect.stringContaining('Your task was started') }),
+      })
+      expect(warning).toHaveBeenCalledWith('Slack task operation failed', expect.objectContaining({
+        stage: 'task acknowledgement', requestId: request.id, code: 'slack_access_changed',
+      }))
+    } finally {
+      warning.mockRestore()
+    }
+  })
+
   it('keeps owner follow-ups in the bound chat and rejects a different requester', async () => {
     mocks.findBinding.mockResolvedValue({ ownerId: 'owner', taskId: 'task1', chatId: 'chat1' })
     mocks.findChat.mockResolvedValue({ id: 'chat1' })
     await dispatchSlackTaskEvent(input)
     expect(mocks.send).toHaveBeenCalledOnce()
     expect(mocks.send).toHaveBeenCalledWith('owner', 'task1', expect.objectContaining({ chatId: 'chat1', prompt: 'Add a test' }))
+    expect(mocks.post).toHaveBeenCalledWith('chat.postEphemeral', 'fixture', {
+      body: expect.objectContaining({ text: 'Follow-up sent to your Lunal task.' }),
+    })
 
     mocks.findBinding.mockResolvedValue({ ownerId: 'different', taskId: 'task2', chatId: 'chat2' })
     await dispatchSlackTaskEvent(input)

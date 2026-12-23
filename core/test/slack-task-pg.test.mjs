@@ -1,6 +1,6 @@
 /* Run with pnpm --filter core exec tsx test/slack-task-pg.test.mjs against local, migrated Postgres. */
 import assert from 'node:assert/strict'
-import { createHmac, randomUUID } from 'node:crypto'
+import { createHmac, generateKeyPairSync, randomUUID } from 'node:crypto'
 import http from 'node:http'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -9,8 +9,16 @@ process.env.SLACK_CLIENT_ID = '101.202'
 process.env.SLACK_CLIENT_SECRET = 'slack-task-test-secret'
 process.env.SLACK_SIGNING_SECRET = 'slack-task-test-signing'
 process.env.BILLING_ENABLED = 'false'
+process.env.GITHUB_APP_SLUG = 'fixture'
+process.env.GITHUB_APP_CLIENT_ID = 'fixture-client'
+process.env.GITHUB_APP_CLIENT_SECRET = 'fixture-secret'
+process.env.GITHUB_APP_PRIVATE_KEY = generateKeyPairSync('rsa', {
+  modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+}).privateKey
 
 const { app } = await import('../src/app.js')
+const { encrypt } = await import('../src/lib/crypto.js')
 const { prisma } = await import('../src/lib/prisma.js')
 const { encryptSlackBotCredential, SLACK_REQUIRED_BOT_SCOPES } = await import('../src/lib/slack.js')
 const tag = randomUUID().replaceAll('-', '').slice(0, 10).toUpperCase()
@@ -95,15 +103,23 @@ try {
     },
   })
   const owner = await makeUser(person)
-  await makeUser(otherPerson)
+  const neighbor = await makeUser(otherPerson)
+  let channelError
 
   globalThis.fetch = async (url, options) => {
     const endpoint = new URL(String(url))
-    assert.equal(endpoint.hostname, 'slack.com', 'test must never reach GitHub or a sandbox provider')
+    if (endpoint.hostname === 'api.github.com') {
+      if (endpoint.pathname === '/repos/example/test/installation') return Response.json({ id: 1 })
+      if (endpoint.pathname === '/app/installations/1/access_tokens') return Response.json({ token: 'fixture-installation' })
+      assert.equal(endpoint.pathname, '/repos/example/test')
+      return Response.json({ owner: { login: 'example' }, name: 'test', full_name: 'example/test', default_branch: 'main' })
+    }
+    assert.equal(endpoint.hostname, 'slack.com', 'test must never reach a sandbox provider')
     const name = endpoint.pathname.split('/').at(-1)
     const body = options?.body ? JSON.parse(options.body) : {}
     calls.push({ name, body })
     if (name === 'conversations.info') {
+      if (channelError) return Response.json({ ok: false, error: channelError })
       return Response.json({ ok: true, channel: { id: endpoint.searchParams.get('channel'), is_member: true } })
     }
     if (name === 'views.open') return Response.json({ ok: true, view: { id: `V${calls.length}` } })
@@ -127,12 +143,12 @@ try {
   const shortcut = {
     type: 'message_action', callback_id: 'ask_lunal', team: { id: teamId }, api_app_id: appId,
     channel: { id: channelId }, user: { id: person }, trigger_id: 'test-trigger',
-    message: { ts: shortcutTs, thread_ts: rootTs, text: 'A selected bug report' },
+    message: { ts: shortcutTs, thread_ts: rootTs, text: 'A selected bot report &amp; alert', bot_id: 'B1234', subtype: 'bot_message' },
   }
   assert.equal(await post('interactions', shortcut, false), 401)
   assert.equal(await post('interactions', shortcut), 200)
   const modal = (await until(() => calls.find(({ name, body }) => name === 'views.update' && body.view.submit))).body.view
-  assert.match(JSON.stringify(modal), /A selected bug report/)
+  assert.match(JSON.stringify(modal), /A selected bot report & alert/)
   assert.equal(await prisma.task.count({ where: { userId: owner.user.id } }), 0)
   const submit = {
     type: 'view_submission', team: { id: teamId }, api_app_id: appId, user: { id: person },
@@ -175,20 +191,87 @@ try {
   const data = { installationId, channelId, threadTs: rootTs, ownerId: owner.user.id, taskId: task.id, chatId: task.chats[0].id }
   const bindings = await Promise.all([
     prisma.slackTaskBinding.createMany({ data, skipDuplicates: true }),
-    prisma.slackTaskBinding.createMany({ data: { ...data, taskId: `other-${task.id}` }, skipDuplicates: true }),
+    prisma.slackTaskBinding.createMany({ data, skipDuplicates: true }),
   ])
   assert.equal(bindings.reduce((sum, result) => sum + result.count, 0), 1)
-  await prisma.slackTaskBinding.update({
-    where: { installationId_channelId_threadTs: { installationId, channelId, threadTs: rootTs } },
-    data: { taskId: task.id },
-  })
   assert.equal(await post('events', mention('1771111111.000005', otherPerson, rootTs)), 200)
   await until(() => findReply('another Lunal task owner', channelId, rootTs))
   assert.equal(await post('events', mention('1771111111.000006', person, rootTs)), 200)
   await until(() => findReply('Unarchive this task', channelId, rootTs))
   assert.equal(await prisma.taskMessage.count({ where: { taskId: task.id } }), 0)
 
-  console.log('PASS: signed Slack ingress, modal routing, duplicate delivery, preflight denial, and thread ownership')
+  // Deleting the chat frees its Slack thread. The other user's different
+  // thread can start with their personal environment and credential.
+  await prisma.taskChat.delete({ where: { id: task.chats[0].id } })
+  assert.equal(await prisma.slackTaskBinding.count({ where: { installationId, threadTs: rootTs } }), 0)
+  const override = await prisma.environment.create({
+    data: { userId: owner.user.id, name: 'R&D', repos: [{ fullName: 'example/test', baseBranch: 'main' }] },
+  })
+  const personal = owner.environment
+  await prisma.slackIdentityLink.update({
+    where: { slackTeamId_slackUserId: { slackTeamId: teamId, slackUserId: person } },
+    data: { defaultEnvironmentId: personal.id },
+  })
+  await prisma.slackChannelRule.update({
+    where: { installationId_slackChannelId: { installationId, slackChannelId: channelId } },
+    data: { defaultEnvironmentId: personal.id, defaultAgentCredentialId: owner.agent.id },
+  })
+  await prisma.slackInstallation.update({
+    where: { id: installationId },
+    data: { defaultAgentCredentialId: owner.agent.id, defaultModel: 'admin-only-model' },
+  })
+  const fixtureId = Number.parseInt(tag.slice(0, 6), 16)
+  for (const [index, fixture] of [owner, neighbor].entries()) {
+    await prisma.gitHubConnection.create({ data: {
+      userId: fixture.user.id, githubUserId: fixtureId * 2 + index, login: `fixture-${index}`,
+      secret: encrypt(JSON.stringify({ accessToken: 'fixture-github' }), `github-connection:${fixture.user.id}`),
+    } })
+  }
+  const ownerTs = '1771111111.000008'
+  const neighborTs = '1771111111.000009'
+  const ownerStart = mention(ownerTs, person, rootTs)
+  ownerStart.event.text = '<@U9999> env="R&amp;D" Check a &amp;&amp; b with <https://example.test|docs>'
+  assert.deepEqual(await Promise.all([
+    post('events', ownerStart), post('events', ownerStart), post('events', mention(neighborTs, otherPerson)),
+  ]), [200, 200, 200])
+  await until(() => findReply('Lunal task started', channelId, rootTs))
+  await until(() => findReply('Lunal task started', channelId, neighborTs))
+  const readTask = (threadTs) => prisma.slackTaskBinding.findUnique({
+    where: { installationId_channelId_threadTs: { installationId, channelId, threadTs } },
+    include: { task: { include: { messages: true } }, chat: true },
+  })
+  const own = await readTask(rootTs)
+  const theirs = await readTask(neighborTs)
+  assert.equal(own.task.environmentId, override.id)
+  assert.equal(own.task.agentCredentialId, owner.agent.id)
+  assert.equal(own.chat.taskId, own.taskId)
+  assert.match(own.task.messages.find(({ role }) => role === 'USER').content, /Check a && b with docs \(https:\/\/example.test\)/)
+  assert.equal(theirs.task.environmentId, neighbor.environment.id)
+  assert.equal(theirs.task.agentCredentialId, neighbor.agent.id)
+  assert.notEqual(theirs.task.model, 'admin-only-model')
+  assert.equal(await prisma.task.count({ where: { userId: owner.user.id } }), 2)
+  assert.equal(await prisma.task.count({ where: { userId: neighbor.user.id } }), 1)
+  // The fixture sandbox credential cannot provision. The committed task and
+  // binding are nevertheless real, and no provider receives a call.
+  await until(async () => (await readTask(rootTs))?.task.status === 'FAILED')
+  await until(async () => (await readTask(neighborTs))?.task.status === 'FAILED')
+  await prisma.task.delete({ where: { id: theirs.taskId } })
+  assert.equal(await readTask(neighborTs), null)
+
+  const fileTs = '1771111111.000010'
+  assert.equal(await post('events', event({ type: 'message', subtype: 'file_share', channel_type: 'im',
+    channel: dmId, user: person, ts: fileTs, text: '' })), 200)
+  await until(() => findReply('Slack attachments are not imported yet', dmId, fileTs))
+
+  const missingTs = '1771111111.000011'
+  channelError = 'channel_not_found'
+  assert.equal(await post('events', mention(missingTs)), 200)
+  await until(() => findReply('only in invited, active channels', channelId, missingTs))
+  channelError = 'token_revoked'
+  assert.equal(await post('events', mention('1771111111.000012')), 200)
+  await until(async () => (await prisma.slackInstallation.findUniqueOrThrow({ where: { id: installationId } })).status === 'RECONNECT_REQUIRED')
+
+  console.log('PASS: signed Slack ingress, task and chat bindings, default routing, decoded overrides, preflight denial, and revocation')
 } finally {
   globalThis.fetch = origFetch
   await new Promise((resolve) => server.close(resolve))
