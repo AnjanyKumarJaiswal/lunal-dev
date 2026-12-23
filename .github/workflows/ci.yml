@@ -62,6 +62,9 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - name: Validate production release metadata
+        if: github.event_name == 'pull_request' && github.base_ref == 'production'
+        run: node scripts/release-info.mjs web
       - run: pnpm install --frozen-lockfile
       - name: Build shared
         run: pnpm --filter @lunal/shared build
