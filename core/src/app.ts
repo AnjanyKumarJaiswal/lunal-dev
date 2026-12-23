@@ -50,18 +50,10 @@ app.use(
 )
 
 // Daemon binaries for sandboxes, behind each sandbox's own token: no CORS, no session.
-app.use(
-  '/daemon',
-  rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: 'draft-8', legacyHeaders: false }),
-  daemonBinaryRouter,
-)
+app.use('/daemon', rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: 'draft-8', legacyHeaders: false }), daemonBinaryRouter)
 
 // git's GitHub logins for a sandbox, behind its own token: no CORS, no session.
-app.use(
-  '/sandbox-git',
-  rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false }),
-  sandboxGitRouter,
-)
+app.use('/sandbox-git', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false }), sandboxGitRouter)
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok' })
@@ -75,11 +67,7 @@ app.use(
 )
 
 // Server-to-server (Svix), so it skips the API limiter and Clerk session auth.
-app.use(
-  '/api/webhooks',
-  rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false }),
-  webhooksRouter,
-)
+app.use('/api/webhooks', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false }), webhooksRouter)
 
 const json = express.json({ limit: '100kb' })
 // Saving an edited file (up to 1 MB of text) is the one large body.

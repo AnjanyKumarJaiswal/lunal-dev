@@ -17,7 +17,10 @@ const MAX_EDITS = 1500
 const middle = (a: string[], b: string[], offset: number): Op[] => {
   const n = a.length
   const m = b.length
-  const replaced = (): Op[] => [...a.map((_, i): Op => ({ kind: 'del', a: offset + i, b: offset })), ...b.map((_, i): Op => ({ kind: 'add', a: offset + n, b: offset + i }))]
+  const replaced = (): Op[] => [
+    ...a.map((_, i): Op => ({ kind: 'del', a: offset + i, b: offset })),
+    ...b.map((_, i): Op => ({ kind: 'add', a: offset + n, b: offset + i })),
+  ]
   if (!n || !m) return replaced()
   const max = Math.min(n + m, MAX_EDITS)
   const size = 2 * max + 2
@@ -77,9 +80,10 @@ export const diffRows = (before: string, after: string, context = 3): { rows: Di
   // Which unchanged lines are near enough to a change to show.
   const near = new Uint8Array(ops.length)
   if (context === Infinity) near.fill(1)
-  else ops.forEach((op, i) => {
-    if (op.kind !== 'same') near.fill(1, Math.max(0, i - context), Math.min(ops.length, i + context + 1))
-  })
+  else
+    ops.forEach((op, i) => {
+      if (op.kind !== 'same') near.fill(1, Math.max(0, i - context), Math.min(ops.length, i + context + 1))
+    })
   const rows: DiffRow[] = []
   let added = 0
   let removed = 0

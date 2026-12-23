@@ -10,7 +10,15 @@ import SaveBar, { SAVE_BAR } from '@/components/SaveBar'
 import { effortLabel } from '@/components/tasks/useAgentMenu'
 import { Text } from '@/components/Text'
 import TextField from '@/components/TextField'
-import { machineLabel, resolveModel, useAgentCatalog, useCredentials, useCredentialSizes, useProviderCatalog, withKeyModels } from '@/hooks/useProviders'
+import {
+  machineLabel,
+  resolveModel,
+  useAgentCatalog,
+  useCredentials,
+  useCredentialSizes,
+  useProviderCatalog,
+  withKeyModels,
+} from '@/hooks/useProviders'
 import { type Settings, useSettings } from '@/hooks/useSettings'
 import { type SettingsDraft, useSettingsDraft } from '@/lib/settingsDraft'
 import { monoFont, useColors } from '@/lib/theme'
@@ -20,7 +28,14 @@ export default function Defaults() {
   const settings = useSettings()
   const draft = useSettingsDraft(settings.data)
   if (!settings.data && settings.isError) {
-    return <LoadFailed title="Couldn't load settings" error={settings.error} retrying={settings.isFetching} onRetry={() => void settings.refetch()} />
+    return (
+      <LoadFailed
+        title="Couldn't load settings"
+        error={settings.error}
+        retrying={settings.isFetching}
+        onRetry={() => void settings.refetch()}
+      />
+    )
   }
   return (
     <View style={{ flex: 1 }}>
@@ -51,7 +66,10 @@ function TaskDefaults({ settings, saved, onChange }: { settings: Settings; saved
   const key = keys.find((k) => k.id === now.agentCredentialId) ?? keys[0]
   const wasKey = keys.find((k) => k.id === was.agentCredentialId) ?? keys[0]
   // With the models listed for that key, as in the task box.
-  const agent = withKeyModels(agents.find((a) => a.id === key?.provider), key)
+  const agent = withKeyModels(
+    agents.find((a) => a.id === key?.provider),
+    key,
+  )
   const model = resolveModel(agent, now.model ?? '')
   const effort = agent?.efforts.includes(now.effort ?? '') ? now.effort! : (agent?.defaultEffort ?? '')
 
@@ -78,9 +96,18 @@ function TaskDefaults({ settings, saved, onChange }: { settings: Settings; saved
               first
               label="Coding agent"
               value={key.id}
-              options={keys.map((k) => ({ id: k.id, label: agents.find((a) => a.id === k.provider)?.name ?? k.provider, hint: k.label, icon: <Logo id={k.provider} size={17} /> }))}
+              options={keys.map((k) => ({
+                id: k.id,
+                label: agents.find((a) => a.id === k.provider)?.name ?? k.provider,
+                hint: k.label,
+                icon: <Logo id={k.provider} size={17} />,
+              }))}
               onChange={(id) =>
-                change(id === wasKey?.id ? { agentCredentialId: was.agentCredentialId, model: was.model, effort: was.effort } : { agentCredentialId: id, model: null, effort: null })
+                change(
+                  id === wasKey?.id
+                    ? { agentCredentialId: was.agentCredentialId, model: was.model, effort: was.effort }
+                    : { agentCredentialId: id, model: null, effort: null },
+                )
               }
             />
             {agent.models.length > 0 && (
@@ -104,15 +131,31 @@ function TaskDefaults({ settings, saved, onChange }: { settings: Settings; saved
       </Section>
       <Section title="Sandbox" footer="For one task, change any of these in the task box.">
         {!sandboxKey ? (
-          <Row first title="Connect a sandbox provider" line="To pick the machine tasks start on." onPress={() => router.push('/settings/sandboxes')} />
+          <Row
+            first
+            title="Connect a sandbox provider"
+            line="To pick the machine tasks start on."
+            onPress={() => router.push('/settings/sandboxes')}
+          />
         ) : (
           <>
             <PickRow
               first
               label="Provider"
               value={sandboxKey.id}
-              options={sandboxKeys.map((k) => ({ id: k.id, label: providers.find((p) => p.id === k.provider)?.name ?? k.provider, hint: k.label, icon: <Logo id={k.provider} size={17} /> }))}
-              onChange={(id) => change(id === wasSandboxKey?.id ? { sandboxCredentialId: was.sandboxCredentialId, size: was.size } : { sandboxCredentialId: id, size: null })}
+              options={sandboxKeys.map((k) => ({
+                id: k.id,
+                label: providers.find((p) => p.id === k.provider)?.name ?? k.provider,
+                hint: k.label,
+                icon: <Logo id={k.provider} size={17} />,
+              }))}
+              onChange={(id) =>
+                change(
+                  id === wasSandboxKey?.id
+                    ? { sandboxCredentialId: was.sandboxCredentialId, size: was.size }
+                    : { sandboxCredentialId: id, size: null },
+                )
+              }
             />
             {sizes.length > 0 && (
               <PickRow

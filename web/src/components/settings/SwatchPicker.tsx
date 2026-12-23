@@ -42,7 +42,12 @@ export default function SwatchPicker({
         )}
       >
         <span className="sr-only">Any color</span>
-        <input type="color" value={value} onChange={(event) => onChange(event.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
+        <input
+          type="color"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className="absolute inset-0 cursor-pointer opacity-0"
+        />
       </label>
     </div>
   )

@@ -7,15 +7,7 @@ export function EntryIcon({ name, folder, open = false }: { name: string; folder
   if (!icons) return <span className="size-4 shrink-0" />
   // A shut folder's open icon too, so opening it doesn't blink.
   if (folder && !open) fetchIcon(icons.folder(name, true))
-  return (
-    <img
-      src={folder ? icons.folder(name, open) : icons.file(name)}
-      alt=""
-      aria-hidden
-      draggable={false}
-      className="size-4 shrink-0"
-    />
-  )
+  return <img src={folder ? icons.folder(name, open) : icons.file(name)} alt="" aria-hidden draggable={false} className="size-4 shrink-0" />
 }
 
 /** Three plain pulsing lines while files load. */
@@ -38,7 +30,10 @@ export function Breadcrumbs({ path, suffix }: { path: string; suffix?: string })
   const parts = path.split('/')
   const name = parts.pop()!
   return (
-    <nav aria-label="Breadcrumbs" className="flex min-w-0 items-center gap-0.5 overflow-hidden text-[12.5px] whitespace-nowrap text-fg-muted">
+    <nav
+      aria-label="Breadcrumbs"
+      className="flex min-w-0 items-center gap-0.5 overflow-hidden text-[12.5px] whitespace-nowrap text-fg-muted"
+    >
       {parts.map((part, index) => (
         <span key={index} className="flex shrink items-center gap-0.5 truncate">
           <span className="truncate">{part}</span>
@@ -54,7 +49,17 @@ export function Breadcrumbs({ path, suffix }: { path: string; suffix?: string })
   )
 }
 
-const glyph = { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
+const glyph = {
+  width: 16,
+  height: 16,
+  viewBox: '0 0 16 16',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.2,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+  'aria-hidden': true,
+} as const
 
 /** The explorer toolbar's glyphs. */
 export const NewFileGlyph = () => (

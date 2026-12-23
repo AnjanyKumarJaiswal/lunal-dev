@@ -202,10 +202,7 @@ export const completeSlackOAuthCallback = async (input: {
             select: { slackTeamId: true },
           })
           if (!target) throw notFoundError('Slack installation not found.')
-          throw conflict(
-            'workspace_mismatch',
-            'The selected Slack workspace does not match the installation being reauthorized.',
-          )
+          throw conflict('workspace_mismatch', 'The selected Slack workspace does not match the installation being reauthorized.')
         }
 
         const installationId = randomUUID()
@@ -259,10 +256,7 @@ export const completeSlackOAuthCallback = async (input: {
       if (!current) throw notFoundError('Slack installation not found.')
 
       if (challenge.installationId && challenge.installationId !== current.id) {
-        throw conflict(
-          'workspace_mismatch',
-          'The selected Slack workspace does not match the installation being reauthorized.',
-        )
+        throw conflict('workspace_mismatch', 'The selected Slack workspace does not match the installation being reauthorized.')
       }
 
       const admin = await tx.slackIntegrationAdmin.findUnique({
@@ -354,10 +348,7 @@ export const completeSlackOAuthCallback = async (input: {
   }
 }
 
-export const listSlackInstallationAdmins = async (
-  installationId: string,
-  actorUserId: string,
-): Promise<SlackAdminView[]> => {
+export const listSlackInstallationAdmins = async (installationId: string, actorUserId: string): Promise<SlackAdminView[]> => {
   const installation = await prisma.slackInstallation.findUnique({
     where: { id: installationId },
     select: { id: true },
@@ -549,10 +540,7 @@ export const removeSlackIntegrationAdmin = async (input: {
  * `userId` is deleted, wiping stored credentials and invalidating pending
  * challenges. Returns decrypted bot tokens for best-effort revocation after commit.
  */
-export const detachSlackAdminBeforeUserDelete = async (
-  tx: Prisma.TransactionClient,
-  userId: string,
-): Promise<string[]> => {
+export const detachSlackAdminBeforeUserDelete = async (tx: Prisma.TransactionClient, userId: string): Promise<string[]> => {
   const memberships = await tx.slackIntegrationAdmin.findMany({
     where: { userId },
     select: { installationId: true },
@@ -564,12 +552,14 @@ export const detachSlackAdminBeforeUserDelete = async (
   const tokensToRevoke: string[] = []
 
   for (const { installationId } of memberships) {
-    const locked = await tx.$queryRaw<{
-      id: string
-      slackTeamId: string
-      status: string
-      secret: string | null
-    }[]>`
+    const locked = await tx.$queryRaw<
+      {
+        id: string
+        slackTeamId: string
+        status: string
+        secret: string | null
+      }[]
+    >`
       SELECT id, "slackTeamId", status, secret
       FROM "SlackInstallation"
       WHERE "id" = ${installationId}
@@ -588,9 +578,7 @@ export const detachSlackAdminBeforeUserDelete = async (
 
     if (installation.secret) {
       try {
-        tokensToRevoke.push(
-          decryptSlackBotCredential(installation.id, installation.slackTeamId, installation.secret).botToken,
-        )
+        tokensToRevoke.push(decryptSlackBotCredential(installation.id, installation.slackTeamId, installation.secret).botToken)
       } catch {
         // Best-effort token extraction; still disconnect the installation locally.
       }
@@ -659,9 +647,7 @@ export const revokeSlackTokensBestEffort = async (tokens: readonly string[]): Pr
  * Deletes a user while atomically disconnecting any Slack installations for
  * which they were the sole integration admin.
  */
-export const deleteUserWithSlackCleanup = async (
-  where: { id: string } | { clerkId: string },
-): Promise<void> => {
+export const deleteUserWithSlackCleanup = async (where: { id: string } | { clerkId: string }): Promise<void> => {
   const tokensToRevoke = await prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({ where, select: { id: true } })
     if (!user) return []

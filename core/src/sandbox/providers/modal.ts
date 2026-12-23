@@ -1,11 +1,4 @@
-import {
-  type ContainerProcess,
-  InvalidError,
-  ModalClient,
-  NotFoundError,
-  ResourceExhaustedError,
-  TimeoutError,
-} from 'modal'
+import { type ContainerProcess, InvalidError, ModalClient, NotFoundError, ResourceExhaustedError, TimeoutError } from 'modal'
 import { env } from '../../config/env.js'
 import { MACHINE_SPECS, sizeOptions, type Credentials, type MachineSize, type SandboxProvider } from '../types.js'
 import { truncateOutput, withProviderErrors } from '../util.js'
@@ -105,9 +98,7 @@ export const modalProvider: SandboxProvider = {
     withClient(credentials, async (modal) => {
       const app = await modal.apps.fromName(APP_NAME, { createIfMissing: true })
       // A snapshot is an image of a sandbox's filesystem.
-      const image = input.snapshot
-        ? await modal.images.fromId(input.snapshot)
-        : modal.images.fromRegistry(input.template || DEFAULT_IMAGE)
+      const image = input.snapshot ? await modal.images.fromId(input.snapshot) : modal.images.fromRegistry(input.template || DEFAULT_IMAGE)
       // No `command`: the sandbox idles until `timeoutMs`, waiting for execs.
       const sandbox = await modal.sandboxes.create(app, image, {
         env: input.env,
@@ -149,11 +140,7 @@ export const modalProvider: SandboxProvider = {
           stderr: 'pipe',
         }),
       )
-      const [stdout, stderr, exitCode] = await Promise.all([
-        process.stdout.readText(),
-        process.stderr.readText(),
-        process.wait(),
-      ])
+      const [stdout, stderr, exitCode] = await Promise.all([process.stdout.readText(), process.stderr.readText(), process.wait()])
       return { exitCode, stdout: truncateOutput(stdout), stderr: truncateOutput(stderr) }
     }),
 

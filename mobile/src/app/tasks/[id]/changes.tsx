@@ -63,8 +63,17 @@ function Changes({ task }: { task: Task }) {
   const failed = (!root.data && root.error) || (!git.data && git.error)
 
   // Nothing is read until the repo is in the sandbox.
-  if (!task.sandbox?.workPath) return <EmptyState ios="arrow.triangle.branch" md="account_tree" title="No repo yet" line="The changes are here once the sandbox is up and has the repository." />
-  if (failed) return <LoadFailed title="Couldn't read the repo" error={failed} retrying={root.isFetching || git.isFetching} onRetry={reload} />
+  if (!task.sandbox?.workPath)
+    return (
+      <EmptyState
+        ios="arrow.triangle.branch"
+        md="account_tree"
+        title="No repo yet"
+        line="The changes are here once the sandbox is up and has the repository."
+      />
+    )
+  if (failed)
+    return <LoadFailed title="Couldn't read the repo" error={failed} retrying={root.isFetching || git.isFetching} onRetry={reload} />
   if (!root.data || !git.data) {
     return (
       <Page>
@@ -72,7 +81,8 @@ function Changes({ task }: { task: Task }) {
       </Page>
     )
   }
-  if (!repos.length) return <EmptyState ios="arrow.triangle.branch" md="account_tree" title="No repo yet" line="The sandbox hasn't cloned one yet." />
+  if (!repos.length)
+    return <EmptyState ios="arrow.triangle.branch" md="account_tree" title="No repo yet" line="The sandbox hasn't cloned one yet." />
   return (
     <>
       <PullRequestButton task={task} repos={repos} changed={changes.size > 0} />
@@ -108,7 +118,13 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 function Fold({ open, onPress, children, label }: { open: boolean; onPress: () => void; children: ReactNode; label: string }) {
   const c = useColors()
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} onPress={onPress} style={({ pressed }) => [styles.fold, pressed && { opacity: 0.6 }]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ expanded: open }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.fold, pressed && { opacity: 0.6 }]}
+    >
       <View style={styles.chevron}>
         <Icon ios={open ? 'chevron.down' : 'chevron.right'} md={open ? 'expand_more' : 'chevron_right'} size={12} color={c.fgMuted} />
       </View>
@@ -199,19 +215,48 @@ function Repo({
   const drop = async (file: Changed) => {
     const fresh = file.code === '??'
     const title = fresh ? `Delete ${file.path}?` : `Discard the changes in ${file.path}?`
-    if (!(await confirmDestructive(title, fresh ? "It's a new file, so this can't be undone." : "This can't be undone.", fresh ? 'Delete' : 'Discard'))) return
+    if (
+      !(await confirmDestructive(
+        title,
+        fresh ? "It's a new file, so this can't be undone." : "This can't be undone.",
+        fresh ? 'Delete' : 'Discard',
+      ))
+    )
+      return
     discard.mutate({ repo: repo.fullName, paths: [file.path] }, { onError: failed("Couldn't discard") })
   }
   const discardAll = async () => {
-    if (await confirmDestructive(`Discard every unstaged change in ${repo.fullName}?`, "New files are deleted too. This can't be undone.", 'Discard all')) await exec({ op: 'discardAll' }, 'Discard All Changes')
+    if (
+      await confirmDestructive(
+        `Discard every unstaged change in ${repo.fullName}?`,
+        "New files are deleted too. This can't be undone.",
+        'Discard all',
+      )
+    )
+      await exec({ op: 'discardAll' }, 'Discard All Changes')
   }
   const setStaged = (files: Changed[], on: boolean) =>
     // Core takes 1000 paths at most.
     files.length > 1000
       ? void exec({ op: on ? 'stageAll' : 'unstageAll' }, on ? 'Stage All Changes' : 'Unstage All Changes')
-      : stage.mutate({ repo: repo.fullName, paths: files.map((file) => file.path), stage: on }, { onError: failed(on ? "Couldn't stage" : "Couldn't unstage") })
+      : stage.mutate(
+          { repo: repo.fullName, paths: files.map((file) => file.path), stage: on },
+          { onError: failed(on ? "Couldn't stage" : "Couldn't unstage") },
+        )
 
-  const menu = useGitMenu({ repo, locked, view, setView, addCoAuthor, discardAll, busy, staged: staged.length, unstaged: unstaged.length, exec, commit })
+  const menu = useGitMenu({
+    repo,
+    locked,
+    view,
+    setView,
+    addCoAuthor,
+    discardAll,
+    busy,
+    staged: staged.length,
+    unstaged: unstaged.length,
+    exec,
+    commit,
+  })
   const moves = repo.ahead > 0 || repo.behind > 0 || !repo.upstream
   const dirty = staged.length + unstaged.length > 0
   const off = busy || locked
@@ -226,7 +271,14 @@ function Repo({
         </Fold>
         {open && (
           <>
-            <IconButton label="Pull" ios="arrow.down.to.line" md="download" size={17} disabled={off || !repo.upstream} onPress={() => void exec({ op: 'pull' }, 'Pull')} />
+            <IconButton
+              label="Pull"
+              ios="arrow.down.to.line"
+              md="download"
+              size={17}
+              disabled={off || !repo.upstream}
+              onPress={() => void exec({ op: 'pull' }, 'Pull')}
+            />
             <IconButton label="Show commit graph" ios="arrow.triangle.branch" md="account_tree" size={17} onPress={onShowGraph} />
             <IconButton label="Commit" ios="checkmark" md="check" size={17} disabled={off} onPress={() => void commit()} />
             <IconButton label="Refresh" ios="arrow.clockwise" md="refresh" size={17} loading={refreshing} onPress={onRefresh} />
@@ -239,8 +291,15 @@ function Repo({
           <View style={styles.commit}>
             {repo.inProgress && !locked && (
               <View style={[styles.progress, { backgroundColor: c.wash }]}>
-                <Text style={[styles.progressText, { color: c.fgMuted }]}>{repo.inProgress === 'rebase' ? 'Rebase' : 'Merge'} in progress: fix conflicts, stage, then commit.</Text>
-                <Pressable accessibilityRole="button" hitSlop={12} disabled={busy} onPress={() => void exec({ op: 'abort' }, repo.inProgress === 'rebase' ? 'Abort Rebase' : 'Abort Merge')}>
+                <Text style={[styles.progressText, { color: c.fgMuted }]}>
+                  {repo.inProgress === 'rebase' ? 'Rebase' : 'Merge'} in progress: fix conflicts, stage, then commit.
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={12}
+                  disabled={busy}
+                  onPress={() => void exec({ op: 'abort' }, repo.inProgress === 'rebase' ? 'Abort Rebase' : 'Abort Merge')}
+                >
                   <Text style={styles.abort}>Abort</Text>
                 </Pressable>
               </View>
@@ -254,7 +313,9 @@ function Repo({
                 onFocus={() => setFocused(true)}
                 onBlur={() => setFocused(false)}
                 editable={!locked}
-                placeholder={task.archived ? 'This task is archived' : locked ? 'Commit once the agent stops' : `Message (commit on “${repo.branch}”)`}
+                placeholder={
+                  task.archived ? 'This task is archived' : locked ? 'Commit once the agent stops' : `Message (commit on “${repo.branch}”)`
+                }
                 placeholderTextColor={c.fgFaint}
                 multiline
                 autoCapitalize="sentences"
@@ -305,10 +366,17 @@ function Repo({
                 {busy ? (
                   <ActivityIndicator size="small" color="#fff" />
                 ) : (
-                  <Icon ios={repo.upstream ? 'arrow.triangle.2.circlepath' : 'arrow.up'} md={repo.upstream ? 'sync' : 'arrow_upward'} size={15} color="#fff" />
+                  <Icon
+                    ios={repo.upstream ? 'arrow.triangle.2.circlepath' : 'arrow.up'}
+                    md={repo.upstream ? 'sync' : 'arrow_upward'}
+                    size={15}
+                    color="#fff"
+                  />
                 )}
                 <Text style={styles.blueText}>
-                  {repo.upstream ? ['Sync Changes', repo.behind > 0 && `${repo.behind}↓`, repo.ahead > 0 && `${repo.ahead}↑`].filter(Boolean).join(' ') : 'Publish Branch'}
+                  {repo.upstream
+                    ? ['Sync Changes', repo.behind > 0 && `${repo.behind}↓`, repo.ahead > 0 && `${repo.ahead}↑`].filter(Boolean).join(' ')
+                    : 'Publish Branch'}
                 </Text>
               </Pressable>
             ) : (
@@ -324,7 +392,9 @@ function Repo({
             locked={locked}
             taskId={task.id}
             onToggle={(file) => void setStaged([file], false)}
-            actions={<IconButton label="Unstage all changes" ios="minus" md="remove" size={16} onPress={() => void setStaged(staged, false)} />}
+            actions={
+              <IconButton label="Unstage all changes" ios="minus" md="remove" size={16} onPress={() => void setStaged(staged, false)} />
+            }
           />
           <Group
             title="Changes"
@@ -338,8 +408,22 @@ function Repo({
             onDiscard={(file) => void drop(file)}
             actions={
               <>
-                <IconButton label="Stash all changes" ios="archivebox" md="archive" size={16} disabled={busy} onPress={() => void exec({ op: 'stash', message: '', untracked: true }, 'Stash')} />
-                <IconButton label="Discard all changes" ios="arrow.uturn.backward" md="undo" size={16} disabled={busy} onPress={() => void discardAll()} />
+                <IconButton
+                  label="Stash all changes"
+                  ios="archivebox"
+                  md="archive"
+                  size={16}
+                  disabled={busy}
+                  onPress={() => void exec({ op: 'stash', message: '', untracked: true }, 'Stash')}
+                />
+                <IconButton
+                  label="Discard all changes"
+                  ios="arrow.uturn.backward"
+                  md="undo"
+                  size={16}
+                  disabled={busy}
+                  onPress={() => void discardAll()}
+                />
                 <IconButton label="Stage all changes" ios="plus" md="add" size={16} onPress={() => void setStaged(unstaged, true)} />
               </>
             }
@@ -381,7 +465,10 @@ function Group({
   const [open, setOpen] = useState(true)
   const [shown, setShown] = useState(PAGE)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
-  const rows = useMemo(() => (view.tree ? treeRows(files, folder, collapsed) : files.map((file) => ({ kind: 'file' as const, ...file, depth: 0 }))), [files, view.tree, folder, collapsed])
+  const rows = useMemo(
+    () => (view.tree ? treeRows(files, folder, collapsed) : files.map((file) => ({ kind: 'file' as const, ...file, depth: 0 }))),
+    [files, view.tree, folder, collapsed],
+  )
   if (!files.length) return null
   const toggleFolder = (path: string) =>
     setCollapsed((set) => {
@@ -392,9 +479,35 @@ function Group({
   const options = (file: Changed) => {
     haptics.press()
     showActions(file.path, [
-      ...(file.code === 'D' ? [] : [{ label: 'Open file', icon: <Icon ios="doc" md="description" color={c.fgMuted} />, onPress: () => router.push({ pathname: '/tasks/[id]/file', params: { id: taskId, path: file.path } }) }]),
-      ...(locked ? [] : [{ label: side === 'staged' ? 'Unstage' : 'Stage', icon: <Icon ios={side === 'staged' ? 'minus' : 'plus'} md={side === 'staged' ? 'remove' : 'add'} color={c.fgMuted} />, onPress: () => onToggle(file) }]),
-      ...(locked || !onDiscard ? [] : [{ label: file.code === '??' ? 'Delete' : 'Discard changes', icon: <Icon ios="arrow.uturn.backward" md="undo" color={c.danger} />, destructive: true, separated: true, onPress: () => onDiscard(file) }]),
+      ...(file.code === 'D'
+        ? []
+        : [
+            {
+              label: 'Open file',
+              icon: <Icon ios="doc" md="description" color={c.fgMuted} />,
+              onPress: () => router.push({ pathname: '/tasks/[id]/file', params: { id: taskId, path: file.path } }),
+            },
+          ]),
+      ...(locked
+        ? []
+        : [
+            {
+              label: side === 'staged' ? 'Unstage' : 'Stage',
+              icon: <Icon ios={side === 'staged' ? 'minus' : 'plus'} md={side === 'staged' ? 'remove' : 'add'} color={c.fgMuted} />,
+              onPress: () => onToggle(file),
+            },
+          ]),
+      ...(locked || !onDiscard
+        ? []
+        : [
+            {
+              label: file.code === '??' ? 'Delete' : 'Discard changes',
+              icon: <Icon ios="arrow.uturn.backward" md="undo" color={c.danger} />,
+              destructive: true,
+              separated: true,
+              onPress: () => onDiscard(file),
+            },
+          ]),
     ])
   }
   return (
@@ -421,10 +534,20 @@ function Group({
                 accessibilityRole="button"
                 accessibilityState={{ expanded: !shut }}
                 onPress={() => toggleFolder(row.path)}
-                style={({ pressed }) => [styles.file, styles.folderRow, { paddingLeft: 12 + row.depth * 12 }, pressed && { backgroundColor: c.wash }]}
+                style={({ pressed }) => [
+                  styles.file,
+                  styles.folderRow,
+                  { paddingLeft: 12 + row.depth * 12 },
+                  pressed && { backgroundColor: c.wash },
+                ]}
               >
                 <View style={styles.chevron}>
-                  <Icon ios={shut ? 'chevron.right' : 'chevron.down'} md={shut ? 'chevron_right' : 'expand_more'} size={11} color={c.fgMuted} />
+                  <Icon
+                    ios={shut ? 'chevron.right' : 'chevron.down'}
+                    md={shut ? 'chevron_right' : 'expand_more'}
+                    size={11}
+                    color={c.fgMuted}
+                  />
                 </View>
                 <Icon ios="folder" md={shut ? 'folder' : 'folder_open'} size={17} color={c.fgMuted} />
                 <Text numberOfLines={1} style={[styles.name, { color: c.foreground }]}>
@@ -456,8 +579,22 @@ function Group({
               </Pressable>
               {!locked && (
                 <View style={styles.fileActions}>
-                  {onDiscard && <IconButton label={`${row.code === '??' ? 'Delete' : 'Discard changes in'} ${inside}`} ios="arrow.uturn.backward" md="undo" size={15} onPress={() => onDiscard(row)} />}
-                  <IconButton label={`${side === 'staged' ? 'Unstage' : 'Stage'} ${inside}`} ios={side === 'staged' ? 'minus' : 'plus'} md={side === 'staged' ? 'remove' : 'add'} size={16} onPress={() => onToggle(row)} />
+                  {onDiscard && (
+                    <IconButton
+                      label={`${row.code === '??' ? 'Delete' : 'Discard changes in'} ${inside}`}
+                      ios="arrow.uturn.backward"
+                      md="undo"
+                      size={15}
+                      onPress={() => onDiscard(row)}
+                    />
+                  )}
+                  <IconButton
+                    label={`${side === 'staged' ? 'Unstage' : 'Stage'} ${inside}`}
+                    ios={side === 'staged' ? 'minus' : 'plus'}
+                    md={side === 'staged' ? 'remove' : 'add'}
+                    size={16}
+                    onPress={() => onToggle(row)}
+                  />
                 </View>
               )}
               <Text style={[styles.letter, { color: c[style.color] }]}>{style.label}</Text>
@@ -465,7 +602,11 @@ function Group({
           )
         })}
       {open && rows.length > shown && (
-        <Pressable accessibilityRole="button" onPress={() => setShown((count) => count + PAGE * 3)} style={({ pressed }) => [styles.file, styles.more, pressed && { backgroundColor: c.wash }]}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setShown((count) => count + PAGE * 3)}
+          style={({ pressed }) => [styles.file, styles.more, pressed && { backgroundColor: c.wash }]}
+        >
           <Text style={[styles.folder, { color: c.fgMuted }]}>Show {Math.min(rows.length - shown, PAGE * 3)} more</Text>
         </Pressable>
       )}
@@ -502,7 +643,9 @@ function useGitMenu({
 }) {
   const c = useColors()
   const refs = (skipCurrent: boolean, tags: boolean): Choice[] => [
-    ...repo.branches.filter((name) => !skipCurrent || name !== repo.branch).map((name) => ({ id: name, label: name, hint: name === repo.branch ? 'current' : undefined })),
+    ...repo.branches
+      .filter((name) => !skipCurrent || name !== repo.branch)
+      .map((name) => ({ id: name, label: name, hint: name === repo.branch ? 'current' : undefined })),
     ...repo.remoteBranches.map((name) => ({ id: name, label: name, hint: 'remote' })),
     ...(tags ? repo.tags.map((name) => ({ id: name, label: name, hint: 'tag' })) : []),
   ]
@@ -510,7 +653,15 @@ function useGitMenu({
   const [asking, setAsking] = useState<{ label: string; choices: Choice[]; mono?: boolean; run: (id: string) => void } | null>(null)
   const pick = usePicker({
     title: asking?.label ?? '',
-    pages: [{ key: 'pick', label: asking?.label ?? '', mono: asking?.mono, choices: asking?.choices ?? [], onPick: (id) => () => asking?.run(id) }],
+    pages: [
+      {
+        key: 'pick',
+        label: asking?.label ?? '',
+        mono: asking?.mono,
+        choices: asking?.choices ?? [],
+        onPick: (id) => () => asking?.run(id),
+      },
+    ],
   })
   const ask = (label: string, choices: Choice[], run: (id: string) => void, mono = true) => {
     setAsking({ label, choices, run, mono })
@@ -527,7 +678,8 @@ function useGitMenu({
     const error = await exec({ op: 'deleteBranch', name: branch }, 'Delete branch', true)
     if (error === null) return
     if (!/not fully merged/i.test(error)) return notify("Couldn't delete the branch", error)
-    if (await confirmDestructive(`“${branch}” isn't fully merged`, 'Its commits that aren’t on another branch are lost.', 'Delete anyway')) await exec({ op: 'deleteBranch', name: branch, force: true }, 'Delete branch')
+    if (await confirmDestructive(`“${branch}” isn't fully merged`, 'Its commits that aren’t on another branch are lost.', 'Delete anyway'))
+      await exec({ op: 'deleteBranch', name: branch, force: true }, 'Delete branch')
   }
   const stash = async (mode: 'tracked' | 'untracked' | 'staged') => {
     const message = await promptText('Stash message (optional)', '', 'Stash')
@@ -599,7 +751,12 @@ function useGitMenu({
             { label: 'Commit (Amend)', disabled: !repo.commits.length, run: () => commit('none', true) },
             { label: 'Commit & Push', run: () => commit('push') },
             { label: 'Commit & Sync', disabled: !repo.upstream, run: () => commit('sync') },
-            { label: 'Undo Last Commit', disabled: !repo.commits.length, detail: 'Its changes stay', run: () => exec({ op: 'undoCommit' }, 'Undo Last Commit') },
+            {
+              label: 'Undo Last Commit',
+              disabled: !repo.commits.length,
+              detail: 'Its changes stay',
+              run: () => exec({ op: 'undoCommit' }, 'Undo Last Commit'),
+            },
             { label: 'Add Co-author…', run: addCoAuthor },
           ]),
           page('changes', 'Changes', [
@@ -608,22 +765,35 @@ function useGitMenu({
             { label: 'Discard All Changes', disabled: !unstaged, run: discardAll },
           ]),
           page('sync', 'Pull, Push', [
-            { label: repo.upstream ? 'Sync' : 'Publish Branch', run: () => (repo.upstream ? exec({ op: 'sync' }, 'Sync') : exec({ op: 'push' }, 'Publish Branch')) },
+            {
+              label: repo.upstream ? 'Sync' : 'Publish Branch',
+              run: () => (repo.upstream ? exec({ op: 'sync' }, 'Sync') : exec({ op: 'push' }, 'Publish Branch')),
+            },
             { label: 'Pull', disabled: !repo.upstream, run: () => exec({ op: 'pull' }, 'Pull') },
             { label: 'Pull (Rebase)', disabled: !repo.upstream, run: () => exec({ op: 'pull', rebase: true }, 'Pull (Rebase)') },
             { label: 'Push', run: () => exec({ op: 'push' }, 'Push') },
             {
               label: 'Push (Force)',
-              run: () => confirmThen(`Force push “${repo.branch}”?`, "Commits on GitHub that aren't here will be lost.", 'Force push', () => exec({ op: 'push', force: true }, 'Force Push')),
+              run: () =>
+                confirmThen(`Force push “${repo.branch}”?`, "Commits on GitHub that aren't here will be lost.", 'Force push', () =>
+                  exec({ op: 'push', force: true }, 'Force Push'),
+                ),
             },
             { label: 'Fetch', run: () => exec({ op: 'fetch' }, 'Fetch') },
           ]),
           page('branch', 'Branch', [
-            { label: 'Checkout to…', run: () => ask('Checkout to', refs(true, true), (ref) => void exec({ op: 'checkout', ref }, `Checkout ${ref}`)) },
+            {
+              label: 'Checkout to…',
+              run: () => ask('Checkout to', refs(true, true), (ref) => void exec({ op: 'checkout', ref }, `Checkout ${ref}`)),
+            },
             { label: 'Create Branch…', run: () => branchFrom() },
             { label: 'Create Branch From…', run: () => ask('Create from', refs(false, true), (ref) => void branchFrom(ref)) },
             { label: 'Merge…', run: () => ask('Merge from', refs(true, false), (ref) => void exec({ op: 'merge', ref }, `Merge ${ref}`)) },
-            { label: 'Rebase Branch…', run: () => ask(`Rebase “${repo.branch}” onto`, refs(true, false), (ref) => void exec({ op: 'rebase', ref }, `Rebase onto ${ref}`)) },
+            {
+              label: 'Rebase Branch…',
+              run: () =>
+                ask(`Rebase “${repo.branch}” onto`, refs(true, false), (ref) => void exec({ op: 'rebase', ref }, `Rebase onto ${ref}`)),
+            },
             {
               label: 'Rename Branch…',
               run: async () => {
@@ -634,7 +804,13 @@ function useGitMenu({
             {
               label: 'Delete Branch…',
               disabled: repo.branches.length < 2,
-              run: () => ask('Delete branch', repo.branches.filter((branch) => branch !== repo.branch).map((branch) => ({ id: branch, label: branch })), (branch) => void confirmThen(`Delete “${branch}”?`, 'Only here: the branch on GitHub stays.', 'Delete', () => deleteBranch(branch))),
+              run: () =>
+                ask(
+                  'Delete branch',
+                  repo.branches.filter((branch) => branch !== repo.branch).map((branch) => ({ id: branch, label: branch })),
+                  (branch) =>
+                    void confirmThen(`Delete “${branch}”?`, 'Only here: the branch on GitHub stays.', 'Delete', () => deleteBranch(branch)),
+                ),
             },
           ]),
           page('remote', 'Remote', [
@@ -649,7 +825,15 @@ function useGitMenu({
             {
               label: 'Remove Remote…',
               disabled: !repo.remotes.length,
-              run: () => ask('Remove remote', repo.remotes.map((remote) => ({ id: remote, label: remote })), (remote) => void confirmThen(`Remove the remote “${remote}”?`, 'The repository there stays.', 'Remove', () => exec({ op: 'removeRemote', name: remote }, `Remove Remote ${remote}`))),
+              run: () =>
+                ask(
+                  'Remove remote',
+                  repo.remotes.map((remote) => ({ id: remote, label: remote })),
+                  (remote) =>
+                    void confirmThen(`Remove the remote “${remote}”?`, 'The repository there stays.', 'Remove', () =>
+                      exec({ op: 'removeRemote', name: remote }, `Remove Remote ${remote}`),
+                    ),
+                ),
             },
           ]),
           page('stash', 'Stash', [
@@ -657,18 +841,42 @@ function useGitMenu({
             { label: 'Stash (Include Untracked)', disabled: !(staged + unstaged), run: () => stash('untracked') },
             { label: 'Stash Staged', disabled: !staged, run: () => stash('staged') },
             { label: 'Apply Latest Stash', disabled: none, run: () => exec({ op: 'stashApply', index: 0 }, 'Apply Stash') },
-            { label: 'Apply Stash…', disabled: none, run: () => ask('Apply a stash', stashes, (id) => void exec({ op: 'stashApply', index: Number(id) }, 'Apply Stash'), false) },
+            {
+              label: 'Apply Stash…',
+              disabled: none,
+              run: () => ask('Apply a stash', stashes, (id) => void exec({ op: 'stashApply', index: Number(id) }, 'Apply Stash'), false),
+            },
             { label: 'Pop Latest Stash', disabled: none, run: () => exec({ op: 'stashApply', index: 0, pop: true }, 'Pop Stash') },
-            { label: 'Pop Stash…', disabled: none, run: () => ask('Pop a stash', stashes, (id) => void exec({ op: 'stashApply', index: Number(id), pop: true }, 'Pop Stash'), false) },
+            {
+              label: 'Pop Stash…',
+              disabled: none,
+              run: () =>
+                ask('Pop a stash', stashes, (id) => void exec({ op: 'stashApply', index: Number(id), pop: true }, 'Pop Stash'), false),
+            },
             {
               label: 'Drop Stash…',
               disabled: none,
-              run: () => ask('Drop a stash', stashes, (id) => void confirmThen('Drop this stash?', "It can't be recovered.", 'Drop', () => exec({ op: 'stashDrop', index: Number(id) }, 'Drop Stash')), false),
+              run: () =>
+                ask(
+                  'Drop a stash',
+                  stashes,
+                  (id) =>
+                    void confirmThen('Drop this stash?', "It can't be recovered.", 'Drop', () =>
+                      exec({ op: 'stashDrop', index: Number(id) }, 'Drop Stash'),
+                    ),
+                  false,
+                ),
             },
             {
               label: 'Drop All Stashes…',
               disabled: none,
-              run: () => confirmThen(`Drop all ${stashes.length} stash${stashes.length === 1 ? '' : 'es'}?`, "They can't be recovered.", 'Drop all', () => exec({ op: 'stashClear' }, 'Drop All Stashes')),
+              run: () =>
+                confirmThen(
+                  `Drop all ${stashes.length} stash${stashes.length === 1 ? '' : 'es'}?`,
+                  "They can't be recovered.",
+                  'Drop all',
+                  () => exec({ op: 'stashClear' }, 'Drop All Stashes'),
+                ),
             },
           ]),
           page('tags', 'Tags', [
@@ -679,7 +887,16 @@ function useGitMenu({
                 if (tag) await exec({ op: 'createTag', name: tag }, `Create Tag ${tag}`)
               },
             },
-            { label: 'Delete Tag…', disabled: !repo.tags.length, run: () => ask('Delete tag', repo.tags.map((tag) => ({ id: tag, label: tag })), (tag) => void exec({ op: 'deleteTag', name: tag }, `Delete Tag ${tag}`)) },
+            {
+              label: 'Delete Tag…',
+              disabled: !repo.tags.length,
+              run: () =>
+                ask(
+                  'Delete tag',
+                  repo.tags.map((tag) => ({ id: tag, label: tag })),
+                  (tag) => void exec({ op: 'deleteTag', name: tag }, `Delete Tag ${tag}`),
+                ),
+            },
             { label: 'Push Tags', disabled: !repo.tags.length, run: () => exec({ op: 'pushTags' }, 'Push Tags') },
           ]),
           ...shown,
@@ -712,8 +929,20 @@ function PullRequestButton({ task, repos, changed }: { task: Task; repos: GitRep
     showActions(
       'Pull request',
       [
-        ...links.map((repo) => ({ label: links.length > 1 ? `View in ${repo.fullName.split('/')[1]}` : 'View pull request', icon, onPress: () => void WebBrowser.openBrowserAsync(repo.pullRequestUrl!) })),
-        ...(canOpen ? [{ label: links.length ? 'Update pull request' : 'Open pull request', icon: <Icon ios="arrow.up" md="arrow_upward" color={c.fgMuted} />, onPress: start }] : []),
+        ...links.map((repo) => ({
+          label: links.length > 1 ? `View in ${repo.fullName.split('/')[1]}` : 'View pull request',
+          icon,
+          onPress: () => void WebBrowser.openBrowserAsync(repo.pullRequestUrl!),
+        })),
+        ...(canOpen
+          ? [
+              {
+                label: links.length ? 'Update pull request' : 'Open pull request',
+                icon: <Icon ios="arrow.up" md="arrow_upward" color={c.fgMuted} />,
+                onPress: start,
+              },
+            ]
+          : []),
       ],
       canOpen && changed ? { note: `${links.length ? 'Updating' : 'Opening'} it commits and pushes everything first.` } : undefined,
     )
@@ -722,7 +951,17 @@ function PullRequestButton({ task, repos, changed }: { task: Task; repos: GitRep
       options={{
         headerRight:
           links.length || canOpen
-            ? () => <IconButton label="Pull request" ios="arrow.triangle.pull" md="merge" size={19} color={links.length ? c.success : c.foreground} loading={open.isPending} onPress={choose} />
+            ? () => (
+                <IconButton
+                  label="Pull request"
+                  ios="arrow.triangle.pull"
+                  md="merge"
+                  size={19}
+                  color={links.length ? c.success : c.foreground}
+                  loading={open.isPending}
+                  onPress={choose}
+                />
+              )
             : undefined,
       }}
     />
@@ -770,7 +1009,14 @@ function Graph({ repos, open, onToggle }: { repos: GitRepoState[]; open: boolean
                   </GraphRow>
                 )}
                 {repo.commits.map((commit, i) => (
-                  <CommitRow key={commit.hash} commit={commit} head={i === 0} pushed={i >= repo.ahead} first={i === 0 && repo.ahead === 0} last={i === repo.commits.length - 1} />
+                  <CommitRow
+                    key={commit.hash}
+                    commit={commit}
+                    head={i === 0}
+                    pushed={i >= repo.ahead}
+                    first={i === 0 && repo.ahead === 0}
+                    last={i === repo.commits.length - 1}
+                  />
                 ))}
               </>
             )}
@@ -780,9 +1026,23 @@ function Graph({ repos, open, onToggle }: { repos: GitRepoState[]; open: boolean
   )
 }
 
-function CommitRow({ commit, head, pushed, first, last }: { commit: GitCommit; head: boolean; pushed: boolean; first: boolean; last: boolean }) {
+function CommitRow({
+  commit,
+  head,
+  pushed,
+  first,
+  last,
+}: {
+  commit: GitCommit
+  head: boolean
+  pushed: boolean
+  first: boolean
+  last: boolean
+}) {
   const c = useColors()
-  const refs = commit.refs.map((ref) => ref.replace(/^HEAD -> /, '').replace(/^tag: /, '')).filter((ref) => ref !== 'HEAD' && !ref.endsWith('/HEAD'))
+  const refs = commit.refs
+    .map((ref) => ref.replace(/^HEAD -> /, '').replace(/^tag: /, ''))
+    .filter((ref) => ref !== 'HEAD' && !ref.endsWith('/HEAD'))
   return (
     <GraphRow
       dot={head ? 'head' : pushed ? 'pushed' : 'local'}
@@ -790,9 +1050,19 @@ function CommitRow({ commit, head, pushed, first, last }: { commit: GitCommit; h
       last={last}
       label={`${commit.subject}, by ${commit.author}`}
       onPress={() =>
-        showActions(commit.subject, [{ label: 'Copy commit hash', icon: <Icon ios="doc.on.doc" md="content_copy" color={c.fgMuted} />, onPress: () => void Clipboard.setStringAsync(commit.hash).then(haptics.success) }], {
-          note: `${commit.short} · ${commit.author} · ${new Date(commit.time * 1000).toLocaleString()}`,
-        })
+        showActions(
+          commit.subject,
+          [
+            {
+              label: 'Copy commit hash',
+              icon: <Icon ios="doc.on.doc" md="content_copy" color={c.fgMuted} />,
+              onPress: () => void Clipboard.setStringAsync(commit.hash).then(haptics.success),
+            },
+          ],
+          {
+            note: `${commit.short} · ${commit.author} · ${new Date(commit.time * 1000).toLocaleString()}`,
+          },
+        )
       }
     >
       <Text numberOfLines={1} style={[styles.subject, { color: c.foreground }, head && styles.headSubject]}>
@@ -812,11 +1082,31 @@ function CommitRow({ commit, head, pushed, first, last }: { commit: GitCommit; h
   )
 }
 
-function GraphRow({ dot, first, last, label, onPress, children }: { dot: 'local' | 'pushed' | 'head' | 'outgoing'; first?: boolean; last?: boolean; label?: string; onPress?: () => void; children: ReactNode }) {
+function GraphRow({
+  dot,
+  first,
+  last,
+  label,
+  onPress,
+  children,
+}: {
+  dot: 'local' | 'pushed' | 'head' | 'outgoing'
+  first?: boolean
+  last?: boolean
+  label?: string
+  onPress?: () => void
+  children: ReactNode
+}) {
   const c = useColors()
   const color = dot === 'pushed' ? PUSHED : c.info
   return (
-    <Pressable accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={label} disabled={!onPress} onPress={onPress} style={({ pressed }) => [styles.graphRow, pressed && { backgroundColor: c.wash }]}>
+    <Pressable
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={label}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [styles.graphRow, pressed && { backgroundColor: c.wash }]}
+    >
       <View style={styles.rail}>
         {/* The line through the dots: from the row above, down to the next. */}
         <View style={[styles.railLine, { backgroundColor: color, top: first ? '50%' : 0, bottom: last ? '50%' : 0 }]} />
@@ -824,7 +1114,14 @@ function GraphRow({ dot, first, last, label, onPress, children }: { dot: 'local'
           style={[
             styles.dot,
             dot === 'head' || dot === 'outgoing'
-              ? { width: 11, height: 11, backgroundColor: c.background, borderColor: c.info, borderWidth: dot === 'head' ? 2 : 1, borderStyle: dot === 'head' ? 'solid' : 'dashed' }
+              ? {
+                  width: 11,
+                  height: 11,
+                  backgroundColor: c.background,
+                  borderColor: c.info,
+                  borderWidth: dot === 'head' ? 2 : 1,
+                  borderStyle: dot === 'head' ? 'solid' : 'dashed',
+                }
               : { backgroundColor: color },
           ]}
         />
@@ -845,7 +1142,16 @@ const styles = StyleSheet.create({
   progressText: { flex: 1, fontSize: 13, lineHeight: 18 },
   abort: { fontSize: 13, fontWeight: '500', color: LINK },
   field: { flexDirection: 'row', alignItems: 'center', borderRadius: 8, borderWidth: StyleSheet.hairlineWidth, paddingRight: 4 },
-  message: { flex: 1, minHeight: 40, maxHeight: 160, paddingHorizontal: 11, paddingTop: 10, paddingBottom: 10, fontSize: 15, ...noFocusRing },
+  message: {
+    flex: 1,
+    minHeight: 40,
+    maxHeight: 160,
+    paddingHorizontal: 11,
+    paddingTop: 10,
+    paddingBottom: 10,
+    fontSize: 15,
+    ...noFocusRing,
+  },
   blue: { height: 40, flexDirection: 'row', alignItems: 'center', borderRadius: 8, overflow: 'hidden', backgroundColor: BLUE },
   blueMain: { flex: 1, height: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   blueAlone: { justifyContent: 'center', gap: 7 },
@@ -857,7 +1163,15 @@ const styles = StyleSheet.create({
   nothing: { fontSize: 13, textAlign: 'center', paddingVertical: 6 },
   groupHead: { height: 38, flexDirection: 'row', alignItems: 'center', paddingRight: 14 },
   groupTitle: { flexShrink: 1, fontSize: 14 },
-  count: { minWidth: 22, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 7, marginLeft: 6 },
+  count: {
+    minWidth: 22,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 7,
+    marginLeft: 6,
+  },
   countText: { fontSize: 11.5, fontVariant: ['tabular-nums'] },
   file: { height: 38, flexDirection: 'row', alignItems: 'center', paddingRight: 14 },
   fileOpen: { flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -876,5 +1190,14 @@ const styles = StyleSheet.create({
   subject: { flexShrink: 1, fontSize: 13.5 },
   headSubject: { fontWeight: '600' },
   author: { flexShrink: 1, minWidth: 40, fontSize: 13 },
-  ref: { maxWidth: 110, fontSize: 11, lineHeight: 17, fontWeight: '500', color: '#fff', borderRadius: 9, overflow: 'hidden', paddingHorizontal: 7 },
+  ref: {
+    maxWidth: 110,
+    fontSize: 11,
+    lineHeight: 17,
+    fontWeight: '500',
+    color: '#fff',
+    borderRadius: 9,
+    overflow: 'hidden',
+    paddingHorizontal: 7,
+  },
 })

@@ -175,10 +175,13 @@ class ChatStream {
     }
     if (abort.signal.aborted || this.ended || !this.openNow) return
     // Dropped mid-run: reconnect; the server starts over with the run so far.
-    this.retryTimer = setTimeout(() => {
-      this.retryTimer = null
-      if (!abort.signal.aborted && this.openNow && !this.ended) void this.connect()
-    }, RETRY_MS[Math.min(this.retries++, RETRY_MS.length - 1)])
+    this.retryTimer = setTimeout(
+      () => {
+        this.retryTimer = null
+        if (!abort.signal.aborted && this.openNow && !this.ended) void this.connect()
+      },
+      RETRY_MS[Math.min(this.retries++, RETRY_MS.length - 1)],
+    )
   }
 
   private handle(frame: string) {
@@ -228,7 +231,12 @@ const NOTHING = () => null
  * when it finishes (even after the chat was left), with the finished run, to
  * show it complete and fetch the saved result.
  */
-export const useLiveRun = (taskId: string, chatId: string | undefined, active: boolean, onEnd: (finished: LiveRun | null) => void): LiveRun | null => {
+export const useLiveRun = (
+  taskId: string,
+  chatId: string | undefined,
+  active: boolean,
+  onEnd: (finished: LiveRun | null) => void,
+): LiveRun | null => {
   const stream = chatId && active ? streamFor(taskId, chatId) : null
   useEffect(() => {
     if (!stream) return

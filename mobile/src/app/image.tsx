@@ -19,7 +19,14 @@ export default function ImageScreen() {
   const [failed, setFailed] = useState(false)
   return (
     <View style={styles.screen}>
-      <ScrollView maximumZoomScale={5} minimumZoomScale={1} centerContent showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false} contentContainerStyle={styles.center}>
+      <ScrollView
+        maximumZoomScale={5}
+        minimumZoomScale={1}
+        centerContent
+        showsHorizontalScrollIndicator={false}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.center}
+      >
         {failed ? (
           <Text style={styles.note}>Couldn't load this picture.</Text>
         ) : (
@@ -52,5 +59,12 @@ const styles = StyleSheet.create({
   note: { color: '#a1a1a6', fontSize: 15 },
   bar: { position: 'absolute', left: 16, right: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
   name: { flex: 1, color: '#ffffff', fontSize: 14, opacity: 0.8 },
-  close: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(60, 60, 64, 0.8)' },
+  close: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(60, 60, 64, 0.8)',
+  },
 })

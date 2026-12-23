@@ -20,11 +20,9 @@ import { prisma } from '../lib/prisma.js'
 const secretContext = (userId: string) => `github-connection:${userId}`
 const REFRESH_MARGIN_MS = 60_000
 
-const isUniqueViolation = (error: unknown) =>
-  typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002'
+const isUniqueViolation = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002'
 
-const reconnectRequired = () =>
-  new HttpError(409, 'github_reconnect_required', 'GitHub access expired. Reconnect GitHub.')
+const reconnectRequired = () => new HttpError(409, 'github_reconnect_required', 'GitHub access expired. Reconnect GitHub.')
 
 /** Maps GitHub API failures to client-safe errors. */
 const toHttpError = (error: unknown): never => {
@@ -47,8 +45,7 @@ const github = async <T>(fn: () => Promise<T>) => {
   }
 }
 
-const readTokens = (connection: GitHubConnection): UserTokenSet =>
-  JSON.parse(decrypt(connection.secret, secretContext(connection.userId)))
+const readTokens = (connection: GitHubConnection): UserTokenSet => JSON.parse(decrypt(connection.secret, secretContext(connection.userId)))
 
 const getConnection = (userId: string) => prisma.gitHubConnection.findUnique({ where: { userId } })
 
@@ -133,9 +130,7 @@ export const completeGitHubConnection = async (userId: string, code: string, sta
   if (!verifyState(state, userId)) throw badRequest('invalid_state', 'This GitHub link expired. Try connecting again.')
 
   const tokens = await github(() => exchangeOAuthCode(code))
-  const profile = await github(() =>
-    githubRequest<{ id: number; login: string; avatar_url: string }>('/user', tokens.accessToken),
-  )
+  const profile = await github(() => githubRequest<{ id: number; login: string; avatar_url: string }>('/user', tokens.accessToken))
 
   const data = {
     githubUserId: profile.id,
@@ -180,10 +175,7 @@ export const listRepos = async (userId: string) => {
   const pages = await Promise.all(
     installations.map((installation) =>
       github(() =>
-        githubRequest<{ repositories: GitHubRepo[] }>(
-          `/user/installations/${installation.id}/repositories?per_page=100`,
-          token,
-        ),
+        githubRequest<{ repositories: GitHubRepo[] }>(`/user/installations/${installation.id}/repositories?per_page=100`, token),
       ),
     ),
   )

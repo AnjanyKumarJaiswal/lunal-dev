@@ -21,7 +21,9 @@ export const readTabs = (saved: string): Tabs | null => {
   try {
     const { tabs, active } = JSON.parse(saved) as { tabs?: unknown; active?: unknown }
     if (!Array.isArray(tabs)) return null
-    const list = (tabs as Partial<BrowserTab>[]).filter((tab) => text(tab?.id)).map((tab) => ({ id: text(tab.id), address: text(tab.address), title: text(tab.title) }))
+    const list = (tabs as Partial<BrowserTab>[])
+      .filter((tab) => text(tab?.id))
+      .map((tab) => ({ id: text(tab.id), address: text(tab.address), title: text(tab.title) }))
     if (!list.length) return null
     return { tabs: list, used: [list.some((tab) => tab.id === active) ? text(active) : list[0]!.id] }
   } catch {
@@ -30,7 +32,8 @@ export const readTabs = (saved: string): Tabs | null => {
 }
 export const writeTabs = ({ tabs, used }: Tabs) => JSON.stringify({ tabs, active: used[0] })
 
-export const showTab = (state: Tabs, id: string): Tabs => (state.used[0] === id ? state : { ...state, used: [id, ...state.used.filter((other) => other !== id)].slice(0, ALIVE) })
+export const showTab = (state: Tabs, id: string): Tabs =>
+  state.used[0] === id ? state : { ...state, used: [id, ...state.used.filter((other) => other !== id)].slice(0, ALIVE) }
 
 /** Goes to the tab that has it open already (one new tab is enough, too), or to another with it. */
 export const openTab = (state: Tabs, address: string, id: string): Tabs => {
@@ -54,7 +57,9 @@ export const changeTab = (state: Tabs, id: string, change: Partial<Omit<BrowserT
   const tab = state.tabs.find((other) => other.id === id)
   if (!tab) return state
   const next = { ...tab, ...change }
-  return next.address === tab.address && next.title === tab.title ? state : { ...state, tabs: state.tabs.map((other) => (other === tab ? next : other)) }
+  return next.address === tab.address && next.title === tab.title
+    ? state
+    : { ...state, tabs: state.tabs.map((other) => (other === tab ? next : other)) }
 }
 
 /** Run in a page once it's loaded: its icon, as it is in the page (the phone itself may not be let in to fetch it). */
@@ -75,7 +80,9 @@ export const readIcon = (data: string): string | null => {
   if (data.length > 250_000) return null
   try {
     const message = JSON.parse(data) as { source?: unknown; icon?: unknown } | null
-    return message?.source === 'lunal-icon' && typeof message.icon === 'string' && /^data:image\/[\w.+-]+;base64,/.test(message.icon) ? message.icon : null
+    return message?.source === 'lunal-icon' && typeof message.icon === 'string' && /^data:image\/[\w.+-]+;base64,/.test(message.icon)
+      ? message.icon
+      : null
   } catch {
     return null
   }

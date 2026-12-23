@@ -27,7 +27,10 @@ import { ProviderError } from '../sandbox/types.js'
 
 /** Where a key's provider lists what it can use (an OpenAI-style `GET /models`), with the key. */
 const LISTS = {
-  anthropic: (key: string) => ({ listUrl: 'https://api.anthropic.com/v1/models?limit=1000', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' } }),
+  anthropic: (key: string) => ({
+    listUrl: 'https://api.anthropic.com/v1/models?limit=1000',
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+  }),
   openai: (key: string) => ({ listUrl: 'https://api.openai.com/v1/models', headers: { authorization: `Bearer ${key}` } }),
   // OpenRouter's models are the same for every key: the registry's are used as they are.
   openrouter: () => ({}),
@@ -35,9 +38,18 @@ const LISTS = {
 
 /** An agent that takes "provider/model" (OpenCode, Pi): the models of the key's provider, so named. */
 const prefixedModels = (provider: string, key: string) =>
-  provider in LISTS ? providerModels(provider, { prefix: `${provider}/`, ...LISTS[provider as keyof typeof LISTS](key) }) : Promise.resolve(null)
+  provider in LISTS
+    ? providerModels(provider, { prefix: `${provider}/`, ...LISTS[provider as keyof typeof LISTS](key) })
+    : Promise.resolve(null)
 const npm = (pkg: string) => `npm install -g --no-fund --no-audit --loglevel=error ${pkg}`
-const key = (label: string, placeholder: string, help?: string) => ({ key: 'apiKey', label, secret: true, required: true, placeholder, help })
+const key = (label: string, placeholder: string, help?: string) => ({
+  key: 'apiKey',
+  label,
+  secret: true,
+  required: true,
+  placeholder,
+  help,
+})
 
 /** Signing in with a plan through Lunal's CLI (cli/), which makes a login of the agent's own for Lunal and prints it. */
 const planLogin = (agent: string, label: string, fieldLabel: string, placeholder: string) => ({
@@ -135,7 +147,11 @@ export const opencode: AgentDefinition = {
         label: 'Provider',
         secret: false,
         required: true,
-        options: Object.entries(OPENCODE_PROVIDERS).map(([value, provider]) => ({ value, label: provider.label, keysUrl: provider.keysUrl })),
+        options: Object.entries(OPENCODE_PROVIDERS).map(([value, provider]) => ({
+          value,
+          label: provider.label,
+          keysUrl: provider.keysUrl,
+        })),
       },
       key('API key', 'Your provider’s key', 'For OpenCode Go or Zen, the key from opencode.ai/auth.'),
       {
@@ -176,7 +192,8 @@ export const opencode: AgentDefinition = {
       if (opencodePlans.isLogin(c.apiKey)) return {}
       const provider = (c.provider as OpenCodeProvider) in OPENCODE_PROVIDERS ? (c.provider as OpenCodeProvider) : 'openrouter'
       // The daemon adds it to OpenCode's config, with the models the endpoint lists.
-      const custom = provider === 'custom' ? { LUNAL_CUSTOM_BASE_URL: c.baseUrl ?? '', ...(c.model && { LUNAL_CUSTOM_MODEL: c.model }) } : {}
+      const custom =
+        provider === 'custom' ? { LUNAL_CUSTOM_BASE_URL: c.baseUrl ?? '', ...(c.model && { LUNAL_CUSTOM_MODEL: c.model }) } : {}
       // The daemon offers only this provider's models: an OpenCode key also lists Zen's
       // paid models to a Go subscriber, and those would bill Zen credits.
       return { [OPENCODE_PROVIDERS[provider].env]: c.apiKey!, LUNAL_OPENCODE_PROVIDER: provider, ...custom }
@@ -191,7 +208,8 @@ export const opencode: AgentDefinition = {
     if (c.provider === 'custom') return verifyCustomEndpoint(c.baseUrl)
     const own = OPENCODE_MODELS_URL[c.provider as OpenCodeProvider]
     if (own) return verifyByRequest('opencode', own, { authorization: `Bearer ${c.apiKey}` })
-    if (c.provider === 'openai') return verifyByRequest('opencode', 'https://api.openai.com/v1/models', { authorization: `Bearer ${c.apiKey}` })
+    if (c.provider === 'openai')
+      return verifyByRequest('opencode', 'https://api.openai.com/v1/models', { authorization: `Bearer ${c.apiKey}` })
     return verifyByRequest('opencode', 'https://openrouter.ai/api/v1/key', { authorization: `Bearer ${c.apiKey}` })
   },
   // A ChatGPT or Copilot sign-in's limits. OpenCode Go and Zen have no endpoint for theirs.
@@ -204,7 +222,13 @@ export const opencode: AgentDefinition = {
     if (provider === 'custom') return Promise.resolve(c.model ? [{ id: `custom/${c.model}`, label: c.model }] : null)
     const own = OPENCODE_MODELS_URL[provider]
     // Go and Zen: what the key lists, named from the registry where it knows them.
-    if (own) return providerModels(provider, { prefix: `${provider}/`, listUrl: own, headers: { authorization: `Bearer ${c.apiKey}` }, keepUnknown: true })
+    if (own)
+      return providerModels(provider, {
+        prefix: `${provider}/`,
+        listUrl: own,
+        headers: { authorization: `Bearer ${c.apiKey}` },
+        keepUnknown: true,
+      })
     return prefixedModels(provider, c.apiKey!)
   },
 }
@@ -235,12 +259,18 @@ export const gemini: AgentDefinition = {
   verify: (c) =>
     isGeminiLogin(c.apiKey)
       ? verifyGeminiLogin(c.apiKey!)
-      : verifyByRequest('gemini', `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=${encodeURIComponent(c.apiKey!)}`),
+      : verifyByRequest(
+          'gemini',
+          `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=${encodeURIComponent(c.apiKey!)}`,
+        ),
   // A Google sign-in's models come from the agent's first run.
   models: (c) =>
     isGeminiLogin(c.apiKey)
       ? Promise.resolve(null)
-      : modelsForKey('gemini', `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=${encodeURIComponent(c.apiKey!)}`),
+      : modelsForKey(
+          'gemini',
+          `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=${encodeURIComponent(c.apiKey!)}`,
+        ),
 }
 
 const DASHSCOPE = 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1'
@@ -273,10 +303,17 @@ export const copilot: AgentDefinition = {
   info: {
     id: 'copilot',
     name: 'GitHub Copilot',
-    description: 'GitHub’s coding agent, on your Copilot plan. Sign in with GitHub, or use a fine-grained token with the Copilot Requests permission.',
+    description:
+      'GitHub’s coding agent, on your Copilot plan. Sign in with GitHub, or use a fine-grained token with the Copilot Requests permission.',
     website: 'https://github.com/features/copilot/cli',
     keysUrl: 'https://github.com/settings/personal-access-tokens/new',
-    fields: [key('Token', 'github_pat_…', 'A fine-grained token owned by your account, with the “Copilot Requests” permission. Classic tokens (ghp_) don’t work.')],
+    fields: [
+      key(
+        'Token',
+        'github_pat_…',
+        'A fine-grained token owned by your account, with the “Copilot Requests” permission. Classic tokens (ghp_) don’t work.',
+      ),
+    ],
     primaryField: 'apiKey',
     modelPlaceholder: '',
     models: [],
@@ -285,12 +322,27 @@ export const copilot: AgentDefinition = {
     subscription: {
       label: 'GitHub sign-in',
       command: 'lunal-cli login copilot',
-      field: { ...key('Token', 'gho_…'), help: 'The token it prints (it’s copied to your clipboard too). A sign-in of its own for Lunal, made with the GitHub CLI.' },
+      field: {
+        ...key('Token', 'gho_…'),
+        help: 'The token it prints (it’s copied to your clipboard too). A sign-in of its own for Lunal, made with the GitHub CLI.',
+      },
     },
   },
-  runtime: { kind: 'copilot', command: 'copilot', install: npm('@github/copilot'), latest: true, env: (c) => ({ COPILOT_GITHUB_TOKEN: c.apiKey! }) },
+  runtime: {
+    kind: 'copilot',
+    command: 'copilot',
+    install: npm('@github/copilot'),
+    latest: true,
+    env: (c) => ({ COPILOT_GITHUB_TOKEN: c.apiKey! }),
+  },
   limits: (c) => copilotLimits(c.apiKey!),
-  verify: (c) => verifyShape('copilot', c.apiKey!, /^(github_pat_\w{20,}|gho_\w{20,})$/, 'a GitHub sign-in token (gho_…) or a fine-grained token (github_pat_…)'),
+  verify: (c) =>
+    verifyShape(
+      'copilot',
+      c.apiKey!,
+      /^(github_pat_\w{20,}|gho_\w{20,})$/,
+      'a GitHub sign-in token (gho_…) or a fine-grained token (github_pat_…)',
+    ),
 }
 
 export const cursor: AgentDefinition = {
@@ -320,9 +372,19 @@ export const cursor: AgentDefinition = {
 }
 
 const GOOSE_PROVIDERS = {
-  anthropic: { label: 'Anthropic', env: 'ANTHROPIC_API_KEY', model: 'claude-sonnet-4-5', keysUrl: 'https://console.anthropic.com/settings/keys' },
+  anthropic: {
+    label: 'Anthropic',
+    env: 'ANTHROPIC_API_KEY',
+    model: 'claude-sonnet-4-5',
+    keysUrl: 'https://console.anthropic.com/settings/keys',
+  },
   openai: { label: 'OpenAI', env: 'OPENAI_API_KEY', model: 'gpt-5', keysUrl: 'https://platform.openai.com/api-keys' },
-  openrouter: { label: 'OpenRouter', env: 'OPENROUTER_API_KEY', model: 'anthropic/claude-sonnet-4.5', keysUrl: 'https://openrouter.ai/settings/keys' },
+  openrouter: {
+    label: 'OpenRouter',
+    env: 'OPENROUTER_API_KEY',
+    model: 'anthropic/claude-sonnet-4.5',
+    keysUrl: 'https://openrouter.ai/settings/keys',
+  },
 } as const
 type GooseProvider = keyof typeof GOOSE_PROVIDERS
 
@@ -360,7 +422,8 @@ export const goose: AgentDefinition = {
   },
   verify: (c) => {
     if (c.provider === 'anthropic') return verifyAnthropicKey('goose', c.apiKey!)
-    if (c.provider === 'openai') return verifyByRequest('goose', 'https://api.openai.com/v1/models', { authorization: `Bearer ${c.apiKey}` })
+    if (c.provider === 'openai')
+      return verifyByRequest('goose', 'https://api.openai.com/v1/models', { authorization: `Bearer ${c.apiKey}` })
     return verifyByRequest('goose', 'https://openrouter.ai/api/v1/key', { authorization: `Bearer ${c.apiKey}` })
   },
 }
@@ -398,10 +461,14 @@ export const kimi: AgentDefinition = {
   hint: loginHint,
   verify: (c) =>
     // Anything JSON is meant as a login (an API key never is).
-    c.apiKey?.trimStart().startsWith('{') ? verifyKimiLogin(c.apiKey) : verifyByRequest('kimi', 'https://api.moonshot.ai/v1/models', { authorization: `Bearer ${c.apiKey}` }),
+    c.apiKey?.trimStart().startsWith('{')
+      ? verifyKimiLogin(c.apiKey)
+      : verifyByRequest('kimi', 'https://api.moonshot.ai/v1/models', { authorization: `Bearer ${c.apiKey}` }),
   // A membership's models come from the agent's first run.
   models: (c) =>
-    c.apiKey?.trimStart().startsWith('{') ? Promise.resolve(null) : modelsForKey('kimi', 'https://api.moonshot.ai/v1/models', { authorization: `Bearer ${c.apiKey}` }),
+    c.apiKey?.trimStart().startsWith('{')
+      ? Promise.resolve(null)
+      : modelsForKey('kimi', 'https://api.moonshot.ai/v1/models', { authorization: `Bearer ${c.apiKey}` }),
 }
 
 export const kiro: AgentDefinition = {
@@ -417,7 +484,13 @@ export const kiro: AgentDefinition = {
     models: [],
     efforts: [],
   },
-  runtime: { kind: 'kiro', command: 'kiro-cli', install: 'curl -fsSL https://cli.kiro.dev/install | bash', latest: true, env: (c) => ({ KIRO_API_KEY: c.apiKey! }) },
+  runtime: {
+    kind: 'kiro',
+    command: 'kiro-cli',
+    install: 'curl -fsSL https://cli.kiro.dev/install | bash',
+    latest: true,
+    env: (c) => ({ KIRO_API_KEY: c.apiKey! }),
+  },
   verify: (c) => verifyShape('kiro', c.apiKey!, /^ksk_\S{10,}$/, 'a Kiro API key (ksk_…)'),
 }
 
@@ -460,7 +533,9 @@ export const pi: AgentDefinition = {
     latest: true,
     sdk: '@mariozechner/pi-coding-agent',
     env: (c): Record<string, string> =>
-      piPlans.isLogin(c.apiKey) ? {} : { [PI_PROVIDERS[(c.provider as PiProvider) ?? 'openrouter']?.env ?? 'OPENROUTER_API_KEY']: c.apiKey! },
+      piPlans.isLogin(c.apiKey)
+        ? {}
+        : { [PI_PROVIDERS[(c.provider as PiProvider) ?? 'openrouter']?.env ?? 'OPENROUTER_API_KEY']: c.apiKey! },
     login: piPlans.login,
   },
   hint: loginHint,
@@ -472,7 +547,10 @@ export const pi: AgentDefinition = {
   },
   limits: (c) => (piPlans.isLogin(c.apiKey) ? planLoginLimits(c.apiKey!) : Promise.resolve(null)),
   // ChatGPT can list its models before Pi starts.
-  models: (c) => (piPlans.isLogin(c.apiKey) ? planChatgptModels(c.apiKey!, 'openai-codex') : prefixedModels((c.provider as PiProvider) ?? 'openrouter', c.apiKey!)),
+  models: (c) =>
+    piPlans.isLogin(c.apiKey)
+      ? planChatgptModels(c.apiKey!, 'openai-codex')
+      : prefixedModels((c.provider as PiProvider) ?? 'openrouter', c.apiKey!),
 }
 
 export const muse: AgentDefinition = {
@@ -489,6 +567,12 @@ export const muse: AgentDefinition = {
     efforts: ['low', 'medium', 'high'],
     defaultEffort: 'medium',
   },
-  runtime: { kind: 'muse', command: 'muse', install: 'curl -fsSL https://dev.meta.ai/install.sh | bash', latest: true, env: (c) => ({ META_API_KEY: c.apiKey! }) },
+  runtime: {
+    kind: 'muse',
+    command: 'muse',
+    install: 'curl -fsSL https://dev.meta.ai/install.sh | bash',
+    latest: true,
+    env: (c) => ({ META_API_KEY: c.apiKey! }),
+  },
   verify: (c) => verifyShape('muse', c.apiKey!, /^\S{20,}$/, 'a Meta API key'),
 }

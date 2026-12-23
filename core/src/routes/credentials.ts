@@ -74,9 +74,7 @@ credentialsRouter.get('/:id/sizes', async (req, res) => {
 
 credentialsRouter.delete('/:id', async (req, res) => {
   const { id } = idParam.parse(req.params)
-  const { destroySandboxes } = z
-    .object({ destroySandboxes: z.enum(['true', 'false']).default('false') })
-    .parse(req.query)
+  const { destroySandboxes } = z.object({ destroySandboxes: z.enum(['true', 'false']).default('false') }).parse(req.query)
   await deleteCredential(req.user!.id, id, destroySandbox, { destroySandboxes: destroySandboxes === 'true' })
   res.status(204).end()
 })

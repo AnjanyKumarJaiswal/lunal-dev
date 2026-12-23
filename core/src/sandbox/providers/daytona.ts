@@ -32,8 +32,7 @@ const classify = (error: unknown) => {
 
 const call = <T>(fn: () => Promise<T>) => withProviderErrors(ID, classify, fn)
 
-const client = (credentials: Credentials) =>
-  new Daytona({ apiKey: credentials.apiKey, target: credentials.target || undefined })
+const client = (credentials: Credentials) => new Daytona({ apiKey: credentials.apiKey, target: credentials.target || undefined })
 
 const toState = (state: string | undefined): SandboxState => {
   switch (state) {
@@ -142,13 +141,14 @@ export const daytonaProvider: SandboxProvider = {
       }
       const named = input.snapshot || input.template
       const spec = MACHINE_SPECS[input.size ?? 'small']
-      const sandbox = await (named
-        ? client(credentials).create({ ...base, snapshot: named }, { timeout: 120 })
-        : // Daytona turns the image into a snapshot the first time, which takes a few minutes; later starts are fast.
-          client(credentials).create(
-            { ...base, image: env.SANDBOX_IMAGE, resources: { cpu: spec.cpus, memory: spec.memoryGB } },
-            { timeout: 900 },
-          )
+      const sandbox = await (
+        named
+          ? client(credentials).create({ ...base, snapshot: named }, { timeout: 120 })
+          : // Daytona turns the image into a snapshot the first time, which takes a few minutes; later starts are fast.
+            client(credentials).create(
+              { ...base, image: env.SANDBOX_IMAGE, resources: { cpu: spec.cpus, memory: spec.memoryGB } },
+              { timeout: 900 },
+            )
       ).catch((error: unknown) => {
         // A build that failed because the image couldn't be pulled says why, instead of "unexpected error".
         const message = error instanceof Error ? error.message : ''
@@ -161,7 +161,12 @@ export const daytonaProvider: SandboxProvider = {
           )
         }
         if (/build_failed/.test(message)) {
-          throw new ProviderError('invalid_request', `Daytona couldn't build the sandbox: ${message.replace(/^.*error reason:\s*/s, '').slice(0, 240)}`, ID, error)
+          throw new ProviderError(
+            'invalid_request',
+            `Daytona couldn't build the sandbox: ${message.replace(/^.*error reason:\s*/s, '').slice(0, 240)}`,
+            ID,
+            error,
+          )
         }
         throw error
       })
@@ -199,12 +204,7 @@ export const daytonaProvider: SandboxProvider = {
   exec: (credentials, externalId, input) =>
     call(async () => {
       const sandbox = await getRunning(credentials, externalId)
-      const result = await sandbox.process.executeCommand(
-        input.command,
-        input.cwd,
-        input.env,
-        Math.ceil(input.timeoutMs / 1000),
-      )
+      const result = await sandbox.process.executeCommand(input.command, input.cwd, input.env, Math.ceil(input.timeoutMs / 1000))
       // Daytona returns stdout and stderr merged.
       return { exitCode: result.exitCode, stdout: truncateOutput(result.result), stderr: '' }
     }),

@@ -23,7 +23,11 @@ export default function Agents() {
   }
   return (
     <Page refreshControl={refresh}>
-      {agents.data && credentials.data ? <Connectors kind="AGENT" catalog={agents.data} credentials={credentials.data} sandboxes={[]} /> : <SkeletonRows />}
+      {agents.data && credentials.data ? (
+        <Connectors kind="AGENT" catalog={agents.data} credentials={credentials.data} sandboxes={[]} />
+      ) : (
+        <SkeletonRows />
+      )}
     </Page>
   )
 }

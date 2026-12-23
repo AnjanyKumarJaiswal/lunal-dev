@@ -49,7 +49,8 @@ if (!existsSync(join(root, 'node_modules'))) problem('Dependencies are not insta
 else ok('Dependencies installed')
 if (!existsSync(join(root, 'shared', 'dist', 'index.js'))) problem('@lunal/shared is not built: run `pnpm --filter @lunal/shared build`')
 else ok('@lunal/shared built')
-if (!existsSync(join(root, 'core', 'src', 'generated', 'prisma'))) problem('Prisma client not generated: run `pnpm --filter core db:generate`')
+if (!existsSync(join(root, 'core', 'src', 'generated', 'prisma')))
+  problem('Prisma client not generated: run `pnpm --filter core db:generate`')
 else ok('Prisma client generated')
 
 step('Environment')
@@ -84,7 +85,9 @@ if (coreEnv !== null) {
     const webKey = getEnv(webEnv, 'VITE_CLERK_PUBLISHABLE_KEY')
     if (isPlaceholder(webKey)) warn('VITE_CLERK_PUBLISHABLE_KEY is not set in web/.env')
     else if (!isPublishableKey(webKey)) {
-      problem('VITE_CLERK_PUBLISHABLE_KEY in web/.env is not a publishable key. It goes to the browser: if it’s a secret key, replace it and rotate it in Clerk')
+      problem(
+        'VITE_CLERK_PUBLISHABLE_KEY in web/.env is not a publishable key. It goes to the browser: if it’s a secret key, replace it and rotate it in Clerk',
+      )
     } else if (!isPlaceholder(publishable) && webKey !== publishable) {
       problem('VITE_CLERK_PUBLISHABLE_KEY (web/.env) and CLERK_PUBLISHABLE_KEY (core/.env) are different keys')
     } else ok('Clerk key in web/.env')
@@ -114,7 +117,11 @@ if (coreEnv !== null) {
       cwd: root,
       encoding: 'utf8',
       // dotenv's own variables (DOTENV_PATH, DOTENV_OVERRIDE, ...) dropped, so no other file can win.
-      env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('DOTENV_'))), DATABASE_URL: databaseUrl, SHADOW_DATABASE_URL: getEnv(coreEnv, 'SHADOW_DATABASE_URL') ?? '' },
+      env: {
+        ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('DOTENV_'))),
+        DATABASE_URL: databaseUrl,
+        SHADOW_DATABASE_URL: getEnv(coreEnv, 'SHADOW_DATABASE_URL') ?? '',
+      },
       shell: process.platform === 'win32',
     })
     if (status.status === 0) ok('Migrations up to date')
@@ -123,8 +130,12 @@ if (coreEnv !== null) {
 }
 
 step('Ports')
-for (const [port, what] of [[3000, 'web'], [4000, 'core']]) {
-  if (await listening('127.0.0.1', port)) warn(`Port ${port} (${what}) is in use: fine if it's your dev server, otherwise stop what's using it`)
+for (const [port, what] of [
+  [3000, 'web'],
+  [4000, 'core'],
+]) {
+  if (await listening('127.0.0.1', port))
+    warn(`Port ${port} (${what}) is in use: fine if it's your dev server, otherwise stop what's using it`)
   else ok(`Port ${port} (${what}) is free`)
 }
 

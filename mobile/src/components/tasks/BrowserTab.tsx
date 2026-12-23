@@ -107,7 +107,11 @@ export default function BrowserTab({
     onIcon('')
     try {
       // A sandbox saved while idle takes a while to come back.
-      const { url, devtools } = await api.post<{ url: string; devtools?: Devtools | null }>(`/tasks/${taskId}/preview`, { port: target.port }, { timeout: 180_000 })
+      const { url, devtools } = await api.post<{ url: string; devtools?: Devtools | null }>(
+        `/tasks/${taskId}/preview`,
+        { port: target.port },
+        { timeout: 180_000 },
+      )
       if (latest.current !== mine) return
       const base = url.replace(/\/$/, '')
       setSaved(JSON.stringify(withAddress(readAddresses(getPref(`lunal.addresses.${taskId}`)), shown)))
@@ -218,11 +222,16 @@ export default function BrowserTab({
       accessibilityElementsHidden={!active}
       importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
       // Not taken off the screen, only not seen: a page without a size would lay itself out anew.
-      style={[StyleSheet.absoluteFill, { backgroundColor: c.background, paddingBottom: toolsTyping ? keyboard : 0, opacity: active ? 1 : 0, zIndex: active ? 1 : 0 }]}
+      style={[
+        StyleSheet.absoluteFill,
+        { backgroundColor: c.background, paddingBottom: toolsTyping ? keyboard : 0, opacity: active ? 1 : 0, zIndex: active ? 1 : 0 },
+      ]}
     >
       <View style={[styles.bar, { borderColor: c.border }]}>
         {/* The omnibox: the host bright and the rest dimmed until you tap in. */}
-        <View style={[styles.omnibox, { backgroundColor: editing ? c.washStrong : c.wash, borderColor: editing ? c.borderStrong : c.border }]}>
+        <View
+          style={[styles.omnibox, { backgroundColor: editing ? c.washStrong : c.wash, borderColor: editing ? c.borderStrong : c.border }]}
+        >
           <SiteIcon icon={page ? icon : undefined} size={18} />
           <View style={styles.fill}>
             <TextInput
@@ -259,7 +268,9 @@ export default function BrowserTab({
             )}
           </View>
           {editing ? (
-            address ? <IconButton label="Clear" ios="xmark.circle.fill" md="cancel" size={17} color={c.fgSubtle} onPress={() => setAddress('')} /> : null
+            address ? (
+              <IconButton label="Clear" ios="xmark.circle.fill" md="cancel" size={17} color={c.fgSubtle} onPress={() => setAddress('')} />
+            ) : null
           ) : (
             <IconButton
               label={stoppable ? 'Stop' : 'Reload'}
@@ -276,7 +287,12 @@ export default function BrowserTab({
           )}
         </View>
         {editing && (
-          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => Keyboard.dismiss()} style={({ pressed }) => [styles.cancel, pressed && { opacity: 0.6 }]}>
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => Keyboard.dismiss()}
+            style={({ pressed }) => [styles.cancel, pressed && { opacity: 0.6 }]}
+          >
             <Text style={[styles.cancelText, { color: c.foreground }]}>Cancel</Text>
           </Pressable>
         )}
@@ -335,7 +351,12 @@ export default function BrowserTab({
           {(!page || problem || quiet) && (
             <View style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
               {state === 'opening' ? (
-                <EmptyState ios="globe" md="language" title={`Opening ${host}`} line="A sandbox that was asleep takes a moment to wake up" />
+                <EmptyState
+                  ios="globe"
+                  md="language"
+                  title={`Opening ${host}`}
+                  line="A sandbox that was asleep takes a moment to wake up"
+                />
               ) : problem ? (
                 <EmptyState ios="globe" md="language" title={`Couldn’t open ${host}`} line={problem}>
                   <View style={styles.actions}>
@@ -343,9 +364,20 @@ export default function BrowserTab({
                   </View>
                 </EmptyState>
               ) : quiet && page ? (
-                <EmptyState ios="globe" md="language" title={`Nothing is running on port ${page.port}`} line="Start a dev server in the Terminal. The page opens here once it answers">
+                <EmptyState
+                  ios="globe"
+                  md="language"
+                  title={`Nothing is running on port ${page.port}`}
+                  line="Start a dev server in the Terminal. The page opens here once it answers"
+                >
                   <View style={styles.actions}>
-                    <Button small variant="secondary" label="Terminal" icon={<Icon ios="terminal" md="terminal" size={15} color={c.foreground} />} onPress={terminal} />
+                    <Button
+                      small
+                      variant="secondary"
+                      label="Terminal"
+                      icon={<Icon ios="terminal" md="terminal" size={15} color={c.foreground} />}
+                      onPress={terminal}
+                    />
                   </View>
                 </EmptyState>
               ) : (
@@ -353,19 +385,58 @@ export default function BrowserTab({
               )}
             </View>
           )}
-          {editing && <Addresses recent={readAddresses(saved)} typed={address === settled.current ? '' : address} bottom={keyboard} onPick={pick} />}
+          {editing && (
+            <Addresses recent={readAddresses(saved)} typed={address === settled.current ? '' : address} bottom={keyboard} onPick={pick} />
+          )}
         </View>
         {toolsOpen && page.devtools && (
-          <DevtoolsPanel devtools={page.devtools} pageId={pageId} room={room} typing={toolsTyping} onTyping={setToolsFocused} onReload={reload} onClose={() => setTools(false)} />
+          <DevtoolsPanel
+            devtools={page.devtools}
+            pageId={pageId}
+            room={room}
+            typing={toolsTyping}
+            onTyping={setToolsFocused}
+            onReload={reload}
+            onClose={() => setTools(false)}
+          />
         )}
       </View>
 
       {!toolsTyping && (
         <View style={[styles.tools, { borderTopColor: c.border, paddingBottom: Math.max(insets.bottom, 7) }]}>
-          <IconButton label="Back" ios="chevron.left" md="arrow_back" size={20} disabled={!page || !nav?.canGoBack} onPress={() => view.current?.goBack()} />
-          <IconButton label="Forward" ios="chevron.right" md="arrow_forward" size={20} disabled={!page || !nav?.canGoForward} onPress={() => view.current?.goForward()} />
-          <IconButton label={toolsOpen ? 'Close DevTools' : 'DevTools'} ios="ladybug" md="bug_report" size={20} on={toolsOpen} disabled={!live || !page.devtools} onPress={toggleTools} />
-          <IconButton label="Open in the phone's browser" ios={Platform.OS === 'ios' ? 'safari' : 'globe'} md="open_in_new" size={20} disabled={!page} onPress={outside} />
+          <IconButton
+            label="Back"
+            ios="chevron.left"
+            md="arrow_back"
+            size={20}
+            disabled={!page || !nav?.canGoBack}
+            onPress={() => view.current?.goBack()}
+          />
+          <IconButton
+            label="Forward"
+            ios="chevron.right"
+            md="arrow_forward"
+            size={20}
+            disabled={!page || !nav?.canGoForward}
+            onPress={() => view.current?.goForward()}
+          />
+          <IconButton
+            label={toolsOpen ? 'Close DevTools' : 'DevTools'}
+            ios="ladybug"
+            md="bug_report"
+            size={20}
+            on={toolsOpen}
+            disabled={!live || !page.devtools}
+            onPress={toggleTools}
+          />
+          <IconButton
+            label="Open in the phone's browser"
+            ios={Platform.OS === 'ios' ? 'safari' : 'globe'}
+            md="open_in_new"
+            size={20}
+            disabled={!page}
+            onPress={outside}
+          />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Tabs, ${count} open`}
@@ -416,7 +487,13 @@ function Addresses({
         {addresses.map((address) => {
           const host = hostOf(address)
           return (
-            <Pressable key={address} accessibilityRole="button" accessibilityLabel={`Open ${address}`} onPress={() => onPick(address)} style={({ pressed }) => [styles.pick, pressed && { backgroundColor: c.wash }]}>
+            <Pressable
+              key={address}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${address}`}
+              onPress={() => onPick(address)}
+              style={({ pressed }) => [styles.pick, pressed && { backgroundColor: c.wash }]}
+            >
               <Icon ios={ios} md={md} size={17} color={c.fgSubtle} />
               <Text numberOfLines={1} style={[styles.pickText, { color: c.foreground }]}>
                 {host}
@@ -428,13 +505,21 @@ function Addresses({
       </View>
     )
   return (
-    <ScrollView keyboardShouldPersistTaps="always" style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]} contentContainerStyle={{ paddingTop: 4, paddingBottom: bottom }}>
+    <ScrollView
+      keyboardShouldPersistTaps="always"
+      style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}
+      contentContainerStyle={{ paddingTop: 4, paddingBottom: bottom }}
+    >
       {group('Recent', found.recent, 'clock', 'history')}
       {group('Usual ports', found.usual, 'globe', 'language')}
       {onTerminal && (
         <View>
           <Text style={[styles.group, { color: c.fgMuted }]}>No server yet?</Text>
-          <Pressable accessibilityRole="button" onPress={onTerminal} style={({ pressed }) => [styles.pick, pressed && { backgroundColor: c.wash }]}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={onTerminal}
+            style={({ pressed }) => [styles.pick, pressed && { backgroundColor: c.wash }]}
+          >
             <Icon ios="terminal" md="terminal" size={17} color={c.fgSubtle} />
             <Text style={[styles.pickText, { color: c.foreground }]}>Start one in the Terminal</Text>
             <Icon ios="chevron.right" md="chevron_right" size={14} color={c.fgFaint} />
@@ -455,8 +540,26 @@ const SWEEP = {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingTop: 4, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth },
-  omnibox: { flex: 1, height: 46, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 13, paddingRight: 5, borderRadius: 13, borderWidth: StyleSheet.hairlineWidth },
+  bar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingTop: 4,
+    paddingBottom: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  omnibox: {
+    flex: 1,
+    height: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingLeft: 13,
+    paddingRight: 5,
+    borderRadius: 13,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   input: { height: 44, fontSize: 16, padding: 0, ...noFocusRing },
   shown: { ...StyleSheet.absoluteFill, justifyContent: 'center' },
   address: { fontSize: 16 },
@@ -464,9 +567,24 @@ const styles = StyleSheet.create({
   sweep: { position: 'absolute', width: '25%', height: 2, borderRadius: 1 },
   cancel: { height: 46, justifyContent: 'center' },
   cancelText: { fontSize: 15 },
-  tools: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 12, paddingTop: 7, borderTopWidth: StyleSheet.hairlineWidth },
+  tools: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingHorizontal: 12,
+    paddingTop: 7,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   tabs: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  count: { minWidth: 22, height: 22, borderRadius: 6.5, borderWidth: 1.75, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
+  count: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: 6.5,
+    borderWidth: 1.75,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+  },
   countText: { fontSize: 11, lineHeight: 14, fontWeight: '700' },
   group: { fontSize: 13, fontWeight: '500', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
   pick: { minHeight: ROW_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 },

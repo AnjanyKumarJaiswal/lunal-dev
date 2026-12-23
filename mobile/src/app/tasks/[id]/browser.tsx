@@ -73,8 +73,20 @@ function Browser({ task }: { task: Task }) {
 
   return (
     <View style={[styles.fill, { backgroundColor: c.background }]}>
-      <Stack.Screen options={{ title: choosing ? (state.tabs.length === 1 ? '1 tab' : `${state.tabs.length} tabs`) : current?.title || (current?.address ? 'Browser' : 'New tab') }} />
-      <View style={styles.fill} accessibilityElementsHidden={choosing} importantForAccessibility={choosing ? 'no-hide-descendants' : 'auto'}>
+      <Stack.Screen
+        options={{
+          title: choosing
+            ? state.tabs.length === 1
+              ? '1 tab'
+              : `${state.tabs.length} tabs`
+            : current?.title || (current?.address ? 'Browser' : 'New tab'),
+        }}
+      />
+      <View
+        style={styles.fill}
+        accessibilityElementsHidden={choosing}
+        importantForAccessibility={choosing ? 'no-hide-descendants' : 'auto'}
+      >
         {state.tabs
           .filter((tab) => state.used.includes(tab.id))
           .map((tab) => (

@@ -352,7 +352,18 @@ export const registerTerminal = (rpc: Rpc) => {
       },
     })
     const seeded = history ? [new Uint8Array(Buffer.from(history, 'base64'))] : []
-    sessions.set(id, { proc, terminal: proc.terminal!, chunks: seeded, bytes: seeded[0]?.length ?? 0, cols, rows, printedAt: 0, kind, viewer: null, activeAt: 0 })
+    sessions.set(id, {
+      proc,
+      terminal: proc.terminal!,
+      chunks: seeded,
+      bytes: seeded[0]?.length ?? 0,
+      cols,
+      rows,
+      printedAt: 0,
+      kind,
+      viewer: null,
+      activeAt: 0,
+    })
     if (run) void typeWhenReady(id, run, enter, waitFor)
     void proc.exited.then((exitCode) => {
       // Closed by us (close or a dropped link) is no news to core.

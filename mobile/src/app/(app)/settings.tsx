@@ -17,7 +17,16 @@ import { useBilling } from '@/hooks/useBilling'
 import { useEnvironments } from '@/hooks/useEnvironments'
 import { useGithubStatus } from '@/hooks/useGithub'
 import { useGetMe } from '@/hooks/useMe'
-import { type ConnectorInfo, type CredentialKind, findModel, resolveModel, useAgentCatalog, useCredentials, useProviderCatalog, withKeyModels } from '@/hooks/useProviders'
+import {
+  type ConnectorInfo,
+  type CredentialKind,
+  findModel,
+  resolveModel,
+  useAgentCatalog,
+  useCredentials,
+  useProviderCatalog,
+  withKeyModels,
+} from '@/hooks/useProviders'
 import { useRefresh } from '@/hooks/useRefresh'
 import { useSettings } from '@/hooks/useSettings'
 import { apiErrorMessage } from '@/lib/api'
@@ -84,7 +93,13 @@ export default function Settings() {
       )}
 
       <Section title="Tasks">
-        <Row first title="New tasks" value={model} tile={<IconTile ios="square.and.pencil" md="edit_square" />} onPress={() => router.push('/defaults')} />
+        <Row
+          first
+          title="New tasks"
+          value={model}
+          tile={<IconTile ios="square.and.pencil" md="edit_square" />}
+          onPress={() => router.push('/defaults')}
+        />
         <PickRow
           label="Access"
           tile={<IconTile ios="hand.raised" md="back_hand" />}
@@ -115,19 +130,43 @@ export default function Settings() {
           onPress={() => router.push('/settings/appearance')}
         />
         {/* A server without payments has no plans. */}
-        {billing.data?.enabled ? <Row title="Plan" value={billing.data.licensed ? 'Self-host' : 'None yet'} tile={<IconTile ios="key" md="key" />} /> : null}
+        {billing.data?.enabled ? (
+          <Row title="Plan" value={billing.data.licensed ? 'Self-host' : 'None yet'} tile={<IconTile ios="key" md="key" />} />
+        ) : null}
       </Section>
 
       <View style={styles.help}>
         <Section title="Help">
-          <Row first title="Send feedback" tile={<IconTile ios="bubble.left" md="chat_bubble" />} onPress={() => router.push({ pathname: '/feedback', params: { kind: 'FEEDBACK' } })} />
-          <Row title="Report a bug" tile={<IconTile ios="ladybug" md="bug_report" />} onPress={() => router.push({ pathname: '/feedback', params: { kind: 'BUG' } })} />
+          <Row
+            first
+            title="Send feedback"
+            tile={<IconTile ios="bubble.left" md="chat_bubble" />}
+            onPress={() => router.push({ pathname: '/feedback', params: { kind: 'FEEDBACK' } })}
+          />
+          <Row
+            title="Report a bug"
+            tile={<IconTile ios="ladybug" md="bug_report" />}
+            onPress={() => router.push({ pathname: '/feedback', params: { kind: 'BUG' } })}
+          />
         </Section>
         <View style={styles.links}>
-          <LinkBox label="Email" hint={SUPPORT_EMAIL} icon={<Icon ios="envelope" md="mail" size={20} color={c.foreground} />} onPress={() => openLink(`mailto:${SUPPORT_EMAIL}`, `Write to ${SUPPORT_EMAIL}.`)} />
-          <LinkBox label="Discord" icon={<PlaceIcon place="discord" size={20} color={c.foreground} />} onPress={() => openLink(SUPPORT_DISCORD)} />
+          <LinkBox
+            label="Email"
+            hint={SUPPORT_EMAIL}
+            icon={<Icon ios="envelope" md="mail" size={20} color={c.foreground} />}
+            onPress={() => openLink(`mailto:${SUPPORT_EMAIL}`, `Write to ${SUPPORT_EMAIL}.`)}
+          />
+          <LinkBox
+            label="Discord"
+            icon={<PlaceIcon place="discord" size={20} color={c.foreground} />}
+            onPress={() => openLink(SUPPORT_DISCORD)}
+          />
           <LinkBox label="X" icon={<PlaceIcon place="x" size={18} color={c.foreground} />} onPress={() => openLink(SUPPORT_X)} />
-          <LinkBox label="GitHub" icon={<GitHubIcon size={20} color={c.foreground} />} onPress={() => void WebBrowser.openBrowserAsync(REPO)} />
+          <LinkBox
+            label="GitHub"
+            icon={<GitHubIcon size={20} color={c.foreground} />}
+            onPress={() => void WebBrowser.openBrowserAsync(REPO)}
+          />
         </View>
       </View>
 
@@ -139,7 +178,8 @@ export default function Settings() {
   )
 }
 
-const openLink = (url: string, otherwise = 'Check your connection, then try again.') => void Linking.openURL(url).catch(() => notify("Couldn't open that", otherwise))
+const openLink = (url: string, otherwise = 'Check your connection, then try again.') =>
+  void Linking.openURL(url).catch(() => notify("Couldn't open that", otherwise))
 
 /** The model a new task starts with, by name. */
 function useDefaultModel() {
@@ -147,7 +187,10 @@ function useDefaultModel() {
   const keys = useCredentials().data?.filter((key) => key.kind === 'AGENT' && key.status === 'VALID')
   const agents = useAgentCatalog().data
   const key = keys?.find((k) => k.id === defaults?.agentCredentialId) ?? keys?.[0]
-  const agent = withKeyModels(agents?.find((a) => a.id === key?.provider), key)
+  const agent = withKeyModels(
+    agents?.find((a) => a.id === key?.provider),
+    key,
+  )
   if (!defaults || !agent) return undefined
   return findModel(agent.models, resolveModel(agent, defaults.model ?? ''))?.label ?? agent.name
 }
@@ -165,7 +208,20 @@ function GithubRow({ status: { data, isError } }: { status: ReturnType<typeof us
           : data.installations.length
             ? [`@${data.account.login}`]
             : ['Choose repos']
-  return <Row first title="GitHub" value={value} valueColor={color} tile={<Tile><GitHubIcon size={17} color={c.fgMuted} /></Tile>} onPress={() => router.push('/github')} />
+  return (
+    <Row
+      first
+      title="GitHub"
+      value={value}
+      valueColor={color}
+      tile={
+        <Tile>
+          <GitHubIcon size={17} color={c.fgMuted} />
+        </Tile>
+      }
+      onPress={() => router.push('/github')}
+    />
+  )
 }
 
 /** The most marks a row shows, before "+2". */
@@ -233,7 +289,14 @@ function SignOut() {
   const { signOut } = useAuth()
   const [busy, setBusy] = useState(false)
   const leave = async () => {
-    if (!(await confirmDestructive('Sign out?', 'Messages you haven’t sent are removed from this phone. Your tasks keep running.', 'Sign out'))) return
+    if (
+      !(await confirmDestructive(
+        'Sign out?',
+        'Messages you haven’t sent are removed from this phone. Your tasks keep running.',
+        'Sign out',
+      ))
+    )
+      return
     setBusy(true)
     try {
       await signOut()
@@ -258,7 +321,15 @@ const styles = StyleSheet.create({
   more: { fontSize: 13 },
   help: { gap: 8 },
   links: { flexDirection: 'row', gap: 8 },
-  link: { flex: 1, height: 68, alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
+  link: {
+    flex: 1,
+    height: 68,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   linkIcon: { height: 20, justifyContent: 'center' },
   linkLabel: { fontSize: 12, fontWeight: '500' },
   end: { gap: 14 },

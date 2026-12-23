@@ -6,7 +6,11 @@ export default function Skeleton({ widths, className, lineClassName }: { widths:
     <div aria-hidden className={cx('flex animate-pulse flex-col', className)}>
       {widths.map((width, index) => (
         // A clear gray in every theme (mixed from the text color): the washes read as near black on dark surfaces.
-        <span key={index} className={cx('h-2.5 rounded-full bg-[color-mix(in_srgb,var(--foreground)_14%,transparent)]', lineClassName)} style={{ width: `${width}%` }} />
+        <span
+          key={index}
+          className={cx('h-2.5 rounded-full bg-[color-mix(in_srgb,var(--foreground)_14%,transparent)]', lineClassName)}
+          style={{ width: `${width}%` }}
+        />
       ))}
     </div>
   )

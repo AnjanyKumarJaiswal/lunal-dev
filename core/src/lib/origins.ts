@@ -23,8 +23,7 @@ export const isAllowedOrigin = (origin: string | undefined | null): boolean =>
  * allowed (Clerk compares exactly, so a pattern match is passed through as the
  * one origin), otherwise only the exact entries.
  */
-export const authorizedPartiesFor = (origin: string | undefined | null): string[] =>
-  origin && isAllowedOrigin(origin) ? [origin] : exact
+export const authorizedPartiesFor = (origin: string | undefined | null): string[] => (origin && isAllowedOrigin(origin) ? [origin] : exact)
 
 /**
  * The parties to hand Clerk for a request. The mobile app is native: it sends no
@@ -32,8 +31,7 @@ export const authorizedPartiesFor = (origin: string | undefined | null): string[
  * refuses. So with no Origin Clerk checks nothing (`[]`) and `requireAuth`
  * checks the claim with `isAzpAllowedWithoutOrigin` instead.
  */
-export const clerkPartiesFor = (origin: string | undefined | null): string[] =>
-  origin ? authorizedPartiesFor(origin) : []
+export const clerkPartiesFor = (origin: string | undefined | null): string[] => (origin ? authorizedPartiesFor(origin) : [])
 
 /** No Origin: a native app's token (no `azp`), or one minted for an exact origin, as before. */
 export const isAzpAllowedWithoutOrigin = (azp: unknown): boolean =>

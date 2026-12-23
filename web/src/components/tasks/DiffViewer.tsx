@@ -68,7 +68,10 @@ export default function DiffViewer({
   const failure = original.error ?? (working ? (gone ? null : file.error) : staged.error)
   const left = original.data
   const unshowable =
-    left?.binary || left?.tooLarge || (working && file.data && (file.data.content === null || file.data.tooLarge)) || (!working && (staged.data?.binary || staged.data?.tooLarge))
+    left?.binary ||
+    left?.tooLarge ||
+    (working && file.data && (file.data.content === null || file.data.tooLarge)) ||
+    (!working && (staged.data?.binary || staged.data?.tooLarge))
 
   return (
     <div className="flex h-full flex-col">

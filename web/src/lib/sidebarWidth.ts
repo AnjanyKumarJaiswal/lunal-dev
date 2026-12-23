@@ -38,4 +38,9 @@ export const TASK_SIDEBAR = sidebarWidth({ key: 'task-sidebar-width', min: 280, 
 export const readSidebarWidth = TASK_SIDEBAR.read
 
 /** The main (and settings) sidebar. The shell also keeps it under 40% of the window as that narrows. */
-export const MAIN_SIDEBAR = sidebarWidth({ key: 'main-sidebar-width', min: 220, initial: 256, max: () => Math.min(480, window.innerWidth * 0.4) })
+export const MAIN_SIDEBAR = sidebarWidth({
+  key: 'main-sidebar-width',
+  min: 220,
+  initial: 256,
+  max: () => Math.min(480, window.innerWidth * 0.4),
+})

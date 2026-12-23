@@ -14,7 +14,15 @@ import { getObject, presignGet, r2Enabled } from '../lib/r2.js'
  */
 
 /** The -musl ones are for Alpine images, where the glibc builds can't start. darwin and windows: Macs and Windows machines (Instabox). */
-export const DAEMON_TARGETS = ['linux-x64', 'linux-arm64', 'linux-x64-musl', 'linux-arm64-musl', 'darwin-arm64', 'darwin-x64', 'windows-x64'] as const
+export const DAEMON_TARGETS = [
+  'linux-x64',
+  'linux-arm64',
+  'linux-x64-musl',
+  'linux-arm64-musl',
+  'darwin-arm64',
+  'darwin-x64',
+  'windows-x64',
+] as const
 export type DaemonTarget = (typeof DAEMON_TARGETS)[number]
 
 const PREFIX = 'daemon'
@@ -42,14 +50,16 @@ const readManifest = async (key: string, versioned: boolean): Promise<DaemonMani
     throw new Error(`Invalid daemon manifest: ${key}`)
   }
   const hashes = Object.values(body.sha256)
-  if (versioned && (!commitSha.test(body.build) || !hashes.length || !hashes.every((hash) => typeof hash === 'string' && checksum.test(hash)))) {
+  if (
+    versioned &&
+    (!commitSha.test(body.build) || !hashes.length || !hashes.every((hash) => typeof hash === 'string' && checksum.test(hash)))
+  ) {
     throw new Error(`Invalid versioned daemon manifest: ${key}`)
   }
   return { build: body.build, sha256: body.sha256, versioned }
 }
 
-const logManifestError = (error: unknown) =>
-  console.warn('[daemon] manifest unreadable', error instanceof Error ? error.message : error)
+const logManifestError = (error: unknown) => console.warn('[daemon] manifest unreadable', error instanceof Error ? error.message : error)
 
 const readLegacyManifest = async () => {
   if (legacyCached && Date.now() - legacyCached.at < CACHE_MS) return legacyCached.manifest

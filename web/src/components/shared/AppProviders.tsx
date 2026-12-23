@@ -10,7 +10,6 @@ import { isWaking, wakingRetryDelay } from '@/lib/waking'
 
 const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
 
-
 export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
@@ -43,12 +42,12 @@ function ThemedApp({ children }: { children: React.ReactNode }) {
         <div className="w-full max-w-xl rounded-[16px] bg-tray p-1">
           <div className="px-3 pt-1.5 pb-2 text-sm font-medium">Clerk setup required</div>
           <div className="rounded-2xl bg-surface p-4 shadow-card">
-          <p className="mb-3 text-[13.5px] leading-5 text-fg-muted">
-            Add your Clerk publishable key to <code>web/.env</code> and restart the dev server.
-          </p>
-          <pre className="overflow-auto rounded-xl bg-tray p-3 font-mono text-[12.5px] shadow-[inset_0_0_0_var(--hairline)_var(--border)]">
-            VITE_CLERK_PUBLISHABLE_KEY=pk_test_xxxxx
-          </pre>
+            <p className="mb-3 text-[13.5px] leading-5 text-fg-muted">
+              Add your Clerk publishable key to <code>web/.env</code> and restart the dev server.
+            </p>
+            <pre className="overflow-auto rounded-xl bg-tray p-3 font-mono text-[12.5px] shadow-[inset_0_0_0_var(--hairline)_var(--border)]">
+              VITE_CLERK_PUBLISHABLE_KEY=pk_test_xxxxx
+            </pre>
           </div>
         </div>
       </div>

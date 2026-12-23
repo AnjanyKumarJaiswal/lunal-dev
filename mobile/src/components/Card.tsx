@@ -5,7 +5,19 @@ import { Text } from '@/components/Text'
 import { monoFont, useColors } from '@/lib/theme'
 
 /** A settings group: its title above, then one card of rows divided by hairlines (design.md 5.1). `action` sits at the title's right, `footer` under the card. */
-export function Section({ title, note, footer, action, children }: { title?: string; note?: string; footer?: string; action?: ReactNode; children: ReactNode }) {
+export function Section({
+  title,
+  note,
+  footer,
+  action,
+  children,
+}: {
+  title?: string
+  note?: string
+  footer?: string
+  action?: ReactNode
+  children: ReactNode
+}) {
   const c = useColors()
   return (
     <View style={styles.section}>

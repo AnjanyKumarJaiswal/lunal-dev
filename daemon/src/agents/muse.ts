@@ -1,6 +1,16 @@
 import { MuseCapabilityNotGrantedError, MuseClient, type Session, type Turn } from '@muse-code/sdk'
 import type { AccessMode, AgentLimits, AgentModel, PromptPart, StepBody, StepKind, TodoItem } from '@lunal/shared'
-import { historyPreamble, promptText, reason, Requests, StderrTail, type Driver, type DriverFactory, type Emit, type RunOutcome } from './driver.ts'
+import {
+  historyPreamble,
+  promptText,
+  reason,
+  Requests,
+  StderrTail,
+  type Driver,
+  type DriverFactory,
+  type Emit,
+  type RunOutcome,
+} from './driver.ts'
 import { describeLunalTool, goesAhead, lunalStep, SERVER } from './lunal-tools.ts'
 import { ToolBridge } from './tool-bridge.ts'
 
@@ -13,7 +23,19 @@ import { ToolBridge } from './tool-bridge.ts'
  */
 
 type Json = Record<string, unknown>
-type Item = { itemId: string; kind: string; status: string; tool?: string; args?: string; commandText?: string; text?: string; visibleOutput?: string; summary?: readonly string[]; failureReason?: string; messagePhase?: string }
+type Item = {
+  itemId: string
+  kind: string
+  status: string
+  tool?: string
+  args?: string
+  commandText?: string
+  text?: string
+  visibleOutput?: string
+  summary?: readonly string[]
+  failureReason?: string
+  messagePhase?: string
+}
 const str = (value: unknown) => (typeof value === 'string' ? value : '')
 
 const parse = (text: string | undefined): Json => {
@@ -38,7 +60,8 @@ const stepOf = (item: Item): StepBody => {
   const path = str(input.path) || str(input.file_path) || str(input.filePath)
   const ours = lunalStep(name, input)
   if (ours) return ours
-  if (item.kind === 'userShell' || /bash|shell|exec|command/i.test(name)) return { kind: 'shell', command: item.commandText ?? str(input.command), output: '' }
+  if (item.kind === 'userShell' || /bash|shell|exec|command/i.test(name))
+    return { kind: 'shell', command: item.commandText ?? str(input.command), output: '' }
   if (/todo/i.test(name)) return { kind: 'todo', items: todos(input.todos ?? input.items) }
   if (/web_?search/i.test(name)) return { kind: 'find', scope: 'web', query: str(input.query) }
   if (/fetch/i.test(name)) return { kind: 'fetch', url: str(input.url) }
@@ -58,11 +81,21 @@ const limitsOf = (raw: unknown): AgentLimits | null => {
   const window = usage.window
   if (window && typeof window.usedPercent === 'number') {
     const hours = Math.round((Number(window.windowDurationMins) || 300) / 60)
-    windows.push({ id: 'five_hour', label: `${hours}-hour`, usedPercent: Math.min(100, window.usedPercent), resetsAt: Number(window.resetsAtMs) || undefined })
+    windows.push({
+      id: 'five_hour',
+      label: `${hours}-hour`,
+      usedPercent: Math.min(100, window.usedPercent),
+      resetsAt: Number(window.resetsAtMs) || undefined,
+    })
   }
   const weekly = usage.weekly
   if (weekly && typeof weekly.usedPercent === 'number') {
-    windows.push({ id: 'weekly', label: 'Weekly', usedPercent: Math.min(100, weekly.usedPercent), resetsAt: Number(weekly.resetsAtMs) || undefined })
+    windows.push({
+      id: 'weekly',
+      label: 'Weekly',
+      usedPercent: Math.min(100, weekly.usedPercent),
+      resetsAt: Number(weekly.resetsAtMs) || undefined,
+    })
   }
   return windows.length ? { plan: usage.tier || undefined, windows, at: Date.now() } : null
 }
@@ -108,7 +141,8 @@ export const museDriver: DriverFactory = (setup) => {
     }
     if (item.status === 'inProgress') return
     const kind = steps.get(id)!
-    if ((kind === 'shell' || kind === 'tool') && item.visibleOutput) emit({ type: 'step.update', stepId: id, body: { kind, output: item.visibleOutput } })
+    if ((kind === 'shell' || kind === 'tool') && item.visibleOutput)
+      emit({ type: 'step.update', stepId: id, body: { kind, output: item.visibleOutput } })
     if (kind === 'reply' && item.text) emit({ type: 'step.update', stepId: id, body: { kind, text: item.text } })
     if (item.status === 'completed') closeStep(id, 'ok')
     else closeStep(id, item.status === 'rejected' ? 'refused' : 'failed', item.failureReason?.slice(0, 500))
@@ -130,7 +164,8 @@ export const museDriver: DriverFactory = (setup) => {
     const pick = (...decisions: string[]) => choices.find((choice) => decisions.includes(choice.decision)) ?? null
     const deny = pick('denied', 'abort') ?? choices[choices.length - 1]!
     const subject = request.subject
-    if (access === 'full' || goesAhead(request.toolName, access)) return { choiceId: (pick('approved', 'approvedForSession') ?? choices[0]!).choiceId }
+    if (access === 'full' || goesAhead(request.toolName, access))
+      return { choiceId: (pick('approved', 'approvedForSession') ?? choices[0]!).choiceId }
     if (access === 'plan') return { choiceId: deny.choiceId }
     const reply = await requests.ask({
       id: `permission-${request.approvalId}`,
@@ -160,13 +195,18 @@ export const museDriver: DriverFactory = (setup) => {
               kind: 'choice',
               question: str(question.question),
               multiple,
-              options: options.map((option) => ({ id: str(option.label), label: str(option.label), hint: str(option.description) || undefined })),
+              options: options.map((option) => ({
+                id: str(option.label),
+                label: str(option.label),
+                hint: str(option.description) || undefined,
+              })),
             }
           : { id: `${userInputId}:${str(question.id)}`, kind: 'text', question: str(question.question) },
       )
       if (!reply) return
       const questionId = str(question.id)
-      if (reply.kind === 'choice') answers.push(multiple ? { questionId, selectedLabels: reply.chosen } : { questionId, selectedLabel: reply.chosen[0] ?? '' })
+      if (reply.kind === 'choice')
+        answers.push(multiple ? { questionId, selectedLabels: reply.chosen } : { questionId, selectedLabel: reply.chosen[0] ?? '' })
       else if (reply.kind === 'text') answers.push({ questionId, freeText: reply.text })
     }
     await current.answerUserInput(userInputId, answers).catch(() => {})
@@ -208,10 +248,14 @@ export const museDriver: DriverFactory = (setup) => {
           })
         : run({})
     const host = client
-    const resumed = sessionId ? await withTools((options) => host.resumeSession({ sessionId: sessionId!, onApproval, ...options })).catch(() => null) : null
+    const resumed = sessionId
+      ? await withTools((options) => host.resumeSession({ sessionId: sessionId!, onApproval, ...options })).catch(() => null)
+      : null
     // Its session didn't come back: the conversation goes with the next prompt instead.
     if (sessionId && !resumed && setup.history) lostHistory = setup.history
-    session = resumed ?? (await withTools((options) => host.startSession({ workspaceRoot: setup.cwd, ...options, ...(model ? { modelId: model } : {}) })))
+    session =
+      resumed ??
+      (await withTools((options) => host.startSession({ workspaceRoot: setup.cwd, ...options, ...(model ? { modelId: model } : {}) })))
     session.onApproval(onApproval)
     if (session.sessionId !== sessionId) {
       sessionId = session.sessionId
@@ -253,8 +297,15 @@ export const museDriver: DriverFactory = (setup) => {
         if (ended.kind === 'completed') {
           const usage = ended.params.usage
           if (usage) {
-            spent = { input: usage.inputTokens + (usage.cacheReadTokens ?? 0), output: usage.outputTokens, cached: usage.cacheReadTokens ?? usage.cachedTokens }
-            emit({ type: 'usage', usage: { inputTokens: spent.input, outputTokens: spent.output, cachedTokens: spent.cached || undefined } })
+            spent = {
+              input: usage.inputTokens + (usage.cacheReadTokens ?? 0),
+              output: usage.outputTokens,
+              cached: usage.cacheReadTokens ?? usage.cachedTokens,
+            }
+            emit({
+              type: 'usage',
+              usage: { inputTokens: spent.input, outputTokens: spent.output, cachedTokens: spent.cached || undefined },
+            })
           }
           const terminal = ended.params.terminal
           outcome =
@@ -265,7 +316,9 @@ export const museDriver: DriverFactory = (setup) => {
                 : { result: 'failed', error: `Muse Code: ${failureOf(ended.params.error?.message ?? ended.params.reason)}` }
         } else outcome = stopping ? { result: 'stopped' } : { result: 'failed', error: 'Muse Code: the turn ended without an answer.' }
       } catch (error) {
-        outcome = stopping ? { result: 'stopped' } : { result: 'failed', error: `Muse Code: ${reason(error)}${stderr.last ? `\n${stderr.last}` : ''}` }
+        outcome = stopping
+          ? { result: 'stopped' }
+          : { result: 'failed', error: `Muse Code: ${reason(error)}${stderr.last ? `\n${stderr.last}` : ''}` }
       }
       turn = null
       for (const id of steps.keys()) closeStep(id, outcome.result === 'done' ? 'ok' : 'failed')

@@ -102,7 +102,13 @@ const channels = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, a
 /** `percent` of a color over another, as CSS's color-mix does it. */
 export const mix = (a: string, percent: number, b: string) => {
   const under = channels(b)
-  return `#${channels(a).map((value, i) => Math.round((value * percent + under[i]! * (100 - percent)) / 100).toString(16).padStart(2, '0')).join('')}`
+  return `#${channels(a)
+    .map((value, i) =>
+      Math.round((value * percent + under[i]! * (100 - percent)) / 100)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`
 }
 
 /** A color at `percent` strength over whatever is behind it. */

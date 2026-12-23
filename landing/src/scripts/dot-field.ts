@@ -106,7 +106,8 @@ function start(canvas: HTMLCanvasElement) {
     }))
     const [r, g, b] = color
     const rows = samples.length / columns
-    for (let row = 0; row < rows; row++) for (let col = 0; col < columns; col++) samples[row * columns + col] = fieldAt(col * STEP, row * STEP, t)
+    for (let row = 0; row < rows; row++)
+      for (let col = 0; col < columns; col++) samples[row * columns + col] = fieldAt(col * STEP, row * STEP, t)
     const fieldNear = (x: number, y: number) => {
       const fx = Math.min(Math.max(x, 0), (columns - 2) * STEP) / STEP
       const fy = Math.min(Math.max(y, 0), (rows - 2) * STEP) / STEP
@@ -197,7 +198,10 @@ function start(canvas: HTMLCanvasElement) {
     if (event.target instanceof Element && event.target.closest(CONTROLS)) return
     const box = canvas.getBoundingClientRect()
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) return
-    rings = [...rings.slice(1 - MAX_RINGS), { x: (event.clientX - box.left) / CELL, y: (event.clientY - box.top) / CELL, start: performance.now() }]
+    rings = [
+      ...rings.slice(1 - MAX_RINGS),
+      { x: (event.clientX - box.left) / CELL, y: (event.clientY - box.top) / CELL, start: performance.now() },
+    ]
   })
   // Base.astro's theme script: the visitor's pick or the system's.
   window.addEventListener('themechange', () => {

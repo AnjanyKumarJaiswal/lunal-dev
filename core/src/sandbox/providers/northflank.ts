@@ -134,7 +134,7 @@ export const northflankProvider: SandboxProvider = {
       return {
         exitCode: result.commandResult.exitCode,
         stdout: truncateOutput(result.stdOut),
-        stderr: truncateOutput(result.stdErr || (result.commandResult.status === 'Failure' ? result.commandResult.message ?? '' : '')),
+        stderr: truncateOutput(result.stdErr || (result.commandResult.status === 'Failure' ? (result.commandResult.message ?? '') : '')),
       }
     }),
 
@@ -142,7 +142,8 @@ export const northflankProvider: SandboxProvider = {
   keepAwake: (credentials, externalId) =>
     call(async () => {
       const data = await serviceOf(credentials, externalId)
-      if (data.deployment?.instances === 0) await (await client(credentials)).resume.service({ parameters: where(credentials, externalId), data: { instances: 1 } })
+      if (data.deployment?.instances === 0)
+        await (await client(credentials)).resume.service({ parameters: where(credentials, externalId), data: { instances: 1 } })
     }),
 
   destroy: (credentials, externalId) =>

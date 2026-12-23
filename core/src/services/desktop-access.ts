@@ -16,8 +16,7 @@ const LINK_TTL_MS = 12 * 60 * 60_000
 const PREFIX = /^\/_desktop\/([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)(\/[^?#]*)?(\?.*)?$/
 
 /** The path prefix a desktop link starts with: /_desktop/<ticket> */
-export const desktopLinkPrefix = (userId: string, sandboxId: string) =>
-  `/_desktop/${signDesktopTicket({ userId, sandboxId }, LINK_TTL_MS)}`
+export const desktopLinkPrefix = (userId: string, sandboxId: string) => `/_desktop/${signDesktopTicket({ userId, sandboxId }, LINK_TTL_MS)}`
 
 /**
  * For a request to a sandbox's desktop port: the path to forward and the

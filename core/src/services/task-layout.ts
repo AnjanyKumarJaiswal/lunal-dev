@@ -29,7 +29,10 @@ export const layoutState = z.object({
   activePage: z.string().max(100).nullable(),
   terminals: z
     .object({
-      tabs: z.array(z.object({ id: z.number().int().min(1), number: z.number().int().min(1), sid: z.uuid() })).min(1).max(10),
+      tabs: z
+        .array(z.object({ id: z.number().int().min(1), number: z.number().int().min(1), sid: z.uuid() }))
+        .min(1)
+        .max(10),
       activeId: z.number().int(),
     })
     .nullable(),

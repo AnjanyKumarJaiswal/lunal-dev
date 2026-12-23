@@ -3,8 +3,7 @@ import { HttpError } from '../src/lib/http-error.ts'
 import { toHttpError } from '../src/sandbox/errors.ts'
 import { ProviderError, type ProviderErrorKind } from '../src/sandbox/types.ts'
 
-const fail = (kind: ProviderErrorKind, message = 'something broke') =>
-  toHttpError(new ProviderError(kind, message, 'e2b'), 'E2B')
+const fail = (kind: ProviderErrorKind, message = 'something broke') => toHttpError(new ProviderError(kind, message, 'e2b'), 'E2B')
 
 afterEach(() => vi.restoreAllMocks())
 

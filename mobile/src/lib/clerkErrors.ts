@@ -9,7 +9,6 @@ export const getClerkError = (error: unknown): ClerkErrorInfo => {
 export const isIdentifierNotFound = (code?: string) =>
   code === 'form_identifier_not_found' || code === 'form_password_or_identifier_incorrect'
 
-export const isExistingIdentifier = (code?: string) =>
-  code === 'form_identifier_exists' || code === 'form_identifier_exists__email_address'
+export const isExistingIdentifier = (code?: string) => code === 'form_identifier_exists' || code === 'form_identifier_exists__email_address'
 
 export const isSessionExists = (code?: string) => code === 'session_exists'

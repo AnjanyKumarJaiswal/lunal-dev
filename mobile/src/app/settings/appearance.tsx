@@ -35,7 +35,13 @@ export default function Appearance() {
       </Tiles>
       <Tiles title="Theme">
         {COLOR_THEMES.map(({ id, name, darkOnly, ...palettes }) => (
-          <Tile key={id} label={name} note={darkOnly && !dark ? 'Dark only' : undefined} chosen={theme.id === id} onPress={() => setColorTheme(id)}>
+          <Tile
+            key={id}
+            label={name}
+            note={darkOnly && !dark ? 'Dark only' : undefined}
+            chosen={theme.id === id}
+            onPress={() => setColorTheme(id)}
+          >
             <Preview palette={dark ? palettes.dark : palettes.light} />
           </Tile>
         ))}
@@ -59,7 +65,19 @@ function Tiles({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function Tile({ label, note, chosen, onPress, children }: { label: string; note?: string; chosen: boolean; onPress: () => void; children: ReactNode }) {
+function Tile({
+  label,
+  note,
+  chosen,
+  onPress,
+  children,
+}: {
+  label: string
+  note?: string
+  chosen: boolean
+  onPress: () => void
+  children: ReactNode
+}) {
   const c = useColors()
   return (
     <Pressable
@@ -76,7 +94,13 @@ function Tile({ label, note, chosen, onPress, children }: { label: string; note?
       <View style={styles.window}>
         {children}
         {/* Over the picture, so choosing one doesn't change its size. */}
-        <View style={[StyleSheet.absoluteFill, styles.edge, chosen ? { borderWidth: 1.5, borderColor: c.brand } : { borderWidth: StyleSheet.hairlineWidth, borderColor: c.borderStrong }]} />
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            styles.edge,
+            chosen ? { borderWidth: 1.5, borderColor: c.brand } : { borderWidth: StyleSheet.hairlineWidth, borderColor: c.borderStrong },
+          ]}
+        />
       </View>
       <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, { color: chosen ? c.foreground : c.fgSubtle }]}>
         {label}
@@ -126,6 +150,14 @@ const styles = StyleSheet.create({
   page: { flex: 1, marginVertical: 5, marginRight: 5, padding: 6, gap: 3, borderRadius: 4, borderWidth: StyleSheet.hairlineWidth },
   message: { width: '33%', height: 5, borderRadius: 3, alignSelf: 'flex-end', marginBottom: 2 },
   text: { height: 3, borderRadius: 2 },
-  box: { height: 11, marginTop: 'auto', alignItems: 'flex-end', justifyContent: 'center', borderRadius: 4, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 3 },
+  box: {
+    height: 11,
+    marginTop: 'auto',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    borderRadius: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 3,
+  },
   dot: { width: 5, height: 5, borderRadius: 2 },
 })

@@ -47,7 +47,11 @@ const own = <T>(record: Record<string, T>, key: string): T | undefined => (Objec
 
 /** What changed from one set to the other: a value to set, or null to remove. */
 export const changedVars = (before: Vars, after: Vars): Record<string, string | null> => ({
-  ...Object.fromEntries(Object.keys(before).filter((name) => own(after, name) === undefined).map((name) => [name, null])),
+  ...Object.fromEntries(
+    Object.keys(before)
+      .filter((name) => own(after, name) === undefined)
+      .map((name) => [name, null]),
+  ),
   ...Object.fromEntries(Object.entries(after).filter(([name, value]) => own(before, name) !== value)),
 })
 
@@ -106,10 +110,16 @@ export const updateEnvFiles = async (userId: string, sandbox: Sandbox, environme
     const file = quote(split.path)
     const check = (result: { exitCode: number | null; stdout: string; stderr: string }) => {
       if (result.exitCode === 0) return
-      throw new HttpError(422, 'env_file_failed', `Couldn't update ${repo.fullName}'s ${split.path}: ${tail(result.stderr || result.stdout)}`)
+      throw new HttpError(
+        422,
+        'env_file_failed',
+        `Couldn't update ${repo.fullName}'s ${split.path}: ${tail(result.stderr || result.stdout)}`,
+      )
     }
     // Between markers: a cut-off answer must not become a cut-off file.
-    const current = await exec(`set -e\ncd ${quote(repo.path)}\nprintf '<'\nif [ -f ${file} ]; then base64 < ${file} | tr -d '\\r\\n'; fi\nprintf '>'`)
+    const current = await exec(
+      `set -e\ncd ${quote(repo.path)}\nprintf '<'\nif [ -f ${file} ]; then base64 < ${file} | tr -d '\\r\\n'; fi\nprintf '>'`,
+    )
     check(current)
     const body = /<([A-Za-z0-9+/=]*)>/.exec(current.stdout)?.[1]
     if (body === undefined) throw new HttpError(422, 'env_file_failed', `Couldn't read ${repo.fullName}'s ${split.path} to update it.`)

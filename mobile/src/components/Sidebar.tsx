@@ -140,7 +140,12 @@ export default function Sidebar({ navigation }: { navigation: { closeDrawer: () 
             <Text style={[styles.archivedText, { color: c.fgSubtle }]}>Archived</Text>
             <Text style={[styles.archivedCount, { color: c.fgFaint }]}>{item.count}</Text>
             <View style={{ flex: 1 }} />
-            <Icon ios={item.open ? 'chevron.down' : 'chevron.right'} md={item.open ? 'expand_more' : 'chevron_right'} size={14} color={c.fgSubtle} />
+            <Icon
+              ios={item.open ? 'chevron.down' : 'chevron.right'}
+              md={item.open ? 'expand_more' : 'chevron_right'}
+              size={14}
+              color={c.fgSubtle}
+            />
           </Pressable>
         )
     }
@@ -168,9 +173,21 @@ export default function Sidebar({ navigation }: { navigation: { closeDrawer: () 
         </Pressable>
         <NavRow label="New task" ios="square.and.pencil" md="edit_square" active={pathname === '/'} onPress={() => go('/')} />
         <View style={styles.tiles}>
-          <NavTile label="Environments" ios="square.3.layers.3d" md="layers" active={pathname === '/environments'} onPress={() => go('/environments')} />
+          <NavTile
+            label="Environments"
+            ios="square.3.layers.3d"
+            md="layers"
+            active={pathname === '/environments'}
+            onPress={() => go('/environments')}
+          />
           <NavTile label="Agents" ios="robot" md="smart_toy" active={pathname === '/agents'} onPress={() => go('/agents')} />
-          <NavTile label="Sandboxes" ios="shippingbox" md="deployed_code" active={pathname === '/sandboxes'} onPress={() => go('/sandboxes')} />
+          <NavTile
+            label="Sandboxes"
+            ios="shippingbox"
+            md="deployed_code"
+            active={pathname === '/sandboxes'}
+            onPress={() => go('/sandboxes')}
+          />
         </View>
       </View>
 
@@ -191,7 +208,13 @@ export default function Sidebar({ navigation }: { navigation: { closeDrawer: () 
   )
 }
 
-type NavProps = { label: string; ios: Parameters<typeof Icon>[0]['ios']; md: Parameters<typeof Icon>[0]['md']; active: boolean; onPress: () => void }
+type NavProps = {
+  label: string
+  ios: Parameters<typeof Icon>[0]['ios']
+  md: Parameters<typeof Icon>[0]['md']
+  active: boolean
+  onPress: () => void
+}
 
 function NavRow({ label, ios, md, active, onPress }: NavProps) {
   const c = useColors()
@@ -240,7 +263,19 @@ function SkeletonRow({ width }: { width: number }) {
 }
 
 /** "No threads yet" and its kin: an icon, a title and a line, centered (design.md 5.1). */
-function Note({ ios, md, title, line, children }: { ios: Parameters<typeof Icon>[0]['ios']; md: Parameters<typeof Icon>[0]['md']; title: string; line: string; children?: ReactNode }) {
+function Note({
+  ios,
+  md,
+  title,
+  line,
+  children,
+}: {
+  ios: Parameters<typeof Icon>[0]['ios']
+  md: Parameters<typeof Icon>[0]['md']
+  title: string
+  line: string
+  children?: ReactNode
+}) {
   const c = useColors()
   return (
     <View style={styles.note} accessibilityRole={children ? 'alert' : undefined}>
@@ -305,11 +340,26 @@ const styles = StyleSheet.create({
   navRow: { height: ROW_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 8, paddingHorizontal: 12 },
   navLabel: { fontSize: 15, fontWeight: '500' },
   tiles: { flexDirection: 'row', gap: 6, marginTop: 6 },
-  tile: { flex: 1, height: 62, alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
+  tile: {
+    flex: 1,
+    height: 62,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   tileLabel: { fontSize: 11, fontWeight: '500' },
   listBox: { flex: 1, marginTop: 8 },
   list: { paddingHorizontal: 8, paddingBottom: 16 },
-  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 12, paddingBottom: 6 },
+  heading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 6,
+  },
   headingText: { fontSize: 12.5, fontWeight: '600' },
   skeleton: { paddingHorizontal: 12, paddingVertical: 10, gap: 8 },
   skeletonLine: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -319,7 +369,15 @@ const styles = StyleSheet.create({
   noteLine: { fontSize: 12.5, textAlign: 'center', lineHeight: 18 },
   noteButton: { marginTop: 8, minWidth: 120 },
   more: { height: 44, alignItems: 'center', justifyContent: 'center' },
-  archived: { height: ROW_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 8, paddingHorizontal: 12, marginTop: 4 },
+  archived: {
+    height: ROW_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    marginTop: 4,
+  },
   archivedText: { fontSize: 13, fontWeight: '500' },
   archivedCount: { fontSize: 13, fontVariant: ['tabular-nums'] },
   account: { paddingHorizontal: 8, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth },

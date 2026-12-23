@@ -85,11 +85,19 @@ const discover = async (credential: ProviderCredential) => {
         ...(commands.length && { commands: commands.slice(0, 500) as unknown as Prisma.InputJsonValue }),
       },
     })
-    console.info('[models] discovered', { credentialId: credential.id, agent: agent.info.id, models: models.length, ms: Date.now() - started })
+    console.info('[models] discovered', {
+      credentialId: credential.id,
+      agent: agent.info.id,
+      models: models.length,
+      ms: Date.now() - started,
+    })
   } finally {
     unfollow()
     await destroySandbox(userId, sandbox.id).catch((error: unknown) =>
-      console.warn('[models] discovery sandbox left running', { sandboxId: sandbox.id, error: error instanceof Error ? error.message : error }),
+      console.warn('[models] discovery sandbox left running', {
+        sandboxId: sandbox.id,
+        error: error instanceof Error ? error.message : error,
+      }),
     )
   }
 }

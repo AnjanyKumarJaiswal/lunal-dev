@@ -97,8 +97,7 @@ export function CredentialForm({
   const [mode, setMode] = useState<'subscription' | 'apiKey'>(subscription ? 'subscription' : 'apiKey')
   const [label, setLabel] = useState(credential?.label ?? '')
   // Selects start on their first option so they're never submitted empty.
-  const initialValues = () =>
-    Object.fromEntries(provider.fields.filter((f) => f.options?.length).map((f) => [f.key, f.options![0]!.value]))
+  const initialValues = () => Object.fromEntries(provider.fields.filter((f) => f.options?.length).map((f) => [f.key, f.options![0]!.value]))
   const [values, setValues] = useState<Record<string, string>>(initialValues)
   // A field for one provider only (a custom endpoint's base URL) shows while that one is picked.
   const form = (mode === 'subscription' && subscription ? [subscription.field] : provider.fields).filter(
@@ -212,7 +211,10 @@ export function CredentialForm({
                 required={field.required}
                 aria-invalid={!!error || undefined}
                 // Hidden like a password: it's a sign-in.
-                className={fieldClass('md', 'h-auto resize-none py-2 font-mono text-[12.5px] leading-5 break-all [-webkit-text-security:disc]')}
+                className={fieldClass(
+                  'md',
+                  'h-auto resize-none py-2 font-mono text-[12.5px] leading-5 break-all [-webkit-text-security:disc]',
+                )}
                 placeholder={field.placeholder}
                 value={values[field.key] ?? ''}
                 onChange={(event) => setValues((prev) => ({ ...prev, [field.key]: event.target.value }))}
@@ -329,4 +331,3 @@ function SubscriptionCommands({ subscription }: { subscription: SubscriptionLogi
     </div>
   )
 }
-

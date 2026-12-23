@@ -68,7 +68,12 @@ export default function RequestCard({
         accessibilityLabel={`The agent is waiting: ${title}`}
         accessibilityHint="Hides the keyboard and shows all of it"
         onPress={onUnfold}
-        style={({ pressed }) => [styles.card, styles.folded, { backgroundColor: c.surface, borderColor: c.border }, pressed && { opacity: 0.8 }]}
+        style={({ pressed }) => [
+          styles.card,
+          styles.folded,
+          { backgroundColor: c.surface, borderColor: c.border },
+          pressed && { opacity: 0.8 },
+        ]}
       >
         {tile}
         <View style={styles.titles}>
@@ -87,11 +92,17 @@ export default function RequestCard({
   }
 
   return (
-    <Animated.View entering={FadeIn.duration(200)} accessibilityRole="alert" style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+    <Animated.View
+      entering={FadeIn.duration(200)}
+      accessibilityRole="alert"
+      style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}
+    >
       <View style={styles.head}>
         {tile}
         <View style={styles.titles}>
-          <Text style={[styles.title, { color: c.foreground }]}>{request.kind === 'permission' ? TITLE[request.action] : request.question}</Text>
+          <Text style={[styles.title, { color: c.foreground }]}>
+            {request.kind === 'permission' ? TITLE[request.action] : request.question}
+          </Text>
           {permission?.detail ? <Text style={[styles.detail, { color: c.fgMuted }]}>{permission.detail}</Text> : null}
         </View>
         {more > 0 && (
@@ -109,10 +120,20 @@ export default function RequestCard({
           </ScrollView>
           <View style={styles.actions}>
             <View style={styles.action}>
-              <Button variant="soft" label="Deny" {...button('deny')} onPress={() => send('deny', { kind: 'permission', decision: 'deny' })} />
+              <Button
+                variant="soft"
+                label="Deny"
+                {...button('deny')}
+                onPress={() => send('deny', { kind: 'permission', decision: 'deny' })}
+              />
             </View>
             <View style={styles.wide}>
-              <Button variant="soft" label="Always allow" {...button('always')} onPress={() => send('always', { kind: 'permission', decision: 'allow-always' })} />
+              <Button
+                variant="soft"
+                label="Always allow"
+                {...button('always')}
+                onPress={() => send('always', { kind: 'permission', decision: 'allow-always' })}
+              />
             </View>
             <View style={styles.action}>
               <Button label="Allow" {...button('allow')} onPress={() => send('allow', { kind: 'permission', decision: 'allow' })} />
@@ -121,7 +142,12 @@ export default function RequestCard({
         </>
       ) : request.kind === 'choice' ? (
         <>
-          <ScrollView nestedScrollEnabled style={styles.options} contentContainerStyle={styles.optionsInner} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            nestedScrollEnabled
+            style={styles.options}
+            contentContainerStyle={styles.optionsInner}
+            keyboardShouldPersistTaps="handled"
+          >
             {request.options.map((option) => {
               const picked = chosen.includes(option.id) || sending === option.id
               return (
@@ -135,14 +161,22 @@ export default function RequestCard({
                       ? setChosen((list) => (list.includes(option.id) ? list.filter((id) => id !== option.id) : [...list, option.id]))
                       : send(option.id, { kind: 'choice', chosen: [option.id] })
                   }
-                  style={({ pressed }) => [styles.option, { backgroundColor: picked || pressed ? c.washStrong : c.wash, borderColor: picked ? c.borderFocus : 'transparent' }]}
+                  style={({ pressed }) => [
+                    styles.option,
+                    { backgroundColor: picked || pressed ? c.washStrong : c.wash, borderColor: picked ? c.borderFocus : 'transparent' },
+                  ]}
                 >
                   <View style={styles.optionText}>
                     <Text style={[styles.optionLabel, { color: c.foreground }]}>{option.label}</Text>
                     {option.hint ? <Text style={[styles.detail, { color: c.fgSubtle }]}>{option.hint}</Text> : null}
                   </View>
                   {request.multiple ? (
-                    <Icon ios={picked ? 'checkmark.circle.fill' : 'circle'} md={picked ? 'check_circle' : 'radio_button_unchecked'} size={19} color={picked ? c.foreground : c.fgFaint} />
+                    <Icon
+                      ios={picked ? 'checkmark.circle.fill' : 'circle'}
+                      md={picked ? 'check_circle' : 'radio_button_unchecked'}
+                      size={19}
+                      color={picked ? c.foreground : c.fgFaint}
+                    />
                   ) : picked ? (
                     <Icon ios="checkmark" md="check" size={15} color={c.foreground} />
                   ) : (
@@ -152,7 +186,14 @@ export default function RequestCard({
               )
             })}
           </ScrollView>
-          {request.multiple && <Button label="Send" disabled={!chosen.length} loading={sending === 'many'} onPress={() => send('many', { kind: 'choice', chosen })} />}
+          {request.multiple && (
+            <Button
+              label="Send"
+              disabled={!chosen.length}
+              loading={sending === 'many'}
+              onPress={() => send('many', { kind: 'choice', chosen })}
+            />
+          )}
         </>
       ) : (
         <View style={styles.answer}>
@@ -166,7 +207,12 @@ export default function RequestCard({
             onSubmitEditing={() => text.trim() && send('text', { kind: 'text', text: text.trim() })}
             style={[styles.input, { color: c.foreground, backgroundColor: c.wash }]}
           />
-          <Button label="Send" disabled={!text.trim()} loading={sending === 'text'} onPress={() => send('text', { kind: 'text', text: text.trim() })} />
+          <Button
+            label="Send"
+            disabled={!text.trim()}
+            loading={sending === 'text'}
+            onPress={() => send('text', { kind: 'text', text: text.trim() })}
+          />
         </View>
       )}
     </Animated.View>
@@ -192,7 +238,16 @@ const styles = StyleSheet.create({
   more: { fontSize: 12.5, fontWeight: '500', lineHeight: 22, paddingHorizontal: 8, borderRadius: 7, overflow: 'hidden', marginTop: 6 },
   options: { maxHeight: 280 },
   optionsInner: { gap: 6 },
-  option: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 9 },
+  option: {
+    minHeight: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
   optionText: { flex: 1, gap: 1 },
   optionLabel: { fontSize: 15, lineHeight: 20 },
   answer: { flexDirection: 'row', gap: 8 },

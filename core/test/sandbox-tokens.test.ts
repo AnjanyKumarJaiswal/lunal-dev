@@ -116,7 +116,15 @@ test('forged and malformed tokens are rejected on both compare paths', async () 
   assert.equal(await verifyDaemonToken(daemon.slice(0, -1), db), null)
   assert.equal(await verifyDaemonToken(daemon + 'A', db), null)
   assert.equal(await verifyGitHelperToken(git.slice(0, -2), db), null)
-  for (const bad of ['', '.', '..', `${A}..`, `${A}.x.${daemon.split('.')[2]}`, `${A}.01.${daemon.split('.')[2]}`, `.0.${daemon.split('.')[2]}`]) {
+  for (const bad of [
+    '',
+    '.',
+    '..',
+    `${A}..`,
+    `${A}.x.${daemon.split('.')[2]}`,
+    `${A}.01.${daemon.split('.')[2]}`,
+    `.0.${daemon.split('.')[2]}`,
+  ]) {
     assert.equal(await verifyDaemonToken(bad, db), null, bad)
   }
   for (const bad of ['', 'g1....', `g2${git.slice(2)}`, `${git}.x`]) assert.equal(await verifyGitHelperToken(bad, db), null, bad)

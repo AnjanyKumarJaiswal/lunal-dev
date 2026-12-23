@@ -42,10 +42,12 @@ const readRegistry = (): Promise<Registry | null> => {
 /** A provider's coding models in the registry (they can call tools, not retired), newest first. */
 export const registryModels = async (provider: string) => {
   const models = Object.values((await readRegistry())?.[provider]?.models ?? {})
-  return models
-    // OpenRouter's "~…-latest" aliases point at models listed anyway.
-    .filter((model) => model.tool_call !== false && model.status !== 'deprecated' && !model.id.startsWith('~'))
-    .sort((a, b) => (b.release_date ?? '').localeCompare(a.release_date ?? ''))
+  return (
+    models
+      // OpenRouter's "~…-latest" aliases point at models listed anyway.
+      .filter((model) => model.tool_call !== false && model.status !== 'deprecated' && !model.id.startsWith('~'))
+      .sort((a, b) => (b.release_date ?? '').localeCompare(a.release_date ?? ''))
+  )
 }
 
 /** Models that go by a provider's name of the agent's own. */

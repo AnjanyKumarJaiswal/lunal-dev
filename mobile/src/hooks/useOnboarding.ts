@@ -32,8 +32,18 @@ export function useOnboardingSteps(me: MeUser | null | undefined) {
     environment: (environments.data?.length ?? 0) > 0,
     star: false,
   }
-  const known: Partial<Record<OnboardingStep, boolean>> = { github: !!github.data, agent: !!credentials.data, sandbox: !!credentials.data, environment: !!environments.data }
-  return { loading, done, missing: ONBOARDING_STEPS.filter((id) => known[id] && !done[id]), next: ONBOARDING_STEPS.find((id) => !done[id]) ?? 'star' }
+  const known: Partial<Record<OnboardingStep, boolean>> = {
+    github: !!github.data,
+    agent: !!credentials.data,
+    sandbox: !!credentials.data,
+    environment: !!environments.data,
+  }
+  return {
+    loading,
+    done,
+    missing: ONBOARDING_STEPS.filter((id) => known[id] && !done[id]),
+    next: ONBOARDING_STEPS.find((id) => !done[id]) ?? 'star',
+  }
 }
 
 const dismissedKey = (userId: string) => `lunal.onboarding-dismissed.${userId}`

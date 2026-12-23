@@ -52,14 +52,22 @@ describe('TOOLS_COMMAND', () => {
   /** Runs it where only `commands` exist, each noting how it was called (and ending with its given code). */
   const run = (commands: Record<string, number>) => {
     for (const [name, code] of Object.entries({ ...commands, tail: 0 })) {
-      const script = name === 'tail' ? '#!/bin/sh\nexec /usr/bin/tail "$@"\n' : `#!/bin/sh\necho "${name} $*" >> ${folder}/calls\necho "${name} said"\nexit ${code}\n`
+      const script =
+        name === 'tail'
+          ? '#!/bin/sh\nexec /usr/bin/tail "$@"\n'
+          : `#!/bin/sh\necho "${name} $*" >> ${folder}/calls\necho "${name} said"\nexit ${code}\n`
       writeFileSync(join(folder, name), script)
       chmodSync(join(folder, name), 0o755)
     }
-    const result = spawnSync('/bin/sh', ['-c', TOOLS_COMMAND.replaceAll('/tmp/', `${folder}/`)], { env: { PATH: folder }, encoding: 'utf8' })
+    const result = spawnSync('/bin/sh', ['-c', TOOLS_COMMAND.replaceAll('/tmp/', `${folder}/`)], {
+      env: { PATH: folder },
+      encoding: 'utf8',
+    })
     return { code: result.status, stderr: result.stderr, calls: readFileSync(join(folder, 'calls'), 'utf8') }
   }
-  const SYSTEM = Object.fromEntries(['curl', 'pgrep', 'rg', 'jq', 'python3', 'pip3', 'unzip', 'xz', 'lsof', 'less'].map((name) => [name, 0]))
+  const SYSTEM = Object.fromEntries(
+    ['curl', 'pgrep', 'rg', 'jq', 'python3', 'pip3', 'unzip', 'xz', 'lsof', 'less'].map((name) => [name, 0]),
+  )
 
   test('installs what a bare Debian image lacks', () => {
     const { code, calls } = run({ 'apt-get': 0, npm: 0 })

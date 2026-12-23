@@ -99,9 +99,7 @@ export default function ChipSelect<T extends string>({
 }) {
   const [query, setQuery] = useState('')
   const current = options.find((option) => option.value === value)
-  const shown = query
-    ? options.filter((option) => option.label.toLowerCase().includes(query.trim().toLowerCase()))
-    : options
+  const shown = query ? options.filter((option) => option.label.toLowerCase().includes(query.trim().toLowerCase())) : options
 
   return (
     // min-w-0: in a row (the task box's tray) it can shrink, its label truncated.

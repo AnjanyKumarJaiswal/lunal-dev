@@ -26,9 +26,7 @@ export default function ImagePreview({ url, alt }: { url: string; alt: string })
   const [viewSize, setViewSize] = useState({ width: 0, height: 0 })
   /** Keeps the point under the cursor still while zooming: image fraction + viewport position. */
   const anchor = useRef<{ fx: number; fy: number; x: number; y: number } | null>(null)
-  const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean; onImage: boolean } | null>(
-    null,
-  )
+  const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean; onImage: boolean } | null>(null)
 
   const scale = zoom ?? fitScale
 
@@ -49,26 +47,23 @@ export default function ImagePreview({ url, alt }: { url: string; alt: string })
   }, [natural])
 
   /** Zooms to `next`, keeping the image point under (x, y) in the viewport where it is. */
-  const zoomTo = useCallback(
-    (next: number | null, at?: { x: number; y: number }) => {
-      const viewport = viewportRef.current
-      const image = imageRef.current
-      if (viewport && image) {
-        const box = image.getBoundingClientRect()
-        const view = viewport.getBoundingClientRect()
-        const x = at?.x ?? view.left + view.width / 2
-        const y = at?.y ?? view.top + view.height / 2
-        anchor.current = {
-          fx: Math.min(1, Math.max(0, (x - box.left) / box.width)),
-          fy: Math.min(1, Math.max(0, (y - box.top) / box.height)),
-          x: x - view.left,
-          y: y - view.top,
-        }
+  const zoomTo = useCallback((next: number | null, at?: { x: number; y: number }) => {
+    const viewport = viewportRef.current
+    const image = imageRef.current
+    if (viewport && image) {
+      const box = image.getBoundingClientRect()
+      const view = viewport.getBoundingClientRect()
+      const x = at?.x ?? view.left + view.width / 2
+      const y = at?.y ?? view.top + view.height / 2
+      anchor.current = {
+        fx: Math.min(1, Math.max(0, (x - box.left) / box.width)),
+        fy: Math.min(1, Math.max(0, (y - box.top) / box.height)),
+        x: x - view.left,
+        y: y - view.top,
       }
-      setZoom(next === null ? null : clamp(next))
-    },
-    [],
-  )
+    }
+    setZoom(next === null ? null : clamp(next))
+  }, [])
 
   // After a zoom, scroll so the anchored point is back under the cursor.
   useLayoutEffect(() => {
@@ -173,9 +168,7 @@ export default function ImagePreview({ url, alt }: { url: string; alt: string })
             src={url}
             alt={alt}
             draggable={false}
-            onLoad={(event) =>
-              setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
-            }
+            onLoad={(event) => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
             onError={() => setFailed(true)}
             className={`max-w-none select-none ${overflowing ? '' : zoom !== null && zoom > fitScale ? 'cursor-zoom-out' : 'cursor-zoom-in'}`}
             style={

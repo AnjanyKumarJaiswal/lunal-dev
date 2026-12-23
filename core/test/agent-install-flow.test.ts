@@ -5,13 +5,24 @@ const callSandbox = vi.fn()
 const markSetup = vi.fn(async (_id: string, _done: Record<string, string | boolean>) => {})
 vi.mock('../src/lib/prisma.js', () => ({ prisma: {} }))
 vi.mock('../src/services/daemon-service.js', () => ({ callSandbox, ensureDaemon: vi.fn() }))
-vi.mock('../src/services/daemon-gateway.js', () => ({ callDaemon: vi.fn(), followDaemon: vi.fn(), notifyDaemon: vi.fn(), waitForDaemon: vi.fn() }))
+vi.mock('../src/services/daemon-gateway.js', () => ({
+  callDaemon: vi.fn(),
+  followDaemon: vi.fn(),
+  notifyDaemon: vi.fn(),
+  waitForDaemon: vi.fn(),
+}))
 vi.mock('../src/services/sandbox-service.js', () => ({ sandboxToucher: vi.fn() }))
 vi.mock('../src/services/sandbox-vars.js', () => ({ liveSharedVars: vi.fn() }))
 vi.mock('../src/services/sandbox-setup.js', () => ({ markSetup, setupKey: (value: string) => value }))
 vi.mock('../src/services/credential-service.js', async () => {
   const { codex } = await import('../src/agents/more.js')
-  return { agentSetup: vi.fn(), getCredential: vi.fn(), keepRefreshedLogin: vi.fn(), requireAgent: () => codex, revealCredentials: () => ({ apiKey: 'sk-x' }) }
+  return {
+    agentSetup: vi.fn(),
+    getCredential: vi.fn(),
+    keepRefreshedLogin: vi.fn(),
+    requireAgent: () => codex,
+    revealCredentials: () => ({ apiKey: 'sk-x' }),
+  }
 })
 const { ensureAgentInstalled } = await import('../src/services/agent-run-service.js')
 
@@ -19,7 +30,13 @@ let sandboxes = 0
 let sandboxId = ''
 const phases: string[] = []
 const ensure = (setup?: Record<string, string | boolean>) =>
-  ensureAgentInstalled({ userId: 'u', sandboxId, credential: { id: 'c', provider: 'codex' } as never, setup, onInstall: async (phase) => phases.push(phase) })
+  ensureAgentInstalled({
+    userId: 'u',
+    sandboxId,
+    credential: { id: 'c', provider: 'codex' } as never,
+    setup,
+    onInstall: async (phase) => phases.push(phase),
+  })
 /** What the sandbox answers, in order. */
 const answers = (...codes: (number | [number, string])[]) => {
   for (const code of codes) {

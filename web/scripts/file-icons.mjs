@@ -15,7 +15,11 @@ cpSync(icons, publicDir.pathname, { recursive: true })
 const manifest = generateManifest()
 
 // Icon ids are file paths in the package; keep just the file's name.
-const icon = (id) => manifest.iconDefinitions[id].iconPath.split('/').pop().replace(/\.svg$/, '')
+const icon = (id) =>
+  manifest.iconDefinitions[id].iconPath
+    .split('/')
+    .pop()
+    .replace(/\.svg$/, '')
 const names = (map = {}) => Object.fromEntries(Object.entries(map).map(([key, id]) => [key, icon(id)]))
 const maps = (source) => ({
   fileNames: names(source.fileNames),

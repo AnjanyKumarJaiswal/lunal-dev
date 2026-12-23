@@ -109,11 +109,23 @@ export function useAttachments() {
   const take = useCallback(async () => {
     const taken = itemsRef.current
     const payload: AttachmentPayload[] = await Promise.all(
-      taken.map(async (item) => ({ name: item.file.name, mime: item.file.type || 'application/octet-stream', base64: await toBase64(item.file) })),
+      taken.map(async (item) => ({
+        name: item.file.name,
+        mime: item.file.type || 'application/octet-stream',
+        base64: await toBase64(item.file),
+      })),
     )
     setItems([])
     const restore = () => setItems((all) => [...taken, ...all])
-    return { payload, info: taken.map((item) => ({ id: item.id, name: item.file.name, mime: item.file.type, size: item.file.size, preview: item.preview ?? undefined })),
+    return {
+      payload,
+      info: taken.map((item) => ({
+        id: item.id,
+        name: item.file.name,
+        mime: item.file.type,
+        size: item.file.size,
+        preview: item.preview ?? undefined,
+      })),
       restore,
     }
   }, [])
@@ -173,7 +185,8 @@ function FileChip({ name, size, mime, className }: { name: string; size: number;
 const useAttachmentUrl = (taskId: string, file: AttachmentInfo) =>
   useQuery({
     queryKey: ['attachment', taskId, file.id],
-    queryFn: async () => URL.createObjectURL((await api.get(`/tasks/${taskId}/attachments/${file.id}`, { responseType: 'blob' })).data as Blob),
+    queryFn: async () =>
+      URL.createObjectURL((await api.get(`/tasks/${taskId}/attachments/${file.id}`, { responseType: 'blob' })).data as Blob),
     enabled: !file.preview,
     staleTime: Infinity,
     gcTime: Infinity,

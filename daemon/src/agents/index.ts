@@ -1,4 +1,14 @@
-import type { AccessMode, AgentCommand, AgentEvent, AgentEventEnvelope, AgentKind, AgentModel, PromptPart, RequestReply, SteerShown } from '@lunal/shared'
+import type {
+  AccessMode,
+  AgentCommand,
+  AgentEvent,
+  AgentEventEnvelope,
+  AgentKind,
+  AgentModel,
+  PromptPart,
+  RequestReply,
+  SteerShown,
+} from '@lunal/shared'
 import { withLoginPath } from '../login-path.ts'
 import { log } from '../log.ts'
 import * as p from '../params.ts'
@@ -36,7 +46,11 @@ export const DRIVERS: Record<AgentKind, DriverFactory> = {
   // Over ACP, not its SDK: only there does it take messages mid-turn. Full access stays in its default mode,
   // with every ask allowed, so its questions to the user still come to us. Its MCP servers are connected before
   // the first prompt (else Lunal's tools are missing from it), and it names their tools to the model.
-  qwen: acpDriver(['qwen', '--acp'], { env: { QWEN_CODE_LEGACY_MCP_BLOCKING: '1' }, midTurnQueue: true, modes: { full: 'default', confirm: 'default', plan: 'plan' } }),
+  qwen: acpDriver(['qwen', '--acp'], {
+    env: { QWEN_CODE_LEGACY_MCP_BLOCKING: '1' },
+    midTurnQueue: true,
+    modes: { full: 'default', confirm: 'default', plan: 'plan' },
+  }),
   copilot: copilotDriver,
   cursor: cursorDriver,
   // Goose and Kiro steer through their own methods, which they don't advertise. Goose's mode that asks first is
@@ -116,7 +130,12 @@ const steerShown = (raw: unknown): SteerShown => {
   const files = Array.isArray(shown.files)
     ? shown.files.slice(0, 20).map((file) => {
         const item = p.object(file)
-        return { id: p.string(item, 'id', 100), name: p.string(item, 'name', 500), mime: p.string(item, 'mime', 200), size: Number(item.size) || 0 }
+        return {
+          id: p.string(item, 'id', 100),
+          name: p.string(item, 'name', 500),
+          mime: p.string(item, 'mime', 200),
+          size: Number(item.size) || 0,
+        }
       })
     : undefined
   return { text: typeof shown.text === 'string' ? shown.text.slice(0, 1_000_000) : '', ...(files?.length && { files }) }
@@ -193,7 +212,21 @@ export const registerAgents = (rpc: Rpc) => {
         if (!idle) throw new MethodError('too_many', 'Too many agents are running in this sandbox.')
         closeChat(idle[0])
       }
-      chat = { agent, cwd, envKey, driver: DRIVERS[agent]({ cwd, env, sessionId, history }), runId: null, idle: null, emit: null, ending: false, stopped: false, turning: false, restarting: false, later: [], steering: new Set() }
+      chat = {
+        agent,
+        cwd,
+        envKey,
+        driver: DRIVERS[agent]({ cwd, env, sessionId, history }),
+        runId: null,
+        idle: null,
+        emit: null,
+        ending: false,
+        stopped: false,
+        turning: false,
+        restarting: false,
+        later: [],
+        steering: new Set(),
+      }
       chats.set(chatId, chat)
     }
 
@@ -355,7 +388,6 @@ export const registerAgents = (rpc: Rpc) => {
     if (input.type === 'stop') {
       chat.stopped = true
       chat.driver.stop()
-    }
-    else if (input.type === 'reply') chat.driver.reply(p.string(input, 'requestId', 500), p.object(input.reply) as RequestReply)
+    } else if (input.type === 'reply') chat.driver.reply(p.string(input, 'requestId', 500), p.object(input.reply) as RequestReply)
   })
 }

@@ -51,11 +51,19 @@ const claudeHeaderLimits = async (token: string): Promise<AgentLimits | null> =>
     await res.body?.cancel()
     const header = (name: string) => res.headers.get(`anthropic-ratelimit-unified-${name}`)
     const windows: LimitWindow[] = []
-    for (const [key, id, label] of [['5h', 'five_hour', '5-hour'], ['7d', 'weekly', 'Weekly']] as const) {
+    for (const [key, id, label] of [
+      ['5h', 'five_hour', '5-hour'],
+      ['7d', 'weekly', 'Weekly'],
+    ] as const) {
       const used = Number(header(`${key}-utilization`))
       const reset = Number(header(`${key}-reset`))
       if (header(`${key}-utilization`) === null || !Number.isFinite(used)) continue
-      windows.push({ id, label, usedPercent: Math.max(0, Math.min(100, used * 100)), resetsAt: Number.isFinite(reset) && reset > 0 ? reset * 1000 : undefined })
+      windows.push({
+        id,
+        label,
+        usedPercent: Math.max(0, Math.min(100, used * 100)),
+        resetsAt: Number.isFinite(reset) && reset > 0 ? reset * 1000 : undefined,
+      })
     }
     if (!windows.length) return null
     return { windows, blocked: header('status') === 'rejected', at: Date.now() }
@@ -138,7 +146,11 @@ export const chatgptLimits = async (accessToken: string, accountId?: string): Pr
   if (!body || !rate) return null
   const windows = [chatgptWindow(rate.primary_window), chatgptWindow(rate.secondary_window)].filter((w): w is LimitWindow => w !== null)
   const credits = body.credits as Json | null | undefined
-  const balance = credits?.unlimited ? 'Unlimited credits' : credits?.has_credits && credits.balance ? `${String(credits.balance)} credits left` : undefined
+  const balance = credits?.unlimited
+    ? 'Unlimited credits'
+    : credits?.has_credits && credits.balance
+      ? `${String(credits.balance)} credits left`
+      : undefined
   if (!windows.length && !balance) return null
   const plan = typeof body.plan_type === 'string' ? body.plan_type : undefined
   return { plan, windows, credits: balance, blocked: rate.limit_reached === true, at: Date.now() }
@@ -148,7 +160,9 @@ export const chatgptLimits = async (accessToken: string, accountId?: string): Pr
 export const codexLoginLimits = (content: string) => {
   try {
     const tokens = (JSON.parse(content) as Json).tokens as Json | undefined
-    return typeof tokens?.access_token === 'string' ? chatgptLimits(tokens.access_token, tokens.account_id as string | undefined) : Promise.resolve(null)
+    return typeof tokens?.access_token === 'string'
+      ? chatgptLimits(tokens.access_token, tokens.account_id as string | undefined)
+      : Promise.resolve(null)
   } catch {
     return Promise.resolve(null)
   }

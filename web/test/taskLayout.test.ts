@@ -46,8 +46,24 @@ describe('cleanLayout', () => {
   })
   test('drops what it can’t use and points at something that’s there', async () => {
     const { cleanLayout } = await reload()
-    expect(cleanLayout({ view: 'browser', pages: 'x', files: [{ target: 'a' }, null, {}], activeFile: 'gone', terminals: { tabs: [{ id: 1, number: 1, sid: 'no' }] } })).toEqual({
-      view: 'chat', chatId: null, files: [{ target: 'a', preview: false }], activeFile: 'a', pages: [], activePage: null, terminals: null, desktop: false, sidebar: { open: false, tab: 'files' },
+    expect(
+      cleanLayout({
+        view: 'browser',
+        pages: 'x',
+        files: [{ target: 'a' }, null, {}],
+        activeFile: 'gone',
+        terminals: { tabs: [{ id: 1, number: 1, sid: 'no' }] },
+      }),
+    ).toEqual({
+      view: 'chat',
+      chatId: null,
+      files: [{ target: 'a', preview: false }],
+      activeFile: 'a',
+      pages: [],
+      activePage: null,
+      terminals: null,
+      desktop: false,
+      sidebar: { open: false, tab: 'files' },
     })
     expect(cleanLayout(null)).toBeNull()
   })

@@ -173,9 +173,7 @@ const DEVTOOLS_PATCHES: Record<string, [from: string, to: string][]> = {
     // Chii disables the button until a page connects; it doesn't need one.
     ['this.toggleButton.setEnabled(!0),this.screencastView=new m(t)', 'this.screencastView=new m(t)'],
   ],
-  'entrypoints/main/main.js': [
-    ['DockController.instance({forceNew:!0,canDock:S})', 'DockController.instance({forceNew:!0,canDock:!0})'],
-  ],
+  'entrypoints/main/main.js': [['DockController.instance({forceNew:!0,canDock:S})', 'DockController.instance({forceNew:!0,canDock:!0})']],
   'ui/legacy/legacy.js': [
     [
       'this.dispatchEventToListeners("DockSideChanged",t)}',

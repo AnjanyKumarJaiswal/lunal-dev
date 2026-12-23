@@ -52,7 +52,9 @@ function PlanCard({
     <div
       className={cx(
         'flex flex-col rounded-xl p-5',
-        featured ? 'bg-brand/5 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--brand)_40%,transparent)]' : 'bg-wash shadow-[inset_0_0_0_var(--hairline)_var(--border)]',
+        featured
+          ? 'bg-brand/5 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--brand)_40%,transparent)]'
+          : 'bg-wash shadow-[inset_0_0_0_var(--hairline)_var(--border)]',
         className,
       )}
     >
@@ -90,13 +92,25 @@ export function SelfHostPlan({ className }: { className?: string }) {
       featured
       name="Self-host"
       className={className}
-      badge={<span className="rounded-full bg-brand/15 px-2.5 py-0.5 text-[12px] font-medium text-brand">{licensed ? 'Current' : 'One-time'}</span>}
+      badge={
+        <span className="rounded-full bg-brand/15 px-2.5 py-0.5 text-[12px] font-medium text-brand">
+          {licensed ? 'Current' : 'One-time'}
+        </span>
+      }
       price={
         <>
-          {original > 0 && <span className="text-[15px] text-fg-subtle line-through">{formatPrice({ amount: original, currency: current!.currency })}</span>}
+          {original > 0 && (
+            <span className="text-[15px] text-fg-subtle line-through">
+              {formatPrice({ amount: original, currency: current!.currency })}
+            </span>
+          )}
           <span className="text-[26px] font-semibold tracking-[-0.02em]">{formatPrice(current) ?? '—'}</span>
           <span className="text-[13px] text-fg-subtle">once</span>
-          {off > 0 && <span className="ml-1 self-center rounded-full bg-success-soft px-2 py-0.5 text-[12px] font-semibold text-success">{off}% off</span>}
+          {off > 0 && (
+            <span className="ml-1 self-center rounded-full bg-success-soft px-2 py-0.5 text-[12px] font-semibold text-success">
+              {off}% off
+            </span>
+          )}
         </>
       }
       description={

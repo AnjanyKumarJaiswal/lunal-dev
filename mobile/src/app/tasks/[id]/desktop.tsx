@@ -22,7 +22,15 @@ import { noFocusRing, useColors } from '@/lib/theme'
 
 /** The sandbox's Linux desktop, streamed to the phone. */
 export default function DesktopScreen() {
-  if (Platform.OS === 'web') return <EmptyState ios="display" md="desktop_windows" title="The desktop is in the app" line="Open this task on your phone, or in Lunal on the web." />
+  if (Platform.OS === 'web')
+    return (
+      <EmptyState
+        ios="display"
+        md="desktop_windows"
+        title="The desktop is in the app"
+        line="Open this task on your phone, or in Lunal on the web."
+      />
+    )
   return <WithSandbox>{(task) => <Desktop key={task.id} task={task} />}</WithSandbox>
 }
 
@@ -180,7 +188,15 @@ function Desktop({ task }: { task: Task }) {
 
   const busy = status.state === 'starting' || status.state === 'connecting'
   const tone = on ? c.success : busy ? c.warning : status.state === 'closed' ? c.danger : c.fgFaint
-  const label = on ? 'Connected' : status.state === 'starting' ? 'Starting' : busy ? 'Connecting' : status.state === 'closed' ? 'Disconnected' : 'Off'
+  const label = on
+    ? 'Connected'
+    : status.state === 'starting'
+      ? 'Starting'
+      : busy
+        ? 'Connecting'
+        : status.state === 'closed'
+          ? 'Disconnected'
+          : 'Off'
   const zoomed = zoom > 1.05
 
   return (
@@ -197,12 +213,33 @@ function Desktop({ task }: { task: Task }) {
           </View>
           {on && (
             <>
-              <IconButton label={moving ? 'Done zooming' : 'Zoom and move'} ios="plus.magnifyingglass" md="zoom_in" on={moving || zoomed} onPress={() => setMove(!moving)} />
+              <IconButton
+                label={moving ? 'Done zooming' : 'Zoom and move'}
+                ios="plus.magnifyingglass"
+                md="zoom_in"
+                on={moving || zoomed}
+                onPress={() => setMove(!moving)}
+              />
               <IconButton label="Paste from the phone" ios="doc.on.clipboard" md="content_paste" size={17} onPress={() => void paste()} />
-              <IconButton label="Full screen, sideways" ios="arrow.up.left.and.arrow.down.right" md="fullscreen" size={17} onPress={() => setFullScreen(true)} />
+              <IconButton
+                label="Full screen, sideways"
+                ios="arrow.up.left.and.arrow.down.right"
+                md="fullscreen"
+                size={17}
+                onPress={() => setFullScreen(true)}
+              />
             </>
           )}
-          {status.state !== 'off' && <IconButton label="Reconnect" ios="arrow.clockwise" md="refresh" size={17} disabled={busy || stopping} onPress={() => void start()} />}
+          {status.state !== 'off' && (
+            <IconButton
+              label="Reconnect"
+              ios="arrow.clockwise"
+              md="refresh"
+              size={17}
+              disabled={busy || stopping}
+              onPress={() => void start()}
+            />
+          )}
           {/* Turns it on and off: red while it's on, as a tap stops it. */}
           <IconButton
             label={status.state === 'off' ? 'Start desktop' : 'Stop desktop'}
@@ -226,7 +263,9 @@ function Desktop({ task }: { task: Task }) {
               // The viewer's own scheme: a secure page can't frame one that isn't.
               source={{ html: desktopPage(url), baseUrl: `${new URL(url).protocol}//desktop.lunal.invalid` }}
               originWhitelist={['*']}
-              onShouldStartLoadWithRequest={(request) => !request.isTopFrame || /^(about:blank$|https?:\/\/desktop\.lunal\.invalid\/?$)/.test(request.url)}
+              onShouldStartLoadWithRequest={(request) =>
+                !request.isTopFrame || /^(about:blank$|https?:\/\/desktop\.lunal\.invalid\/?$)/.test(request.url)
+              }
               setSupportMultipleWindows={false}
               onMessage={onMessage}
               onContentProcessDidTerminate={() => lost('The phone closed it to free memory.')}
@@ -249,7 +288,9 @@ function Desktop({ task }: { task: Task }) {
           {on && !full && (moving || hint) && (
             <View style={styles.tip} pointerEvents="box-none">
               <View style={[styles.pill, { backgroundColor: c.surface, borderColor: c.border }]}>
-                <Text style={[styles.tipText, { color: c.fgMuted }]}>{moving ? 'Pinch to zoom, drag to move' : 'Tap to click, hold for a right click, two fingers to scroll'}</Text>
+                <Text style={[styles.tipText, { color: c.fgMuted }]}>
+                  {moving ? 'Pinch to zoom, drag to move' : 'Tap to click, hold for a right click, two fingers to scroll'}
+                </Text>
                 {moving && zoomed && <Button small variant="ghost" label="Fit" onPress={fit} />}
                 <Button small variant="soft" label={moving ? 'Done' : 'Got it'} onPress={moving ? () => setMove(false) : gotIt} />
               </View>
@@ -260,8 +301,12 @@ function Desktop({ task }: { task: Task }) {
               {busy ? (
                 <View style={styles.center}>
                   <ActivityIndicator color={c.fgSubtle} />
-                  <Text style={[styles.note, { color: c.fgMuted }]}>{status.state === 'starting' ? 'Starting the desktop…' : 'Connecting…'}</Text>
-                  {status.state === 'starting' && <Text style={[styles.small, { color: c.fgSubtle }]}>The first time can take a few minutes</Text>}
+                  <Text style={[styles.note, { color: c.fgMuted }]}>
+                    {status.state === 'starting' ? 'Starting the desktop…' : 'Connecting…'}
+                  </Text>
+                  {status.state === 'starting' && (
+                    <Text style={[styles.small, { color: c.fgSubtle }]}>The first time can take a few minutes</Text>
+                  )}
                 </View>
               ) : (
                 <EmptyState
@@ -274,7 +319,14 @@ function Desktop({ task }: { task: Task }) {
                     <Button
                       small
                       label={status.state === 'closed' ? 'Reconnect' : 'Start desktop'}
-                      icon={<Icon ios={status.state === 'closed' ? 'arrow.clockwise' : 'power'} md={status.state === 'closed' ? 'refresh' : 'power_settings_new'} size={15} color={c.background} />}
+                      icon={
+                        <Icon
+                          ios={status.state === 'closed' ? 'arrow.clockwise' : 'power'}
+                          md={status.state === 'closed' ? 'refresh' : 'power_settings_new'}
+                          size={15}
+                          color={c.background}
+                        />
+                      }
                       onPress={() => void start()}
                     />
                   </View>
@@ -357,8 +409,19 @@ function Desktop({ task }: { task: Task }) {
       {/* Beside the picture, held sideways: it doesn't reach the phone's ends. */}
       {full && (
         <View style={[styles.floating, { bottom: insets.bottom + 8 }]} pointerEvents="box-none">
-          <Round label="Leave full screen" ios="arrow.down.right.and.arrow.up.left" md="fullscreen_exit" onPress={() => setFullScreen(false)} />
-          <Round label={moving ? 'Done zooming' : 'Zoom and move'} ios="plus.magnifyingglass" md="zoom_in" on={moving} onPress={() => setMove(!moving)} />
+          <Round
+            label="Leave full screen"
+            ios="arrow.down.right.and.arrow.up.left"
+            md="fullscreen_exit"
+            onPress={() => setFullScreen(false)}
+          />
+          <Round
+            label={moving ? 'Done zooming' : 'Zoom and move'}
+            ios="plus.magnifyingglass"
+            md="zoom_in"
+            on={moving}
+            onPress={() => setMove(!moving)}
+          />
           {zoomed && <Round label="Fit" ios="arrow.up.left.and.down.right.magnifyingglass" md="zoom_out_map" onPress={fit} />}
         </View>
       )}
@@ -367,7 +430,19 @@ function Desktop({ task }: { task: Task }) {
 }
 
 /** A round button over the picture in full screen, its icon turned with it. */
-function Round({ label, ios, md, on, onPress }: { label: string; ios: Parameters<typeof Icon>[0]['ios']; md: Parameters<typeof Icon>[0]['md']; on?: boolean; onPress: () => void }) {
+function Round({
+  label,
+  ios,
+  md,
+  on,
+  onPress,
+}: {
+  label: string
+  ios: Parameters<typeof Icon>[0]['ios']
+  md: Parameters<typeof Icon>[0]['md']
+  on?: boolean
+  onPress: () => void
+}) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -398,19 +473,53 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   black: { backgroundColor: '#000000' },
   // The Browser's bar.
-  bar: { height: 48, flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 6, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
+  bar: {
+    height: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   status: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 10 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   statusText: { flexShrink: 1, fontSize: 13.5 },
   tip: { position: 'absolute', left: 12, right: 12, top: 12, alignItems: 'center' },
-  pill: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 14, paddingRight: 7, paddingVertical: 7 },
+  pill: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingLeft: 14,
+    paddingRight: 7,
+    paddingVertical: 7,
+  },
   tipText: { flexShrink: 1, fontSize: 13.5, lineHeight: 18, marginRight: 4 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
   note: { fontSize: 14 },
   small: { fontSize: 13 },
   start: { marginTop: 14 },
-  typing: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth },
-  input: { flex: 1, height: 40, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 0, fontSize: 16, ...noFocusRing },
+  typing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  input: {
+    flex: 1,
+    height: 40,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    paddingVertical: 0,
+    fontSize: 16,
+    ...noFocusRing,
+  },
   send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   floating: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 12 },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

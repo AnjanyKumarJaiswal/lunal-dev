@@ -77,7 +77,11 @@ export const describeStep = (step: WorkStep): { verb: string; subject: string; g
       const ops = new Set(step.changes.map((change) => change.op))
       const [now, past] = ops.size === 1 ? CHANGE_VERB[[...ops][0]!] : CHANGE_VERB.modify
       const names = step.changes.map((change) => base(change.path))
-      return { verb: tense(now, past), subject: names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', '), glyph: GLYPHS.edit }
+      return {
+        verb: tense(now, past),
+        subject: names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', '),
+        glyph: GLYPHS.edit,
+      }
     }
     case 'read':
       return { verb: tense('Reading', 'Read'), subject: step.paths.map(base).join(', '), glyph: GLYPHS.read }
@@ -92,7 +96,12 @@ export const describeStep = (step: WorkStep): { verb: string; subject: string; g
     case 'tool': {
       const desktop = step.source === 'desktop' || step.source === 'computer'
       const ours = lunalTool(step)
-      if (ours) return { verb: tense(ours[0], ours[1]), subject: ours[2], glyph: desktop ? GLYPHS.click : step.source === 'preview' ? GLYPHS.web : GLYPHS.shell }
+      if (ours)
+        return {
+          verb: tense(ours[0], ours[1]),
+          subject: ours[2],
+          glyph: desktop ? GLYPHS.click : step.source === 'preview' ? GLYPHS.web : GLYPHS.shell,
+        }
       return { verb: upper(step.name.replace(/_/g, ' ')), subject: step.source ?? '', glyph: desktop ? GLYPHS.click : GLYPHS.tool }
     }
   }

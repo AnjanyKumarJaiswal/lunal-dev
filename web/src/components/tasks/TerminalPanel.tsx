@@ -230,7 +230,11 @@ export default function TerminalPanel({
   const restart = (tab: Tab) => update(tab.id, { attempt: tab.attempt + 1, status: { state: 'connecting' } })
 
   return (
-    <div className="flex h-full flex-col" style={{ background: THEMES[theme].background }} onPointerDownCapture={() => (quietRef.current = false)}>
+    <div
+      className="flex h-full flex-col"
+      style={{ background: THEMES[theme].background }}
+      onPointerDownCapture={() => (quietRef.current = false)}
+    >
       <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border bg-background pr-2 pl-2">
         <div role="tablist" aria-label="Terminals" className="flex min-w-0 items-center gap-0.5 overflow-x-auto">
           {tabs.map((tab) => {
@@ -559,7 +563,13 @@ function TerminalSession({
         return
       }
       try {
-        const message = JSON.parse(event.data as string) as { type: string; message?: string; code?: number | string | null; url?: string; ticket?: string }
+        const message = JSON.parse(event.data as string) as {
+          type: string
+          message?: string
+          code?: number | string | null
+          url?: string
+          ticket?: string
+        }
         if (message.type === 'reset') {
           // The sandbox's link dropped and came back, or a flood skipped ahead: what follows is the shell's
           // whole recent output.
@@ -693,7 +703,10 @@ function TerminalSession({
     <>
       <div ref={containerRef} className="absolute inset-0 py-2 pl-3" />
       {status.state === 'elsewhere' && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-background/80 px-6 text-center" role="status">
+        <div
+          className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-background/80 px-6 text-center"
+          role="status"
+        >
           <p className="text-[13px] text-fg-muted">This terminal is open in another window</p>
           <Button size="sm" onClick={onRestart}>
             Use it here
@@ -701,7 +714,11 @@ function TerminalSession({
         </div>
       )}
       {status.state === 'connecting' && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center" role="status" aria-label="Connecting to the sandbox">
+        <div
+          className="pointer-events-none absolute inset-0 flex items-center justify-center"
+          role="status"
+          aria-label="Connecting to the sandbox"
+        >
           <Spinner className="text-fg-subtle" />
         </div>
       )}

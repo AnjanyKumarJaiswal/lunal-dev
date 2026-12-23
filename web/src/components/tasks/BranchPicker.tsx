@@ -32,12 +32,16 @@ function RepoBranch({ task, repo, named, locked }: { task: Task; repo: GitRepoSt
 
   /** Shows the repo on `branch` at once (a new one joins its branches); the refresh after the git call corrects it. */
   const showOn = (branch: string) =>
-    queryClient.setQueryData<{ repos: GitRepoState[] }>(taskGitKey(task.id), (data) =>
-      data && {
-        repos: data.repos.map((r) =>
-          r.fullName === repo.fullName ? { ...r, branch, branches: r.branches.includes(branch) ? r.branches : [...r.branches, branch] } : r,
-        ),
-      },
+    queryClient.setQueryData<{ repos: GitRepoState[] }>(
+      taskGitKey(task.id),
+      (data) =>
+        data && {
+          repos: data.repos.map((r) =>
+            r.fullName === repo.fullName
+              ? { ...r, branch, branches: r.branches.includes(branch) ? r.branches : [...r.branches, branch] }
+              : r,
+          ),
+        },
     )
   /** Switches at once; back to where it was if git refuses. */
   const switchTo = async (operation: GitOperation, branch: string, label: string) => {
@@ -63,11 +67,7 @@ function RepoBranch({ task, repo, named, locked }: { task: Task; repo: GitRepoSt
   // Local branches, then the ones only on GitHub (by their plain name: checking one out tracks it).
   const local = new Set(repo.branches)
   const remote = [
-    ...new Set(
-      repo.remoteBranches
-        .map((name) => name.replace(/^[^/]+\//, ''))
-        .filter((name) => name !== 'HEAD' && !local.has(name)),
-    ),
+    ...new Set(repo.remoteBranches.map((name) => name.replace(/^[^/]+\//, '')).filter((name) => name !== 'HEAD' && !local.has(name))),
   ]
   const options = [
     ...repo.branches.map((name) => ({ value: name, label: name })),
@@ -78,7 +78,10 @@ function RepoBranch({ task, repo, named, locked }: { task: Task; repo: GitRepoSt
 
   if (locked)
     return (
-      <span className="flex h-7 min-w-0 items-center gap-1.5 px-2 font-mono text-[12.5px] text-fg-subtle" title="Can't switch while the agent works">
+      <span
+        className="flex h-7 min-w-0 items-center gap-1.5 px-2 font-mono text-[12.5px] text-fg-subtle"
+        title="Can't switch while the agent works"
+      >
         {icon}
         <span className="truncate">{shown}</span>
       </span>

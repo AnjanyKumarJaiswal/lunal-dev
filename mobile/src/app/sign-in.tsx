@@ -78,15 +78,21 @@ export default function SignIn() {
 
   const submitCredentials = () => {
     if (step === 'signup') {
-      void run(() => auth.signUpWithEmail(trimmedEmail, password), () => {
-        setCodeFor('signup')
-        setStep('verify')
-      })
+      void run(
+        () => auth.signUpWithEmail(trimmedEmail, password),
+        () => {
+          setCodeFor('signup')
+          setStep('verify')
+        },
+      )
     } else {
-      void run(() => auth.signInWithEmail(trimmedEmail, password), () => {
-        setCodeFor('signin')
-        setStep('verify')
-      })
+      void run(
+        () => auth.signInWithEmail(trimmedEmail, password),
+        () => {
+          setCodeFor('signin')
+          setStep('verify')
+        },
+      )
     }
   }
 
@@ -201,9 +207,7 @@ export default function SignIn() {
                 label="Verify"
                 loading={busy}
                 disabled={!codeReady}
-                onPress={() =>
-                  void run(() => (codeFor === 'signup' ? auth.verifySignUpCode(code) : auth.verifySignInCode(code)))
-                }
+                onPress={() => void run(() => (codeFor === 'signup' ? auth.verifySignUpCode(code) : auth.verifySignInCode(code)))}
               />
               <Link
                 label="Send a new code"
@@ -228,7 +232,12 @@ export default function SignIn() {
                 label="Send code"
                 loading={busy}
                 disabled={trimmedEmail.length < 4}
-                onPress={() => void run(() => auth.sendPasswordResetCode(trimmedEmail), () => setStep('reset'))}
+                onPress={() =>
+                  void run(
+                    () => auth.sendPasswordResetCode(trimmedEmail),
+                    () => setStep('reset'),
+                  )
+                }
               />
               <Link label="Back to sign in" onPress={() => go('signin')} />
             </View>
@@ -259,10 +268,13 @@ export default function SignIn() {
                 loading={busy}
                 disabled={!codeReady || password.length === 0}
                 onPress={() =>
-                  void run(() => auth.resetPassword(code, password), () => {
-                    setCodeFor('signin')
-                    setStep('verify')
-                  })
+                  void run(
+                    () => auth.resetPassword(code, password),
+                    () => {
+                      setCodeFor('signin')
+                      setStep('verify')
+                    },
+                  )
                 }
               />
               <Link label="Back to sign in" onPress={() => go('signin')} />

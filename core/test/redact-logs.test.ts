@@ -109,7 +109,7 @@ test('no input makes it slow', () => {
     'a'.repeat(n),
     'a:'.repeat(n / 2),
     'x://'.repeat(n / 4),
-    'token: \''.repeat(n / 8),
+    "token: '".repeat(n / 8),
     'token=a '.repeat(n / 8),
     '-----BEGIN PRIVATE KEY-----'.repeat(n / 27),
     'Basic '.repeat(n / 6),
@@ -117,7 +117,7 @@ test('no input makes it slow', () => {
     `?${'a'.repeat(n)}`,
     ' '.repeat(n),
     ' cookie: ['.repeat(n / 10),
-    ' cookie: [\''.repeat(n / 11),
+    " cookie: ['".repeat(n / 11),
     'eyJaaaa.eyJ'.repeat(n / 11),
     `'${'a'.repeat(30)}token', `.repeat(n / 40),
   ]
@@ -145,7 +145,7 @@ test('every cookie, multi-line values, JWTs, and look-alikes of safe values', ()
   }
 })
 
-test('a PAT name, keys in a URL\'s userinfo, and a stack frame after a value', () => {
+test("a PAT name, keys in a URL's userinfo, and a stack frame after a value", () => {
   assert.equal(redactSecrets('GH_PAT: hunter2pass'), 'GH_PAT: [redacted]')
   assert.equal(redactSecrets('https://abcdef0123456789abcd@o1.ingest.sentry.io/1'), 'https://[redacted]@o1.ingest.sentry.io/1')
   assert.equal(redactSecrets('https://:hunter2pass@h'), 'https://:[redacted]@h')

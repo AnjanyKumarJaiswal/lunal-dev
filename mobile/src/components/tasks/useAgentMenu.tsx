@@ -11,7 +11,8 @@ import { type Colors, useColors } from '@/lib/theme'
 export const effortLabel = (effort: string) => (effort === 'xhigh' ? 'Extra high' : effort.charAt(0).toUpperCase() + effort.slice(1))
 
 /** Opens the form that connects a key for an agent or a sandbox provider. */
-export const openConnect = (kind: 'AGENT' | 'SANDBOX', provider: string) => router.push({ pathname: '/connect', params: { kind, provider } })
+export const openConnect = (kind: 'AGENT' | 'SANDBOX', provider: string) =>
+  router.push({ pathname: '/connect', params: { kind, provider } })
 
 /** The tightest of a key's limits: "5-hour 92%". Nothing while there's plenty left. */
 const limitHint = (limits: AgentLimits | null | undefined, c: Colors): Pick<Choice, 'hint' | 'hintColor'> => {
@@ -27,8 +28,21 @@ export const connectChoices = (
   others: { id: string; label: string }[],
   heading: string,
 ): Choice[] => [
-  ...connected.map((key, i) => ({ id: key.id, label: key.label, hint: key.hint, hintColor: key.hintColor, icon: <Logo id={key.mark} />, section: i === 0 ? 'Connected' : undefined })),
-  ...others.map((other, i) => ({ id: `none:${other.id}`, label: other.label, hint: 'Add key', icon: <Logo id={other.id} faded />, section: i === 0 ? heading : undefined })),
+  ...connected.map((key, i) => ({
+    id: key.id,
+    label: key.label,
+    hint: key.hint,
+    hintColor: key.hintColor,
+    icon: <Logo id={key.mark} />,
+    section: i === 0 ? 'Connected' : undefined,
+  })),
+  ...others.map((other, i) => ({
+    id: `none:${other.id}`,
+    label: other.label,
+    hint: 'Add key',
+    icon: <Logo id={other.id} faded />,
+    section: i === 0 ? heading : undefined,
+  })),
 ]
 
 /** What runs the task, as web's agent menu: the harness (agent key), its model and its effort. */

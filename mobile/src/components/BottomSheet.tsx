@@ -1,9 +1,30 @@
 import { router } from 'expo-router'
 import { createContext, type ReactNode, use, useEffect, useRef, useState } from 'react'
-import { BackHandler, type FlatListProps, Keyboard, type LayoutChangeEvent, Platform, Pressable, type ScrollViewProps, StyleSheet, useWindowDimensions, View } from 'react-native'
+import {
+  BackHandler,
+  type FlatListProps,
+  Keyboard,
+  type LayoutChangeEvent,
+  Platform,
+  Pressable,
+  type ScrollViewProps,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native'
 import { GestureDetector, type PanGesture, useNativeGesture, usePanGesture } from 'react-native-gesture-handler'
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller'
-import Animated, { Easing, scrollTo, type SharedValue, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import Animated, {
+  Easing,
+  scrollTo,
+  type SharedValue,
+  useAnimatedReaction,
+  useAnimatedRef,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { scheduleOnRN } from 'react-native-worklets'
 import Icon from '@/components/Icon'
@@ -23,7 +44,13 @@ import { useColors } from '@/lib/theme'
  */
 
 /** For a route that draws a BottomSheet: the sheet does the moving. */
-export const bottomSheet = { presentation: 'transparentModal', animation: 'none', gestureEnabled: false, headerShown: false, contentStyle: { backgroundColor: 'transparent' } } as const
+export const bottomSheet = {
+  presentation: 'transparentModal',
+  animation: 'none',
+  gestureEnabled: false,
+  headerShown: false,
+  contentStyle: { backgroundColor: 'transparent' },
+} as const
 
 const CURVE = Easing.bezier(0.22, 1, 0.36, 1)
 const IN = { duration: 280, easing: CURVE }
@@ -173,10 +200,18 @@ export default function BottomSheet({
   const scrim = useAnimatedStyle(() => ({ opacity: tall.value ? Math.max(0, 1 - down.value / tall.value) : 0 }))
   const rest = insets.bottom + 10
   const bottom = useAnimatedStyle(() => ({ height: Math.max(rest, ours.value ? Math.abs(keyboard.value) : 0) }), [rest])
-  const body = height === undefined ? undefined : { height: Math.max(0, (height <= 1 ? height * screen.height : height) - (title ? HEADER : 22) - rest) }
+  const body =
+    height === undefined
+      ? undefined
+      : { height: Math.max(0, (height <= 1 ? height * screen.height : height) - (title ? HEADER : 22) - rest) }
 
   return (
-    <View accessibilityViewIsModal onAccessibilityEscape={() => close()} pointerEvents={closing ? 'none' : 'auto'} style={StyleSheet.absoluteFill}>
+    <View
+      accessibilityViewIsModal
+      onAccessibilityEscape={() => close()}
+      pointerEvents={closing ? 'none' : 'auto'}
+      style={StyleSheet.absoluteFill}
+    >
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.scrim }, scrim]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => close()} style={StyleSheet.absoluteFill} />
       </Animated.View>
@@ -194,7 +229,13 @@ export default function BottomSheet({
               {title ? (
                 <View style={styles.titleRow}>
                   {onBack ? (
-                    <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={6} onPress={onBack} style={({ pressed }) => [styles.back, pressed && { backgroundColor: c.washStrong }]}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Back"
+                      hitSlop={6}
+                      onPress={onBack}
+                      style={({ pressed }) => [styles.back, pressed && { backgroundColor: c.washStrong }]}
+                    >
                       <Icon ios="chevron.left" md="chevron_left" size={18} color={c.foreground} />
                     </Pressable>
                   ) : null}
@@ -235,7 +276,18 @@ const useSheetScroll = <T extends Animated.ScrollView | Animated.FlatList>() => 
     },
     [scrolled],
   )
-  return { gesture, props: { ref, onScroll, scrollEventThrottle: 16, bounces: false, overScrollMode: 'never', keyboardShouldPersistTaps: 'handled', keyboardDismissMode: 'on-drag' } as const }
+  return {
+    gesture,
+    props: {
+      ref,
+      onScroll,
+      scrollEventThrottle: 16,
+      bounces: false,
+      overScrollMode: 'never',
+      keyboardShouldPersistTaps: 'handled',
+      keyboardDismissMode: 'on-drag',
+    } as const,
+  }
 }
 
 /** A long list in a sheet: as tall as its rows, scrolling once they don't fit. */

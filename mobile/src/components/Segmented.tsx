@@ -45,6 +45,14 @@ export default function Segmented<T extends string>({
 
 const styles = StyleSheet.create({
   track: { flexDirection: 'row', height: 36, borderRadius: 10, padding: 2 },
-  option: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: 'transparent', paddingHorizontal: 6 },
+  option: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'transparent',
+    paddingHorizontal: 6,
+  },
   label: { fontSize: 14, fontWeight: '500' },
 })

@@ -39,6 +39,4 @@ export const usePortal = () =>
   })
 
 export const formatPrice = (price: Billing['price']) =>
-  price
-    ? new Intl.NumberFormat(undefined, { style: 'currency', currency: price.currency.toUpperCase() }).format(price.amount / 100)
-    : null
+  price ? new Intl.NumberFormat(undefined, { style: 'currency', currency: price.currency.toUpperCase() }).format(price.amount / 100) : null

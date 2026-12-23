@@ -233,11 +233,14 @@ export default function BrowserView({
   const [editing, setEditing] = useState(false)
   /** Whether the page can go back or forward, as it reports. */
   const [nav, setNav] = useState({ back: false, forward: false })
-  const navigate = (action: 'back' | 'forward') =>
-    pageRef.current?.contentWindow?.postMessage({ source: 'lunal-browser', action }, '*')
+  const navigate = (action: 'back' | 'forward') => pageRef.current?.contentWindow?.postMessage({ source: 'lunal-browser', action }, '*')
 
   const device = DEVICES.find((item) => item.id === dimensions)
-  const viewport = !device ? custom : landscape ? { width: device.height, height: device.width } : { width: device.width, height: device.height }
+  const viewport = !device
+    ? custom
+    : landscape
+      ? { width: device.height, height: device.width }
+      : { width: device.width, height: device.height }
   /** Any size: switches to Responsive, like typing or dragging in Chrome's device toolbar. */
   const resizeTo = (width: number, height: number) => {
     setCustom({ width: clampSize(width), height: clampSize(height) })
@@ -331,7 +334,14 @@ export default function BrowserView({
     if (!page) return
     const port = page.address.match(/^localhost:(\d+)/)?.[1]
     const onMessage = (event: MessageEvent) => {
-      const data = event.data as { source?: string; title?: unknown; icon?: unknown; path?: unknown; back?: unknown; forward?: unknown } | null
+      const data = event.data as {
+        source?: string
+        title?: unknown
+        icon?: unknown
+        path?: unknown
+        back?: unknown
+        forward?: unknown
+      } | null
       if (event.source !== pageRef.current?.contentWindow || data?.source !== 'lunal-preview') return
       const path = typeof data.path === 'string' ? data.path : '/'
       const address = `localhost:${port}${path === '/' ? '' : path}`
@@ -394,7 +404,10 @@ export default function BrowserView({
 
         {/* The omnibox: a pill, the host bright and the rest dimmed until you click in. */}
         <label className="group/omnibox mx-1.5 flex h-8 min-w-0 flex-1 cursor-text items-center gap-2 rounded-full bg-wash pr-3 pl-1 transition-colors hover:bg-wash-strong focus-within:bg-wash-strong focus-within:shadow-[inset_0_0_0_var(--hairline)_var(--border-strong)]">
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-full text-fg-muted" title="Preview of a server in the sandbox">
+          <span
+            className="flex size-6 shrink-0 items-center justify-center rounded-full text-fg-muted"
+            title="Preview of a server in the sandbox"
+          >
             {page ? <IconInfo className="size-4" /> : <IconGlobe className="size-4" />}
           </span>
           <span className="relative flex min-w-0 flex-1 items-center">
@@ -462,15 +475,12 @@ export default function BrowserView({
         )}
       </form>
 
-
       <div
         ref={splitRef}
         className={`relative flex min-h-0 flex-1 ${vertical ? (dockSide === 'left' ? 'flex-row-reverse' : 'flex-row') : 'flex-col'}`}
       >
         {/* Frames swallow pointer events: cover them while the divider is dragged. */}
-        {dragging && (
-          <div className={`absolute inset-0 z-10 ${vertical ? 'cursor-col-resize' : 'cursor-row-resize'}`} />
-        )}
+        {dragging && <div className={`absolute inset-0 z-10 ${vertical ? 'cursor-col-resize' : 'cursor-row-resize'}`} />}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {deviceMode && (
             <DeviceBar
@@ -498,9 +508,21 @@ export default function BrowserView({
                 <div aria-hidden style={{ width: pageLeft + shown.width + STAGE_PADDING, height: shown.height + STAGE_PADDING * 2 }} />
                 {!device && (
                   <>
-                    <ResizeHandle axis="x" onPointerDown={startResize('x')} style={{ left: pageLeft + shown.width, top: STAGE_PADDING, height: shown.height }} />
-                    <ResizeHandle axis="y" onPointerDown={startResize('y')} style={{ left: pageLeft, top: STAGE_PADDING + shown.height, width: shown.width }} />
-                    <ResizeHandle axis="xy" onPointerDown={startResize('xy')} style={{ left: pageLeft + shown.width, top: STAGE_PADDING + shown.height }} />
+                    <ResizeHandle
+                      axis="x"
+                      onPointerDown={startResize('x')}
+                      style={{ left: pageLeft + shown.width, top: STAGE_PADDING, height: shown.height }}
+                    />
+                    <ResizeHandle
+                      axis="y"
+                      onPointerDown={startResize('y')}
+                      style={{ left: pageLeft, top: STAGE_PADDING + shown.height, width: shown.width }}
+                    />
+                    <ResizeHandle
+                      axis="xy"
+                      onPointerDown={startResize('xy')}
+                      style={{ left: pageLeft + shown.width, top: STAGE_PADDING + shown.height }}
+                    />
                   </>
                 )}
               </>
@@ -538,7 +560,9 @@ export default function BrowserView({
               <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-fg-subtle select-none">
                 <IconGlobe className="size-14 text-fg-faint opacity-70 [&_[stroke-width]]:[stroke-width:1]" />
                 <div className="flex flex-col gap-1">
-                  <p className="text-[15px] font-medium text-fg-muted">{notRestored ? `Couldn’t open ${hostOf(notRestored)}` : 'No page open'}</p>
+                  <p className="text-[15px] font-medium text-fg-muted">
+                    {notRestored ? `Couldn’t open ${hostOf(notRestored)}` : 'No page open'}
+                  </p>
                   <p className="text-[13px]">
                     {notRestored ? 'The sandbox may still be waking up' : 'Start a dev server in the Terminal, then open its address above'}
                   </p>
@@ -551,7 +575,6 @@ export default function BrowserView({
               </div>
             )}
           </div>
-
         </div>
 
         {devtoolsOpen && page?.devtools && (
@@ -565,10 +588,7 @@ export default function BrowserView({
                 vertical ? 'w-1 cursor-col-resize' : 'h-1 cursor-row-resize'
               } ${dragging ? 'bg-border-strong' : 'bg-border'}`}
             />
-            <div
-              className="min-h-0 min-w-0 shrink-0"
-              style={vertical ? { width: `${split * 100}%` } : { height: `${split * 100}%` }}
-            >
+            <div className="min-h-0 min-w-0 shrink-0" style={vertical ? { width: `${split * 100}%` } : { height: `${split * 100}%` }}>
               <DevtoolsPanel
                 devtools={page.devtools}
                 deviceMode={deviceMode}
@@ -678,7 +698,15 @@ function SizeInput({ label, value, onCommit }: { label: string; value: number; o
 }
 
 /** A grip on the page's right edge, bottom edge or corner, for dragging its size in Responsive. */
-function ResizeHandle({ axis, style, onPointerDown }: { axis: 'x' | 'y' | 'xy'; style: React.CSSProperties; onPointerDown: (event: React.PointerEvent) => void }) {
+function ResizeHandle({
+  axis,
+  style,
+  onPointerDown,
+}: {
+  axis: 'x' | 'y' | 'xy'
+  style: React.CSSProperties
+  onPointerDown: (event: React.PointerEvent) => void
+}) {
   const shape = axis === 'x' ? 'w-3 cursor-ew-resize' : axis === 'y' ? 'h-3 cursor-ns-resize' : 'size-3 cursor-nwse-resize'
   return (
     <div
@@ -711,7 +739,15 @@ function ToolbarButton({
   children: React.ReactNode
 }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} aria-pressed={pressed} aria-label={label} title={label} className={TOOLBAR_BUTTON}>
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={pressed}
+      aria-label={label}
+      title={label}
+      className={TOOLBAR_BUTTON}
+    >
       {children}
     </button>
   )

@@ -45,7 +45,10 @@ function Diff({ task }: { task: Task }) {
   const diff = useMemo(() => (plain ? null : diffRows(old, current, whole ? Infinity : 3)), [plain, old, current, whole])
   const language = useMemo(() => languageOf(path), [path])
   // Which lines start inside a comment, in each version: a diff may show only its middle.
-  const comments = useMemo(() => (plain ? null : { old: commentStarts(linesOf(old), language), now: commentStarts(linesOf(current), language) }), [plain, old, current, language])
+  const comments = useMemo(
+    () => (plain ? null : { old: commentStarts(linesOf(old), language), now: commentStarts(linesOf(current), language) }),
+    [plain, old, current, language],
+  )
   const name = path.slice(path.lastIndexOf('/') + 1)
   const failed = before.error ?? (deleted ? null : now.error)
 
@@ -56,7 +59,15 @@ function Diff({ task }: { task: Task }) {
         headerRight:
           deleted || (staged && index.data && !index.data.exists)
             ? undefined
-            : () => <IconButton label="Open file" ios="doc.text" md="description" color={c.foreground} onPress={() => router.push({ pathname: '/tasks/[id]/file', params: { id: task.id, path } })} />,
+            : () => (
+                <IconButton
+                  label="Open file"
+                  ios="doc.text"
+                  md="description"
+                  color={c.foreground}
+                  onPress={() => router.push({ pathname: '/tasks/[id]/file', params: { id: task.id, path } })}
+                />
+              ),
       }}
     />
   )
@@ -65,7 +76,12 @@ function Diff({ task }: { task: Task }) {
       <>
         {header}
         {failed ? (
-          <LoadFailed title="Couldn't read this file" error={failed} retrying={before.isFetching || now.isFetching} onRetry={() => void Promise.all([before.refetch(), now.refetch()])} />
+          <LoadFailed
+            title="Couldn't read this file"
+            error={failed}
+            retrying={before.isFetching || now.isFetching}
+            onRetry={() => void Promise.all([before.refetch(), now.refetch()])}
+          />
         ) : (
           <Loader />
         )}

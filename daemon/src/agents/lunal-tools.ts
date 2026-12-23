@@ -104,14 +104,21 @@ const terminalTools = () => [
   tool(
     'terminal_read',
     'Reads what a terminal the user has open shows, as plain text: a dev server’s logs, a build’s errors, a command’s output.',
-    { id: terminalId, lines: z.number().int().min(1).max(2000).optional().describe(`How many of the last lines. ${READ_LINES} by default.`) },
+    {
+      id: terminalId,
+      lines: z.number().int().min(1).max(2000).optional().describe(`How many of the last lines. ${READ_LINES} by default.`),
+    },
     async ({ id, lines }) => text((await readShell(findShell(id).id, lines ?? READ_LINES)) || '(nothing on screen)'),
     LOOKS,
   ),
   tool(
     'terminal_type',
     'Types text into a terminal the user has open (for your own commands, use your own shell instead), then presses Enter unless `enter` is false, and returns what the terminal shows. If a program is running there, it gets the text (single keys such as Metro’s "r" need `enter: false`).',
-    { id: terminalId, text: z.string().min(1).max(20_000), enter: z.boolean().optional().describe('Press Enter after the text. True by default.') },
+    {
+      id: terminalId,
+      text: z.string().min(1).max(20_000),
+      enter: z.boolean().optional().describe('Press Enter after the text. True by default.'),
+    },
     async ({ id, text: typed, enter }) => {
       const shell = findShell(id)
       await typeInShell(shell.id, `${typeable(typed).replace(/\n/g, '\r')}${enter === false ? '' : '\r'}`)
@@ -165,8 +172,10 @@ const desktopTools = () => {
     const { screen, shown } = seen
     // The user's viewer resizes the screen to its panel: what was seen may have moved.
     const now = await screenSize()
-    if (now.width !== screen.width || now.height !== screen.height) throw new Error('The screen changed size since your last screenshot. Take another one.')
-    if (x >= shown.width || y >= shown.height) throw new Error(`(${x}, ${y}) is outside the screenshot, which is ${shown.width}x${shown.height}.`)
+    if (now.width !== screen.width || now.height !== screen.height)
+      throw new Error('The screen changed size since your last screenshot. Take another one.')
+    if (x >= shown.width || y >= shown.height)
+      throw new Error(`(${x}, ${y}) is outside the screenshot, which is ${shown.width}x${shown.height}.`)
     return { x: (x * screen.width) / shown.width, y: (y * screen.height) / shown.height }
   }
 
@@ -180,11 +189,22 @@ const desktopTools = () => {
         return up ? look() : text('The desktop is still being set up. Call desktop_start again to go on waiting.')
       },
     ),
-    tool('desktop_screenshot', 'Takes a screenshot of the desktop. Positions for the other desktop tools are in its pixels.', {}, look, LOOKS),
+    tool(
+      'desktop_screenshot',
+      'Takes a screenshot of the desktop. Positions for the other desktop tools are in its pixels.',
+      {},
+      look,
+      LOOKS,
+    ),
     tool(
       'desktop_open_url',
       'Opens a page in the desktop’s browser (Chromium) and returns a screenshot. A server you run in this sandbox is at http://localhost:<port>.',
-      { url: z.string().regex(/^https?:\/\//i, 'Must start with http:// or https://').max(4000) },
+      {
+        url: z
+          .string()
+          .regex(/^https?:\/\//i, 'Must start with http:// or https://')
+          .max(4000),
+      },
       async ({ url }) => {
         await openPage(url)
         return lookAfter(OPEN_MS)
@@ -212,7 +232,15 @@ const desktopTools = () => {
     tool(
       'desktop_scroll',
       'Scrolls at a point on the desktop and returns a screenshot.',
-      { ...point, notches: z.number().int().min(-50).max(50).describe('Mouse wheel notches: down when positive, up when negative. 5 is about half a page.') },
+      {
+        ...point,
+        notches: z
+          .number()
+          .int()
+          .min(-50)
+          .max(50)
+          .describe('Mouse wheel notches: down when positive, up when negative. 5 is about half a page.'),
+      },
       async ({ x, y, notches }) => {
         if (notches) await act({ type: 'scroll', ...(await onScreen(x, y)), dy: notches })
         return lookAfter(SETTLE_MS)
@@ -230,7 +258,12 @@ const desktopTools = () => {
     tool(
       'desktop_press_key',
       'Presses keys on the desktop, in order, and returns a screenshot: "Return", "ctrl+l", "ctrl+a BackSpace", "Page_Down" (X11 key names).',
-      { keys: z.string().regex(/^[A-Za-z0-9_+]+( [A-Za-z0-9_+]+)*$/, 'X11 key names, separated by single spaces').max(200) },
+      {
+        keys: z
+          .string()
+          .regex(/^[A-Za-z0-9_+]+( [A-Za-z0-9_+]+)*$/, 'X11 key names, separated by single spaces')
+          .max(200),
+      },
       async ({ keys }) => {
         await act({ type: 'key', keys })
         return lookAfter(SETTLE_MS)
@@ -246,7 +279,10 @@ const linkTools = () => [
     'preview_link',
     'Gives the public https link to a server running in this sandbox, by its port. It opens on any device, such as the user’s phone, with no tunnel. It stays the same for as long as this sandbox exists. WebSockets work too.',
     { port: z.number().int().min(1).max(65535).describe('The port the server listens on, on localhost.') },
-    async ({ port }) => text(`${await previewLink(port)}\n\nOpens http://localhost:${port} in this sandbox. Anyone with the link can open it, without signing in.`),
+    async ({ port }) =>
+      text(
+        `${await previewLink(port)}\n\nOpens http://localhost:${port} in this sandbox. Anyone with the link can open it, without signing in.`,
+      ),
     LOOKS,
   ),
 ]
@@ -268,7 +304,8 @@ const LINK_INSTRUCTIONS = [
   'Don’t put a link in committed files: it is for this sandbox only, and whoever has it can open the server.',
 ].join(' ')
 
-const PLAN_REFUSAL = 'Plan mode: you can look (terminal_list, terminal_read, desktop_screenshot, preview_link), but not type, click or start anything. Describe it instead.'
+const PLAN_REFUSAL =
+  'Plan mode: you can look (terminal_list, terminal_read, desktop_screenshot, preview_link), but not type, click or start anything. Describe it instead.'
 
 /** The desktop is Linux only. */
 const hasDesktop = () => process.platform === 'linux'
@@ -324,7 +361,21 @@ export const lunalServer = (access: () => AccessMode) =>
     alwaysLoad: true,
   })
 
-const NAMES = ['terminal_list', 'terminal_read', 'terminal_type', 'terminal_press_key', 'preview_link', 'desktop_start', 'desktop_screenshot', 'desktop_open_url', 'desktop_click', 'desktop_drag', 'desktop_scroll', 'desktop_type', 'desktop_press_key'] as const
+const NAMES = [
+  'terminal_list',
+  'terminal_read',
+  'terminal_type',
+  'terminal_press_key',
+  'preview_link',
+  'desktop_start',
+  'desktop_screenshot',
+  'desktop_open_url',
+  'desktop_click',
+  'desktop_drag',
+  'desktop_scroll',
+  'desktop_type',
+  'desktop_press_key',
+] as const
 export type LunalToolName = (typeof NAMES)[number]
 
 /** The ones that only look: they never ask. */
@@ -337,7 +388,10 @@ export const LOOKING_TOOLS: LunalToolName[] = ['terminal_list', 'terminal_read',
  * what follows can be the agent's own words.
  */
 export const lunalToolName = (spelled: string): LunalToolName | null => {
-  const match = /^(?:Running: )?@?(?:mcp_{1,2})?(?:lunal(?:__|[-_/.:]) ?)?((?:terminal|desktop|preview)[ _][a-z_ ]+?)(?=$|\s*[(:{]|\s\W)/i.exec(spelled.trim())
+  const match =
+    /^(?:Running: )?@?(?:mcp_{1,2})?(?:lunal(?:__|[-_/.:]) ?)?((?:terminal|desktop|preview)[ _][a-z_ ]+?)(?=$|\s*[(:{]|\s\W)/i.exec(
+      spelled.trim(),
+    )
   const name = match?.[1]!.trim().toLowerCase().replace(/ /g, '_')
   return NAMES.find((known) => known === name) ?? null
 }
@@ -366,7 +420,8 @@ export const describeLunalTool = (spelled: string, raw: unknown): string | null 
   if (!name) return null
   const input = (raw && typeof raw === 'object' ? raw : {}) as Json
   const said = (key: string) => (input[key] === undefined ? '(the agent didn’t say what)' : typeable(String(input[key])))
-  const spot = (x: string, y: string) => (input[x] === undefined || input[y] === undefined ? '(the agent didn’t say where)' : `(${Number(input[x])}, ${Number(input[y])})`)
+  const spot = (x: string, y: string) =>
+    input[x] === undefined || input[y] === undefined ? '(the agent didn’t say where)' : `(${Number(input[x])}, ${Number(input[y])})`
   const at = spot('x', 'y')
   const inTerminal = typeof input.id === 'string' ? `terminal ${typeable(input.id).slice(0, SHORT)}` : 'your terminal'
   switch (name) {

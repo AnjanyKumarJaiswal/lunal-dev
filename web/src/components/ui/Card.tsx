@@ -92,9 +92,7 @@ export function EmptyState({
         </span>
       )}
       <p className={cx('font-medium', !!icon && 'mt-4')}>{title}</p>
-      {description && (
-        <p className="mt-1 max-w-[430px] text-[13.5px] leading-5 text-balance text-fg-muted">{description}</p>
-      )}
+      {description && <p className="mt-1 max-w-[430px] text-[13.5px] leading-5 text-balance text-fg-muted">{description}</p>}
       {children && <div className="mt-5 flex flex-wrap items-center justify-center gap-2">{children}</div>}
     </div>
   )

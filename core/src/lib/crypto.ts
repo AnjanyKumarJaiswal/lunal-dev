@@ -39,9 +39,9 @@ const stateKey = Buffer.from(hkdfSync('sha256', key, Buffer.alloc(0), 'oauth-sta
  * complete for the user who started it (prevents account-linking CSRF).
  */
 export const signState = (userId: string, ttlMs = 10 * 60_000) => {
-  const payload = Buffer.from(
-    JSON.stringify({ u: userId, e: Date.now() + ttlMs, n: randomBytes(8).toString('base64url') }),
-  ).toString('base64url')
+  const payload = Buffer.from(JSON.stringify({ u: userId, e: Date.now() + ttlMs, n: randomBytes(8).toString('base64url') })).toString(
+    'base64url',
+  )
   return `${payload}.${createHmac('sha256', stateKey).update(payload).digest('base64url')}`
 }
 
@@ -77,9 +77,7 @@ export const desktopPassword = (sandboxId: string) =>
  * authenticated API hands this out and the desktop's URL carries it.
  */
 export const signDesktopTicket = (claims: { userId: string; sandboxId: string }, ttlMs: number) => {
-  const payload = Buffer.from(JSON.stringify({ u: claims.userId, s: claims.sandboxId, e: Date.now() + ttlMs })).toString(
-    'base64url',
-  )
+  const payload = Buffer.from(JSON.stringify({ u: claims.userId, s: claims.sandboxId, e: Date.now() + ttlMs })).toString('base64url')
   return `${payload}.${createHmac('sha256', desktopKey).update(payload).digest('base64url')}`
 }
 
@@ -261,7 +259,12 @@ const TERMINAL_TICKET_MS = 2 * 60_000
  */
 export const terminalTicket = (sandboxId: string, version: number | null, terminal: string) => {
   const token = version === null ? legacyDaemonToken(sandboxId) : daemonToken(sandboxId, version)
-  const claims = { s: version === null ? sandboxId : `${sandboxId}.${version}`, t: terminal, e: Date.now() + TERMINAL_TICKET_MS, n: randomBytes(12).toString('base64url') }
+  const claims = {
+    s: version === null ? sandboxId : `${sandboxId}.${version}`,
+    t: terminal,
+    e: Date.now() + TERMINAL_TICKET_MS,
+    n: randomBytes(12).toString('base64url'),
+  }
   const payload = Buffer.from(JSON.stringify(claims)).toString('base64url')
   return `${payload}.${createHmac('sha256', token).update(payload).digest('base64url')}`
 }

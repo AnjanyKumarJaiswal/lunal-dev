@@ -29,7 +29,8 @@ import { confirmDestructive, haptics, notify } from '@/lib/feedback'
 import { monoFont, useColors } from '@/lib/theme'
 
 /** The key form (app/connect.tsx): a new key, or one in place of `credential`. */
-const openForm = (kind: CredentialKind, provider: string, credential?: string) => router.push({ pathname: '/connect', params: { kind, provider, credential } })
+const openForm = (kind: CredentialKind, provider: string, credential?: string) =>
+  router.push({ pathname: '/connect', params: { kind, provider, credential } })
 
 /** One agent or sandbox provider: its keys, how much of each is used, and what can be done with them. */
 export default function Connector() {
@@ -44,7 +45,11 @@ export default function Connector() {
   const connector = catalog.data?.find((item) => item.id === provider)
 
   if (!connector || !credentials.data) {
-    return catalog.isLoading || credentials.isLoading ? <Loader /> : <EmptyState ios="exclamationmark.circle" md="error" title="Couldn't load this" line="Go back and try again." />
+    return catalog.isLoading || credentials.isLoading ? (
+      <Loader />
+    ) : (
+      <EmptyState ios="exclamationmark.circle" md="error" title="Couldn't load this" line="Go back and try again." />
+    )
   }
   const keys = credentials.data.filter((key) => key.kind === kind && key.provider === provider)
   return (
@@ -58,7 +63,13 @@ export default function Connector() {
         {keys.length > 0 && (
           <Section title={keys.length > 1 ? 'Keys' : 'Key'}>
             {keys.map((key, i) => (
-              <Key key={key.id} first={i === 0} credential={key} connector={connector} running={(sandboxes.data ?? []).filter((sandbox) => sandbox.credentialId === key.id).length} />
+              <Key
+                key={key.id}
+                first={i === 0}
+                credential={key}
+                connector={connector}
+                running={(sandboxes.data ?? []).filter((sandbox) => sandbox.credentialId === key.id).length}
+              />
             ))}
           </Section>
         )}
@@ -84,7 +95,17 @@ export default function Connector() {
 }
 
 /** A key: how it is, what its account has left, and (⋯) what can be done with it. */
-function Key({ credential, connector, running, first }: { credential: Credential; connector: ConnectorInfo; running: number; first: boolean }) {
+function Key({
+  credential,
+  connector,
+  running,
+  first,
+}: {
+  credential: Credential
+  connector: ConnectorInfo
+  running: number
+  first: boolean
+}) {
   const c = useColors()
   const verify = useVerifyCredential()
   const remove = useDeleteCredential()
@@ -106,26 +127,56 @@ function Key({ credential, connector, running, first }: { credential: Credential
   }
   const destroy = async () => {
     const stops = running ? `This also stops ${running} running sandbox${running === 1 ? '' : 'es'} on ${connector.name}. ` : ''
-    if (!(await confirmDestructive(`Remove “${credential.label}”?`, `${stops}Tasks using this ${connector.name} key won't start until you add another.`, 'Remove'))) return
+    if (
+      !(await confirmDestructive(
+        `Remove “${credential.label}”?`,
+        `${stops}Tasks using this ${connector.name} key won't start until you add another.`,
+        'Remove',
+      ))
+    )
+      return
     remove.mutate(
       { id: credential.id, destroySandboxes: running > 0 },
       {
         onError: (error) => {
           haptics.error()
-          notify(apiErrorCode(error) === 'credential_in_use' ? 'Sandboxes are still running' : `Couldn't remove ${credential.label}`, apiErrorMessage(error))
+          notify(
+            apiErrorCode(error) === 'credential_in_use' ? 'Sandboxes are still running' : `Couldn't remove ${credential.label}`,
+            apiErrorMessage(error),
+          )
         },
       },
     )
   }
   const options = () =>
     showActions(credential.label, [
-      { label: agent ? 'Check key and usage' : 'Check key', icon: <Icon ios="arrow.clockwise" md="refresh" color={c.fgMuted} />, onPress: () => void check() },
-      { label: 'Show key', icon: <Icon ios="eye" md="visibility" color={c.fgMuted} />, onPress: () => router.push({ pathname: '/reveal', params: { id: credential.id } }) },
+      {
+        label: agent ? 'Check key and usage' : 'Check key',
+        icon: <Icon ios="arrow.clockwise" md="refresh" color={c.fgMuted} />,
+        onPress: () => void check(),
+      },
+      {
+        label: 'Show key',
+        icon: <Icon ios="eye" md="visibility" color={c.fgMuted} />,
+        onPress: () => router.push({ pathname: '/reveal', params: { id: credential.id } }),
+      },
       { label: 'Replace key', icon: <Icon ios="key" md="key" color={c.fgMuted} />, onPress: replace },
-      { label: 'Remove', icon: <Icon ios="trash" md="delete" color={c.danger} />, destructive: true, separated: true, onPress: () => void destroy() },
+      {
+        label: 'Remove',
+        icon: <Icon ios="trash" md="delete" color={c.danger} />,
+        destructive: true,
+        separated: true,
+        onPress: () => void destroy(),
+      },
     ])
 
-  const facts = [limits?.plan && `${planName(limits.plan)} plan`, running > 0 && `${running} sandbox${running === 1 ? '' : 'es'}`, limits && `Updated ${limitsAge(limits)}`].filter(Boolean).join(' · ')
+  const facts = [
+    limits?.plan && `${planName(limits.plan)} plan`,
+    running > 0 && `${running} sandbox${running === 1 ? '' : 'es'}`,
+    limits && `Updated ${limitsAge(limits)}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <View style={[styles.key, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}>
       <View style={styles.top}>
@@ -137,7 +188,9 @@ function Key({ credential, connector, running, first }: { credential: Credential
         <IconButton label={`${credential.label} options`} ios="ellipsis" md="more_horiz" loading={verify.isPending} onPress={options} />
       </View>
       {valid ? (
-        facts ? <Text style={[styles.line, { color: c.fgSubtle }]}>{facts}</Text> : null
+        facts ? (
+          <Text style={[styles.line, { color: c.fgSubtle }]}>{facts}</Text>
+        ) : null
       ) : (
         <>
           <Text style={[styles.line, { color: c.danger }]}>{credential.lastError || 'This key stopped working.'}</Text>
