@@ -166,7 +166,8 @@ const collectAttachmentText = (attachment: unknown, out: string[]) => {
 const extractSlackMessageText = (msg: z.infer<typeof message>): { text: string; unreadableContent?: boolean } => {
   const plain = slackPlainText(msg.text).trim()
   const hadRichPayload = Boolean(msg.blocks?.length || msg.attachments?.length)
-  if (plain && (!msg.bot_id || !hadRichPayload)) return { text: plain }
+  const isBotMessage = Boolean(msg.bot_id) || msg.subtype === 'bot_message'
+  if (plain && (!isBotMessage || !hadRichPayload)) return { text: plain }
 
   const out: string[] = []
   if (Array.isArray(msg.blocks)) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeSlackShortcut, normalizeSlackTaskEvent, parseSlackTaskInteraction } from '../src/lib/slack-task-input.js'
 import { resolveSlackDefaults, selectSlackRoute } from '../src/services/slack-task-routing.js'
-import { resolveSlackMenuSelection } from '../src/services/slack-task-modal.js'
+import { resolveSlackMenuSelection, routeMenu } from '../src/services/slack-task-modal.js'
 
 const choices = {
   environments: [{ id: 'personal', name: 'Personal' }, { id: 'channel', name: 'Channel' }],
@@ -110,6 +110,19 @@ describe('Slack task input', () => {
     expect(normalizeSlackShortcut(summaryBotInteraction)).toMatchObject({
       text: 'Alert triggered\napi-prod CPU at 99%',
     })
+
+    const subtypeOnlyBot = parseSlackTaskInteraction({
+      type: 'message_action', callback_id: 'ask_lunal', team: { id: 'T1234' }, user: { id: 'U5678' },
+      trigger_id: 'trigger', channel: { id: 'C1234' },
+      message: {
+        ts: message.ts, text: 'Deploy alert', subtype: 'bot_message',
+        attachments: [{ text: 'Rollback triggered in prod' }],
+      },
+    })
+    if (subtypeOnlyBot?.type !== 'message_action') throw Error('Expected shortcut payload')
+    expect(normalizeSlackShortcut(subtypeOnlyBot)).toMatchObject({
+      text: 'Deploy alert\nRollback triggered in prod',
+    })
   })
 
   it('flags DMs with files alongside text so the reply warns they were skipped', () => {
@@ -141,15 +154,84 @@ describe('Slack task routing', () => {
 
   it('keeps a usable workspace agent when a channel overrides only model or effort', () => {
     const workspace = { defaultAgentCredentialId: 'owned-agent', defaultModel: 'model', defaultEffort: 'low' }
-    expect(resolveSlackDefaults(choices, {
+    const modelChoices = {
+      ...choices,
+      agents: [{
+        ...choices.agents[0]!,
+        models: [
+          { id: 'model', label: 'Model', efforts: ['low', 'max'] },
+          { id: 'channel-model', label: 'Channel model', efforts: ['low'] },
+          { id: 'no-effort-model', label: 'No effort', efforts: [] },
+        ],
+      }],
+    }
+    expect(resolveSlackDefaults(modelChoices, {
       defaultEnvironmentId: null, defaultAgentCredentialId: null, defaultModel: 'channel-model', defaultEffort: null,
     }, workspace, 'personal')).toEqual({
       environmentId: 'personal', agentCredentialId: 'owned-agent', model: 'channel-model', effort: 'low',
+    })
+    expect(resolveSlackDefaults(modelChoices, {
+      defaultEnvironmentId: null, defaultAgentCredentialId: null, defaultModel: 'no-effort-model', defaultEffort: null,
+    }, { ...workspace, defaultEffort: 'max' }, 'personal')).toEqual({
+      environmentId: 'personal', agentCredentialId: 'owned-agent', model: 'no-effort-model', effort: undefined,
+    })
+    expect(resolveSlackDefaults(choices, {
+      defaultEnvironmentId: null, defaultAgentCredentialId: null, defaultModel: 'channel-model', defaultEffort: null,
+    }, workspace, 'personal')).toEqual({
+      environmentId: 'personal', agentCredentialId: 'owned-agent', model: 'channel-model', effort: undefined,
     })
     expect(resolveSlackDefaults(choices, {
       defaultEnvironmentId: null, defaultAgentCredentialId: null, defaultModel: null, defaultEffort: 'high',
     }, { ...workspace, defaultAgentCredentialId: 'private-agent' }, 'personal')).toEqual({
       environmentId: 'personal', agentCredentialId: undefined, model: undefined, effort: 'high',
+    })
+  })
+
+  it('starts a task through the submitted form even when the saved effort is incompatible with the model', () => {
+    const modelChoices = {
+      environments: [{ id: 'personal', name: 'Personal' }],
+      agents: [{
+        id: 'owned-agent',
+        label: 'My agent',
+        efforts: ['max'],
+        models: [
+          { id: 'full-model', label: 'Full', efforts: ['max'] },
+          { id: 'no-effort-model', label: 'No effort', efforts: [] },
+        ],
+      }],
+    }
+    const workspace = { defaultAgentCredentialId: 'owned-agent', defaultModel: 'full-model', defaultEffort: 'max' }
+
+    // Case 1: channel overrides only the model; incompatible workspace effort is dropped before routing.
+    const inherited = resolveSlackDefaults(modelChoices, {
+      defaultEnvironmentId: 'personal', defaultAgentCredentialId: null, defaultModel: 'no-effort-model', defaultEffort: null,
+    }, workspace, 'personal')
+    expect(selectSlackRoute(modelChoices, inherited)).toEqual({
+      kind: 'ready', environmentId: 'personal', agentCredentialId: 'owned-agent', model: 'no-effort-model', effort: undefined,
+    })
+
+    // Case 2: explicit incompatible channel effort opens the picker, and submitting it starts with the model default.
+    const incompatible = resolveSlackDefaults(modelChoices, {
+      defaultEnvironmentId: 'personal', defaultAgentCredentialId: null, defaultModel: 'no-effort-model', defaultEffort: 'max',
+    }, workspace, 'personal')
+    expect(selectSlackRoute(modelChoices, incompatible).kind).toBe('choose')
+
+    const { choices: menu } = routeMenu('req-1', {
+      teamId: 'T1234', channelId: 'C1234', userId: 'U1234',
+      sourceTs: message.ts, rootTs: message.ts, source: 'mention', text: 'Fix bug', isDm: false,
+    }, modelChoices, incompatible, false)
+    expect(menu.defaultEffort).toBeUndefined()
+
+    const noEffortIndex = menu.agents.findIndex((agent) => agent.model === 'no-effort-model')
+    const submitted = resolveSlackMenuSelection(menu, '0', String(noEffortIndex))
+    expect(selectSlackRoute(modelChoices, incompatible, submitted ?? undefined)).toEqual({
+      kind: 'ready', environmentId: 'personal', agentCredentialId: 'owned-agent', model: 'no-effort-model', effort: undefined,
+    })
+    // Even if a stale form carried the unsupported effort, explicit selection drops it.
+    expect(selectSlackRoute(modelChoices, incompatible, {
+      environmentId: 'personal', agentCredentialId: 'owned-agent', model: 'no-effort-model', effort: 'max',
+    })).toEqual({
+      kind: 'ready', environmentId: 'personal', agentCredentialId: 'owned-agent', model: 'no-effort-model', effort: undefined,
     })
   })
 

@@ -171,4 +171,19 @@ describe('Slack task dispatch', () => {
     await dispatchSlackTaskEvent(input)
     expect(mocks.post).not.toHaveBeenCalled()
   })
+
+  it('logs a failed in-flow reply once without falling through to a second post', async () => {
+    mocks.post.mockRejectedValue(new Error('channel_not_found'))
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await dispatchSlackTaskEvent({ ...input, sourceTs: input.rootTs, text: '<@U9999>' })
+      expect(mocks.post).toHaveBeenCalledOnce()
+      expect(warning).toHaveBeenCalledOnce()
+      expect(warning).toHaveBeenCalledWith('Slack task operation failed', expect.objectContaining({
+        stage: 'empty prompt feedback', requestId: request.id,
+      }))
+    } finally {
+      warning.mockRestore()
+    }
+  })
 })

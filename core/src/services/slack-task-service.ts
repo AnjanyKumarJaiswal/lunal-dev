@@ -87,11 +87,13 @@ const runSlackRequest = async (
       await privateSlackReply(current, input, text, buttonId)
     }
   }
+  const replySafe = (stage: string, text: string, buttonId?: string) =>
+    reply(text, buttonId).catch((replyError: unknown) => logSlackTaskFailure(stage, request.id, replyError))
   try {
     const authorization = await authorizeSlackTaskInput(input, request.versions ? request.versions as unknown as SlackAuthorizationVersions : undefined)
     if (!authorization.allowed) {
       if (!('canReply' in authorization) || authorization.canReply !== false) {
-        await reply(authorization.message).catch((replyError: unknown) => logSlackTaskFailure('denial feedback', request.id, replyError))
+        await replySafe('denial feedback', authorization.message)
       }
       return
     }
@@ -106,17 +108,17 @@ const runSlackRequest = async (
       return current
     }
     if (!prompt.trim()) {
-      await reply('Include a written prompt for the task. Slack attachments are not imported yet.')
+      await replySafe('empty prompt feedback', 'Include a written prompt for the task. Slack attachments are not imported yet.')
       return
     }
 
     if (binding) {
       if (binding.ownerId !== lunalUserId) {
-        await reply('This thread belongs to another Lunal task owner. Start your task in a new thread.')
+        await replySafe('ownership feedback', 'This thread belongs to another Lunal task owner. Start your task in a new thread.')
         return
       }
       if (selected && !followUpOnly) {
-        await reply('This thread became linked while the form was open. Reopen Ask Lunal or follow up with a mention.')
+        await replySafe('stale form feedback', 'This thread became linked while the form was open. Reopen Ask Lunal or follow up with a mention.')
         return
       }
       await checkCurrent(true)
@@ -125,7 +127,7 @@ const runSlackRequest = async (
         select: { id: true },
       })
       if (!chat) {
-        await reply('This task or chat was removed. Send a new request to start a task in this thread.')
+        await replySafe('missing chat feedback', 'This task or chat was removed. Send a new request to start a task in this thread.')
         return
       }
       if (await claim(request)) {
@@ -133,12 +135,12 @@ const runSlackRequest = async (
         const notice = input.hasAttachments
           ? 'Follow-up sent to your Lunal task. Attachments were not included yet.'
           : 'Follow-up sent to your Lunal task.'
-        await reply(notice).catch((error: unknown) => logSlackTaskFailure('follow-up acknowledgement', request.id, error))
+        await replySafe('follow-up acknowledgement', notice)
       }
       return
     }
     if (followUpOnly) {
-      await reply('This thread is no longer linked. Start a new task from Slack.')
+      await replySafe('unlinked thread feedback', 'This thread is no longer linked. Start a new task from Slack.')
       return
     }
 
@@ -156,9 +158,9 @@ const runSlackRequest = async (
           where: { id: request.id, claimedAt: null },
           data: { input: { ...input, text: prompt }, versions: { ...versions } },
         })
-        if (saved.count) await reply(route.message, request.id)
+        if (saved.count) await replySafe('route picker feedback', route.message, request.id)
       } else {
-        await reply(route.message)
+        await replySafe('route feedback', route.message)
       }
       return
     }

@@ -40,7 +40,7 @@ export const findSlackTaskBinding = (installationId: string, input: SlackTaskInp
     where: { installationId_channelId_threadTs: { installationId, channelId: input.channelId, threadTs: input.rootTs } },
   })
 
-const routeMenu = (id: string, input: SlackTaskInput, choices: SlackTaskChoices, defaults: SlackTaskSelection, followUp: boolean) => {
+export const routeMenu = (id: string, input: SlackTaskInput, choices: SlackTaskChoices, defaults: SlackTaskSelection, followUp: boolean) => {
   const environments = choices.environments.slice(0, 100)
   const environmentOptions = environments.map(({ name }, index) => option(name, index))
   const envIndex = environments.findIndex(({ id }) => id === defaults.environmentId)
@@ -104,7 +104,17 @@ const routeMenu = (id: string, input: SlackTaskInput, choices: SlackTaskChoices,
   const view: Modal = {
     type: 'modal', title: plain('Ask Lunal'), submit: plain(followUp ? 'Send follow-up' : 'Start task'), callback_id: modalId, private_metadata: id, blocks,
   }
-  const defaultEffort = !followUp && defaults.effort && configuredAgent
+  const defaultAgentChoice = configuredAgent ? choices.agents.find(({ id }) => id === configuredAgent) : undefined
+  const defaultModelChoice = defaultAgentChoice
+    ? (defaults.model ? defaultAgentChoice.models.find(({ id }) => id === defaults.model) : defaultAgentChoice.models[0])
+    : undefined
+  const defaultEffortSupported = Boolean(
+    defaults.effort &&
+    defaultAgentChoice &&
+    (!defaults.model || defaultModelChoice) &&
+    (defaultModelChoice?.efforts ?? defaultAgentChoice.efforts).includes(defaults.effort),
+  )
+  const defaultEffort = !followUp && defaultEffortSupported && configuredAgent && defaults.effort
     ? { agentCredentialId: configuredAgent, ...(defaults.model && { model: defaults.model }), effort: defaults.effort }
     : undefined
   return {
