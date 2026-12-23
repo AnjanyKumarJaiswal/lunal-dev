@@ -135,9 +135,19 @@ export const openSlackTaskModal = async (
           const menu = routeMenu(pending.id, pending.input, choices, defaults, Boolean(binding))
           const saved = await prisma.slackTaskRequest.updateMany({
             where: { id: pending.id, claimedAt: null, expiresAt: { gt: new Date() }, choices: { equals: Prisma.DbNull } },
-            data: { versions: authorization.versions as unknown as Prisma.InputJsonValue, choices: menu.choices },
+            data: {
+              versions: { ...authorization.versions },
+              choices: { ...menu.choices, view: menu.view } as Prisma.InputJsonValue,
+            },
           })
-          view = saved.count ? menu.view : info('This request is already open or has expired. Try again in Slack.')
+          if (saved.count) {
+            view = menu.view
+          } else {
+            // Reopening a picker must use the same indexes as an earlier modal.
+            const existing = await findSlackTaskRequest(pending.id, scope)
+            const savedView = (existing?.request.choices as { view?: Modal } | null)?.view
+            view = savedView ?? info('This request has expired or was already submitted. Start again in Slack.')
+          }
         }
       }
     }
