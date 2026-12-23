@@ -11,6 +11,7 @@ import AboveKeyboard from '@/components/AboveKeyboard'
 import Button from '@/components/Button'
 import EmptyState from '@/components/EmptyState'
 import Icon from '@/components/Icon'
+import KeyBar, { Key } from '@/components/tasks/KeyBar'
 import { TERMINAL_HTML } from '@/components/tasks/terminal.generated'
 import WithSandbox from '@/components/tasks/WithSandbox'
 import { Text } from '@/components/Text'
@@ -20,7 +21,7 @@ import { apiUrl } from '@/lib/config'
 import { confirmDestructive, haptics } from '@/lib/feedback'
 import { isLocalUrl } from '@/lib/localAddress'
 import { getPref, setPref } from '@/lib/prefs'
-import { monoFont, useColors, useIsDark } from '@/lib/theme'
+import { useColors, useIsDark } from '@/lib/theme'
 
 /** Most tabs in one task, as on web. */
 const MAX_TABS = 5
@@ -274,7 +275,6 @@ function Terminals({ task }: { task: Task }) {
 
 /** What a phone's keyboard doesn't have, over it: Esc, Tab, Ctrl (for the next letter), the arrows and a few signs. */
 function Keys({ ctrl, onCtrl, tell }: { ctrl: boolean; onCtrl: (on: boolean) => void; tell: (message: object) => void }) {
-  const c = useColors()
   const insets = useSafeAreaInsets()
   const typing = useKeyboardState((state) => state.isVisible)
   const key = (value: string) => () => tell({ type: 'key', key: value })
@@ -283,24 +283,9 @@ function Keys({ ctrl, onCtrl, tell }: { ctrl: boolean; onCtrl: (on: boolean) => 
     if (text) tell({ type: 'paste', text })
   }
   return (
-    <View style={[styles.keys, { backgroundColor: c.background, borderTopColor: c.border, paddingBottom: insets.bottom }]}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={styles.fill} contentContainerStyle={styles.keyList}>
-        <Key label="Escape" text="esc" onPress={key('\x1b')} />
-        <Key label="Tab" text="tab" onPress={key('\t')} />
-        <Key label="Control, for the next key" text="ctrl" on={ctrl} onPress={() => onCtrl(!ctrl)} />
-        <Key label="Left" ios="arrow.left" md="arrow_back" repeats onPress={key('left')} />
-        <Key label="Up" ios="arrow.up" md="arrow_upward" repeats onPress={key('up')} />
-        <Key label="Down" ios="arrow.down" md="arrow_downward" repeats onPress={key('down')} />
-        <Key label="Right" ios="arrow.right" md="arrow_forward" repeats onPress={key('right')} />
-        <Key label="Stop what's running" text="^C" onPress={key('\x03')} />
-        {['|', '/', '-', '~'].map((sign) => (
-          <Key key={sign} label={sign} text={sign} onPress={key(sign)} />
-        ))}
-        <Key label="Paste" ios="doc.on.clipboard" md="content_paste" onPress={() => void paste()} />
-        <Key label="Copy what's on screen" ios="doc.on.doc" md="content_copy" onPress={() => tell({ type: 'copy' })} />
-      </ScrollView>
-      {/* Stays put while the others scroll under its edge. */}
-      <View style={[styles.pinned, { borderLeftColor: c.border }]}>
+    <KeyBar
+      bottom={insets.bottom}
+      pinned={
         <Key
           label={typing ? 'Hide keyboard' : 'Show keyboard'}
           ios={typing ? 'keyboard.chevron.compact.down' : 'keyboard'}
@@ -310,63 +295,22 @@ function Keys({ ctrl, onCtrl, tell }: { ctrl: boolean; onCtrl: (on: boolean) => 
             if (typing) void KeyboardController.dismiss()
           }}
         />
-      </View>
-    </View>
-  )
-}
-
-const HOLD_MS = 380
-const REPEAT_MS = 65
-
-function Key({
-  label,
-  text,
-  ios,
-  md,
-  on,
-  repeats,
-  onPress,
-}: {
-  label: string
-  text?: string
-  ios?: Parameters<typeof Icon>[0]['ios']
-  md?: Parameters<typeof Icon>[0]['md']
-  on?: boolean
-  /** Held, it presses again and again. */
-  repeats?: boolean
-  onPress: () => void
-}) {
-  const c = useColors()
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null)
-  const stop = () => {
-    if (timer.current) clearInterval(timer.current)
-    timer.current = null
-  }
-  useEffect(() => stop, [])
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={on === undefined ? undefined : { selected: on }}
-      delayLongPress={HOLD_MS}
-      onPress={() => {
-        haptics.press()
-        onPress()
-      }}
-      onLongPress={
-        repeats
-          ? () => {
-              stop()
-              onPress()
-              timer.current = setInterval(onPress, REPEAT_MS)
-            }
-          : undefined
       }
-      onPressOut={stop}
-      style={({ pressed }) => [styles.key, { backgroundColor: on ? c.foreground : pressed ? c.washStrong : c.wash }]}
     >
-      {ios && md ? <Icon ios={ios} md={md} size={16} color={c.foreground} /> : <Text style={[styles.keyText, { color: on ? c.background : c.foreground }]}>{text}</Text>}
-    </Pressable>
+      <Key label="Escape" text="esc" onPress={key('\x1b')} />
+      <Key label="Tab" text="tab" onPress={key('\t')} />
+      <Key label="Control, for the next key" text="ctrl" on={ctrl} onPress={() => onCtrl(!ctrl)} />
+      <Key label="Left" ios="arrow.left" md="arrow_back" repeats onPress={key('left')} />
+      <Key label="Up" ios="arrow.up" md="arrow_upward" repeats onPress={key('up')} />
+      <Key label="Down" ios="arrow.down" md="arrow_downward" repeats onPress={key('down')} />
+      <Key label="Right" ios="arrow.right" md="arrow_forward" repeats onPress={key('right')} />
+      <Key label="Stop what's running" text="^C" onPress={key('\x03')} />
+      {['|', '/', '-', '~'].map((sign) => (
+        <Key key={sign} label={sign} text={sign} onPress={key(sign)} />
+      ))}
+      <Key label="Paste" ios="doc.on.clipboard" md="content_paste" onPress={() => void paste()} />
+      <Key label="Copy what's on screen" ios="doc.on.doc" md="content_copy" onPress={() => tell({ type: 'copy' })} />
+    </KeyBar>
   )
 }
 
@@ -383,9 +327,4 @@ const styles = StyleSheet.create({
   over: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', padding: 24 },
   note: { alignItems: 'center', gap: 12, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, padding: 16, maxWidth: 320 },
   noteText: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
-  keys: { flexDirection: 'row', alignItems: 'flex-start', borderTopWidth: StyleSheet.hairlineWidth },
-  keyList: { gap: 6, paddingHorizontal: 8, paddingVertical: 6 },
-  pinned: { paddingHorizontal: 8, paddingVertical: 6, borderLeftWidth: StyleSheet.hairlineWidth },
-  key: { minWidth: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  keyText: { fontFamily: monoFont, fontSize: 13 },
 })
