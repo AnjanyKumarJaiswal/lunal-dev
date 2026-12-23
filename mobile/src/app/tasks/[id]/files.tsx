@@ -11,6 +11,7 @@ import IconButton from '@/components/IconButton'
 import LoadFailed from '@/components/LoadFailed'
 import { SkeletonRows } from '@/components/Motion'
 import { promptText, showActions } from '@/components/Sheet'
+import FileIcon from '@/components/tasks/FileIcon'
 import WithSandbox, { isLocked } from '@/components/tasks/WithSandbox'
 import { Text, TextInput } from '@/components/Text'
 import { useRefresh } from '@/hooks/useRefresh'
@@ -106,7 +107,7 @@ function Folder({ task, path, onHold }: { task: Task; path: string; onHold: (ent
             onLongPress={() => onHold(item)}
             style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.wash }]}
           >
-            <Icon ios={dir ? 'folder.fill' : 'doc'} md={dir ? 'folder' : 'description'} size={19} color={dir ? c.accent : c.fgSubtle} />
+            <FileIcon name={item.name} folder={dir} size={20} />
             <Text numberOfLines={1} style={[styles.name, { color: style ? c[style.color] : c.foreground }, item.name.startsWith('.') && !style && { color: c.fgMuted }]}>
               {item.name}
             </Text>
@@ -189,7 +190,7 @@ function Found({ taskId, query }: { taskId: string; query: string }) {
         }
         return (
           <Pressable accessibilityRole="button" onPress={() => openFile(taskId, item.path)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.wash }]}>
-            <Icon ios="doc" md="description" size={18} color={c.fgSubtle} />
+            <FileIcon name={nameOf(item.path)} size={20} />
             <Text numberOfLines={1} style={[styles.found, { color: c.foreground }]}>
               {nameOf(item.path)}
             </Text>
