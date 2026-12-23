@@ -100,8 +100,8 @@ export const authorizeSlackTaskInput = async (
   }
 
   // Verify that the conversation still belongs to a supported Slack audience.
-  const dmDenial = { allowed: false as const, message: 'Use Ask Lunal in a direct message with the Lunal app.' }
-  const channelDenial = { allowed: false as const, message: 'Lunal can start tasks only in invited, active channels in this workspace.' }
+  const dmDenial = { allowed: false as const, canReply: false as const, message: 'Use Ask Lunal in a direct message with the Lunal app.' }
+  const channelDenial = { allowed: false as const, canReply: false as const, message: 'Lunal can start tasks only in invited, active channels in this workspace.' }
   if (!input.isDm || input.source === 'shortcut') {
     try {
       const channel = await withSlackTaskToken(connection, (token) => slackConversationsInfo(token, input.channelId))
@@ -117,7 +117,7 @@ export const authorizeSlackTaskInput = async (
       if (error instanceof SlackError) {
         if (error.code === 'channel_not_found' || error.code === 'not_in_channel') return input.isDm ? dmDenial : channelDenial
         if (error.isRevokedToken) {
-          return { allowed: false as const, message: 'Ask a workspace admin to reconnect the Lunal app in Slack.' }
+          return { allowed: false as const, canReply: false as const, message: 'Ask a workspace admin to reconnect the Lunal app in Slack.' }
         }
       }
       throw error

@@ -165,4 +165,10 @@ describe('Slack task dispatch', () => {
       warning.mockRestore()
     }
   })
+
+  it('skips denial reply when authorization marks the channel unreachable', async () => {
+    mocks.authorize.mockResolvedValue({ allowed: false, canReply: false, message: 'Lunal can start tasks only in invited, active channels.' })
+    await dispatchSlackTaskEvent(input)
+    expect(mocks.post).not.toHaveBeenCalled()
+  })
 })

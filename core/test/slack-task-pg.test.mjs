@@ -264,9 +264,14 @@ try {
   await until(() => findReply('Slack attachments are not imported yet', dmId, fileTs))
 
   const missingTs = '1771111111.000011'
+  const callsBeforeMissing = calls.length
+  const tasksBeforeMissing = await prisma.task.count({ where: { userId: owner.user.id } })
   channelError = 'channel_not_found'
   assert.equal(await post('events', mention(missingTs)), 200)
-  await until(() => findReply('only in invited, active channels', channelId))
+  await until(() => calls.slice(callsBeforeMissing).some(({ name }) => name === 'conversations.info'))
+  await delay(50)
+  assert.equal(calls.slice(callsBeforeMissing).some(({ name }) => name === 'chat.postEphemeral' || name === 'chat.postMessage'), false)
+  assert.equal(await prisma.task.count({ where: { userId: owner.user.id } }), tasksBeforeMissing)
   channelError = 'token_revoked'
   assert.equal(await post('events', mention('1771111111.000012')), 200)
   await until(async () => (await prisma.slackInstallation.findUniqueOrThrow({ where: { id: installationId } })).status === 'RECONNECT_REQUIRED')

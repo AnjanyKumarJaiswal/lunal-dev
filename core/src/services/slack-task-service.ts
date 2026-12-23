@@ -90,7 +90,9 @@ const runSlackRequest = async (
   try {
     const authorization = await authorizeSlackTaskInput(input, request.versions ? request.versions as unknown as SlackAuthorizationVersions : undefined)
     if (!authorization.allowed) {
-      await reply(authorization.message).catch((replyError: unknown) => logSlackTaskFailure('denial feedback', request.id, replyError))
+      if (!('canReply' in authorization) || authorization.canReply !== false) {
+        await reply(authorization.message).catch((replyError: unknown) => logSlackTaskFailure('denial feedback', request.id, replyError))
+      }
       return
     }
 
