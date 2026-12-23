@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react'
 
 /*
- * The new task page's background: the field of dots, Christmas (the default
- * for the season) or plain, and the dots' color. Kept in this browser, like the theme, and shared live
+ * The new task page's background: the field of dots (the default), Christmas
+ * or plain, and the dots' color. Kept in this browser, like the theme, and shared live
  * so a change in Settings shows everywhere at once.
  */
 
@@ -26,19 +26,29 @@ export const DOT_COLORS = [
   { value: '#A1A1AA', label: 'Gray' },
 ]
 
-/** For anyone who hasn't picked one. Christmas for the season: back to 'dots' after it. */
-export const DEFAULT_BACKGROUND: Background = { style: 'christmas', color: DOT_COLORS[0]!.value }
+/** For anyone who hasn't picked one. */
+export const DEFAULT_BACKGROUND: Background = { style: 'dots', color: DOT_COLORS[0]!.value }
+
+/**
+ * The season's background, shown once to everyone, whatever they had picked:
+ * what's picked after that is kept (saved with this id). Null after the
+ * season, and everyone who didn't pick since is back on what they had.
+ */
+const SEASON: { id: string; style: BackgroundStyle } | null = { id: 'christmas-2026', style: 'christmas' }
+
+type Saved = Partial<Background> & { season?: string }
 
 const KEY = 'lunal.background'
 const listeners = new Set<() => void>()
 let current: Background | null = null
 
-const read = (): Background => {
+export const getBackground = (): Background => {
   if (current) return current
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Background> | null
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Saved | null
+    const picked = saved?.style && STYLES.includes(saved.style) ? saved.style : DEFAULT_BACKGROUND.style
     current = {
-      style: saved?.style && STYLES.includes(saved.style) ? saved.style : DEFAULT_BACKGROUND.style,
+      style: SEASON && saved?.season !== SEASON.id ? SEASON.style : picked,
       color: typeof saved?.color === 'string' && /^#[0-9a-f]{6}$/i.test(saved.color) ? saved.color : DEFAULT_BACKGROUND.color,
     }
   } catch {
@@ -48,8 +58,8 @@ const read = (): Background => {
 }
 
 export const setBackground = (change: Partial<Background>) => {
-  current = { ...read(), ...change }
-  localStorage.setItem(KEY, JSON.stringify(current))
+  current = { ...getBackground(), ...change }
+  localStorage.setItem(KEY, JSON.stringify({ ...current, season: SEASON?.id } satisfies Saved))
   for (const listener of listeners) listener()
 }
 
@@ -58,4 +68,4 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener)
 }
 
-export const useBackground = () => useSyncExternalStore(subscribe, read)
+export const useBackground = () => useSyncExternalStore(subscribe, getBackground)
