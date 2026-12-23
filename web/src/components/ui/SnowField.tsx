@@ -209,7 +209,7 @@ export default function SnowField({ landing, className }: { landing: RefObject<H
     const places = (box: Box) => {
       const narrow = box.width < NARROW
       const size = narrow ? PIXEL * 0.6 : PIXEL
-      const pairs = narrow ? 0 : 3
+      const pairs = narrow ? 0 : 1
       const long = teamWidth(pairs) * size
       const chimney = {
         x: box.left + box.width - CHIMNEY_INSET * (size / PIXEL) - CHIMNEY_SIZE.width * size,
