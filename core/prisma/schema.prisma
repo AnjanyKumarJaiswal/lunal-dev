@@ -283,6 +283,7 @@ model Task {
   chats    TaskChat[]
   messages TaskMessage[]
   layout   TaskLayout?
+  slackBinding SlackTaskBinding?
 
   @@index([userId, archivedAt, updatedAt])
 }
@@ -329,6 +330,7 @@ model TaskChat {
   createdAt         DateTime   @default(now())
 
   messages TaskMessage[]
+  slackBinding SlackTaskBinding?
 
   @@unique([taskId, number])
 }
@@ -735,7 +737,9 @@ model SlackTaskBinding {
   ownerId          String
   owner            User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   taskId           String            @unique
-  chatId           String?
+  task             Task              @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  chatId           String            @unique
+  chat             TaskChat          @relation(fields: [chatId], references: [id], onDelete: Cascade)
   createdAt        DateTime          @default(now())
 
   @@unique([installationId, channelId, threadTs])

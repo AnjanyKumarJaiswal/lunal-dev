@@ -326,8 +326,9 @@ export const createTask = async (
   const bind = options?.bind
   const task = await (bind
     ? prisma.$transaction(async (tx) => {
+        const created = await insert(tx)
         await bind(tx, taskId, chatId)
-        return insert(tx)
+        return created
       })
     : insert(prisma))
     .catch((error: unknown) => {

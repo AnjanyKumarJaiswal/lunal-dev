@@ -115,11 +115,11 @@ const runSlackRequest = async (
       }
       await checkCurrent(true)
       const chat = await prisma.taskChat.findFirst({
-        where: { taskId: binding.taskId, ...(binding.chatId ? { id: binding.chatId } : { number: 0 }), task: { userId: lunalUserId } },
+        where: { taskId: binding.taskId, id: binding.chatId, task: { userId: lunalUserId } },
         select: { id: true },
       })
       if (!chat) {
-        await reply('This thread’s task is unavailable or still starting. Try again shortly, or start in a new thread.')
+        await reply('This task or chat was removed. Send a new request to start a task in this thread.')
         return
       }
       if (await claim(request)) {
