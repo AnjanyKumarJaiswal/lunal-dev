@@ -24,6 +24,18 @@ export const slackTaskInput = z.object({
 
 export type SlackTaskInput = z.infer<typeof slackTaskInput>
 
+// Slack escape sequences are decoded once. Unwrap links before decoding so
+// literal angle brackets never become Slack markup on a second pass.
+export const slackPlainText = (text: string) => text
+  .replace(/<((?:https?:\/\/|mailto:)[^<>|]+)(?:\|([^<>]+))?>/g, (_match, url: string, label?: string) =>
+    label && label !== url ? `${label} (${url})` : url)
+  .replaceAll('&lt;', '<')
+  .replaceAll('&gt;', '>')
+  .replaceAll('&amp;', '&')
+
+export const slackEventPrompt = (text: string, botUserId: string | null) =>
+  slackPlainText(botUserId ? text.replaceAll(`<@${botUserId}>`, '') : text).trim()
+
 const taskEvent = z.object({
   type: z.literal('event_callback'),
   team_id: id,
@@ -42,7 +54,7 @@ export const normalizeSlackTaskEvent = (payload: unknown): SlackTaskInput | null
   const result = taskEvent.safeParse(payload)
   if (!result.success) return null
   const { event, team_id, api_app_id, is_ext_shared_channel } = result.data
-  if (is_ext_shared_channel || event.bot_id || event.app_id || event.subtype) return null
+  if (is_ext_shared_channel || event.bot_id || event.app_id || (event.subtype && event.subtype !== 'file_share')) return null
   const isDm = event.type === 'message' && event.channel_type === 'im' && event.channel.startsWith('D')
   if (!isDm && (event.type !== 'app_mention' || !/^[CG]/.test(event.channel))) return null
 
@@ -104,7 +116,7 @@ export const parseSlackTaskInteraction = (payload: unknown) => {
 export const normalizeSlackShortcut = (
   input: Extract<NonNullable<ReturnType<typeof parseSlackTaskInteraction>>, { type: 'message_action' }>,
 ): SlackTaskInput | null => {
-  if (!/^[CGD]/.test(input.channel.id) || input.message.bot_id || input.message.subtype === 'bot_message') return null
+  if (!/^[CGD]/.test(input.channel.id)) return null
   return {
     teamId: input.team.id,
     appId: input.api_app_id,
@@ -112,7 +124,7 @@ export const normalizeSlackShortcut = (
     channelId: input.channel.id,
     sourceTs: input.message.ts,
     rootTs: input.message.thread_ts ?? input.message.ts,
-    text: input.message.text,
+    text: slackPlainText(input.message.text),
     isDm: input.channel.id.startsWith('D'),
     source: 'shortcut',
   }

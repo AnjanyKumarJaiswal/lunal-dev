@@ -94,6 +94,33 @@ export const authorizeSlackTaskInput = async (
   return { ...decision, ...connection }
 }
 
+type SavedAgentDefaults = {
+  defaultAgentCredentialId: string | null
+  defaultModel: string | null
+  defaultEffort: string | null
+}
+
+export const resolveSlackDefaults = (
+  choices: SlackTaskChoices,
+  channel: (SavedAgentDefaults & { defaultEnvironmentId: string | null }) | null,
+  workspace: SavedAgentDefaults,
+  personalEnvironmentId?: string | null,
+) => {
+  const environmentId = [channel?.defaultEnvironmentId, personalEnvironmentId]
+    .find((candidate) => choices.environments.some(({ id }) => id === candidate))
+  const preset = [channel, workspace].find((candidate) => {
+    if (!candidate) return false
+    const { defaultAgentCredentialId: credentialId, defaultModel, defaultEffort } = candidate
+    return credentialId ? choices.agents.some(({ id }) => id === credentialId) : Boolean(defaultModel || defaultEffort)
+  })
+  return {
+    environmentId: environmentId ?? undefined,
+    agentCredentialId: preset?.defaultAgentCredentialId ?? undefined,
+    model: preset?.defaultModel ?? undefined,
+    effort: preset?.defaultEffort ?? undefined,
+  }
+}
+
 export const loadSlackTaskRouting = async (input: SlackTaskInput, userId: string, installationId: string) => {
   const [installation, link, rule, environments, credentials] = await Promise.all([
     prisma.slackInstallation.findUniqueOrThrow({ where: { id: installationId } }),
@@ -118,13 +145,6 @@ export const loadSlackTaskRouting = async (input: SlackTaskInput, userId: string
     return [{ id: credential.id, label: credential.label, models, efforts: definition.efforts }]
   })
 
-  return {
-    choices: { environments, agents },
-    defaults: {
-      environmentId: rule?.defaultEnvironmentId ?? link?.defaultEnvironmentId ?? undefined,
-      agentCredentialId: rule?.defaultAgentCredentialId ?? installation.defaultAgentCredentialId ?? undefined,
-      model: rule?.defaultModel ?? installation.defaultModel ?? undefined,
-      effort: rule?.defaultEffort ?? installation.defaultEffort ?? undefined,
-    },
-  }
+  const choices = { environments, agents }
+  return { choices, defaults: resolveSlackDefaults(choices, rule, installation, link?.defaultEnvironmentId) }
 }

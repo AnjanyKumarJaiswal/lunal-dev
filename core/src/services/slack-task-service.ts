@@ -3,7 +3,7 @@ import { env } from '../config/env.js'
 import { HttpError, conflict } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
 import { slackApiRequest } from '../lib/slack-client.js'
-import { normalizeSlackShortcut, parseSlackTaskInteraction, type SlackTaskInput } from '../lib/slack-task-input.js'
+import { normalizeSlackShortcut, parseSlackTaskInteraction, slackEventPrompt, type SlackTaskInput } from '../lib/slack-task-input.js'
 import { hashSlackChallengeToken } from '../lib/slack.js'
 import { getRepoAccess } from './github-service.js'
 import {
@@ -100,7 +100,7 @@ const runSlackRequest = async (
       return current
     }
     if (!prompt.trim()) {
-      await reply('Include a prompt for the task.')
+      await reply('Include a written prompt for the task. Slack attachments are not imported yet.')
       return
     }
 
@@ -188,9 +188,7 @@ const runSlackRequest = async (
 export const dispatchSlackTaskEvent = async (input: SlackTaskInput) => {
   const connection = await slackTaskInstallation(input)
   if (!connection) return
-  const prompt = input.source === 'mention' && connection.installation.botUserId
-    ? input.text.split(`<@${connection.installation.botUserId}>`).join('').trim()
-    : input.text.trim()
+  const prompt = slackEventPrompt(input.text, connection.installation.botUserId)
   const request = await createSlackTaskRequest(connection.installation.id, `message:${input.channelId}:${input.sourceTs}`, input)
   if (request) await runSlackRequest(input, request, prompt)
 }
