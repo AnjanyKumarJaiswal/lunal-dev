@@ -2,6 +2,7 @@ import type { SlackAuthorizationVersions } from '@lunal/shared'
 import { env } from '../config/env.js'
 import { HttpError, conflict } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
+import { logSlackTaskFailure } from '../lib/slack-task-log.js'
 import { slackApiRequest } from '../lib/slack-client.js'
 import { normalizeSlackShortcut, parseSlackTaskInteraction, slackEventPrompt, type SlackTaskInput } from '../lib/slack-task-input.js'
 import { hashSlackChallengeToken } from '../lib/slack.js'
@@ -14,13 +15,13 @@ import {
   resolveSlackMenuSelection,
   type MenuChoices,
 } from './slack-task-modal.js'
-import { authorizeSlackTaskInput, loadSlackTaskRouting, selectSlackRoute, slackTaskInstallation, type SlackTaskSelection } from './slack-task-routing.js'
+import { authorizeSlackTaskInput, loadSlackTaskRouting, selectSlackRoute, slackTaskInstallation, withSlackTaskToken, type SlackTaskConnection, type SlackTaskSelection } from './slack-task-routing.js'
 import { createTask, sendMessage } from './task-service.js'
 
 type Interaction = NonNullable<ReturnType<typeof parseSlackTaskInteraction>>
 type Request = NonNullable<Awaited<ReturnType<typeof createSlackTaskRequest>>>
 
-const privateSlackReply = async (token: string, input: SlackTaskInput, text: string, buttonId?: string) => {
+const privateSlackReply = async (connection: SlackTaskConnection, input: SlackTaskInput, text: string, buttonId?: string) => {
   const message = {
     channel: input.channelId,
     thread_ts: input.rootTs,
@@ -39,14 +40,14 @@ const privateSlackReply = async (token: string, input: SlackTaskInput, text: str
     const authorized = await authorizeSlackTaskInput(input)
     if (!authorized.allowed) return
   }
-  return input.isDm
+  return withSlackTaskToken(connection, (token) => input.isDm
     ? slackApiRequest('chat.postMessage', token, { body: { ...message, unfurl_links: false, unfurl_media: false } })
-    : slackApiRequest('chat.postEphemeral', token, { body: { ...message, user: input.userId } })
+    : slackApiRequest('chat.postEphemeral', token, { body: { ...message, user: input.userId } }))
 }
 
-const ackTask = (token: string, input: SlackTaskInput, taskId: string) => {
+const ackTask = (connection: SlackTaskConnection, input: SlackTaskInput, taskId: string) => {
   const url = new URL(`/tasks/${taskId}`, env.WEB_ORIGINS[0]).href
-  return slackApiRequest('chat.postMessage', token, { body: {
+  return withSlackTaskToken(connection, (token) => slackApiRequest('chat.postMessage', token, { body: {
     channel: input.channelId,
     thread_ts: input.rootTs,
     text: `Lunal task started. Open in Lunal: ${url}`,
@@ -56,7 +57,7 @@ const ackTask = (token: string, input: SlackTaskInput, taskId: string) => {
       { type: 'section', text: { type: 'plain_text', text: 'Lunal task started' } },
       { type: 'actions', elements: [{ type: 'button', action_id: 'lunal_open_task', text: { type: 'plain_text', text: 'Open in Lunal' }, url }] },
     ],
-  } })
+  } }))
 }
 
 const claim = async (request: Request) => (await prisma.slackTaskRequest.updateMany({
@@ -80,7 +81,7 @@ const runSlackRequest = async (
   const reply = async (text: string, buttonId?: string) => {
     const current = await slackTaskInstallation(input)
     if (current?.installation.version === connection.installation.version) {
-      await privateSlackReply(current.token, input, text, buttonId)
+      await privateSlackReply(current, input, text, buttonId)
     }
   }
   try {
@@ -124,6 +125,7 @@ const runSlackRequest = async (
       }
       if (await claim(request)) {
         await sendMessage(lunalUserId, binding.taskId, { chatId: chat.id, prompt: taskPrompt(input, prompt), access: 'confirm', steerId: request.id })
+        await reply('Follow-up sent to your Lunal task.').catch((error: unknown) => logSlackTaskFailure('follow-up acknowledgement', request.id, error))
       }
       return
     }
@@ -176,12 +178,20 @@ const runSlackRequest = async (
       },
     })
 
-    const current = await checkCurrent()
-    await ackTask(current.token, input, taskId)
+    try {
+      const current = await checkCurrent()
+      await ackTask(current, input, taskId)
+    } catch (error) {
+      logSlackTaskFailure('task acknowledgement', request.id, error)
+      await reply('Your task was started. The thread update could not be sent. Open Lunal to follow the run.')
+        .catch((replyError: unknown) => logSlackTaskFailure('task acknowledgement fallback', request.id, replyError))
+    }
   } catch (error) {
+    if (!(error instanceof HttpError) || error.status >= 500) logSlackTaskFailure('task request', request.id, error)
     await reply(error instanceof HttpError && error.status < 500
       ? error.code === 'task_exists' ? 'This thread already has a Lunal task. Follow up there or start in a new thread.' : error.message
       : 'Lunal couldn’t complete this Slack request. Check Lunal for an existing task before retrying.')
+      .catch((replyError: unknown) => logSlackTaskFailure('request feedback', request.id, replyError))
   }
 }
 

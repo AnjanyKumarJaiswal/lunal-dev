@@ -2,9 +2,10 @@ import type { SlackAuthorizationVersions } from '@lunal/shared'
 import { listAgents } from '../agents/registry.js'
 import type { SlackTaskInput } from '../lib/slack-task-input.js'
 import { prisma } from '../lib/prisma.js'
-import { slackConversationsInfo } from '../lib/slack-client.js'
+import { slackConversationsInfo, SlackError } from '../lib/slack-client.js'
 import { decryptSlackBotCredential } from '../lib/slack.js'
 import { authorizeSlackAction } from './slack-auth-service.js'
+import { markSlackInstallationReconnectRequired } from './slack-revocation-service.js'
 
 export type SlackTaskSelection = { environmentId?: string; agentCredentialId?: string; model?: string }
 type AgentChoice = { id: string; label: string; models: Array<{ id: string; label: string; efforts?: string[] }>; efforts: string[] }
@@ -54,6 +55,24 @@ export const slackTaskInstallation = async (input: Pick<SlackTaskInput, 'teamId'
   }
 }
 
+export type SlackTaskConnection = NonNullable<Awaited<ReturnType<typeof slackTaskInstallation>>>
+
+export const withSlackTaskToken = async <T>(
+  { installation, token }: SlackTaskConnection,
+  operation: (token: string) => Promise<T>,
+): Promise<T> => {
+  try {
+    return await operation(token)
+  } catch (error) {
+    if (error instanceof SlackError && error.isRevokedToken) {
+      await markSlackInstallationReconnectRequired({
+        installationId: installation.id, expectedVersion: installation.version, reason: error.code,
+      })
+    }
+    throw error
+  }
+}
+
 export const authorizeSlackTaskInput = async (
   input: SlackTaskInput,
   expectedVersions?: SlackAuthorizationVersions,
@@ -78,16 +97,28 @@ export const authorizeSlackTaskInput = async (
     return { allowed: false as const, message: 'The Slack workspace connection changed. Try again.' }
   }
 
-  // A previously enabled channel can become shared or inaccessible later.
-  if (input.isDm && input.source === 'shortcut') {
-    const dm = await slackConversationsInfo(connection.token, input.channelId)
-    if (dm.id !== input.channelId || !dm.isIm || dm.dmUserId !== input.userId) {
-      return { allowed: false as const, message: 'Use Ask Lunal in a direct message with the Lunal app.' }
-    }
-  } else if (!input.isDm) {
-    const channel = await slackConversationsInfo(connection.token, input.channelId)
-    if (channel.id !== input.channelId || !channel.isMember || channel.isArchived || channel.isShared || channel.isExtShared || channel.isOrgShared) {
-      return { allowed: false as const, message: 'Lunal can start tasks only in invited, active channels in this workspace.' }
+  // Verify that the conversation still belongs to a supported Slack audience.
+  const dmDenial = { allowed: false as const, message: 'Use Ask Lunal in a direct message with the Lunal app.' }
+  const channelDenial = { allowed: false as const, message: 'Lunal can start tasks only in invited, active channels in this workspace.' }
+  if (!input.isDm || input.source === 'shortcut') {
+    try {
+      const channel = await withSlackTaskToken(connection, (token) => slackConversationsInfo(token, input.channelId))
+      if (input.isDm) {
+        if (channel.id !== input.channelId || !channel.isIm || channel.dmUserId !== input.userId) return dmDenial
+      } else if (
+        channel.id !== input.channelId || !channel.isMember || channel.isArchived ||
+        channel.isShared || channel.isExtShared || channel.isOrgShared
+      ) {
+        return channelDenial
+      }
+    } catch (error) {
+      if (error instanceof SlackError) {
+        if (error.code === 'channel_not_found' || error.code === 'not_in_channel') return input.isDm ? dmDenial : channelDenial
+        if (error.isRevokedToken) {
+          return { allowed: false as const, message: 'Ask a workspace admin to reconnect the Lunal app in Slack.' }
+        }
+      }
+      throw error
     }
   }
 

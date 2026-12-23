@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import express, { Router, type Request } from 'express'
 import { slackEnabled } from '../config/env.js'
 import { verifySlackRequestSignature } from '../lib/slack-signature.js'
+import { logSlackTaskFailure } from '../lib/slack-task-log.js'
 import { normalizeSlackTaskEvent, parseSlackTaskInteraction } from '../lib/slack-task-input.js'
 import { dispatchSlackTaskEvent, dispatchSlackTaskInteraction, slackTaskSubmissionError } from '../services/slack-task-service.js'
 import { createSlackLinkChallenge } from '../services/slack-link-service.js'
@@ -17,8 +19,8 @@ const verified = (req: Request) => Buffer.isBuffer(req.body) && verifySlackReque
   signature: req.header('x-slack-signature'),
 })
 
-const dispatch = (work: Promise<unknown>) => {
-  void work.catch(() => console.warn('Slack task dispatch failed.'))
+const dispatch = (requestId: string, work: Promise<unknown>) => {
+  void work.catch((error: unknown) => logSlackTaskFailure('webhook dispatch', requestId, error))
 }
 
 const ephemeral = (text: string) => ({
@@ -136,7 +138,7 @@ slackWebhooksRouter.post(
     const taskInput = normalizeSlackTaskEvent(payload)
     if (taskInput) {
       res.status(200).end()
-      dispatch(dispatchSlackTaskEvent(taskInput))
+      dispatch(`${taskInput.channelId}:${taskInput.sourceTs}`, dispatchSlackTaskEvent(taskInput))
       return
     }
 
@@ -184,6 +186,8 @@ slackWebhooksRouter.post(
     }
 
     res.status(200).end()
-    dispatch(dispatchSlackTaskInteraction(interaction))
+    const requestId = interaction.type === 'view_submission' ? interaction.view.private_metadata
+      : interaction.type === 'block_actions' ? interaction.actions[0].value : randomUUID()
+    dispatch(requestId, dispatchSlackTaskInteraction(interaction))
   },
 )

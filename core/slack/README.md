@@ -67,7 +67,7 @@ Future Slack task triggers, queues, and outbound delivery workers should reuse `
 
 ## 6. Start and route tasks from Slack
 
-Update the Slack app manifest to register **Ask Lunal** and its Interactivity Request URL. Keep the Events Request URL and the `app_mention` and `message.im` subscriptions enabled. This change uses the existing bot scopes.
+Update the Slack app manifest to register **Ask Lunal** and its Interactivity Request URL. Keep the Events Request URL and the `app_mention` and `message.im` subscriptions enabled. The manifest enables the App Home Messages tab and allows users to send DMs from it. This change uses the existing bot scopes.
 
 - Invite Lunal to an internal channel and enable it in Lunal's Slack settings. Each requester links their identity with `/lunal link`, connects an agent and sandbox provider, and grants GitHub access to their environment's repositories.
 - Mention `@Lunal`, choose **Ask Lunal** from a message menu, or DM the bot if workspace policy permits it. The owner can follow up in the linked thread. For an explicit environment override in a mention or DM, put `env="My Environment"` before the prompt.

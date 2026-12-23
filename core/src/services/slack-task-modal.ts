@@ -1,9 +1,10 @@
 import type { SlackAuthorizationVersions } from '@lunal/shared'
 import { Prisma } from '../generated/prisma/client.js'
 import { prisma } from '../lib/prisma.js'
+import { logSlackTaskFailure } from '../lib/slack-task-log.js'
 import { slackApiRequest } from '../lib/slack-client.js'
 import { slackTaskInput, type SlackTaskInput } from '../lib/slack-task-input.js'
-import { authorizeSlackTaskInput, loadSlackTaskRouting, slackTaskInstallation, type SlackTaskChoices, type SlackTaskSelection } from './slack-task-routing.js'
+import { authorizeSlackTaskInput, loadSlackTaskRouting, slackTaskInstallation, withSlackTaskToken, type SlackTaskChoices, type SlackTaskSelection } from './slack-task-routing.js'
 
 const modalTtl = 15 * 60_000
 const modalId = 'lunal_start_task'
@@ -40,7 +41,11 @@ const routeMenu = (id: string, input: SlackTaskInput, choices: SlackTaskChoices,
   const envIndex = environments.findIndex(({ id }) => id === defaults.environmentId)
   type MenuAgent = MenuChoices['agents'][number] & { label: string }
   const agentSelections = choices.agents.slice(0, 100).flatMap((agent): MenuAgent[] => {
+    const configured = agent.id === defaults.agentCredentialId || (!defaults.agentCredentialId && choices.agents.length === 1)
+      ? agent.models.find(({ id }) => id === defaults.model)
+      : undefined
     const models = agent.models.slice(0, 99)
+    if (configured && !models.includes(configured)) models.splice(98, 1, configured)
     return [
       { agentCredentialId: agent.id, label: agent.label },
       ...models.map((model) => ({ agentCredentialId: agent.id, model: model.id, label: model.label })),
@@ -110,22 +115,24 @@ export const openSlackTaskModal = async (
 ) => {
   const connection = await slackTaskInstallation(scope)
   if (!connection) return
-  const opened = await slackApiRequest<{ view: { id: string } }>('views.open', connection.token, {
+  const opened = await withSlackTaskToken(connection, (token) => slackApiRequest<{ view: { id: string } }>('views.open', token, {
     timeoutMs: 2300,
     body: { trigger_id: triggerId, view: info('Loading task settings…') },
-  })
+  }))
 
   let view: Modal
+  let requestId = opened.view.id
   try {
     const pending = await loadRequest()
     if (!pending) {
       view = info('This request has expired or has already been submitted. Start again in Slack.')
     } else {
-      const authorization = await authorizeSlackTaskInput(pending.input, pending.versions)
+      requestId = pending.id
+      const binding = await findSlackTaskBinding(connection.installation.id, pending.input)
+      const authorization = await authorizeSlackTaskInput(pending.input, pending.versions, Boolean(binding))
       if (!authorization.allowed) {
         view = info(authorization.message)
       } else {
-        const binding = await findSlackTaskBinding(authorization.installation.id, pending.input)
         const { choices, defaults } = await loadSlackTaskRouting(pending.input, authorization.lunalUserId, authorization.installation.id)
         if (binding && binding.ownerId !== authorization.lunalUserId) {
           view = info('This thread belongs to another Lunal task owner. Start your task in a new thread.')
@@ -151,11 +158,12 @@ export const openSlackTaskModal = async (
         }
       }
     }
-  } catch {
+  } catch (error) {
+    logSlackTaskFailure('modal choices', requestId, error)
     view = info('Lunal couldn’t load task settings. Try again from Slack.')
   }
 
-  await slackApiRequest('views.update', connection.token, { body: { view_id: opened.view.id, view } })
+  await withSlackTaskToken(connection, (token) => slackApiRequest('views.update', token, { body: { view_id: opened.view.id, view } }))
 }
 
 export const resolveSlackMenuSelection = (
