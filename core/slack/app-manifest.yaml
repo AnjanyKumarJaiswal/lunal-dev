@@ -1,0 +1,51 @@
+# Lunal Slack App Manifest (v1)
+# Replace YOUR_WEB_HOST and YOUR_API_HOST before creating the app in Slack.
+#
+# Optional scopes (add only when enabling the matching workspace policy, then
+# reinstall the app as an integration admin):
+#   - channels:history  (read public channel thread history as task context)
+#   - groups:history    (read private channel thread history as task context)
+#   - files:read        (download explicitly selected Slack files as attachments)
+
+display_information:
+  name: Lunal
+  description: Connect your Slack workspace and personal Slack identity to Lunal.
+  background_color: "#111111"
+
+features:
+  bot_user:
+    display_name: Lunal
+    always_online: false
+  slash_commands:
+    - command: /lunal
+      url: https://YOUR_API_HOST/api/webhooks/slack/commands
+      description: Link your Slack identity to Lunal
+      usage_hint: link
+      should_escape: false
+
+oauth_config:
+  redirect_urls:
+    - https://YOUR_WEB_HOST/slack/callback
+  scopes:
+    bot:
+      - app_mentions:read
+      - channels:read
+      - chat:write
+      - commands
+      - groups:read
+      - im:history
+      - im:read
+      - im:write
+
+settings:
+  event_subscriptions:
+    request_url: https://YOUR_API_HOST/api/webhooks/slack/events
+    bot_events:
+      - app_mention
+      - message.im
+      - app_uninstalled
+      - tokens_revoked
+  # Org-wide enterprise installs are intentionally blocked in v1.
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false

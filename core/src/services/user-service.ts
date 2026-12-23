@@ -1,6 +1,7 @@
 import type { User as ClerkUser } from '@clerk/express'
 import { clerk } from '../lib/clerk.js'
 import { prisma } from '../lib/prisma.js'
+import { deleteUserWithSlackCleanup } from './slack-install-service.js'
 import type { User } from '../generated/prisma/client.js'
 
 const isStatus = (error: unknown, status: number) =>
@@ -75,7 +76,7 @@ export const syncUserFromClerk = async (clerkId: string): Promise<User | null> =
 }
 
 export const deleteUserByClerkId = async (clerkId: string) => {
-  await prisma.user.deleteMany({ where: { clerkId } })
+  await deleteUserWithSlackCleanup({ clerkId })
 }
 
 export const getOrProvisionUser = async (clerkId: string): Promise<User | null> => {

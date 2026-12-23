@@ -17,7 +17,7 @@ export const SETTINGS_PAGES = [
   { group: null, to: '/settings/environments', label: 'Environments', icon: IconLayers, keywords: 'repos setup script env vars machine snapshot' },
   { group: 'Connections', to: '/settings/agents', label: 'Agents', icon: IconBot, keywords: 'keys api subscription login claude codex opencode gemini' },
   { group: 'Connections', to: '/settings/sandboxes', label: 'Sandboxes', icon: IconCube, keywords: 'vm provider e2b daytona modal vercel pause idle delete running' },
-  { group: 'Connections', to: '/settings/integrations', label: 'Integrations', icon: IconPlug, keywords: 'github repos pull requests' },
+  { group: 'Connections', to: '/settings/integrations', label: 'Integrations', icon: IconPlug, keywords: 'github repos pull requests slack workspace channels' },
 ] as const
 
 const rowClass = ({ isActive }: { isActive: boolean }) =>
