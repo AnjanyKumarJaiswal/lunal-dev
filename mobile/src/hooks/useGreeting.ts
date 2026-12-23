@@ -3,7 +3,14 @@ import { AppState } from 'react-native'
 
 const LINES = {
   // Midnight to 5
-  late: ['Late night coding?', 'Pulling an all-nighter again?', 'Still up? Let’s ship it.', 'One more fix, then sleep?', 'The bugs don’t sleep either.', 'Go to bed. Your agent’s got this.'],
+  late: [
+    'Late night coding?',
+    'Pulling an all-nighter again?',
+    'Still up? Let’s ship it.',
+    'One more fix, then sleep?',
+    'The bugs don’t sleep either.',
+    'Go to bed. Your agent’s got this.',
+  ],
   // 5 to 9
   early: ['Up before the bugs?', 'Early start today?', 'Coffee first, then code?', 'Up early, or still up?'],
   // 9 to noon
@@ -15,7 +22,12 @@ const LINES = {
   // 9 to midnight
   night: ['Night shift begins?', 'Just one more commit?', 'Quiet hours, good code.', 'Winding down, or warming up?'],
   // Saturday and Sunday, 9 to 5
-  weekend: ['Weekend project time?', 'Coding on a weekend? Respect.', 'No meetings today. Let’s build.', 'What are we building this weekend?'],
+  weekend: [
+    'Weekend project time?',
+    'Coding on a weekend? Respect.',
+    'No meetings today. Let’s build.',
+    'What are we building this weekend?',
+  ],
 }
 type Slot = keyof typeof LINES
 

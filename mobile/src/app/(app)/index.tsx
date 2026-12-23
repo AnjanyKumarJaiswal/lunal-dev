@@ -93,9 +93,14 @@ export default function NewTask() {
   const branch = picked && picked.environment === environment?.id ? picked.branch : ''
   const shownBranch = branch || environmentBranch
 
-  const chosenSandbox = sandboxKeys.find((k) => k.id === sandboxKey) ?? sandboxKeys.find((k) => k.id === defaults?.sandboxCredentialId) ?? sandboxKeys[0]
-  const chosenAgent = agentKeys.find((k) => k.id === agentKey) ?? agentKeys.find((k) => k.id === defaults?.agentCredentialId) ?? agentKeys[0]
-  const agent = withKeyModels(agents.data?.find((a) => a.id === chosenAgent?.provider), chosenAgent)
+  const chosenSandbox =
+    sandboxKeys.find((k) => k.id === sandboxKey) ?? sandboxKeys.find((k) => k.id === defaults?.sandboxCredentialId) ?? sandboxKeys[0]
+  const chosenAgent =
+    agentKeys.find((k) => k.id === agentKey) ?? agentKeys.find((k) => k.id === defaults?.agentCredentialId) ?? agentKeys[0]
+  const agent = withKeyModels(
+    agents.data?.find((a) => a.id === chosenAgent?.provider),
+    chosenAgent,
+  )
   const chosenModel = resolveModel(agent, model || defaults?.model || '')
   const chosenEffort = effort || defaults?.effort || ''
   const provider = providers.data?.find((p) => p.id === chosenSandbox?.provider)
@@ -108,7 +113,9 @@ export default function NewTask() {
   const sizes = !platform
     ? machine.sizes
     : platform.sizes
-      ? machine.sizes.map((s) => (s.unavailable || platform.sizes!.includes(s.id) ? s : { ...s, unavailable: `Not on ${OS_NAMES[platform.os]}` }))
+      ? machine.sizes.map((s) =>
+          s.unavailable || platform.sizes!.includes(s.id) ? s : { ...s, unavailable: `Not on ${OS_NAMES[platform.os]}` },
+        )
       : []
   const pickable = sizes.filter((s) => !s.unavailable)
   const chosenSize = pickable.find((s) => s.id === size) ?? pickable.find((s) => s.id === defaults?.size) ?? pickable[0]
@@ -145,7 +152,12 @@ export default function NewTask() {
         icon: provider && <Logo id={provider.id} size={16} />,
         selected: chosenSandbox?.id,
         choices: connectChoices(
-          sandboxKeys.map((k) => ({ id: k.id, mark: k.provider, label: nameOf(k.provider), hint: sandboxKeys.length > 1 ? k.label : undefined })),
+          sandboxKeys.map((k) => ({
+            id: k.id,
+            mark: k.provider,
+            label: nameOf(k.provider),
+            hint: sandboxKeys.length > 1 ? k.label : undefined,
+          })),
           (providers.data ?? []).filter((p) => !sandboxKeys.some((k) => k.provider === p.id)).map((p) => ({ id: p.id, label: p.name })),
           'Connect a provider',
         ),
@@ -173,7 +185,13 @@ export default function NewTask() {
               choices: (['linux', 'macos', 'windows'] as const).map((value) => {
                 const offered = value === 'linux' ? null : provider.platforms!.find((p) => p.os === value)
                 const locked = value === 'linux' ? undefined : lockedPlatforms[value]
-                return { id: value, label: OS_NAMES[value], detail: offered?.note, disabled: value !== 'linux' && (!offered || !!locked), hint: value !== 'linux' && !offered ? `Not on ${provider.name}` : locked }
+                return {
+                  id: value,
+                  label: OS_NAMES[value],
+                  detail: offered?.note,
+                  disabled: value !== 'linux' && (!offered || !!locked),
+                  hint: value !== 'linux' && !offered ? `Not on ${provider.name}` : locked,
+                }
               }),
               onPick: (id: string) => setOs(id as SandboxOs),
             },
@@ -195,8 +213,16 @@ export default function NewTask() {
         }),
         onPick: setEnvironmentId,
         actions: [
-          { label: 'New environment', icon: <Icon ios="plus" md="add" size={18} color={c.fgMuted} />, onPress: () => router.push({ pathname: '/environment/[id]', params: { id: 'new' } }) },
-          { label: 'Manage environments', icon: <Icon ios="gearshape" md="settings" size={18} color={c.fgMuted} />, onPress: () => router.navigate('/environments') },
+          {
+            label: 'New environment',
+            icon: <Icon ios="plus" md="add" size={18} color={c.fgMuted} />,
+            onPress: () => router.push({ pathname: '/environment/[id]', params: { id: 'new' } }),
+          },
+          {
+            label: 'Manage environments',
+            icon: <Icon ios="gearshape" md="settings" size={18} color={c.fgMuted} />,
+            onPress: () => router.navigate('/environments'),
+          },
         ],
       },
     ],
@@ -210,7 +236,11 @@ export default function NewTask() {
         label: 'Start from',
         mono: true,
         selected: shownBranch,
-        choices: (branches.data?.branches ?? (shownBranch ? [shownBranch] : [])).map((name) => ({ id: name, label: name, hint: name === branches.data?.defaultBranch ? 'default' : undefined })),
+        choices: (branches.data?.branches ?? (shownBranch ? [shownBranch] : [])).map((name) => ({
+          id: name,
+          label: name,
+          hint: name === branches.data?.defaultBranch ? 'default' : undefined,
+        })),
         note: branches.isLoading ? 'Loading branches…' : undefined,
         onPick: (name) => environment && setPicked({ environment: environment.id, branch: name }),
       },
@@ -221,7 +251,8 @@ export default function NewTask() {
 
   const submit = async (text: string) => {
     if (needsSetup) return router.push('/onboarding')
-    if (!environment || !chosenSandbox || !chosenAgent) return notify("Couldn't start the task", "Your environments and keys haven't loaded. Check your connection, then try again.")
+    if (!environment || !chosenSandbox || !chosenAgent)
+      return notify("Couldn't start the task", "Your environments and keys haven't loaded. Check your connection, then try again.")
     if (billing.data?.enabled && !billing.data.licensed) return needsPlan()
     const files = await attachments.take().catch(() => null)
     if (!files) return notify("Couldn't read those files", 'Remove them and add them again.')
@@ -257,7 +288,13 @@ export default function NewTask() {
       if (at.current === `/tasks/${id}`) router.navigate('/')
       const code = apiErrorCode(error)
       if (code === 'license_required') needsPlan()
-      else notify(code === 'provider_network_limited' ? `${provider?.name ?? 'Your sandbox provider'} can’t run this task` : "Couldn't start the task", apiErrorMessage(error))
+      else
+        notify(
+          code === 'provider_network_limited'
+            ? `${provider?.name ?? 'Your sandbox provider'} can’t run this task`
+            : "Couldn't start the task",
+          apiErrorMessage(error),
+        )
     }
   }
 
@@ -298,7 +335,13 @@ export default function NewTask() {
           own={own}
           attachments={attachments}
           footer={
-            <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={styles.fill} contentContainerStyle={styles.inside}>
+            <ScrollView
+              horizontal
+              keyboardShouldPersistTaps="handled"
+              showsHorizontalScrollIndicator={false}
+              style={styles.fill}
+              contentContainerStyle={styles.inside}
+            >
               <Chip
                 small
                 name={provider ? `Sandbox, ${provider.name}` : 'Sandbox'}
@@ -306,14 +349,26 @@ export default function NewTask() {
                 icon={provider && <Logo id={provider.id} size={13} />}
                 onPress={() => openSandbox()}
               />
-              <Chip small name="Model" label={agentMenu.label} icon={<Logo id={agentMenu.mark} size={13} />} onPress={() => agentMenu.open()} />
+              <Chip
+                small
+                name="Model"
+                label={agentMenu.label}
+                icon={<Logo id={agentMenu.mark} size={13} />}
+                onPress={() => agentMenu.open()}
+              />
             </ScrollView>
           }
         />
         <View style={styles.under}>
           <View style={styles.start}>
             {firstRepo ? (
-              <Chip name="Branch" mono label={shownBranch || 'Branch'} icon={<Icon ios="arrow.triangle.branch" md="account_tree" size={13} color={c.fgSubtle} />} onPress={() => openBranch()} />
+              <Chip
+                name="Branch"
+                mono
+                label={shownBranch || 'Branch'}
+                icon={<Icon ios="arrow.triangle.branch" md="account_tree" size={13} color={c.fgSubtle} />}
+                onPress={() => openBranch()}
+              />
             ) : null}
           </View>
           <Chip name="Access" label={accessMenu.label} onPress={() => accessMenu.open()} />
@@ -328,7 +383,15 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   middle: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   logo: { width: 104, aspectRatio: 336 / 341 },
-  greeting: { fontSize: 17, lineHeight: 23, fontWeight: '500', letterSpacing: -0.2, textAlign: 'center', marginTop: 16, paddingHorizontal: 24 },
+  greeting: {
+    fontSize: 17,
+    lineHeight: 23,
+    fontWeight: '500',
+    letterSpacing: -0.2,
+    textAlign: 'center',
+    marginTop: 16,
+    paddingHorizontal: 24,
+  },
   boxWrap: { paddingHorizontal: 10 },
   over: { flexDirection: 'row', alignItems: 'center', marginRight: 4, paddingLeft: 2, paddingBottom: 6 },
   start: { flex: 1, minWidth: 0, flexDirection: 'row' },

@@ -208,7 +208,8 @@ interface Action {
 type Row = { kind: 'recent'; term: string } | Action | { kind: 'thread'; result: ThreadSearchResult; section: string }
 
 const sectionOf = (row: Row) => (row.kind === 'recent' ? 'Recent searches' : row.section)
-const rowKey = (row: Row) => (row.kind === 'recent' ? `recent:${row.term}` : row.kind === 'action' ? row.key : `thread:${row.result.task.id}`)
+const rowKey = (row: Row) =>
+  row.kind === 'recent' ? `recent:${row.term}` : row.kind === 'action' ? row.key : `thread:${row.result.task.id}`
 
 function Palette({ initialScope, onClose }: { initialScope: Scope; onClose: () => void }) {
   const navigate = useNavigate()
@@ -287,20 +288,34 @@ function Palette({ initialScope, onClose }: { initialScope: Scope; onClose: () =
       keywords: page.keywords,
       description: 'Settings',
     })),
-  ].map((page) => ({ kind: 'action', key: `page:${page.to}`, section: 'Pages', label: page.label, description: page.description, icon: page.icon, keywords: page.keywords, run: () => go(page.to) }))
+  ].map((page) => ({
+    kind: 'action',
+    key: `page:${page.to}`,
+    section: 'Pages',
+    label: page.label,
+    description: page.description,
+    icon: page.icon,
+    keywords: page.keywords,
+    run: () => go(page.to),
+  }))
   const places: Action[] = [
-    { kind: 'action', key: 'environment:new', section: 'Environments', label: 'New environment', icon: IconAdd, run: () => go('/environments/new') },
-    ...(environments.data ?? []).map(
-      (environment): Action => ({
-        kind: 'action',
-        key: `environment:${environment.id}`,
-        section: 'Environments',
-        label: environment.name,
-        description: environment.repos.map((repo) => repo.fullName).join(', ') || undefined,
-        icon: IconLayers,
-        run: () => go(`/environments/${environment.id}`),
-      }),
-    ),
+    {
+      kind: 'action',
+      key: 'environment:new',
+      section: 'Environments',
+      label: 'New environment',
+      icon: IconAdd,
+      run: () => go('/environments/new'),
+    },
+    ...(environments.data ?? []).map((environment): Action => ({
+      kind: 'action',
+      key: `environment:${environment.id}`,
+      section: 'Environments',
+      label: environment.name,
+      description: environment.repos.map((repo) => repo.fullName).join(', ') || undefined,
+      icon: IconLayers,
+      run: () => go(`/environments/${environment.id}`),
+    })),
   ]
 
   // Threads: by title at once, from what's loaded; then the server's, which also finds them by their messages.
@@ -309,7 +324,8 @@ function Palette({ initialScope, onClose }: { initialScope: Scope; onClose: () =
   const server = useThreadSearch(debounced)
   const serverCurrent = server.data !== undefined && debounced.trim() === query.trim() && query.trim().length >= 2
   const loaded = loadedThreads(queryClient.getQueriesData<TaskSummary[]>({ queryKey: TASKS_KEY }))
-  const threadRows = (results: ThreadSearchResult[], section: string): Row[] => results.map((result) => ({ kind: 'thread', result, section }))
+  const threadRows = (results: ThreadSearchResult[], section: string): Row[] =>
+    results.map((result) => ({ kind: 'thread', result, section }))
 
   const matches = (action: Action) => {
     const text = `${action.label} ${action.description ?? ''} ${action.section} ${action.keywords ?? ''}`.toLowerCase()
@@ -334,11 +350,21 @@ function Palette({ initialScope, onClose }: { initialScope: Scope; onClose: () =
         .map((task) => ({ task, match: null })),
       'Latest threads',
     )
-    const suggested = SUGGESTED.flatMap((id) => commands.find((command) => command.key === `command:${id}`) ?? []).map((command) => ({ ...command, section: 'Suggested' }))
+    const suggested = SUGGESTED.flatMap((id) => commands.find((command) => command.key === `command:${id}`) ?? []).map((command) => ({
+      ...command,
+      section: 'Suggested',
+    }))
     rows =
       scope === 'threads'
         ? [...recentRows, ...latest]
-        : [...suggested, ...latest, ...recentRows, ...commands.filter((command) => !suggested.some((pick) => pick.key === command.key)), ...pages, ...places]
+        : [
+            ...suggested,
+            ...latest,
+            ...recentRows,
+            ...commands.filter((command) => !suggested.some((pick) => pick.key === command.key)),
+            ...pages,
+            ...places,
+          ]
   }
   const lit = Math.min(active, rows.length - 1)
 
@@ -458,7 +484,10 @@ function Palette({ initialScope, onClose }: { initialScope: Scope; onClose: () =
           return (
             <Fragment key={`${section}:${rowKey(row)}`}>
               {(index === 0 || sectionOf(rows[index - 1]!) !== section) && (
-                <li role="presentation" className={cx('flex items-center px-2.5 pb-1 text-[12px] font-medium text-fg-subtle', index > 0 ? 'pt-3' : 'pt-1.5')}>
+                <li
+                  role="presentation"
+                  className={cx('flex items-center px-2.5 pb-1 text-[12px] font-medium text-fg-subtle', index > 0 ? 'pt-3' : 'pt-1.5')}
+                >
                   {section}
                   {row.kind === 'recent' && (
                     <button
@@ -509,7 +538,9 @@ function Palette({ initialScope, onClose }: { initialScope: Scope; onClose: () =
                     <span className="shrink-0 truncate">
                       <Highlighted text={row.label} words={words} />
                     </span>
-                    {row.description && <span className="min-w-0 flex-1 truncate text-[12.5px] font-normal text-fg-subtle">{row.description}</span>}
+                    {row.description && (
+                      <span className="min-w-0 flex-1 truncate text-[12.5px] font-normal text-fg-subtle">{row.description}</span>
+                    )}
                     {row.shortcut && <Shortcut keys={row.shortcut} className="ml-auto pl-3" />}
                   </span>
                 ) : (

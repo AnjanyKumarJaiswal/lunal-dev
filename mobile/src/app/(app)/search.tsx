@@ -53,7 +53,12 @@ export default function Search() {
         <EmptyState ios="magnifyingglass" md="search" title="Search your threads" line="By their title, or by anything said in them." />
       ) : !results.length ? (
         looking ? null : (
-          <EmptyState ios="magnifyingglass" md="search" title="No results" line={found.isError ? found.error.message : `Nothing matches “${query.trim()}”.`} />
+          <EmptyState
+            ios="magnifyingglass"
+            md="search"
+            title="No results"
+            line={found.isError ? found.error.message : `Nothing matches “${query.trim()}”.`}
+          />
         )
       ) : (
         <FlatList
@@ -124,7 +129,18 @@ const styles = StyleSheet.create({
   },
   input: { flex: 1, fontSize: 16, height: 44, ...noFocusRing },
   list: { paddingHorizontal: 8, paddingBottom: 24 },
-  match: { marginLeft: 14, marginRight: 8, marginBottom: 8, borderLeftWidth: 2, borderTopRightRadius: 8, borderBottomRightRadius: 8, paddingLeft: 10, paddingRight: 8, paddingVertical: 4, gap: 2 },
+  match: {
+    marginLeft: 14,
+    marginRight: 8,
+    marginBottom: 8,
+    borderLeftWidth: 2,
+    borderTopRightRadius: 8,
+    borderBottomRightRadius: 8,
+    paddingLeft: 10,
+    paddingRight: 8,
+    paddingVertical: 4,
+    gap: 2,
+  },
   snippet: { fontSize: 13, lineHeight: 18 },
   more: { fontSize: 12 },
 })

@@ -56,7 +56,10 @@ export const repoOf = async (userId: string, taskId: string, options: { forWrite
   // Setup is still checking out the repo.
   if (options.forWrite && task.status === 'RUNNING') throw conflict('task_running', 'Wait for the task to finish before saving.')
   // Saved and removed while idle: brought back, work and all.
-  const sandbox = task.sandbox && task.sandbox.status !== 'TERMINATED' && task.sandbox.status !== 'ERROR' ? task.sandbox : await taskSandbox(userId, taskId)
+  const sandbox =
+    task.sandbox && task.sandbox.status !== 'TERMINATED' && task.sandbox.status !== 'ERROR'
+      ? task.sandbox
+      : await taskSandbox(userId, taskId)
   if (!sandbox.repoPath) throw conflict('no_files', 'The repo isn’t cloned yet.')
   // Each repo's folder relative to the root ("" when the root is the repo).
   const repos = sandboxRepos(sandbox).map((repo) => posix.relative(sandbox.repoPath!, repo.path))
@@ -96,9 +99,7 @@ export const listFiles = async (userId: string, taskId: string, input: { path?: 
 
   // Change markers come from the root listing; subfolders skip git and open faster.
   const [listed, changed] = await Promise.all([
-    callSandbox(userId, sandboxId, 'fs.list', { path: absolute(root, dir), limit: MAX_ENTRIES }).then((value) =>
-      untrusted(listing, value),
-    ),
+    callSandbox(userId, sandboxId, 'fs.list', { path: absolute(root, dir), limit: MAX_ENTRIES }).then((value) => untrusted(listing, value)),
     dir ? Promise.resolve([]) : gitChanges(userId, sandboxId, root, repos),
   ])
 
@@ -212,7 +213,8 @@ const editablePath = (input: string, repos: string[], label: string) => {
 const runFs = async (userId: string, sandboxId: string, command: string, env: Record<string, string>) => {
   const result = await callSandbox(userId, sandboxId, 'exec', { command, env, timeoutMs: 30_000 }, { timeoutMs: 40_000 })
   if (result.exitCode === 3) throw conflict('exists', 'Something with that name is already there.')
-  if (result.exitCode !== 0) throw new HttpError(422, 'fs_failed', (result.stderr || result.stdout).trim().slice(-400) || 'That didn’t work.')
+  if (result.exitCode !== 0)
+    throw new HttpError(422, 'fs_failed', (result.stderr || result.stdout).trim().slice(-400) || 'That didn’t work.')
 }
 
 /** A new empty file or folder (and any folders above it). */

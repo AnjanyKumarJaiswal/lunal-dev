@@ -1,5 +1,25 @@
-import type { AccessMode, AgentCommand, AgentModel, FileChange, PromptPart, RequestReply, StepBody, StepKind, TodoItem } from '@lunal/shared'
-import { historyPreamble, promptText, reason, Requests, type Driver, type DriverFactory, type Emit, type RunOutcome, type RunRequest } from './driver.ts'
+import type {
+  AccessMode,
+  AgentCommand,
+  AgentModel,
+  FileChange,
+  PromptPart,
+  RequestReply,
+  StepBody,
+  StepKind,
+  TodoItem,
+} from '@lunal/shared'
+import {
+  historyPreamble,
+  promptText,
+  reason,
+  Requests,
+  type Driver,
+  type DriverFactory,
+  type Emit,
+  type RunOutcome,
+  type RunRequest,
+} from './driver.ts'
 import { LineRpc, RpcError, spawnAgent } from './line-rpc.ts'
 import { describeLunalTool, goesAhead, lunalStep, lunalToolName, SERVER } from './lunal-tools.ts'
 import { ToolBridge } from './tool-bridge.ts'
@@ -85,7 +105,10 @@ const stepOf = (call: Json): StepBody => {
     case 'delete':
     case 'move': {
       const changes = diffChanges(call.content, str(call.kind))
-      return { kind: 'edit', changes: changes.length ? changes : pathsOf(call).map((path) => ({ path, op: call.kind === 'delete' ? 'delete' : 'modify' })) }
+      return {
+        kind: 'edit',
+        changes: changes.length ? changes : pathsOf(call).map((path) => ({ path, op: call.kind === 'delete' ? 'delete' : 'modify' })),
+      }
     }
     case 'execute':
       return { kind: 'shell', command: str(input.command) || title, cwd: str(input.cwd) || undefined, output: '' }
@@ -219,7 +242,11 @@ export const acpDriver =
       if (update.sessionUpdate === 'available_commands_update' && Array.isArray(update.availableCommands)) {
         const commands: AgentCommand[] = (update.availableCommands as Json[])
           .filter((command) => str(command.name))
-          .map((command) => ({ name: str(command.name).replace(/^\//, ''), description: str(command.description) || undefined, hint: str((command.input as Json | null)?.hint) || undefined }))
+          .map((command) => ({
+            name: str(command.name).replace(/^\//, ''),
+            description: str(command.description) || undefined,
+            hint: str((command.input as Json | null)?.hint) || undefined,
+          }))
         if (commands.length) emit({ type: 'commands', commands })
         return
       }
@@ -279,7 +306,8 @@ export const acpDriver =
         case 'usage_update': {
           const used = Number(update.used)
           const size = Number(update.size)
-          if (used) emit({ type: 'usage', usage: { inputTokens: 0, outputTokens: 0, contextTokens: used, contextLimit: size || undefined } })
+          if (used)
+            emit({ type: 'usage', usage: { inputTokens: 0, outputTokens: 0, contextTokens: used, contextLimit: size || undefined } })
           return
         }
       }
@@ -304,7 +332,11 @@ export const acpDriver =
           kind: 'choice',
           question: str(question.question) || str(question.header),
           multiple: question.multiSelect === true,
-          options: choices.map((option) => ({ id: str(option.label), label: str(option.label), hint: str(option.description) || undefined })),
+          options: choices.map((option) => ({
+            id: str(option.label),
+            label: str(option.label),
+            hint: str(option.description) || undefined,
+          })),
         })
         if (!reply || reply.kind !== 'choice') return null
         answers[String(index)] = reply.chosen.join(', ')
@@ -351,7 +383,8 @@ export const acpDriver =
         const allow = pick(access === 'full' ? ['allow_always', 'allow_once'] : ['allow_once'])
         if (allow) return { outcome: { outcome: 'selected', optionId: allow } }
       }
-      const action = call.kind === 'execute' ? 'shell' : call.kind === 'edit' || call.kind === 'delete' || call.kind === 'move' ? 'edit' : 'other'
+      const action =
+        call.kind === 'execute' ? 'shell' : call.kind === 'edit' || call.kind === 'delete' || call.kind === 'move' ? 'edit' : 'other'
       const reply: RequestReply | null = await requests.ask({
         id: `permission-${str(call.toolCallId)}-${++counter}`,
         stepId: str(call.toolCallId) || undefined,
@@ -361,7 +394,13 @@ export const acpDriver =
       })
       const decision = reply?.kind === 'permission' ? reply.decision : null
       const optionId =
-        decision === 'allow' ? pick(['allow_once', 'allow_always']) : decision === 'allow-always' ? pick(['allow_always', 'allow_once']) : decision === 'deny' ? pick(['reject_once', 'reject_always']) : undefined
+        decision === 'allow'
+          ? pick(['allow_once', 'allow_always'])
+          : decision === 'allow-always'
+            ? pick(['allow_always', 'allow_once'])
+            : decision === 'deny'
+              ? pick(['reject_once', 'reject_always'])
+              : undefined
       return optionId ? { outcome: { outcome: 'selected', optionId } } : { outcome: { outcome: 'cancelled' } }
     }
 
@@ -459,14 +498,26 @@ export const acpDriver =
       let models: AgentModel[] = []
       const listed = (response?.models ?? null) as Json | null
       if (Array.isArray(listed?.availableModels)) {
-        models = (listed.availableModels as Json[]).map((model) => ({ id: str(model.modelId), label: str(model.name) || str(model.modelId), description: str(model.description) || undefined }))
+        models = (listed.availableModels as Json[]).map((model) => ({
+          id: str(model.modelId),
+          label: str(model.name) || str(model.modelId),
+          description: str(model.description) || undefined,
+        }))
       }
-      const setting = (Array.isArray(response?.configOptions) ? (response.configOptions as Json[]) : []).find((option) => option.category === 'model' && Array.isArray(option.options))
+      const setting = (Array.isArray(response?.configOptions) ? (response.configOptions as Json[]) : []).find(
+        (option) => option.category === 'model' && Array.isArray(option.options),
+      )
       if (setting) {
         modelSetting = str(setting.id)
         if (!models.length) {
-          const choices = (setting.options as Json[]).flatMap((choice) => (Array.isArray(choice.options) ? (choice.options as Json[]) : [choice]))
-          models = choices.map((choice) => ({ id: str(choice.value), label: str(choice.name) || str(choice.value), description: str(choice.description) || undefined }))
+          const choices = (setting.options as Json[]).flatMap((choice) =>
+            Array.isArray(choice.options) ? (choice.options as Json[]) : [choice],
+          )
+          models = choices.map((choice) => ({
+            id: str(choice.value),
+            label: str(choice.name) || str(choice.value),
+            description: str(choice.description) || undefined,
+          }))
         }
       }
       models = models.filter((model) => model.id)
@@ -492,7 +543,9 @@ export const acpDriver =
     /** The agent's mode for this run's access level, if it has one that fits. */
     const applyAccess = async (level: AccessMode) => {
       const pinned = options.modes?.[level]
-      const mode = pinned ? modes.find((item) => item.id === pinned) : modes.find((item) => MODE_HINTS[level].test(item.id) || MODE_HINTS[level].test(item.name))
+      const mode = pinned
+        ? modes.find((item) => item.id === pinned)
+        : modes.find((item) => MODE_HINTS[level].test(item.id) || MODE_HINTS[level].test(item.name))
       if (!mode || mode.id === currentMode) return
       await rpc!.request('session/set_mode', { sessionId, modeId: mode.id }).then(
         () => (currentMode = mode.id),
@@ -585,7 +638,11 @@ export const acpDriver =
         if (!steers) return 'restart'
         try {
           // With "promptRequired", a steer that finds no turn running is left to us (the next turn) instead of starting one.
-          const answer = await rpc.request<Json>('_session/steering', { sessionId, prompt: blocksOf(parts), _meta: { steering: { idleBehavior: 'promptRequired' } } })
+          const answer = await rpc.request<Json>('_session/steering', {
+            sessionId,
+            prompt: blocksOf(parts),
+            _meta: { steering: { idleBehavior: 'promptRequired' } },
+          })
           return answer?.outcome === 'injected' || answer?.outcome === 'startedNewTurn'
         } catch {
           return false

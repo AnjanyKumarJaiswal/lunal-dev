@@ -75,8 +75,7 @@ export const useRepoBranches = (repo: string | null) =>
 export const useCompleteGithubConnection = () => {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (input: { code: string; state: string }) =>
-      (await api.post('/github/callback', input)).data.data as GithubStatus,
+    mutationFn: async (input: { code: string; state: string }) => (await api.post('/github/callback', input)).data.data as GithubStatus,
     onSuccess: (status) => {
       queryClient.setQueryData(STATUS_KEY, status)
       void queryClient.invalidateQueries({ queryKey: REPOS_KEY })

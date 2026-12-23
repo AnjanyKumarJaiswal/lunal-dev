@@ -19,7 +19,13 @@ sandboxesRouter.use(requireAuth)
 
 const idParam = z.object({ id: z.string().min(1).max(64) })
 const envVars = z
-  .record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'Invalid env var name').max(128), z.string().max(32_768))
+  .record(
+    z
+      .string()
+      .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'Invalid env var name')
+      .max(128),
+    z.string().max(32_768),
+  )
   .refine((value) => Object.keys(value).length <= 100, 'At most 100 env vars.')
 const port = z.coerce.number().int().min(1).max(65_535)
 

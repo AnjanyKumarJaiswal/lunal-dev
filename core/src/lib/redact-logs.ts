@@ -103,7 +103,9 @@ export const redactSecrets = (text: string): string => {
 const pickColumns = (data: unknown, columns: readonly string[]) => {
   if (!data || typeof data !== 'object') return data
   const pick = (row: unknown) =>
-    row && typeof row === 'object' ? Object.fromEntries(columns.filter((key) => key in row).map((key) => [key, (row as Record<string, unknown>)[key]])) : row
+    row && typeof row === 'object'
+      ? Object.fromEntries(columns.filter((key) => key in row).map((key) => [key, (row as Record<string, unknown>)[key]]))
+      : row
   return Array.isArray(data) ? data.map(pick) : Object.fromEntries(Object.entries(data).map(([key, row]) => [key, pick(row)]))
 }
 
@@ -123,7 +125,8 @@ const textOf = (chunk: unknown, encoding: unknown): string | null => {
       const bytes = Buffer.from(chunk, encoding as BufferEncoding)
       return isUtf8(bytes) ? bytes.toString('utf8') : null
     }
-    if (chunk instanceof Uint8Array) return isUtf8(chunk) ? Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength).toString('utf8') : null
+    if (chunk instanceof Uint8Array)
+      return isUtf8(chunk) ? Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength).toString('utf8') : null
   } catch {
     // An encoding Node doesn't know: Node's own write will say so.
   }

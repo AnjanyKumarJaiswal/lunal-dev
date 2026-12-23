@@ -239,10 +239,7 @@ export interface SlackEventProcessResult {
   duplicate?: boolean
 }
 
-const lifecycleEventOrder = (
-  payload: SlackEventCallbackPayload,
-  credentialInstalledAt: Date | null,
-): 'stale' | 'ambiguous' | 'current' => {
+const lifecycleEventOrder = (payload: SlackEventCallbackPayload, credentialInstalledAt: Date | null): 'stale' | 'ambiguous' | 'current' => {
   if (!credentialInstalledAt) return 'current'
 
   const eventTs = payload.event?.event_ts
@@ -267,9 +264,7 @@ const lifecycleEventOrder = (
  * Processes verified Slack lifecycle events (`app_uninstalled`, `tokens_revoked`)
  * idempotently and scoped to the matching workspace, app ID, and credential timestamp.
  */
-export const processSlackLifecycleEvent = async (
-  payload: SlackEventCallbackPayload,
-): Promise<SlackEventProcessResult> => {
+export const processSlackLifecycleEvent = async (payload: SlackEventCallbackPayload): Promise<SlackEventProcessResult> => {
   const slackTeamId = typeof payload.team_id === 'string' ? payload.team_id.trim() : ''
   const eventType = payload.event?.type
   if (!slackTeamId || !eventType) return { handled: false, ignored: 'missing_fields' }

@@ -1,4 +1,19 @@
-import { emptyRun, finalReply, foldRun, mergeLimits, type AccessMode, type AgentEvent, type AgentEventEnvelope, type AgentCommand, type AgentLimits, type AgentModel, type PromptPart, type RequestReply, type RunState, type SteerShown } from '@lunal/shared'
+import {
+  emptyRun,
+  finalReply,
+  foldRun,
+  mergeLimits,
+  type AccessMode,
+  type AgentEvent,
+  type AgentEventEnvelope,
+  type AgentCommand,
+  type AgentLimits,
+  type AgentModel,
+  type PromptPart,
+  type RequestReply,
+  type RunState,
+  type SteerShown,
+} from '@lunal/shared'
 import { randomUUID } from 'node:crypto'
 import { OUTDATED, checkCommand, installCommand, presentCommand, updateCommand, updateEnv, weekOf } from '../agents/install.js'
 import type { Prisma, ProviderCredential } from '../generated/prisma/client.js'
@@ -94,9 +109,7 @@ export const liveRunForChat = (chatId: string) => {
 }
 
 const save = (run: LiveRun) =>
-  prisma.taskMessage
-    .update({ where: { id: run.messageId }, data: { run: run.state as unknown as Prisma.InputJsonValue } })
-    .catch(() => {})
+  prisma.taskMessage.update({ where: { id: run.messageId }, data: { run: run.state as unknown as Prisma.InputJsonValue } }).catch(() => {})
 
 const scheduleSave = (run: LiveRun) => {
   if (run.saveTimer) return
@@ -138,7 +151,8 @@ const abandon = (run: LiveRun, error: string) => {
 const apply = (run: LiveRun, event: AgentEvent) => {
   if (run.ended) return
   if (event.type === 'run.start') timeMark(run.messageId, 'agent-started')
-  else if (event.type === 'step.open' || event.type === 'step.stream' || event.type === 'run.end') timeEnd(run.messageId, `first-output(${event.type})`)
+  else if (event.type === 'step.open' || event.type === 'step.stream' || event.type === 'run.end')
+    timeEnd(run.messageId, `first-output(${event.type})`)
   run.state = foldRun(run.state, event)
   for (const listener of run.listeners) listener(event)
   run.touch()
@@ -165,7 +179,8 @@ const keyOf = async (run: LiveRun) => {
 const saveModels = async (run: LiveRun, models: AgentModel[]) => {
   try {
     const id = await keyOf(run)
-    if (id) await prisma.providerCredential.update({ where: { id }, data: { models: models.slice(0, 500) as unknown as Prisma.InputJsonValue } })
+    if (id)
+      await prisma.providerCredential.update({ where: { id }, data: { models: models.slice(0, 500) as unknown as Prisma.InputJsonValue } })
   } catch {
     // A convenience, like limits.
   }
@@ -175,7 +190,11 @@ const saveModels = async (run: LiveRun, models: AgentModel[]) => {
 const saveCommands = async (run: LiveRun, commands: AgentCommand[]) => {
   try {
     const id = await keyOf(run)
-    if (id) await prisma.providerCredential.update({ where: { id }, data: { commands: commands.slice(0, 500) as unknown as Prisma.InputJsonValue } })
+    if (id)
+      await prisma.providerCredential.update({
+        where: { id },
+        data: { commands: commands.slice(0, 500) as unknown as Prisma.InputJsonValue },
+      })
   } catch {
     // A convenience, like models.
   }
@@ -210,7 +229,8 @@ const catchUp = (run: LiveRun): Promise<void> => {
       const { events } = await callDaemon(run.sandboxId, 'agent.replay', { runId: run.runId, after: run.seq })
       for (const envelope of events) receive(run, envelope)
     } catch (error) {
-      if (error instanceof HttpError && error.code === 'not_found') abandon(run, 'The sandbox restarted, and the run with it. Send the message again.')
+      if (error instanceof HttpError && error.code === 'not_found')
+        abandon(run, 'The sandbox restarted, and the run with it. Send the message again.')
     } finally {
       run.catchingUp = null
     }
@@ -244,7 +264,10 @@ const follow = (run: LiveRun) => {
 }
 
 const track = async (
-  input: Omit<LiveRun, 'state' | 'seq' | 'listeners' | 'saveTimer' | 'unfollow' | 'touch' | 'heartbeat' | 'catchingUp' | 'ended' | 'started'> & { state?: RunState },
+  input: Omit<
+    LiveRun,
+    'state' | 'seq' | 'listeners' | 'saveTimer' | 'unfollow' | 'touch' | 'heartbeat' | 'catchingUp' | 'ended' | 'started'
+  > & { state?: RunState },
 ) => {
   const touch = await sandboxToucher(input.userId, input.sandboxId).catch(() => () => {})
   const run: LiveRun = {
@@ -334,7 +357,12 @@ export const chatHistory = async (chatId: string, leaveOut: string[]) => {
   let text = ''
   for (const message of messages) {
     // What the user said while a reply worked (its steers) comes before that reply.
-    const steers = message.role === 'AGENT' ? ((message.run as RunState | null)?.steps ?? []).flatMap((step) => (step.kind === 'steer' && step.text.trim() ? [`User: ${step.text.trim()}\n\n`] : [])) : []
+    const steers =
+      message.role === 'AGENT'
+        ? ((message.run as RunState | null)?.steps ?? []).flatMap((step) =>
+            step.kind === 'steer' && step.text.trim() ? [`User: ${step.text.trim()}\n\n`] : [],
+          )
+        : []
     const lines = `${steers.join('')}${message.role === 'USER' ? 'User' : 'Assistant'}: ${message.content.trim()}\n\n`
     if (text.length + lines.length > HISTORY_CHARS) break
     text = lines + text
@@ -405,11 +433,19 @@ const install = async (input: InstallInput) => {
     const busy = !runtime.sdk && [...runs.values()].some((run) => run.sandboxId === input.sandboxId && !run.ended)
     if (busy) return updateEnv(runtime, update)
     await input.onInstall?.(`Updating ${agent.info.name}`)
-    const updated = await exec(updateCommand(runtime, credentials, week), UPDATE_TIMEOUT_MS).catch((error: unknown) => ({ exitCode: 1, stdout: '', stderr: String(error) }))
+    const updated = await exec(updateCommand(runtime, credentials, week), UPDATE_TIMEOUT_MS).catch((error: unknown) => ({
+      exitCode: 1,
+      stdout: '',
+      stderr: String(error),
+    }))
     if (updated.exitCode === 0) update = week
     else {
       // The one it has still works; tried again next week.
-      console.warn('[agent] update failed', { sandboxId: input.sandboxId, agent: agent.info.id, error: (updated.stderr || updated.stdout).trim().slice(-300) })
+      console.warn('[agent] update failed', {
+        sandboxId: input.sandboxId,
+        agent: agent.info.id,
+        error: (updated.stderr || updated.stdout).trim().slice(-300),
+      })
       if ((await exec(presentCommand(runtime, credentials), 15_000)).exitCode !== 0) await installFresh()
     }
   } else await installFresh()
@@ -417,7 +453,12 @@ const install = async (input: InstallInput) => {
   async function installFresh() {
     await input.onInstall?.(`Installing ${agent.info.name}`)
     const fresh = await exec(installCommand(runtime, credentials), INSTALL_TIMEOUT_MS)
-    if (fresh.exitCode !== 0) throw new HttpError(502, 'agent_install_failed', `Couldn’t install ${agent.info.name}: ${(fresh.stderr || fresh.stdout).trim().slice(-500)}`)
+    if (fresh.exitCode !== 0)
+      throw new HttpError(
+        502,
+        'agent_install_failed',
+        `Couldn’t install ${agent.info.name}: ${(fresh.stderr || fresh.stdout).trim().slice(-500)}`,
+      )
   }
 
   if (update) updatedIn.set(updateKey, update)
@@ -471,23 +512,25 @@ export const startAgentRun = async (input: StartAgentInput) => {
     timeMark(input.messageId, 'files')
     if (input.cancelled?.()) throw new HttpError(409, 'stopped', 'Stopped.')
     const setup = agentSetup(credential)
-    await startWhenFree(() => callSandbox(input.userId, input.sandboxId, 'agent.start', {
-      chatId: input.chatId,
-      runId,
-      agent: runtime.kind,
-      cwd: input.cwd,
-      ...setup,
-      // Shared variables changed since the sandbox was made; the agent's own settings win.
-      env: { ...shared, ...setup.env, ...updateSettings },
-      sessionId: input.sessionId ?? undefined,
-      history,
-      prompt: {
-        parts: [{ kind: 'text', text: message.prompt }, ...(message.images ?? []).map((image) => ({ kind: 'image' as const, ...image }))],
-        model: input.model ?? undefined,
-        effort: input.effort ?? undefined,
-        access: input.access,
-      },
-    }))
+    await startWhenFree(() =>
+      callSandbox(input.userId, input.sandboxId, 'agent.start', {
+        chatId: input.chatId,
+        runId,
+        agent: runtime.kind,
+        cwd: input.cwd,
+        ...setup,
+        // Shared variables changed since the sandbox was made; the agent's own settings win.
+        env: { ...shared, ...setup.env, ...updateSettings },
+        sessionId: input.sessionId ?? undefined,
+        history,
+        prompt: {
+          parts: [{ kind: 'text', text: message.prompt }, ...(message.images ?? []).map((image) => ({ kind: 'image' as const, ...image }))],
+          model: input.model ?? undefined,
+          effort: input.effort ?? undefined,
+          access: input.access,
+        },
+      }),
+    )
     timeMark(input.messageId, 'sent')
   } catch (error) {
     run.ended = true
@@ -508,7 +551,10 @@ export const startAgentRun = async (input: StartAgentInput) => {
     return
   }
   run.started = true
-  await prisma.taskMessage.update({ where: { id: input.messageId }, data: { phase: null, run: run.state as unknown as Prisma.InputJsonValue } })
+  await prisma.taskMessage.update({
+    where: { id: input.messageId },
+    data: { phase: null, run: run.state as unknown as Prisma.InputJsonValue },
+  })
   // Events that came before the start call returned are already in; anything missed is caught up.
   void catchUp(run)
   // What the user sent while the agent was readied goes to it now, in order.
@@ -516,7 +562,9 @@ export const startAgentRun = async (input: StartAgentInput) => {
     const waiting = held.get(input.messageId) ?? []
     held.delete(input.messageId)
     for (const steer of waiting) {
-      await deliver(run, steer).catch((error: unknown) => console.warn('[agent] held steer', run.runId, error instanceof Error ? error.message : error))
+      await deliver(run, steer).catch((error: unknown) =>
+        console.warn('[agent] held steer', run.runId, error instanceof Error ? error.message : error),
+      )
     }
   })()
 }
@@ -543,7 +591,11 @@ const deliver = async (run: LiveRun, steer: Steer) => {
     return taken
   } catch (error) {
     if (error instanceof HttpError && error.code === 'daemon_unknown_method') {
-      throw new HttpError(409, 'chat_running', 'This sandbox runs an older Lunal that can’t take messages while the agent works. Wait for it to finish.')
+      throw new HttpError(
+        409,
+        'chat_running',
+        'This sandbox runs an older Lunal that can’t take messages while the agent works. Wait for it to finish.',
+      )
     }
     throw error
   }
@@ -654,7 +706,13 @@ export const titleFromAgent = async (input: {
     })
     await ended
     const title = state.status === 'failed' ? null : cleanTitle(finalReply(state))
-    if (!title) console.warn('[task] naming: no title', { status: state.status, error: state.error, reply: finalReply(state).slice(0, 120), steps: state.steps.length })
+    if (!title)
+      console.warn('[task] naming: no title', {
+        status: state.status,
+        error: state.error,
+        reply: finalReply(state).slice(0, 120),
+        steps: state.steps.length,
+      })
     return title
   } finally {
     unfollow()

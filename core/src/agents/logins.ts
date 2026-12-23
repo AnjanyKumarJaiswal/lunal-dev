@@ -25,7 +25,8 @@ const text = (value: unknown) => (typeof value === 'string' && value ? value : n
 
 /** A login only its shape can be checked for: using it would refresh it, which cancels the copy it came from. */
 const shapeCheck = (connector: string, isLogin: (value: string) => boolean, what: string) => async (value: string) => {
-  if (!isLogin(value)) throw new ProviderError('auth', `That isn’t ${what}: paste the whole line \`lunal-cli login ${connector}\` prints.`, connector)
+  if (!isLogin(value))
+    throw new ProviderError('auth', `That isn’t ${what}: paste the whole line \`lunal-cli login ${connector}\` prints.`, connector)
 }
 
 // Codex: its auth.json after signing in with ChatGPT.
@@ -88,7 +89,9 @@ const planFile = (connector: string, plans: Record<string, string>, file: string
     const auth = parse(value)
     if (!auth) return null
     const entries = Object.entries(auth)
-    const ok = entries.filter(([provider, entry]) => provider in plans && (entry as Json | null)?.type === 'oauth' && text((entry as Json).refresh))
+    const ok = entries.filter(
+      ([provider, entry]) => provider in plans && (entry as Json | null)?.type === 'oauth' && text((entry as Json).refresh),
+    )
     // Only plans Lunal takes, and at least one.
     return ok.length && ok.length === entries.length ? ok.map(([provider]) => provider).sort() : null
   }
@@ -107,9 +110,16 @@ const planFile = (connector: string, plans: Record<string, string>, file: string
   return { isLogin, login, verify: shapeCheck(connector, isLogin, `a ${names} sign-in`) }
 }
 
-export const opencodePlans = planFile('opencode', { openai: 'ChatGPT', 'github-copilot': 'GitHub Copilot' }, 'opencode/auth.json', (home) => ({ XDG_DATA_HOME: home }))
+export const opencodePlans = planFile(
+  'opencode',
+  { openai: 'ChatGPT', 'github-copilot': 'GitHub Copilot' },
+  'opencode/auth.json',
+  (home) => ({ XDG_DATA_HOME: home }),
+)
 
-export const piPlans = planFile('pi', { 'openai-codex': 'ChatGPT', 'github-copilot': 'GitHub Copilot' }, 'auth.json', (home) => ({ PI_CODING_AGENT_DIR: home }))
+export const piPlans = planFile('pi', { 'openai-codex': 'ChatGPT', 'github-copilot': 'GitHub Copilot' }, 'auth.json', (home) => ({
+  PI_CODING_AGENT_DIR: home,
+}))
 
 /** What Settings shows for a key: the last 4 characters of a login's refresh token, like an API key's. */
 export const loginHint = (credentials: Credentials) => {
@@ -126,7 +136,8 @@ export const loginHint = (credentials: Credentials) => {
 const kimiBundle = (value: string | undefined) => {
   const bundle = parse(value)
   const token = bundle?.['kimi-code'] as Json | undefined
-  if (!bundle || !token || typeof token !== 'object' || !text(token.refresh_token) || !text(bundle.device_id) || !text(bundle.config_toml)) return null
+  if (!bundle || !token || typeof token !== 'object' || !text(token.refresh_token) || !text(bundle.device_id) || !text(bundle.config_toml))
+    return null
   return { token, deviceId: bundle.device_id as string, config: bundle.config_toml as string }
 }
 

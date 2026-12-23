@@ -20,7 +20,10 @@ interface Pick {
 
 const useChoice = ({ label, value, options, onChange, placeholder, mono, actions }: Pick) => {
   const picked = options.find((option) => option.id === value)
-  const open = usePicker({ title: label, pages: [{ key: 'pick', label, choices: options, selected: value, mono, actions, onPick: (id) => onChange(id) }] })
+  const open = usePicker({
+    title: label,
+    pages: [{ key: 'pick', label, choices: options, selected: value, mono, actions, onPick: (id) => onChange(id) }],
+  })
   return { open: () => open(), text: picked?.label ?? (value || placeholder || 'Choose'), empty: !picked && !value, icon: picked?.icon }
 }
 
@@ -36,7 +39,11 @@ export default function PickField({ hint, hideLabel, icon, ...pick }: Pick & { h
         accessibilityLabel={`${pick.label}: ${text}`}
         disabled={pick.disabled}
         onPress={open}
-        style={({ pressed }) => [styles.box, { backgroundColor: pressed ? c.washStrong : c.wash, borderColor: c.border }, pick.disabled && { opacity: 0.55 }]}
+        style={({ pressed }) => [
+          styles.box,
+          { backgroundColor: pressed ? c.washStrong : c.wash, borderColor: c.border },
+          pick.disabled && { opacity: 0.55 },
+        ]}
       >
         {own ?? icon}
         <Text numberOfLines={1} style={[styles.text, pick.mono && styles.mono, { color: empty ? c.fgFaint : c.foreground }]}>
@@ -59,7 +66,12 @@ export function PickRow({ first, line, tile, ...pick }: Pick & { first?: boolean
       accessibilityLabel={`${pick.label}: ${text}`}
       disabled={pick.disabled}
       onPress={open}
-      style={({ pressed }) => [styles.row, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }, tile ? styles.tiled : null, pressed && { backgroundColor: c.wash }]}
+      style={({ pressed }) => [
+        styles.row,
+        !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+        tile ? styles.tiled : null,
+        pressed && { backgroundColor: c.wash },
+      ]}
     >
       <View style={[styles.rowTop, tile ? styles.tiledTop : null]}>
         {tile}
@@ -80,7 +92,15 @@ export function PickRow({ first, line, tile, ...pick }: Pick & { first?: boolean
 const styles = StyleSheet.create({
   field: { gap: 6 },
   label: { fontSize: 13, fontWeight: '500' },
-  box: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 9, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12 },
+  box: {
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+  },
   text: { flex: 1, fontSize: 16 },
   mono: { fontFamily: monoFont, fontSize: 14 },
   hint: { fontSize: 12.5, lineHeight: 17 },

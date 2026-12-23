@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+reviews:
+  profile: chill
+  poem: false
+  high_level_summary: false
+  changed_files_summary: false
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  related_issues: false
+  related_prs: false
+  suggested_labels: false
+  suggested_reviewers: false
+  in_progress_fortune: false
+  path_filters:
+    - "!pnpm-lock.yaml"
+    - "!core/src/generated/**"
+    - "!web/public/file-icons/**"
+    - "!**/dist/**"
+    - "!**/vendor/**"

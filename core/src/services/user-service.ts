@@ -7,13 +7,10 @@ import type { User } from '../generated/prisma/client.js'
 const isStatus = (error: unknown, status: number) =>
   typeof error === 'object' && error !== null && 'status' in error && error.status === status
 
-const isUniqueViolation = (error: unknown) =>
-  typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002'
+const isUniqueViolation = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002'
 
 const toUserData = (clerkUser: ClerkUser) => {
-  const primary = clerkUser.emailAddresses.find(
-    (address) => address.id === clerkUser.primaryEmailAddressId,
-  )
+  const primary = clerkUser.emailAddresses.find((address) => address.id === clerkUser.primaryEmailAddressId)
   if (!primary) throw new Error(`Clerk user ${clerkUser.id} has no primary email`)
 
   return {

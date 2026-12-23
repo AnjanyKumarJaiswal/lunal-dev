@@ -93,10 +93,7 @@ const assertChallengeUsable = (
     throw conflict('link_challenge_expired', 'This Slack link has expired. Run /lunal link again.')
   }
   if (installation.status !== 'ACTIVE' || installation.version !== challenge.installationVersion) {
-    throw conflict(
-      'link_challenge_stale',
-      'This workspace connection changed after the link was created. Run /lunal link again.',
-    )
+    throw conflict('link_challenge_stale', 'This workspace connection changed after the link was created. Run /lunal link again.')
   }
 }
 
@@ -104,10 +101,7 @@ const assertChallengeUsable = (
  * Strictly read-only preview for `/slack/link`. Never consumes the challenge,
  * links an account, or discloses another Lunal user's identity.
  */
-export const previewSlackLinkChallenge = async (input: {
-  token: string
-  viewerUserId: string
-}): Promise<SlackLinkPreviewView> => {
+export const previewSlackLinkChallenge = async (input: { token: string; viewerUserId: string }): Promise<SlackLinkPreviewView> => {
   const now = new Date()
   const tokenHash = hashSlackChallengeToken(input.token)
   const challenge = await prisma.slackAccountLinkChallenge.findUnique({
@@ -146,8 +140,7 @@ export const previewSlackLinkChallenge = async (input: {
   const activeSlackOwner = existingBySlack?.status === 'ACTIVE' ? existingBySlack.userId : null
   const alreadyLinkedToSelf = activeSlackOwner === input.viewerUserId
   const alreadyLinkedToAnotherAccount = activeSlackOwner !== null && activeSlackOwner !== input.viewerUserId
-  const viewerAlreadyLinkedInWorkspace =
-    existingByViewer?.status === 'ACTIVE' && existingByViewer.slackUserId !== usable.slackUserId
+  const viewerAlreadyLinkedInWorkspace = existingByViewer?.status === 'ACTIVE' && existingByViewer.slackUserId !== usable.slackUserId
 
   return {
     installationId: usable.installation.id,
@@ -167,10 +160,7 @@ export const previewSlackLinkChallenge = async (input: {
  * Atomically consumes a link challenge and explicitly binds the Slack user to
  * the authenticated Lunal caller. Never auto-matches accounts by email.
  */
-export const confirmSlackLinkChallenge = async (input: {
-  token: string
-  userId: string
-}): Promise<SlackIdentityLinkView> => {
+export const confirmSlackLinkChallenge = async (input: { token: string; userId: string }): Promise<SlackIdentityLinkView> => {
   const now = new Date()
   const tokenHash = hashSlackChallengeToken(input.token)
 
@@ -239,10 +229,7 @@ export const confirmSlackLinkChallenge = async (input: {
       ])
 
       if (existingBySlack && existingBySlack.status === 'ACTIVE' && existingBySlack.userId !== input.userId) {
-        throw conflict(
-          'slack_identity_already_linked',
-          'This Slack account is already linked to another Lunal account.',
-        )
+        throw conflict('slack_identity_already_linked', 'This Slack account is already linked to another Lunal account.')
       }
 
       if (existingByUser && existingByUser.status === 'ACTIVE' && existingByUser.slackUserId !== challenge.slackUserId) {
@@ -331,10 +318,7 @@ export const confirmSlackLinkChallenge = async (input: {
     return toSlackIdentityLinkView(link)
   } catch (error) {
     if (isUniqueViolation(error)) {
-      throw conflict(
-        'slack_identity_already_linked',
-        'This Slack account is already linked to another Lunal account.',
-      )
+      throw conflict('slack_identity_already_linked', 'This Slack account is already linked to another Lunal account.')
     }
     throw error
   }
@@ -344,10 +328,7 @@ export const confirmSlackLinkChallenge = async (input: {
  * Unlinks ONLY the calling user's Slack identity in a workspace, bumps link
  * version, and invalidates any pending link challenges for that Slack identity.
  */
-export const unlinkSlackIdentity = async (input: {
-  installationId: string
-  userId: string
-}): Promise<SlackIdentityLinkView> => {
+export const unlinkSlackIdentity = async (input: { installationId: string; userId: string }): Promise<SlackIdentityLinkView> => {
   const now = new Date()
   const updated = await prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<{ id: string }[]>`

@@ -17,10 +17,16 @@ const destroySandbox = vi.fn()
 vi.mock('../src/lib/prisma.js', () => ({ prisma: db }))
 vi.mock('../src/agents/registry.js', () => ({
   getAgent: (id: string) =>
-    ({ 'claude-code': { info: { id: 'claude-code' }, runtime: { kind: 'claude-code' } }, codex: { info: { id: 'codex' }, runtime: { kind: 'codex' } } })[id],
+    ({
+      'claude-code': { info: { id: 'claude-code' }, runtime: { kind: 'claude-code' } },
+      codex: { info: { id: 'codex' }, runtime: { kind: 'codex' } },
+    })[id],
 }))
 vi.mock('../src/services/agent-run-service.js', () => ({ ensureAgentInstalled: vi.fn(async () => void calls.push('install')) }))
-vi.mock('../src/services/credential-service.js', () => ({ agentSetup: () => ({ env: { CLAUDE_CODE_OAUTH_TOKEN: 'x' } }), keepRefreshedLogin: vi.fn() }))
+vi.mock('../src/services/credential-service.js', () => ({
+  agentSetup: () => ({ env: { CLAUDE_CODE_OAUTH_TOKEN: 'x' } }),
+  keepRefreshedLogin: vi.fn(),
+}))
 vi.mock('../src/services/daemon-gateway.js', () => ({ followDaemon: () => () => {} }))
 vi.mock('../src/services/daemon-service.js', () => ({ callSandbox: (...args: unknown[]) => callSandbox(...args) }))
 vi.mock('../src/services/sandbox-service.js', () => ({
@@ -43,7 +49,9 @@ beforeEach(() => {
   db.providerCredential.update.mockResolvedValue({})
   createSandbox.mockImplementation(async () => (calls.push('create'), { id: 'box' }))
   destroySandbox.mockImplementation(async () => void calls.push('destroy'))
-  callSandbox.mockImplementation(async () => (calls.push('discover'), { models: [{ id: 'opus', label: 'Opus 5.5' }], commands: [{ name: 'init' }] }))
+  callSandbox.mockImplementation(
+    async () => (calls.push('discover'), { models: [{ id: 'opus', label: 'Opus 5.5' }], commands: [{ name: 'init' }] }),
+  )
   vi.spyOn(console, 'info').mockImplementation(() => {})
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })

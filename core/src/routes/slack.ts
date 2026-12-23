@@ -10,11 +10,7 @@ import {
   removeSlackIntegrationAdmin,
   startSlackInstall,
 } from '../services/slack-install-service.js'
-import {
-  confirmSlackLinkChallenge,
-  previewSlackLinkChallenge,
-  unlinkSlackIdentity,
-} from '../services/slack-link-service.js'
+import { confirmSlackLinkChallenge, previewSlackLinkChallenge, unlinkSlackIdentity } from '../services/slack-link-service.js'
 import {
   deleteSlackChannelRule,
   getSlackInstallationDetail,
@@ -32,7 +28,10 @@ const channelParamSchema = z.object({
   channelId: z.string().regex(/^[CG][A-Za-z0-9_-]{3,40}$/),
 })
 const outputModeSchema = z.enum(['STATUS_AND_LINK', 'SUMMARY'])
-const slackUserIdSchema = z.string().trim().regex(/^[A-Za-z0-9_-]{2,64}$/)
+const slackUserIdSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9_-]{2,64}$/)
 
 export const slackRouter = Router()
 slackRouter.use(requireAuth)
@@ -161,9 +160,7 @@ slackRouter.delete('/installations/:id/link', async (req, res) => {
 slackRouter.patch('/installations/:id/link/defaults', async (req, res) => {
   assertSlackEnabled()
   const { id } = idParamSchema.parse(req.params)
-  const { defaultEnvironmentId } = z
-    .object({ defaultEnvironmentId: z.string().min(1).max(128).nullable() })
-    .parse(req.body)
+  const { defaultEnvironmentId } = z.object({ defaultEnvironmentId: z.string().min(1).max(128).nullable() }).parse(req.body)
   const data = await updatePersonalSlackLinkDefaults({
     installationId: id,
     userId: req.user!.id,

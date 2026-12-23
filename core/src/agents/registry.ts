@@ -5,7 +5,22 @@ import { listedModels } from './model-list.js'
 import type { AgentDefinition } from './types.js'
 
 /** Every supported agent. Adding one = write a definition and list it here. */
-const agents: AgentDefinition[] = [claudeCode, codex, cursor, opencode, pi, muse, antigravity, gemini, copilot, qwen, goose, kimi, kiro, acpRegistry]
+const agents: AgentDefinition[] = [
+  claudeCode,
+  codex,
+  cursor,
+  opencode,
+  pi,
+  muse,
+  antigravity,
+  gemini,
+  copilot,
+  qwen,
+  goose,
+  kimi,
+  kiro,
+  acpRegistry,
+]
 
 const byId = new Map(agents.map((agent) => [agent.info.id, agent]))
 

@@ -26,7 +26,11 @@ const api = (credentials: Credentials) => restClient(GATEWAY, { Authorization: `
 
 /** Beam answers 200 with `ok: false` for most failures. */
 const checked = <T extends Reply>(reply: T, status = 400) => {
-  if (!reply?.ok) throw new ProviderHttpError(/not found|no such|does not exist/i.test(reply?.errorMsg ?? '') ? 404 : status, reply?.errorMsg || 'Beam refused the request.')
+  if (!reply?.ok)
+    throw new ProviderHttpError(
+      /not found|no such|does not exist/i.test(reply?.errorMsg ?? '') ? 404 : status,
+      reply?.errorMsg || 'Beam refused the request.',
+    )
   return reply
 }
 
@@ -90,7 +94,9 @@ export const beamProvider: SandboxProvider = {
     call(async () => {
       if (input.snapshot) {
         const created = checked(
-          await api(credentials)<Reply & { containerId?: string }>('POST', '/api/v1/gateway/pods', { body: { checkpointId: input.snapshot } }),
+          await api(credentials)<Reply & { containerId?: string }>('POST', '/api/v1/gateway/pods', {
+            body: { checkpointId: input.snapshot },
+          }),
         )
         checked(await connect(credentials, created.containerId!))
         return { externalId: created.containerId!, state: 'RUNNING' as const }

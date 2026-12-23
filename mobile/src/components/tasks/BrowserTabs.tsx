@@ -34,7 +34,11 @@ export default function BrowserTabs({
   const insets = useSafeAreaInsets()
   const width = (useWindowDimensions().width - SIDE * 2 - GAP) / 2
   return (
-    <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(120)} style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
+    <Animated.View
+      entering={FadeIn.duration(140)}
+      exiting={FadeOut.duration(120)}
+      style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}
+    >
       <ScrollView style={styles.fill} contentContainerStyle={styles.grid}>
         {tabs.map((tab) => {
           const name = tab.title || tab.address || 'New tab'
@@ -46,7 +50,10 @@ export default function BrowserTabs({
                 accessibilityLabel={name}
                 accessibilityState={{ selected: on }}
                 onPress={() => onShow(tab.id)}
-                style={({ pressed }) => [styles.card, { backgroundColor: pressed ? c.washStrong : c.surface, borderColor: on ? c.foreground : c.border }]}
+                style={({ pressed }) => [
+                  styles.card,
+                  { backgroundColor: pressed ? c.washStrong : c.surface, borderColor: on ? c.foreground : c.border },
+                ]}
               >
                 <View style={[styles.site, { backgroundColor: c.wash }]}>
                   {tab.address ? <SiteIcon icon={icons[tab.id]} size={22} /> : <Icon ios="plus" md="add" size={20} color={c.fgMuted} />}
@@ -76,13 +83,29 @@ export default function BrowserTabs({
         })}
       </ScrollView>
       <View style={[styles.bar, { borderTopColor: c.border, paddingBottom: Math.max(insets.bottom, 7) }]}>
-        <Pressable accessibilityRole="button" hitSlop={8} onPress={onCloseAll} style={({ pressed }) => [styles.side, pressed && { opacity: 0.6 }]}>
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={8}
+          onPress={onCloseAll}
+          style={({ pressed }) => [styles.side, pressed && { opacity: 0.6 }]}
+        >
           <Text style={[styles.action, { color: c.fgMuted }]}>Close all</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="New tab" hitSlop={6} onPress={onNew} style={({ pressed }) => [styles.add, { backgroundColor: c.foreground }, pressed && { opacity: 0.8 }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="New tab"
+          hitSlop={6}
+          onPress={onNew}
+          style={({ pressed }) => [styles.add, { backgroundColor: c.foreground }, pressed && { opacity: 0.8 }]}
+        >
           <Icon ios="plus" md="add" size={20} color={c.background} />
         </Pressable>
-        <Pressable accessibilityRole="button" hitSlop={8} onPress={onDone} style={({ pressed }) => [styles.side, styles.right, pressed && { opacity: 0.6 }]}>
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={8}
+          onPress={onDone}
+          style={({ pressed }) => [styles.side, styles.right, pressed && { opacity: 0.6 }]}
+        >
           <Text style={[styles.action, styles.strong, { color: c.foreground }]}>Done</Text>
         </Pressable>
       </View>
@@ -98,7 +121,16 @@ const styles = StyleSheet.create({
   words: { gap: 3 },
   title: { fontSize: 14.5, lineHeight: 19, fontWeight: '500' },
   address: { fontSize: 12.5 },
-  close: { position: 'absolute', top: 12, right: 12, width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  close: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 7, borderTopWidth: StyleSheet.hairlineWidth },
   side: { flex: 1, height: 40, justifyContent: 'center' },
   right: { alignItems: 'flex-end' },

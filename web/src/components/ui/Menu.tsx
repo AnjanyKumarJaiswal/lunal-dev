@@ -173,36 +173,34 @@ export default function Menu({
         'aria-controls': id,
       })}
       {createPortal(
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            ref={panelRef}
-            id={id}
-            role="menu"
-            onKeyDown={onKeyDown}
-            onMouseLeave={() => setHovered(null)}
-            onClick={(event) => event.stopPropagation()}
-            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: position.side === 'top' ? 4 : -4 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: reduceMotion ? 1 : 0.98, transition: { duration: 0.12 } }}
-            transition={{ duration: 0.18, ease: EASE }}
-            style={{
-              position: 'fixed',
-              [position.side === 'top' ? 'bottom' : 'top']: position.y,
-              [align === 'end' ? 'right' : 'left']: position.x,
-              transformOrigin: `${position.side} ${align === 'end' ? 'right' : 'left'}`,
-              // Never wider than the window (a phone). Not clipped: side lists (NestedMenu) sit outside it.
-              maxWidth: `calc(100vw - ${position.x + EDGE}px)`,
-            }}
-            className={cx('z-50 bg-surface shadow-popover', dense ? 'rounded-[6px] p-1' : 'rounded-[11px] p-[5px]', width)}
-          >
-            <Ctx.Provider value={{ close: () => close(), highlightId: `${id}-hl`, hovered, setHovered, dense }}>
-              {children}
-            </Ctx.Provider>
-          </motion.div>
-        )}
-      </AnimatePresence>,
-      document.body,
+        <AnimatePresence>
+          {open && (
+            <motion.div
+              ref={panelRef}
+              id={id}
+              role="menu"
+              onKeyDown={onKeyDown}
+              onMouseLeave={() => setHovered(null)}
+              onClick={(event) => event.stopPropagation()}
+              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: position.side === 'top' ? 4 : -4 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: reduceMotion ? 1 : 0.98, transition: { duration: 0.12 } }}
+              transition={{ duration: 0.18, ease: EASE }}
+              style={{
+                position: 'fixed',
+                [position.side === 'top' ? 'bottom' : 'top']: position.y,
+                [align === 'end' ? 'right' : 'left']: position.x,
+                transformOrigin: `${position.side} ${align === 'end' ? 'right' : 'left'}`,
+                // Never wider than the window (a phone). Not clipped: side lists (NestedMenu) sit outside it.
+                maxWidth: `calc(100vw - ${position.x + EDGE}px)`,
+              }}
+              className={cx('z-50 bg-surface shadow-popover', dense ? 'rounded-[6px] p-1' : 'rounded-[11px] p-[5px]', width)}
+            >
+              <Ctx.Provider value={{ close: () => close(), highlightId: `${id}-hl`, hovered, setHovered, dense }}>{children}</Ctx.Provider>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body,
       )}
     </div>
   )
@@ -246,7 +244,9 @@ export function MenuItem({
       className={cx(
         'relative flex w-full items-center text-left outline-none focus-visible:outline-none disabled:opacity-50',
         // Taller on touch screens, to hit with a finger.
-        ctx.dense ? 'h-6 gap-2 rounded-[4px] px-2 text-[13px] touch:h-9' : 'h-8 gap-[9px] rounded-[6px] px-2.5 text-[13.5px] font-medium touch:h-10',
+        ctx.dense
+          ? 'h-6 gap-2 rounded-[4px] px-2 text-[13px] touch:h-9'
+          : 'h-8 gap-[9px] rounded-[6px] px-2.5 text-[13.5px] font-medium touch:h-10',
         danger ? 'text-danger' : 'text-text',
       )}
     >
@@ -257,9 +257,7 @@ export function MenuItem({
           transition={{ type: 'spring', stiffness: 700, damping: 45, mass: 0.6 }}
         />
       )}
-      {icon && (
-        <span className={cx('relative flex shrink-0 [&>svg]:size-4', danger ? 'text-danger' : 'text-fg-subtle')}>{icon}</span>
-      )}
+      {icon && <span className={cx('relative flex shrink-0 [&>svg]:size-4', danger ? 'text-danger' : 'text-fg-subtle')}>{icon}</span>}
       {/* Clipped, not hidden: a hidden overflow is a scroll box, and the wheel would stop on it instead of scrolling the list. */}
       <span className="relative min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap">{children}</span>
       {hint && <span className="relative shrink-0 text-[12px] text-fg-subtle">{hint}</span>}

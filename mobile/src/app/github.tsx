@@ -12,7 +12,14 @@ import LoadFailed from '@/components/LoadFailed'
 import Loader from '@/components/Loader'
 import { showActions } from '@/components/Sheet'
 import { Text, TextInput } from '@/components/Text'
-import { type GithubRepo, type GithubStatus, useDisconnectGithub, useGithubRepos, useGithubStatus, useRefreshGithub } from '@/hooks/useGithub'
+import {
+  type GithubRepo,
+  type GithubStatus,
+  useDisconnectGithub,
+  useGithubRepos,
+  useGithubStatus,
+  useRefreshGithub,
+} from '@/hooks/useGithub'
 import { useGithubConnect } from '@/hooks/useGithubConnect'
 import { useRefresh } from '@/hooks/useRefresh'
 import { apiErrorMessage } from '@/lib/api'
@@ -31,23 +38,44 @@ export default function Github() {
   const connected = data?.configured && data.connected ? data : null
   const repos = useGithubRepos(!!connected?.installations.length)
   const [query, setQuery] = useState('')
-  const avatars = useMemo(() => new Map(connected?.installations.map((i) => [i.account.toLowerCase(), i.avatarUrl])), [connected?.installations])
+  const avatars = useMemo(
+    () => new Map(connected?.installations.map((i) => [i.account.toLowerCase(), i.avatarUrl])),
+    [connected?.installations],
+  )
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase()
     return (repos.data ?? []).filter((repo) => !q || repo.fullName.toLowerCase().includes(q))
   }, [repos.data, query])
 
   if (!data) {
-    if (status.isError) return <LoadFailed title="Couldn't load GitHub" error={status.error} retrying={status.isFetching} onRetry={() => void status.refetch()} />
+    if (status.isError)
+      return (
+        <LoadFailed title="Couldn't load GitHub" error={status.error} retrying={status.isFetching} onRetry={() => void status.refetch()} />
+      )
     return <Loader />
   }
-  if (!data.configured) return <EmptyState ios="exclamationmark.circle" md="error" title="GitHub isn't set up" line="This server has no GitHub App yet, so there's nothing to connect." />
+  if (!data.configured)
+    return (
+      <EmptyState
+        ios="exclamationmark.circle"
+        md="error"
+        title="GitHub isn't set up"
+        line="This server has no GitHub App yet, so there's nothing to connect."
+      />
+    )
 
   return (
     <FlatList
       data={connected?.installations.length ? matches : []}
       keyExtractor={(repo) => repo.fullName}
-      renderItem={({ item, index }) => <RepoRow repo={item} avatar={avatars.get(item.fullName.split('/')[0]!.toLowerCase())} first={index === 0} last={index === matches.length - 1} />}
+      renderItem={({ item, index }) => (
+        <RepoRow
+          repo={item}
+          avatar={avatars.get(item.fullName.split('/')[0]!.toLowerCase())}
+          first={index === 0}
+          last={index === matches.length - 1}
+        />
+      )}
       initialNumToRender={12}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
@@ -81,7 +109,9 @@ export default function Github() {
         !connected?.installations.length ? undefined : repos.isLoading ? (
           <ActivityIndicator style={styles.wait} color={c.fgSubtle} />
         ) : (
-          <Text style={[styles.none, { color: c.fgSubtle }]}>{repos.isError ? apiErrorMessage(repos.error) : query ? 'No repositories match.' : 'No repositories yet.'}</Text>
+          <Text style={[styles.none, { color: c.fgSubtle }]}>
+            {repos.isError ? apiErrorMessage(repos.error) : query ? 'No repositories match.' : 'No repositories yet.'}
+          </Text>
         )
       }
     />
@@ -100,7 +130,9 @@ function Account({ status }: { status: Extract<GithubStatus, { configured: true 
         <View style={styles.intro}>
           <GitHubIcon size={30} color={c.foreground} />
           <Text style={[styles.introTitle, { color: c.foreground }]}>Connect GitHub</Text>
-          <Text style={[styles.introLine, { color: c.fgMuted }]}>Agents clone your repos and open pull requests as you. You choose which repos.</Text>
+          <Text style={[styles.introLine, { color: c.fgMuted }]}>
+            Agents clone your repos and open pull requests as you. You choose which repos.
+          </Text>
           <View style={styles.introButton}>
             <Button label="Connect GitHub" loading={github.busy} onPress={() => void github.connect()} />
           </View>
@@ -110,7 +142,14 @@ function Account({ status }: { status: Extract<GithubStatus, { configured: true 
   }
 
   const leave = async () => {
-    if (!(await confirmDestructive('Disconnect GitHub?', 'Running sandboxes keep their clones, but agents can’t push or open pull requests until you reconnect.', 'Disconnect'))) return
+    if (
+      !(await confirmDestructive(
+        'Disconnect GitHub?',
+        'Running sandboxes keep their clones, but agents can’t push or open pull requests until you reconnect.',
+        'Disconnect',
+      ))
+    )
+      return
     disconnect.mutate(undefined, {
       onError: (error) => {
         haptics.error()
@@ -134,7 +173,16 @@ function Account({ status }: { status: Extract<GithubStatus, { configured: true 
                 label="GitHub options"
                 ios="ellipsis"
                 md="more_horiz"
-                onPress={() => showActions('GitHub', [{ label: 'Disconnect', destructive: true, icon: <Icon ios="link" md="link_off" color={c.danger} />, onPress: () => void leave() }])}
+                onPress={() =>
+                  showActions('GitHub', [
+                    {
+                      label: 'Disconnect',
+                      destructive: true,
+                      icon: <Icon ios="link" md="link_off" color={c.danger} />,
+                      onPress: () => void leave(),
+                    },
+                  ])
+                }
               />
             )
           }
@@ -187,7 +235,13 @@ function RepoRow({ repo, avatar, first, last }: { repo: GithubRepo; avatar: stri
   return (
     <View
       style={[
-        { backgroundColor: c.surface, borderColor: c.border, borderLeftWidth: StyleSheet.hairlineWidth, borderRightWidth: StyleSheet.hairlineWidth, borderTopWidth: StyleSheet.hairlineWidth },
+        {
+          backgroundColor: c.surface,
+          borderColor: c.border,
+          borderLeftWidth: StyleSheet.hairlineWidth,
+          borderRightWidth: StyleSheet.hairlineWidth,
+          borderTopWidth: StyleSheet.hairlineWidth,
+        },
         first && styles.first,
         last && [styles.last, { borderBottomWidth: StyleSheet.hairlineWidth }],
       ]}
@@ -195,7 +249,9 @@ function RepoRow({ repo, avatar, first, last }: { repo: GithubRepo; avatar: stri
       <Row
         first
         title={repo.fullName}
-        line={[repo.private ? 'Private' : 'Public', repo.defaultBranch, age && (age === 'now' ? 'pushed just now' : `pushed ${age} ago`)].filter(Boolean).join(' · ')}
+        line={[repo.private ? 'Private' : 'Public', repo.defaultBranch, age && (age === 'now' ? 'pushed just now' : `pushed ${age} ago`)]
+          .filter(Boolean)
+          .join(' · ')}
         tile={<Avatar uri={avatar} />}
         value={repo.canPush ? undefined : 'Read only'}
       />
@@ -208,7 +264,15 @@ const styles = StyleSheet.create({
   head: { gap: 24 },
   repos: { gap: 8, paddingBottom: 12 },
   title: { fontSize: 13, fontWeight: '500', paddingHorizontal: 4 },
-  search: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12 },
+  search: {
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+  },
   input: { flex: 1, height: 44, fontSize: 16, ...noFocusRing },
   wait: { paddingVertical: 32 },
   none: { fontSize: 14, textAlign: 'center', paddingVertical: 28 },

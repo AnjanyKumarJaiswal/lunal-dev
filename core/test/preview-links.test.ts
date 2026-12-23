@@ -29,11 +29,16 @@ const answer = (data: unknown) => {
 }
 
 test('an agent gets the link to a port of its own sandbox, whatever else it names', () => {
-  expect(answer({ id: 'one', port: 4000, sandboxId: 'other' })).toEqual(['box', 'preview.linked', { id: 'one', url: previewOrigin('box', 4000) }])
+  expect(answer({ id: 'one', port: 4000, sandboxId: 'other' })).toEqual([
+    'box',
+    'preview.linked',
+    { id: 'one', url: previewOrigin('box', 4000) },
+  ])
 })
 
 test('says why there’s none: a bad port, the desktop’s, a server with no public previews', () => {
-  for (const port of [0, 65536, 1.5, '80', undefined, DESKTOP_PORT]) expect(answer({ id: 'x', port })?.[2], String(port)).toEqual({ id: 'x', error: expect.any(String) })
+  for (const port of [0, 65536, 1.5, '80', undefined, DESKTOP_PORT])
+    expect(answer({ id: 'x', port })?.[2], String(port)).toEqual({ id: 'x', error: expect.any(String) })
   mocks.public = false
   expect(answer({ id: 'x', port: 4000 })?.[2]).toEqual({ id: 'x', error: expect.stringContaining('PREVIEW_BASE_URL') })
 })

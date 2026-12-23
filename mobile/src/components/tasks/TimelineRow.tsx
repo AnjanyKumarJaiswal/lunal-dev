@@ -148,7 +148,14 @@ function Head({ row, onToggle }: { row: Of<'head'>; onToggle: (messageId: string
           onPress={() => onToggle(row.id)}
           style={({ pressed }) => [styles.headButton, pressed && { opacity: 0.6 }]}
         >
-          {foldable && <Icon ios={row.open ? 'chevron.down' : 'chevron.right'} md={row.open ? 'expand_more' : 'chevron_right'} size={12} color={c.fgSubtle} />}
+          {foldable && (
+            <Icon
+              ios={row.open ? 'chevron.down' : 'chevron.right'}
+              md={row.open ? 'expand_more' : 'chevron_right'}
+              size={12}
+              color={c.fgSubtle}
+            />
+          )}
           <Text style={[styles.headText, styles.medium, { color: c.fgSubtle }]}>
             <Text style={row.state === 'failed' ? { color: c.danger } : undefined}>{RESULT[row.state]}</Text>
             {row.tookMs !== null ? ` for ${duration(row.tookMs)}` : ''}
@@ -189,7 +196,10 @@ function StreamText({ text }: { text: string }) {
         last = now
         const left = target.current - at.current
         if (left <= 0) return
-        at.current = Math.min(target.current, at.current + Math.max(1, Math.round((Math.max(60, left * 5) * Math.min(100, elapsed)) / 1000)))
+        at.current = Math.min(
+          target.current,
+          at.current + Math.max(1, Math.round((Math.max(60, left * 5) * Math.min(100, elapsed)) / 1000)),
+        )
         setShown(at.current)
       }
       frame = requestAnimationFrame(tick)
@@ -219,7 +229,9 @@ function Thought({ row }: { row: Of<'thought'> }) {
         <LiveText on={running} style={[styles.headText, styles.medium, { color: c.fgSubtle }]}>
           {running ? 'Thinking' : step.endedAt ? `Thought for ${duration(step.endedAt - step.startedAt)}` : 'Thought'}
         </LiveText>
-        {text ? <Icon ios={open ? 'chevron.down' : 'chevron.right'} md={open ? 'expand_more' : 'chevron_right'} size={11} color={c.fgFaint} /> : null}
+        {text ? (
+          <Icon ios={open ? 'chevron.down' : 'chevron.right'} md={open ? 'expand_more' : 'chevron_right'} size={11} color={c.fgFaint} />
+        ) : null}
       </Pressable>
       {open && text ? (
         <View style={[styles.thought, { borderLeftColor: c.border }]}>
@@ -249,9 +261,20 @@ function Todo({ items }: { items: TodoItem[] }) {
               item.state === 'done' && { backgroundColor: c.success, borderColor: c.success },
             ]}
           >
-            {item.state === 'done' ? <Icon ios="checkmark" md="check" size={9} color={c.background} /> : item.state === 'active' ? <View style={[styles.todoDot, { backgroundColor: c.info }]} /> : null}
+            {item.state === 'done' ? (
+              <Icon ios="checkmark" md="check" size={9} color={c.background} />
+            ) : item.state === 'active' ? (
+              <View style={[styles.todoDot, { backgroundColor: c.info }]} />
+            ) : null}
           </View>
-          <Text style={[styles.todoText, { color: item.state === 'done' ? c.fgSubtle : c.foreground }, item.state === 'done' && { textDecorationLine: 'line-through' }, item.state === 'active' && styles.medium]}>
+          <Text
+            style={[
+              styles.todoText,
+              { color: item.state === 'done' ? c.fgSubtle : c.foreground },
+              item.state === 'done' && { textDecorationLine: 'line-through' },
+              item.state === 'active' && styles.medium,
+            ]}
+          >
             {item.text}
           </Text>
         </View>
@@ -263,12 +286,7 @@ function Todo({ items }: { items: TodoItem[] }) {
 /** The edges of a step's row: together, a run of steps looks like one card. */
 const useCardEdges = (first: boolean, last: boolean) => {
   const c = useColors()
-  return [
-    styles.step,
-    { backgroundColor: c.surface, borderColor: c.border },
-    first && styles.stepFirst,
-    last && styles.stepLast,
-  ]
+  return [styles.step, { backgroundColor: c.surface, borderColor: c.border }, first && styles.stepFirst, last && styles.stepLast]
 }
 
 /** Characters of output shown under a step. */
@@ -326,7 +344,23 @@ function Details({ step }: { step: WorkStep }) {
   }
 }
 
-function StepLine({ glyph, verb, subject, running, children, onPress, open }: { glyph: Glyph; verb: string; subject: string; running: boolean; children?: ReactNode; onPress?: () => void; open?: boolean }) {
+function StepLine({
+  glyph,
+  verb,
+  subject,
+  running,
+  children,
+  onPress,
+  open,
+}: {
+  glyph: Glyph
+  verb: string
+  subject: string
+  running: boolean
+  children?: ReactNode
+  onPress?: () => void
+  open?: boolean
+}) {
   const c = useColors()
   return (
     <Pressable
@@ -345,7 +379,9 @@ function StepLine({ glyph, verb, subject, running, children, onPress, open }: { 
         {subject.replace(/\s+/g, ' ')}
       </Text>
       {children}
-      {onPress && <Icon ios={open ? 'chevron.down' : 'chevron.right'} md={open ? 'expand_more' : 'chevron_right'} size={10} color={c.fgFaint} />}
+      {onPress && (
+        <Icon ios={open ? 'chevron.down' : 'chevron.right'} md={open ? 'expand_more' : 'chevron_right'} size={10} color={c.fgFaint} />
+      )}
     </Pressable>
   )
 }
@@ -358,18 +394,29 @@ function StepView({ row }: { row: Of<'step'> }) {
   const { verb, subject, glyph } = describeStep(step)
   const running = step.state === 'running'
   const took = step.endedAt ? step.endedAt - step.startedAt : 0
-  const tail =
-    row.waiting ? <Text style={[styles.tail, styles.medium, { color: c.warning }]}>Waiting for you</Text>
-    : running ? null
-    : step.state === 'refused' ? <Text style={[styles.tail, { color: c.fgFaint }]}>Denied</Text>
-    : step.kind === 'shell' && step.exitCode ? <Text style={[styles.tail, { color: c.danger }]}>exit {step.exitCode}</Text>
-    : step.state === 'failed' ? <Icon ios="xmark" md="close" size={12} color={c.danger} />
-    : step.kind === 'find' && step.hits !== undefined ? <Text style={[styles.tail, { color: c.fgFaint }]}>{step.hits} hits</Text>
-    : took >= 2000 ? <Text style={[styles.tail, { color: c.fgFaint }]}>{duration(took)}</Text>
-    : null
+  const tail = row.waiting ? (
+    <Text style={[styles.tail, styles.medium, { color: c.warning }]}>Waiting for you</Text>
+  ) : running ? null : step.state === 'refused' ? (
+    <Text style={[styles.tail, { color: c.fgFaint }]}>Denied</Text>
+  ) : step.kind === 'shell' && step.exitCode ? (
+    <Text style={[styles.tail, { color: c.danger }]}>exit {step.exitCode}</Text>
+  ) : step.state === 'failed' ? (
+    <Icon ios="xmark" md="close" size={12} color={c.danger} />
+  ) : step.kind === 'find' && step.hits !== undefined ? (
+    <Text style={[styles.tail, { color: c.fgFaint }]}>{step.hits} hits</Text>
+  ) : took >= 2000 ? (
+    <Text style={[styles.tail, { color: c.fgFaint }]}>{duration(took)}</Text>
+  ) : null
   return (
     <View style={useCardEdges(row.first, row.last)}>
-      <StepLine glyph={glyph} verb={verb} subject={subject} running={running} open={open} onPress={isExpandable(step) ? () => setOpen(!open) : undefined}>
+      <StepLine
+        glyph={glyph}
+        verb={verb}
+        subject={subject}
+        running={running}
+        open={open}
+        onPress={isExpandable(step) ? () => setOpen(!open) : undefined}
+      >
         {tail}
       </StepLine>
       {open ? (
@@ -400,7 +447,11 @@ function OldStepView({ row }: { row: Of<'oldstep'> }) {
 
 function Notice({ row }: { row: Of<'notice'> }) {
   const c = useColors()
-  return <Text style={[styles.metaText, { color: row.level === 'error' ? c.danger : row.level === 'warning' ? c.warning : c.fgSubtle }]}>{row.text}</Text>
+  return (
+    <Text style={[styles.metaText, { color: row.level === 'error' ? c.danger : row.level === 'warning' ? c.warning : c.fgSubtle }]}>
+      {row.text}
+    </Text>
+  )
 }
 
 function ErrorNote({ text }: { text: string }) {
@@ -435,20 +486,27 @@ export function Copy({ text, label }: { text: string; label: string }) {
       }}
       style={({ pressed }) => [styles.copy, pressed && { backgroundColor: c.washStrong }]}
     >
-      <Icon ios={copied ? 'checkmark' : 'doc.on.doc'} md={copied ? 'check' : 'content_copy'} size={14} color={copied ? c.success : c.fgSubtle} />
+      <Icon
+        ios={copied ? 'checkmark' : 'doc.on.doc'}
+        md={copied ? 'check' : 'content_copy'}
+        size={14}
+        color={copied ? c.success : c.fgSubtle}
+      />
     </Pressable>
   )
 }
 
 /** "12.4k" for token counts. */
-const tokens = (count: number) => (count >= 1_000_000 ? `${(count / 1_000_000).toFixed(1)}M` : count >= 1000 ? `${(count / 1000).toFixed(1)}k` : String(count))
+const tokens = (count: number) =>
+  count >= 1_000_000 ? `${(count / 1_000_000).toFixed(1)}M` : count >= 1000 ? `${(count / 1000).toFixed(1)}k` : String(count)
 
 /** Under a finished reply: Copy, and what the run used. */
 function Foot({ text, usage }: { text: string; usage: Usage | undefined }) {
   const c = useColors()
   const parts: string[] = []
   if (usage?.inputTokens || usage?.outputTokens) parts.push(`${tokens(usage.inputTokens)} in · ${tokens(usage.outputTokens)} out`)
-  if (usage?.contextTokens && usage.contextLimit) parts.push(`${Math.max(1, Math.round((usage.contextTokens / usage.contextLimit) * 100))}% context`)
+  if (usage?.contextTokens && usage.contextLimit)
+    parts.push(`${Math.max(1, Math.round((usage.contextTokens / usage.contextLimit) * 100))}% context`)
   if (usage?.costUsd !== undefined) parts.push(`$${usage.costUsd.toFixed(3)}`)
   return (
     <View style={styles.foot}>
@@ -462,7 +520,14 @@ function Foot({ text, usage }: { text: string; usage: Usage | undefined }) {
 
 const styles = StyleSheet.create({
   right: { alignItems: 'flex-end', gap: 5, paddingLeft: 44 },
-  bubble: { maxWidth: '100%', borderRadius: 16, borderBottomRightRadius: 6, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingVertical: 9 },
+  bubble: {
+    maxWidth: '100%',
+    borderRadius: 16,
+    borderBottomRightRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
   smallBubble: { paddingHorizontal: 13, paddingVertical: 7 },
   bubbleText: { fontSize: 15.5, lineHeight: 23 },
   smallBubbleText: { fontSize: 14.5, lineHeight: 21 },
@@ -480,7 +545,12 @@ const styles = StyleSheet.create({
   todoMark: { width: 16, height: 16, borderRadius: 8, borderWidth: 1, marginTop: 2, alignItems: 'center', justifyContent: 'center' },
   todoDot: { width: 6, height: 6, borderRadius: 3 },
   todoText: { flex: 1, fontSize: 14, lineHeight: 20 },
-  step: { borderLeftWidth: StyleSheet.hairlineWidth, borderRightWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
+  step: {
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+  },
   stepFirst: { borderTopWidth: StyleSheet.hairlineWidth, borderTopLeftRadius: 12, borderTopRightRadius: 12 },
   stepLast: { borderBottomLeftRadius: 12, borderBottomRightRadius: 12 },
   stepLine: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },

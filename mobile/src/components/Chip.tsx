@@ -30,10 +30,19 @@ const Chip = memo(function Chip({ label, name, icon, detail, mono, small, disabl
       disabled={disabled || locked}
       onPress={onPress}
       hitSlop={small ? 8 : 6}
-      style={({ pressed }) => [styles.chip, small && styles.small, disabled && { opacity: 0.55 }, pressed && { backgroundColor: c.washStrong }]}
+      style={({ pressed }) => [
+        styles.chip,
+        small && styles.small,
+        disabled && { opacity: 0.55 },
+        pressed && { backgroundColor: c.washStrong },
+      ]}
     >
       {icon}
-      <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, mono && styles.mono, small && styles.smallLabel, { color: c.fgMuted }]}>
+      <Text
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.3}
+        style={[styles.label, mono && styles.mono, small && styles.smallLabel, { color: c.fgMuted }]}
+      >
         {label}
       </Text>
       {detail ? (

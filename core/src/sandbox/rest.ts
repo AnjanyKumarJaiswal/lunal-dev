@@ -28,8 +28,9 @@ const DEFAULT_TIMEOUT_MS = 60_000
 const messageOf = (body: string, status: number) => {
   try {
     const parsed = JSON.parse(body) as Record<string, unknown>
-    const found = [parsed.message, parsed.error, (parsed.error as Record<string, unknown> | undefined)?.message, parsed.detail]
-      .find((value) => typeof value === 'string' && value.trim())
+    const found = [parsed.message, parsed.error, (parsed.error as Record<string, unknown> | undefined)?.message, parsed.detail].find(
+      (value) => typeof value === 'string' && value.trim(),
+    )
     if (typeof found === 'string') return found
   } catch {
     // Not JSON.

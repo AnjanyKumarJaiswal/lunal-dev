@@ -8,8 +8,7 @@ import type { TaskChat } from '@/hooks/useTasks'
 import { useSelectedTabInView } from '@/hooks/useSelectedTabInView'
 
 /** Its title (its first message's first line, then the agent's own title); a chat not yet used shows its agent's name. */
-const chatLabel = (chat: TaskChat, agentName: string) =>
-  chat.title ?? agentName
+const chatLabel = (chat: TaskChat, agentName: string) => chat.title ?? agentName
 
 /**
  * A task's chats as tabs: each its own conversation with the agent, sharing
@@ -44,7 +43,12 @@ export default function ChatTabs({
   useSelectedTabInView(listRef, activeId)
   return (
     <div className="flex min-w-0 items-center gap-1">
-      <div ref={listRef} role="tablist" aria-label="Chats" className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+      <div
+        ref={listRef}
+        role="tablist"
+        aria-label="Chats"
+        className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]"
+      >
         {chats.map((chat) => {
           const active = chat.id === activeId
           const agent = agentOf(chat)

@@ -26,7 +26,13 @@ export default function DotColorPicker({ color, className }: { color: string; cl
     )
   const dot = 'size-3.5 rounded-full'
   return (
-    <div ref={rootRef} className={cx("group z-20 flex items-center rounded-full border border-border bg-surface/90 p-1 shadow-card backdrop-blur", className)}>
+    <div
+      ref={rootRef}
+      className={cx(
+        'group z-20 flex items-center rounded-full border border-border bg-surface/90 p-1 shadow-card backdrop-blur',
+        className,
+      )}
+    >
       <div
         role="radiogroup"
         aria-label="Dot color"

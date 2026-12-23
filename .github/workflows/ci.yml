@@ -30,25 +30,7 @@ jobs:
         id: paths
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          # Compare the PR merge commit to its base, or the entire push range.
-          # A missing base (e.g. a new branch) or diff error runs the checks.
-          changed() {
-            if git diff --quiet "$BASE_SHA" HEAD -- "$@"; then
-              echo false
-            else
-              echo true
-            fi
-          }
-
-          workspace=(.npmrc .node-version package.json pnpm-lock.yaml pnpm-workspace.yaml patches .github/workflows/ci.yml)
-          migrations=$(changed "${workspace[@]}" core/package.json core/prisma.config.ts core/prisma)
-          sandbox=$(changed "${workspace[@]}" daemon shared core/sandbox-image .github/scripts/smoke-sandbox.mts .github/scripts/smoke-desktop.mts .github/workflows/sandbox-image.yml)
-          {
-            echo "migrations=$migrations"
-            echo "sandbox=$sandbox"
-            echo "workflows=$(changed .github/workflows .github/actions .github/actionlint.yaml .github/actionlint.yml)"
-          } >> "$GITHUB_OUTPUT"
+        run: bash .github/scripts/ci-changes.sh
 
   build:
     name: Workspace checks
@@ -56,6 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -76,8 +59,13 @@ jobs:
         run: pnpm --filter daemon typecheck
       - name: Typecheck mobile
         run: pnpm --filter mobile typecheck
-      - name: Lint web
+      - name: Lint workspace
         run: pnpm lint
+      - name: Check formatting of changed source files
+        if: github.base_ref != 'production'
+        env:
+          FORMAT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: pnpm format:check
       - name: Run workspace tests
         # The core Vitest project includes the Vercel sandbox template cases.
         run: pnpm test

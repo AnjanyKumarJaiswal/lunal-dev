@@ -18,13 +18,10 @@ const proxyToCore = (req, res) => {
     const proto = String(req.headers['x-forwarded-proto'] ?? 'https').split(',')[0]
     headers.origin = `${proto}://${String(forwardedHost).split(',')[0]}`
   }
-  const upstream = http.request(
-    { hostname: core.hostname, port: core.port, path: req.url, method: req.method, headers },
-    (response) => {
-      res.writeHead(response.statusCode ?? 502, response.headers)
-      response.pipe(res)
-    },
-  )
+  const upstream = http.request({ hostname: core.hostname, port: core.port, path: req.url, method: req.method, headers }, (response) => {
+    res.writeHead(response.statusCode ?? 502, response.headers)
+    response.pipe(res)
+  })
   upstream.on('error', () => {
     if (!res.headersSent) res.writeHead(502, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ error: { code: 'core_unreachable', message: `Core isn't answering on ${core.origin}.` } }))

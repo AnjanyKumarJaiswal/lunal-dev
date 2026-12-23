@@ -9,7 +9,15 @@ import { haptics } from '@/lib/feedback'
 import { useColors } from '@/lib/theme'
 
 /** A task's chats, and + for another: they share its sandbox and can run at once. Hold one to close it, unless it's the only one. */
-export default function ChatTabs({ chats, activeId, agentOf, onSelect, onNew, onClose, canClose }: {
+export default function ChatTabs({
+  chats,
+  activeId,
+  agentOf,
+  onSelect,
+  onNew,
+  onClose,
+  canClose,
+}: {
   chats: TaskChat[]
   activeId: string | undefined
   agentOf: (chat: TaskChat) => { id: string | undefined; name: string }
@@ -38,7 +46,14 @@ export default function ChatTabs({ chats, activeId, agentOf, onSelect, onNew, on
               onLongPress={() => {
                 if (!canClose(chat.id)) return
                 haptics.press()
-                showActions(label, [{ label: 'Close chat', icon: <Icon ios="xmark" md="close" color={c.danger} />, destructive: true, onPress: () => onClose(chat.id) }])
+                showActions(label, [
+                  {
+                    label: 'Close chat',
+                    icon: <Icon ios="xmark" md="close" color={c.danger} />,
+                    destructive: true,
+                    onPress: () => onClose(chat.id),
+                  },
+                ])
               }}
               style={({ pressed }) => [styles.tab, (active || pressed) && { backgroundColor: active ? c.washStrong : c.wash }]}
             >
@@ -52,7 +67,13 @@ export default function ChatTabs({ chats, activeId, agentOf, onSelect, onNew, on
           )
         })}
         {onNew && (
-          <Pressable accessibilityRole="button" accessibilityLabel="New chat" hitSlop={8} onPress={onNew} style={({ pressed }) => [styles.add, pressed && { backgroundColor: c.washStrong }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="New chat"
+            hitSlop={8}
+            onPress={onNew}
+            style={({ pressed }) => [styles.add, pressed && { backgroundColor: c.washStrong }]}
+          >
             <Icon ios="plus" md="add" size={16} color={c.fgMuted} />
           </Pressable>
         )}

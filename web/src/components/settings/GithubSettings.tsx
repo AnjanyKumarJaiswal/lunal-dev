@@ -164,7 +164,11 @@ export default function GithubSettings() {
                 </span>
                 <Text
                   title="Add an account or organization"
-                  line={data.installations.length ? 'Or change which repositories the app can reach.' : 'Install the app to give it repositories.'}
+                  line={
+                    data.installations.length
+                      ? 'Or change which repositories the app can reach.'
+                      : 'Install the app to give it repositories.'
+                  }
                 />
                 <a href={data.installUrl} onClick={back} className={buttonClass({ size: 'sm' })}>
                   Install
@@ -243,7 +247,11 @@ function Repositories({ installations }: { installations: GithubInstallation[] }
               <Avatar src={avatars.get(repo.fullName.split('/')[0]!.toLowerCase())} className="size-8" />
               <Text
                 title={repo.fullName}
-                line={[repo.private ? 'Private' : 'Public', repo.defaultBranch, repo.pushedAt && (shortAge(repo.pushedAt) === 'now' ? 'pushed just now' : `pushed ${shortAge(repo.pushedAt)} ago`)]
+                line={[
+                  repo.private ? 'Private' : 'Public',
+                  repo.defaultBranch,
+                  repo.pushedAt && (shortAge(repo.pushedAt) === 'now' ? 'pushed just now' : `pushed ${shortAge(repo.pushedAt)} ago`),
+                ]
                   .filter(Boolean)
                   .join(' · ')}
               />

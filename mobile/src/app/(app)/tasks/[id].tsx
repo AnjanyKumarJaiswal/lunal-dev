@@ -105,7 +105,8 @@ function OpenTask({ task }: { task: Task }) {
   const running = chat?.status === 'RUNNING'
   const lastReply = messages.findLast((message) => message.role === 'AGENT')
   const active = running && lastReply?.status === 'RUNNING' && !lastReply.id.startsWith('pending-')
-  const waiting = useLivePart(task.id, chat?.id, active, waitingIn) ?? (lastReply?.status === 'RUNNING' ? lastReply.run?.waiting : null) ?? NO_REQUESTS
+  const waiting =
+    useLivePart(task.id, chat?.id, active, waitingIn) ?? (lastReply?.status === 'RUNNING' ? lastReply.run?.waiting : null) ?? NO_REQUESTS
 
   /** A message is being typed: what the agent asks folds up, to leave room over the keyboard. */
   const [typing, setTyping] = useState(false)
@@ -148,7 +149,8 @@ function OpenTask({ task }: { task: Task }) {
   const agent = agentOf(harness)
   const model = resolveModel(agent.info, pick.model ?? chat?.model ?? (ownHarness ? task.model : null) ?? '')
   const effort = pick.effort ?? chat?.effort ?? (ownHarness ? task.effort : null) ?? ''
-  const setPick = (patch: { harness?: string; model?: string; effort?: string }) => chat && setPicks((all) => ({ ...all, [chat.id]: { ...all[chat.id], ...patch } }))
+  const setPick = (patch: { harness?: string; model?: string; effort?: string }) =>
+    chat && setPicks((all) => ({ ...all, [chat.id]: { ...all[chat.id], ...patch } }))
   // A chat picks its harness before its first message; then only another account for the same agent.
   const sameAgent = harnesses.filter((h) => !h.disabled && h.agent === agent.id)
   const agentMenu = useAgentMenu({
@@ -175,7 +177,10 @@ function OpenTask({ task }: { task: Task }) {
       setSteering((all) => ({ ...all, [id]: (all[id] ?? []).filter((item) => !item.sent) }))
       if (!lost.length) continue
       setPref(draftKey(id), [getPref(draftKey(id)).trim(), ...lost.map((item) => item.text)].filter(Boolean).join('\n\n'))
-      notify(lost.length === 1 ? 'Your message didn’t reach the agent' : 'Your messages didn’t reach the agent', 'It’s back in the box, to send again.')
+      notify(
+        lost.length === 1 ? 'Your message didn’t reach the agent' : 'Your messages didn’t reach the agent',
+        'It’s back in the box, to send again.',
+      )
     }
     // Only when a chat's status changes: what's in the runs is read then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -234,7 +239,11 @@ function OpenTask({ task }: { task: Task }) {
   }
   const onCloseChat = async (id: string) => {
     const index = task.chats.findIndex((x) => x.id === id)
-    if (task.messages.some((message) => message.chatId === id) && !(await confirmDestructive('Close this chat?', 'Its messages are deleted.', 'Close chat'))) return
+    if (
+      task.messages.some((message) => message.chatId === id) &&
+      !(await confirmDestructive('Close this chat?', 'Its messages are deleted.', 'Close chat'))
+    )
+      return
     const previous = chat?.id
     const neighbor = (task.chats[index + 1] ?? task.chats[index - 1])?.id
     if (id === previous && neighbor) selectChat(neighbor)
@@ -308,7 +317,9 @@ function OpenTask({ task }: { task: Task }) {
                 small
                 variant="secondary"
                 label="Unarchive"
-                onPress={() => update.mutate({ archived: false }, { onError: (error) => notify("Couldn't unarchive it", apiErrorMessage(error)) })}
+                onPress={() =>
+                  update.mutate({ archived: false }, { onError: (error) => notify("Couldn't unarchive it", apiErrorMessage(error)) })
+                }
               />
             </View>
           ) : (
@@ -343,7 +354,11 @@ function OpenTask({ task }: { task: Task }) {
                   onSubmit={(text) => void submit(text)}
                   onFocusChange={setTyping}
                   pending={send.isPending}
-                  onStop={running ? () => stop.mutate(chat.id, { onError: (error) => notify("Couldn't stop the agent", apiErrorMessage(error)) }) : undefined}
+                  onStop={
+                    running
+                      ? () => stop.mutate(chat.id, { onError: (error) => notify("Couldn't stop the agent", apiErrorMessage(error)) })
+                      : undefined
+                  }
                   stopping={stop.isPending}
                   disabled={isPendingChat(chat.id)}
                   placeholder={running ? 'Send a message to steer it…' : 'Ask for a follow-up…'}
@@ -351,7 +366,15 @@ function OpenTask({ task }: { task: Task }) {
                   own={own}
                   loadFiles={task.sandbox?.workPath ? loadFiles : undefined}
                   attachments={attachments}
-                  footer={<Chip small name="Model" label={agentMenu.label} icon={<Logo id={agentMenu.mark} size={13} />} onPress={() => agentMenu.open()} />}
+                  footer={
+                    <Chip
+                      small
+                      name="Model"
+                      label={agentMenu.label}
+                      icon={<Logo id={agentMenu.mark} size={13} />}
+                      onPress={() => agentMenu.open()}
+                    />
+                  }
                 />
               )}
               <View style={styles.under}>
@@ -382,9 +405,14 @@ function OpenTask({ task }: { task: Task }) {
 function useViewsMenu(task: Task, onNewChat: () => void) {
   const c = useColors()
   const ready = !!task.sandbox?.workPath || task.hasSnapshot
-  const icon = (ios: Parameters<typeof Icon>[0]['ios'], md: Parameters<typeof Icon>[0]['md'], color = c.foreground) => <Icon ios={ios} md={md} size={24} color={color} />
-  const view = (name: 'changes' | 'files' | 'terminal' | 'browser' | 'desktop') => () => router.push({ pathname: `/tasks/[id]/${name}`, params: { id: task.id } })
-  const prs = (task.sandbox?.repos ?? []).flatMap((repo) => (repo.pullRequestUrl ? [{ repo: repo.fullName, url: repo.pullRequestUrl }] : []))
+  const icon = (ios: Parameters<typeof Icon>[0]['ios'], md: Parameters<typeof Icon>[0]['md'], color = c.foreground) => (
+    <Icon ios={ios} md={md} size={24} color={color} />
+  )
+  const view = (name: 'changes' | 'files' | 'terminal' | 'browser' | 'desktop') => () =>
+    router.push({ pathname: `/tasks/[id]/${name}`, params: { id: task.id } })
+  const prs = (task.sandbox?.repos ?? []).flatMap((repo) =>
+    repo.pullRequestUrl ? [{ repo: repo.fullName, url: repo.pullRequestUrl }] : [],
+  )
   return () =>
     showActions(
       'Open',
@@ -413,5 +441,14 @@ const styles = StyleSheet.create({
   spacer: { flex: 1 },
   note: { fontSize: 13, lineHeight: 18 },
   snapshot: { textAlign: 'center', paddingHorizontal: 16, paddingBottom: 8 },
-  archived: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderRadius: 12, paddingLeft: 14, paddingRight: 8, paddingVertical: 8 },
+  archived: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    borderRadius: 12,
+    paddingLeft: 14,
+    paddingRight: 8,
+    paddingVertical: 8,
+  },
 })

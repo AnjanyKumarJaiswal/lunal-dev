@@ -59,4 +59,6 @@ const build = await Template.build(template, NAME, { apiKey, ...size, onBuildLog
   return Template.build(template, NAME, { apiKey, cpuCount: size.cpuCount, memoryMB: size.memoryMB, onBuildLogs: defaultBuildLogger() })
 })
 const name = await publish(build.templateId)
-console.log(`\nBuilt and published ${build.templateId}. Set:\n\n  E2B_DESKTOP_TEMPLATE=${name}\n  E2B_TEMPLATE_RESIZABLE=${resizable ? 1 : 0}\n`)
+console.log(
+  `\nBuilt and published ${build.templateId}. Set:\n\n  E2B_DESKTOP_TEMPLATE=${name}\n  E2B_TEMPLATE_RESIZABLE=${resizable ? 1 : 0}\n`,
+)

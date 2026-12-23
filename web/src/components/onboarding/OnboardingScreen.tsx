@@ -27,16 +27,7 @@ const EASE = [0.22, 1, 0.36, 1] as const
 const REPO = 'lunal-cloud/lunal'
 const REPO_URL = `https://github.com/${REPO}`
 
-
-const SOURCES = [
-  'X (Twitter)',
-  'YouTube',
-  'Reddit',
-  'Hacker News',
-  'Google search',
-  'An AI assistant',
-  'A friend or colleague',
-] as const
+const SOURCES = ['X (Twitter)', 'YouTube', 'Reddit', 'Hacker News', 'Google search', 'An AI assistant', 'A friend or colleague'] as const
 const OTHER = 'Other'
 
 /** Each choice's mark, in its brand's color where it has one. */
@@ -171,81 +162,79 @@ export default function OnboardingScreen({
           transition={{ duration: 0.26, ease: EASE }}
         >
           <div className="relative flex flex-col rounded-2xl bg-surface shadow-card">
-          {/* Close, alone at the card's top right. */}
-          <IconButton label="Close" size="sm" onClick={onClose} className="absolute top-3 right-3 z-10">
-            <IconClose />
-          </IconButton>
-          {/* One height for every step, so the card never changes size; a longer step scrolls inside it. */}
-          <div className="h-[min(300px,calc(100dvh-200px))] overflow-y-auto">
-            {!current || !copy ? (
-              <Loading className="h-full" />
-            ) : (
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={current}
-                  // Blur-in swap between steps.
-                  initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6, filter: 'blur(3px)' }}
-                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                  exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, filter: 'blur(3px)' }}
-                  transition={{ duration: 0.2, ease: EASE }}
-                  className="px-5 pt-5 pb-5"
-                >
-                  <h2 id={titleId} className="pr-8 text-base leading-[22px] font-semibold tracking-[-0.01em]">
-                    {copy.title}
-                  </h2>
-                  <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">{copy.subtitle}</p>
+            {/* Close, alone at the card's top right. */}
+            <IconButton label="Close" size="sm" onClick={onClose} className="absolute top-3 right-3 z-10">
+              <IconClose />
+            </IconButton>
+            {/* One height for every step, so the card never changes size; a longer step scrolls inside it. */}
+            <div className="h-[min(300px,calc(100dvh-200px))] overflow-y-auto">
+              {!current || !copy ? (
+                <Loading className="h-full" />
+              ) : (
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={current}
+                    // Blur-in swap between steps.
+                    initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6, filter: 'blur(3px)' }}
+                    animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, filter: 'blur(3px)' }}
+                    transition={{ duration: 0.2, ease: EASE }}
+                    className="px-5 pt-5 pb-5"
+                  >
+                    <h2 id={titleId} className="pr-8 text-base leading-[22px] font-semibold tracking-[-0.01em]">
+                      {copy.title}
+                    </h2>
+                    <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">{copy.subtitle}</p>
 
-                  <div className="mt-4">
-                    {current === 'heard' && (
-                      <HeardFrom choice={choice} onChoice={setChoice} />
-                    )}
-                    {current === 'github' && <GithubConnect status={github.data} returnTo={location.pathname + location.search} />}
-                    {current === 'agent' && (
-                      <ConnectorSelect kind="AGENT" catalog={agents.data ?? []} credentials={credentials.data ?? []} />
-                    )}
-                    {current === 'sandbox' && (
-                      <ConnectorSelect kind="SANDBOX" catalog={providers.data ?? []} credentials={credentials.data ?? []} />
-                    )}
-                    {current === 'environment' && <AddEnvironment />}
-                    {current === 'star' && <StarRepo />}
-                  </div>
-                </motion.div>
-              </AnimatePresence>
-            )}
-          </div>
+                    <div className="mt-4">
+                      {current === 'heard' && <HeardFrom choice={choice} onChoice={setChoice} />}
+                      {current === 'github' && <GithubConnect status={github.data} returnTo={location.pathname + location.search} />}
+                      {current === 'agent' && (
+                        <ConnectorSelect kind="AGENT" catalog={agents.data ?? []} credentials={credentials.data ?? []} />
+                      )}
+                      {current === 'sandbox' && (
+                        <ConnectorSelect kind="SANDBOX" catalog={providers.data ?? []} credentials={credentials.data ?? []} />
+                      )}
+                      {current === 'environment' && <AddEnvironment />}
+                      {current === 'star' && <StarRepo />}
+                    </div>
+                  </motion.div>
+                </AnimatePresence>
+              )}
+            </div>
 
-          <footer className="relative flex shrink-0 items-center justify-between gap-2 px-5 pb-5">
-            {/* Kept on the first step too, hidden, so nothing moves when it appears. */}
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => go(STEPS[index - 1]!)}
-              className={cx(index === 0 && 'invisible')}
-              aria-hidden={index === 0 || undefined}
-              tabIndex={index === 0 ? -1 : undefined}
-            >
-              Back
-            </Button>
-            {/* Which step this is: a dot each, the current one wider. Centered on the card; on a phone, between
+            <footer className="relative flex shrink-0 items-center justify-between gap-2 px-5 pb-5">
+              {/* Kept on the first step too, hidden, so nothing moves when it appears. */}
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => go(STEPS[index - 1]!)}
+                className={cx(index === 0 && 'invisible')}
+                aria-hidden={index === 0 || undefined}
+                tabIndex={index === 0 ? -1 : undefined}
+              >
+                Back
+              </Button>
+              {/* Which step this is: a dot each, the current one wider. Centered on the card; on a phone, between
                 the buttons, where the wider last button would cover it. */}
-            <span
-              className="flex items-center gap-1.5 sm:absolute sm:left-1/2 sm:-translate-x-1/2"
-              aria-label={`Step ${index + 1} of ${STEPS.length}`}
-            >
-              {STEPS.map((id, i) => (
-                <motion.span
-                  key={id}
-                  className={cx('h-1.5 rounded-full', i === index ? 'bg-foreground' : i < index ? 'bg-fg-subtle' : 'bg-wash-strong')}
-                  initial={false}
-                  animate={{ width: i === index ? 16 : 6 }}
-                  transition={{ duration: 0.26, ease: EASE }}
-                />
-              ))}
-            </span>
-            <Button variant="primary" size="sm" onClick={() => void next()} disabled={!canContinue || save.isPending}>
-              {current === 'star' ? 'Start using Lunal' : 'Continue'}
-            </Button>
-          </footer>
+              <span
+                className="flex items-center gap-1.5 sm:absolute sm:left-1/2 sm:-translate-x-1/2"
+                aria-label={`Step ${index + 1} of ${STEPS.length}`}
+              >
+                {STEPS.map((id, i) => (
+                  <motion.span
+                    key={id}
+                    className={cx('h-1.5 rounded-full', i === index ? 'bg-foreground' : i < index ? 'bg-fg-subtle' : 'bg-wash-strong')}
+                    initial={false}
+                    animate={{ width: i === index ? 16 : 6 }}
+                    transition={{ duration: 0.26, ease: EASE }}
+                  />
+                ))}
+              </span>
+              <Button variant="primary" size="sm" onClick={() => void next()} disabled={!canContinue || save.isPending}>
+                {current === 'star' ? 'Start using Lunal' : 'Continue'}
+              </Button>
+            </footer>
           </div>
         </motion.div>
       </div>

@@ -105,7 +105,15 @@
       onToken = (id, token) => {
         if (id !== asked || socket !== ws) return
         onToken = null
-        send({ type: 'auth', token: token || '', terminal: shell.sid, ...size(), wake: Date.now() - lastActive < ACTIVE_MS, flow: true, direct: false })
+        send({
+          type: 'auth',
+          token: token || '',
+          terminal: shell.sid,
+          ...size(),
+          wake: Date.now() - lastActive < ACTIVE_MS,
+          flow: true,
+          direct: false,
+        })
       }
       post({ type: 'token', id: asked })
     }
@@ -165,7 +173,7 @@
   const input = (data) => {
     lastActive = Date.now()
     if (!ready) return
-    for (let at = 0; at < data.length; ) {
+    for (let at = 0; at < data.length;) {
       let end = Math.min(at + PIECE, data.length)
       // Not between the two halves of an emoji.
       if (end < data.length && data.charCodeAt(end - 1) >= 0xd800 && data.charCodeAt(end - 1) <= 0xdbff) end--

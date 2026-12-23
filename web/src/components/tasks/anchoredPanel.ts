@@ -5,11 +5,7 @@ import { useEffect, useLayoutEffect, type RefObject } from 'react'
  * with more room, at most `maxWidth` wide and 400px tall, kept on the screen
  * as the box or the window moves.
  */
-export const useAnchoredPanel = (
-  panelRef: RefObject<HTMLElement | null>,
-  anchorRef: RefObject<HTMLElement | null>,
-  maxWidth: number,
-) => {
+export const useAnchoredPanel = (panelRef: RefObject<HTMLElement | null>, anchorRef: RefObject<HTMLElement | null>, maxWidth: number) => {
   useLayoutEffect(() => {
     const panel = panelRef.current
     const anchor = anchorRef.current

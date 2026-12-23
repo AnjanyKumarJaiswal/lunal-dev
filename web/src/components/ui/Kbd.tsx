@@ -6,7 +6,17 @@ import { heldParts, shortcutCaps, type HeldKeys } from '@/lib/shortcuts/keys'
  * A shortcut as keycaps: ⌘ K, or G then C for a sequence. With `held`, the caps
  * of keys held down look pressed; `active` lights them all up (just pressed).
  */
-export default function Kbd({ shortcut, active = false, held, className }: { shortcut: string; active?: boolean; held?: HeldKeys; className?: string }) {
+export default function Kbd({
+  shortcut,
+  active = false,
+  held,
+  className,
+}: {
+  shortcut: string
+  active?: boolean
+  held?: HeldKeys
+  className?: string
+}) {
   return (
     <kbd className={cx('inline-flex items-center gap-0.5 font-sans', className)}>
       {shortcutCaps(shortcut).map(({ chord, caps }, step) => {

@@ -96,7 +96,8 @@ const cleanRepoScripts = (repos: RepoRef[], next: Record<string, Partial<RepoScr
     const setup = scripts.setup ?? ''
     const update = scripts.update ?? ''
     const start = scripts.start ?? ''
-    if (fullName && (setup.trim() || update.trim() || start.trim())) kept[split.folder ? `${fullName}#${split.folder}` : fullName] = { setup, update, start }
+    if (fullName && (setup.trim() || update.trim() || start.trim()))
+      kept[split.folder ? `${fullName}#${split.folder}` : fullName] = { setup, update, start }
   }
   return Object.keys(kept).length ? (kept as unknown as Prisma.InputJsonValue) : Prisma.DbNull
 }
@@ -110,7 +111,11 @@ export const repoEnvironmentVars = (environment: Environment): Record<string, Re
 /** Fingerprint of what a snapshot is built from. A change means it's out of date. */
 const setupHash = (environment: Environment) => {
   const vars = environmentVars(environment)
-  const sorted = Object.fromEntries(Object.keys(vars).sort().map((key) => [key, vars[key]]))
+  const sorted = Object.fromEntries(
+    Object.keys(vars)
+      .sort()
+      .map((key) => [key, vars[key]]),
+  )
   return createHash('sha256')
     .update(
       JSON.stringify({
@@ -220,7 +225,6 @@ const encodeVars = (userId: string, next: Record<string, string | null>, saved: 
   const merged = mergeVars(next, saved)
   return Object.keys(merged).length ? encrypt(JSON.stringify(merged), varsContext(userId)) : null
 }
-
 
 /** Each repo's vars, by file, only for repos in the environment (a repo taken out takes its vars with it). */
 const encodeRepoVars = (

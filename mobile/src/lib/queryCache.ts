@@ -39,7 +39,9 @@ const save = (client: QueryClient, userId: string) => {
     .getQueryCache()
     .getAll()
     // Only whole lists: ['provider-credentials', id, 'sizes'] and the like are read when they're needed.
-    .filter(({ queryKey, state }) => KEPT.has(String(queryKey[0])) && queryKey.length <= (queryKey[0] === 'tasks' ? 3 : 2) && state.data != null)
+    .filter(
+      ({ queryKey, state }) => KEPT.has(String(queryKey[0])) && queryKey.length <= (queryKey[0] === 'tasks' ? 3 : 2) && state.data != null,
+    )
     .map(({ queryKey, state }): Saved['queries'][number] => [queryKey, state.data, state.dataUpdatedAt])
   const text = JSON.stringify({ version: VERSION, userId, queries } satisfies Saved)
   storage.set(KEY, text.length > MAX_LENGTH ? null : text)

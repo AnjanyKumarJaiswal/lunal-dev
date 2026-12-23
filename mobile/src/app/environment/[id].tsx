@@ -52,14 +52,26 @@ export default function EnvironmentScreen() {
     )
   }
   if (!environment.data) {
-    if (environment.isError) return <LoadFailed title="Couldn't load this environment" error={environment.error} retrying={environment.isFetching} onRetry={() => void environment.refetch()} />
+    if (environment.isError)
+      return (
+        <LoadFailed
+          title="Couldn't load this environment"
+          error={environment.error}
+          retrying={environment.isFetching}
+          onRetry={() => void environment.refetch()}
+        />
+      )
     return <Loader />
   }
   return (
     <>
       <Stack.Screen options={{ title: environment.data.name }} />
       {/* Keyed: it starts from what's saved, again after a save or a discard. */}
-      <Form key={`${environment.data.updatedAt}:${discards}`} environment={environment.data} onDiscard={() => setDiscards((count) => count + 1)} />
+      <Form
+        key={`${environment.data.updatedAt}:${discards}`}
+        environment={environment.data}
+        onDiscard={() => setDiscards((count) => count + 1)}
+      />
     </>
   )
 }
@@ -74,9 +86,19 @@ const MAX_REPOS = 10
 const NO_SCRIPTS: RepoScripts = { setup: '', update: '', start: '' }
 
 const SCRIPTS = [
-  { which: 'setup', title: 'Setup script', line: 'Installs dependencies and tools. It must finish: no servers here.', example: 'pnpm install\npnpm build' },
+  {
+    which: 'setup',
+    title: 'Setup script',
+    line: 'Installs dependencies and tools. It must finish: no servers here.',
+    example: 'pnpm install\npnpm build',
+  },
   { which: 'update', title: 'Update script', line: 'Runs after setup. Keep it quick.', example: 'pnpm install' },
-  { which: 'start', title: 'Start script', line: 'Runs in a terminal each time the sandbox starts, after the others. For dev servers: it can keep running.', example: 'pnpm dev' },
+  {
+    which: 'start',
+    title: 'Start script',
+    line: 'Runs in a terminal each time the sandbox starts, after the others. For dev servers: it can keep running.',
+    example: 'pnpm dev',
+  },
 ] as const
 
 function Form({ environment, onDiscard }: { environment?: Environment; onDiscard?: () => void }) {
@@ -89,13 +111,21 @@ function Form({ environment, onDiscard }: { environment?: Environment; onDiscard
   const remove = useDeleteEnvironment()
 
   const [name, setName] = useState(environment?.name ?? '')
-  const [repoRows, setRepoRows] = useState<RepoRow[]>(environment?.repos.map((repo) => ({ fullName: repo.fullName, branch: repo.baseBranch ?? '' })) ?? [{ fullName: '', branch: '' }])
-  const [own, setOwn] = useState<RepoScripts>({ setup: environment?.setupScript ?? '', update: environment?.updateScript ?? '', start: environment?.startScript ?? '' })
+  const [repoRows, setRepoRows] = useState<RepoRow[]>(
+    environment?.repos.map((repo) => ({ fullName: repo.fullName, branch: repo.baseBranch ?? '' })) ?? [{ fullName: '', branch: '' }],
+  )
+  const [own, setOwn] = useState<RepoScripts>({
+    setup: environment?.setupScript ?? '',
+    update: environment?.updateScript ?? '',
+    start: environment?.startScript ?? '',
+  })
   const [repoScripts, setRepoScripts] = useState<Record<string, RepoScripts>>(environment?.repoScripts ?? {})
   const [newBranchPerTask, setNewBranchPerTask] = useState(environment?.newBranchPerTask ?? false)
   const [vars, setVars] = useState<VarRow[]>(() => [
     ...(environment?.envVarNames ?? []).map((key) => ({ id: randomUUID(), key, value: '', saved: true, repo: '' })),
-    ...Object.entries(environment?.repoEnvVarNames ?? {}).flatMap(([repo, keys]) => keys.map((key) => ({ id: randomUUID(), key, value: '', saved: true, repo }))),
+    ...Object.entries(environment?.repoEnvVarNames ?? {}).flatMap(([repo, keys]) =>
+      keys.map((key) => ({ id: randomUUID(), key, value: '', saved: true, repo })),
+    ),
   ])
   /** What the variables are saved as, to tell what changed. A value is undefined until it's here. */
   const [savedVars, setSavedVars] = useState<SavedVars>(() => new Map(vars.map((row) => [savedVarKey(row.repo, row.key), undefined])))
@@ -112,7 +142,9 @@ function Form({ environment, onDiscard }: { environment?: Environment; onDiscard
       .then(({ shared, repos: byRepo }) => {
         if (!live) return
         const all = [['', shared] as const, ...Object.entries(byRepo)]
-        setSavedVars(new Map(all.flatMap(([repo, values]) => Object.entries(values).map(([key, value]) => [savedVarKey(repo, key), value] as const))))
+        setSavedVars(
+          new Map(all.flatMap(([repo, values]) => Object.entries(values).map(([key, value]) => [savedVarKey(repo, key), value] as const))),
+        )
         setVars((rows) =>
           rows.map((row) => {
             const value = row.repo ? byRepo[row.repo]?.[row.key] : shared[row.key]
@@ -128,7 +160,10 @@ function Form({ environment, onDiscard }: { environment?: Environment; onDiscard
 
   const picked = repoRows.filter((row) => row.fullName)
   const repoNames = picked.map((row) => row.fullName)
-  const formKey = environmentKey({ name, repoRows, setupScript: own.setup, updateScript: own.update, startScript: own.start ?? '', newBranchPerTask, repoScripts, vars }, savedVars)
+  const formKey = environmentKey(
+    { name, repoRows, setupScript: own.setup, updateScript: own.update, startScript: own.start ?? '', newBranchPerTask, repoScripts, vars },
+    savedVars,
+  )
   const [startKey] = useState(formKey)
   const changed = formKey !== startKey
   const saving = create.isPending || update.isPending
@@ -142,9 +177,14 @@ function Form({ environment, onDiscard }: { environment?: Environment; onDiscard
     if (bad) return notify(`${bad.key} isn't a valid variable name`, 'Letters, numbers and _, not starting with a number.')
     if (twice) return notify(`${twice.key} is there twice`, `Both in ${placeLabel(twice.repo)}.`)
     // A saved variable whose value isn't here keeps it.
-    const entries = (place: string) => Object.fromEntries(named.filter((row) => row.repo === place).map((row) => [row.key.trim(), row.saved && !row.value ? null : row.value] as const))
+    const entries = (place: string) =>
+      Object.fromEntries(
+        named.filter((row) => row.repo === place).map((row) => [row.key.trim(), row.saved && !row.value ? null : row.value] as const),
+      )
     // Every file of every repo still in it (its root .env too, so emptying that clears it).
-    const files = [...new Set([...repoNames, ...named.map((row) => row.repo).filter((place) => place && repoNames.includes(place.split('#')[0]!))])]
+    const files = [
+      ...new Set([...repoNames, ...named.map((row) => row.repo).filter((place) => place && repoNames.includes(place.split('#')[0]!))]),
+    ]
     const input = {
       name: name.trim(),
       repos: picked.map((row) => ({ fullName: row.fullName, baseBranch: row.branch.trim() || null })),
@@ -173,7 +213,11 @@ function Form({ environment, onDiscard }: { environment?: Environment; onDiscard
   }
 
   const destroy = async () => {
-    if (!environment || !(await confirmDestructive(`Delete ${environment.name}?`, 'Tasks already in it keep working from their repos.', 'Delete'))) return
+    if (
+      !environment ||
+      !(await confirmDestructive(`Delete ${environment.name}?`, 'Tasks already in it keep working from their repos.', 'Delete'))
+    )
+      return
     leave()
     router.back()
     remove.mutate(environment.id, {
@@ -184,11 +228,20 @@ function Form({ environment, onDiscard }: { environment?: Environment; onDiscard
     })
   }
 
-  const setRow = (index: number, next: Partial<RepoRow>) => setRepoRows((rows) => rows.map((row, i) => (i === index ? { ...row, ...next } : row)))
+  const setRow = (index: number, next: Partial<RepoRow>) =>
+    setRepoRows((rows) => rows.map((row, i) => (i === index ? { ...row, ...next } : row)))
   return (
     <View style={{ flex: 1 }}>
       <Page bottom={environment && changed ? SAVE_BAR : 0}>
-        <TextField label="Name" optional value={name} onChangeText={setName} maxLength={80} placeholder={repoNames.join(', ') || 'my-app'} hint="Shown in the task box." />
+        <TextField
+          label="Name"
+          optional
+          value={name}
+          onChangeText={setName}
+          maxLength={80}
+          placeholder={repoNames.join(', ') || 'my-app'}
+          hint="Shown in the task box."
+        />
 
         <Section title="Repositories" note="Cloned into their own folders. One pull request each.">
           {repoRows.map((row, i) => (
@@ -206,15 +259,36 @@ function Form({ environment, onDiscard }: { environment?: Environment; onDiscard
                       .filter((repo) => repo.fullName === row.fullName || !repoNames.includes(repo.fullName))
                       .map((repo) => ({ id: repo.fullName, label: repo.fullName, hint: repo.canPush ? undefined : 'read-only' }))}
                     onChange={(fullName) => setRow(i, { fullName, branch: '' })}
-                    actions={[{ label: githubReady ? 'Repositories on GitHub' : 'Connect GitHub', icon: <GitHubIcon size={17} color={c.fgMuted} />, onPress: () => router.push('/github') }]}
+                    actions={[
+                      {
+                        label: githubReady ? 'Repositories on GitHub' : 'Connect GitHub',
+                        icon: <GitHubIcon size={17} color={c.fgMuted} />,
+                        onPress: () => router.push('/github'),
+                      },
+                    ]}
                   />
                 </View>
-                {repoRows.length > 1 && <IconButton label={`Remove ${row.fullName || 'repository'}`} ios="xmark" md="close" size={15} onPress={() => setRepoRows((rows) => rows.filter((_, j) => j !== i))} />}
+                {repoRows.length > 1 && (
+                  <IconButton
+                    label={`Remove ${row.fullName || 'repository'}`}
+                    ios="xmark"
+                    md="close"
+                    size={15}
+                    onPress={() => setRepoRows((rows) => rows.filter((_, j) => j !== i))}
+                  />
+                )}
               </View>
               {row.fullName ? <Branch repo={row.fullName} value={row.branch} onChange={(branch) => setRow(i, { branch })} /> : null}
             </View>
           ))}
-          {repoRows.length < MAX_REPOS && <Row title="Add repository" chevron={false} right={<Icon ios="plus" md="add" size={16} color={c.fgMuted} />} onPress={() => setRepoRows((rows) => [...rows, { fullName: '', branch: '' }])} />}
+          {repoRows.length < MAX_REPOS && (
+            <Row
+              title="Add repository"
+              chevron={false}
+              right={<Icon ios="plus" md="add" size={16} color={c.fgMuted} />}
+              onPress={() => setRepoRows((rows) => [...rows, { fullName: '', branch: '' }])}
+            />
+          )}
         </Section>
 
         <View style={styles.block}>
@@ -229,7 +303,9 @@ function Form({ environment, onDiscard }: { environment?: Environment; onDiscard
             onChange={(value) => setNewBranchPerTask(value === 'own')}
           />
           <Text style={[styles.note, { color: c.fgSubtle }]}>
-            {newBranchPerTask ? 'Each task gets its own branch; you merge it with a pull request.' : 'The base branch itself: the agent commits there and pushes straight to it.'}
+            {newBranchPerTask
+              ? 'Each task gets its own branch; you merge it with a pull request.'
+              : 'The base branch itself: the agent commits there and pushes straight to it.'}
           </Text>
         </View>
 
@@ -260,7 +336,11 @@ function Branch({ repo, value, onChange }: { repo: string; value: string; onChan
       icon={<Icon ios="arrow.triangle.branch" md="account_tree" size={15} color={c.fgMuted} />}
       value={value || standard}
       placeholder={branches.isLoading ? 'Loading branches…' : 'Default branch'}
-      options={(branches.data?.branches ?? (value ? [value] : [])).map((name) => ({ id: name, label: name, hint: name === standard ? 'default' : undefined }))}
+      options={(branches.data?.branches ?? (value ? [value] : [])).map((name) => ({
+        id: name,
+        label: name,
+        hint: name === standard ? 'default' : undefined,
+      }))}
       onChange={(branch) => onChange(branch === standard ? '' : branch)}
     />
   )
@@ -299,7 +379,10 @@ function Scripts({
   // With one repo, its root is the environment's own place, so '' stands for it.
   const places = [
     '',
-    ...repos.flatMap((repo) => [...(several ? [repo] : []), ...[...new Set([...Object.keys(byPlace), ...added].filter((place) => place.startsWith(`${repo}#`)))].sort()]),
+    ...repos.flatMap((repo) => [
+      ...(several ? [repo] : []),
+      ...[...new Set([...Object.keys(byPlace), ...added].filter((place) => place.startsWith(`${repo}#`)))].sort(),
+    ]),
   ]
   const place = places.includes(picked) ? picked : ''
   const scripts = place ? (byPlace[place] ?? NO_SCRIPTS) : own
@@ -319,7 +402,10 @@ function Scripts({
 
   return (
     <View style={styles.block}>
-      <Section title="Scripts" note="Bash, with your variables, when a task’s sandbox starts: the environment’s first, then each repo’s in its folder.">
+      <Section
+        title="Scripts"
+        note="Bash, with your variables, when a task’s sandbox starts: the environment’s first, then each repo’s in its folder."
+      >
         {repos.length > 0 && (
           <View style={styles.inset}>
             <PickField
@@ -358,7 +444,11 @@ function Scripts({
                   },
                 })
               }
-              style={({ pressed }) => [styles.script, (i > 0 || repos.length > 0) && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }, pressed && { backgroundColor: c.wash }]}
+              style={({ pressed }) => [
+                styles.script,
+                (i > 0 || repos.length > 0) && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+                pressed && { backgroundColor: c.wash },
+              ]}
             >
               <View style={styles.scriptTop}>
                 <Text style={[styles.scriptTitle, { color: c.foreground }]}>{title}</Text>
@@ -380,7 +470,19 @@ function Scripts({
 }
 
 /** Every variable, by where it goes. A row opens to change it; the raw editor takes a whole .env file. */
-function Variables({ repos, rows, setRows, saved, failed }: { repos: string[]; rows: VarRow[]; setRows: (change: (rows: VarRow[]) => VarRow[]) => void; saved: SavedVars; failed: boolean }) {
+function Variables({
+  repos,
+  rows,
+  setRows,
+  saved,
+  failed,
+}: {
+  repos: string[]
+  rows: VarRow[]
+  setRows: (change: (rows: VarRow[]) => VarRow[]) => void
+  saved: SavedVars
+  failed: boolean
+}) {
   const c = useColors()
   const [filter, setFilter] = useState('all')
   const [query, setQuery] = useState('')
@@ -388,12 +490,21 @@ function Variables({ repos, rows, setRows, saved, failed }: { repos: string[]; r
   const [open, setOpen] = useState<string | null>(null)
   /** Env files made here that have no variables yet, so they can be picked. */
   const [files, setFiles] = useState<string[]>([])
-  const places = ['', ...repos.flatMap((repo) => [repo, ...[...new Set([...rows.map((row) => row.repo), ...files].filter((place) => place.startsWith(`${repo}#`)))].sort()])]
+  const places = [
+    '',
+    ...repos.flatMap((repo) => [
+      repo,
+      ...[...new Set([...rows.map((row) => row.repo), ...files].filter((place) => place.startsWith(`${repo}#`)))].sort(),
+    ]),
+  ]
   // Its repo or file is gone: back to all.
   const at = filter === 'all' || places.includes(filter) ? filter : 'all'
   const q = query.trim().toLowerCase()
   const groups = (at === 'all' ? places : [at])
-    .map((place) => ({ place, rows: rows.filter((row) => row.repo === place && (row.id === open || !q || row.key.toLowerCase().includes(q))) }))
+    .map((place) => ({
+      place,
+      rows: rows.filter((row) => row.repo === place && (row.id === open || !q || row.key.toLowerCase().includes(q))),
+    }))
     .filter((group) => group.rows.length)
   const count = rows.filter((row) => row.key.trim()).length
   /** Saved, but its value isn't here (yet): moved or renamed now, it would be lost. */
@@ -416,7 +527,10 @@ function Variables({ repos, rows, setRows, saved, failed }: { repos: string[]; r
   const raw = () => {
     const inside = at === 'all' ? rows : rows.filter((row) => row.repo === at)
     // A value that isn't here would come back empty.
-    if (inside.some(waiting)) return failed ? notify("Couldn't load the values", 'Open this environment again to edit them as text.') : notify('Still loading the values', 'Try again in a moment.')
+    if (inside.some(waiting))
+      return failed
+        ? notify("Couldn't load the values", 'Open this environment again to edit them as text.')
+        : notify('Still loading the values', 'Try again in a moment.')
     openText({
       title: at === 'all' ? 'All variables' : placeLabel(at),
       line:
@@ -432,7 +546,11 @@ function Variables({ repos, rows, setRows, saved, failed }: { repos: string[]; r
       },
       onDone: (text) => {
         const before = new Map(inside.map((row) => [savedVarKey(row.repo, row.key.trim()), row.id]))
-        const next = fromText(text, at, repos).map((row): VarRow => ({ ...row, id: before.get(savedVarKey(row.repo, row.key)) ?? randomUUID(), saved: false }))
+        const next = fromText(text, at, repos).map((row): VarRow => ({
+          ...row,
+          id: before.get(savedVarKey(row.repo, row.key)) ?? randomUUID(),
+          saved: false,
+        }))
         setRows((all) => (at === 'all' ? next : [...all.filter((row) => row.repo !== at), ...next]))
       },
     })
@@ -443,7 +561,9 @@ function Variables({ repos, rows, setRows, saved, failed }: { repos: string[]; r
       <View style={styles.varsHead}>
         <View style={styles.fill}>
           <Text style={[styles.heading, { color: c.fgMuted }]}>Environment variables{count ? ` · ${count}` : ''}</Text>
-          <Text style={[styles.note, { color: c.fgSubtle }]}>Shared ones apply everywhere; the rest go in a repo’s .env files. Encrypted.</Text>
+          <Text style={[styles.note, { color: c.fgSubtle }]}>
+            Shared ones apply everywhere; the rest go in a repo’s .env files. Encrypted.
+          </Text>
         </View>
         <Button small variant="secondary" label="Edit as text" onPress={raw} />
       </View>
@@ -458,7 +578,14 @@ function Variables({ repos, rows, setRows, saved, failed }: { repos: string[]; r
           label="Show"
           icon={<Icon ios="doc" md="description" size={16} color={c.fgMuted} />}
           value={at}
-          options={[{ id: 'all', label: 'All variables', hint: String(count) }, ...places.map((place) => ({ id: place, label: placeLabel(place), hint: String(rows.filter((row) => row.repo === place && row.key.trim()).length) }))]}
+          options={[
+            { id: 'all', label: 'All variables', hint: String(count) },
+            ...places.map((place) => ({
+              id: place,
+              label: placeLabel(place),
+              hint: String(rows.filter((row) => row.repo === place && row.key.trim()).length),
+            })),
+          ]}
           onChange={setFilter}
           actions={repos.map((repo) => ({
             label: repos.length > 1 ? `New env file in ${repo.split('/')[1]}…` : 'New env file…',
@@ -480,14 +607,27 @@ function Variables({ repos, rows, setRows, saved, failed }: { repos: string[]; r
             accessibilityLabel="Search variables"
             style={[styles.search, { color: c.foreground, backgroundColor: c.wash, borderColor: c.border }]}
           />
-          <IconButton label={shown ? 'Hide values' : 'Show values'} ios={shown ? 'eye.slash' : 'eye'} md={shown ? 'visibility_off' : 'visibility'} onPress={() => setShown(!shown)} />
+          <IconButton
+            label={shown ? 'Hide values' : 'Show values'}
+            ios={shown ? 'eye.slash' : 'eye'}
+            md={shown ? 'visibility_off' : 'visibility'}
+            onPress={() => setShown(!shown)}
+          />
         </View>
       )}
       <Section>
         {groups.map((group, g) => (
           <View key={group.place || 'shared'}>
             {at === 'all' && places.length > 1 && (
-              <Text numberOfLines={1} style={[styles.place, !!group.place && styles.placeFile, { color: c.fgMuted, backgroundColor: c.wash }, g > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}>
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.place,
+                  !!group.place && styles.placeFile,
+                  { color: c.fgMuted, backgroundColor: c.wash },
+                  g > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+                ]}
+              >
                 {placeLabel(group.place)}
               </Text>
             )}
@@ -507,7 +647,13 @@ function Variables({ repos, rows, setRows, saved, failed }: { repos: string[]; r
             ))}
           </View>
         ))}
-        <Row first={!groups.length} title={q && !groups.length ? 'No matches: add variable' : 'Add variable'} chevron={false} right={<Icon ios="plus" md="add" size={16} color={c.fgMuted} />} onPress={() => add(at === 'all' ? '' : at)} />
+        <Row
+          first={!groups.length}
+          title={q && !groups.length ? 'No matches: add variable' : 'Add variable'}
+          chevron={false}
+          right={<Icon ios="plus" md="add" size={16} color={c.fgMuted} />}
+          onPress={() => add(at === 'all' ? '' : at)}
+        />
       </Section>
     </View>
   )
@@ -540,7 +686,12 @@ function Variable({
   const edge = !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }
   if (!open) {
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${name || 'variable'}`} onPress={onOpen} style={({ pressed }) => [styles.variable, edge, pressed && { backgroundColor: c.wash }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Edit ${name || 'variable'}`}
+        onPress={onOpen}
+        style={({ pressed }) => [styles.variable, edge, pressed && { backgroundColor: c.wash }]}
+      >
         <Text numberOfLines={1} style={[styles.varName, { color: bad ? c.danger : name ? c.foreground : c.fgFaint }]}>
           {name || 'No name yet'}
         </Text>
@@ -552,7 +703,16 @@ function Variable({
   }
   return (
     <View style={[styles.editor, edge, { backgroundColor: c.wash }]}>
-      <TextField label="Name" mono value={row.key} editable={!waiting} autoFocus={!row.key} placeholder="NAME" onChangeText={(key) => onChange({ key, saved: false })} error={bad ? 'Letters, numbers and _, not starting with a number.' : null} />
+      <TextField
+        label="Name"
+        mono
+        value={row.key}
+        editable={!waiting}
+        autoFocus={!row.key}
+        placeholder="NAME"
+        onChangeText={(key) => onChange({ key, saved: false })}
+        error={bad ? 'Letters, numbers and _, not starting with a number.' : null}
+      />
       <TextField
         label="Value"
         mono
@@ -564,7 +724,15 @@ function Variable({
         style={styles.valueBox}
         onChangeText={(value) => onChange({ value, saved: row.saved && value === '' ? false : row.saved })}
       />
-      {places.length > 1 && <PickField label="For" disabled={waiting} value={row.repo} options={places.map((place) => ({ id: place, label: placeLabel(place) }))} onChange={(repo) => onChange({ repo, saved: false })} />}
+      {places.length > 1 && (
+        <PickField
+          label="For"
+          disabled={waiting}
+          value={row.repo}
+          options={places.map((place) => ({ id: place, label: placeLabel(place) }))}
+          onChange={(repo) => onChange({ repo, saved: false })}
+        />
+      )}
       <View style={styles.editorActions}>
         <Button small variant="danger" label="Remove" onPress={onRemove} />
         <View style={styles.fill} />
@@ -585,10 +753,26 @@ const styles = StyleSheet.create({
   script: { gap: 6, paddingHorizontal: 16, paddingVertical: 13 },
   scriptTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   scriptTitle: { fontSize: 15, fontWeight: '500' },
-  code: { fontFamily: monoFont, fontSize: 12.5, lineHeight: 18, borderRadius: 8, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 8 },
+  code: {
+    fontFamily: monoFont,
+    fontSize: 12.5,
+    lineHeight: 18,
+    borderRadius: 8,
+    overflow: 'hidden',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
   varsHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   tools: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  search: { flex: 1, height: 40, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, fontSize: 15, ...noFocusRing },
+  search: {
+    flex: 1,
+    height: 40,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    fontSize: 15,
+    ...noFocusRing,
+  },
   place: { fontSize: 12.5, fontWeight: '500', paddingHorizontal: 16, paddingVertical: 7 },
   placeFile: { fontFamily: monoFont, fontSize: 12, fontWeight: '400' },
   variable: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 },

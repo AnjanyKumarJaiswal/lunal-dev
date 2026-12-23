@@ -18,12 +18,8 @@ process.env.SLACK_REDIRECT_URL = 'http://localhost:3000/slack/callback'
 const { app } = await import('../src/app.js')
 const { prisma } = await import('../src/lib/prisma.js')
 const { hashSlackChallengeToken } = await import('../src/lib/slack.js')
-const {
-  confirmSlackLinkChallenge,
-  createSlackLinkChallenge,
-  previewSlackLinkChallenge,
-  unlinkSlackIdentity,
-} = await import('../src/services/slack-link-service.js')
+const { confirmSlackLinkChallenge, createSlackLinkChallenge, previewSlackLinkChallenge, unlinkSlackIdentity } =
+  await import('../src/services/slack-link-service.js')
 
 const runTag = randomUUID().slice(0, 8)
 const teamIdA = `T_PH3_A_${runTag}`
@@ -167,7 +163,9 @@ try {
   assert.equal(failClaims.length, 1, 'other concurrent confirm must fail')
   assert.equal(failClaims[0].reason?.code, 'link_challenge_invalid')
 
-  const ownerUserId = okClaims[0].value.userId ?? (await prisma.slackIdentityLink.findFirst({ where: { installationId: installA.id, status: 'ACTIVE' } })).userId
+  const ownerUserId =
+    okClaims[0].value.userId ??
+    (await prisma.slackIdentityLink.findFirst({ where: { installationId: installA.id, status: 'ACTIVE' } })).userId
   const otherUserId = ownerUserId === userA.id ? userB.id : userA.id
   const ownerLink = await prisma.slackIdentityLink.findUnique({
     where: { installationId_userId: { installationId: installA.id, userId: ownerUserId } },

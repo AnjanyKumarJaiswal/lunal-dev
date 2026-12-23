@@ -1,9 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import {
-  SLACK_SIGNATURE_MAX_AGE_SECONDS,
-  verifySlackRequestSignature,
-} from '../src/lib/slack-signature.js'
+import { SLACK_SIGNATURE_MAX_AGE_SECONDS, verifySlackRequestSignature } from '../src/lib/slack-signature.js'
 
 const SECRET = 'test-slack-signing-secret'
 
@@ -93,18 +90,10 @@ describe('verifySlackRequestSignature', () => {
       }),
     ).toBe(false)
 
-    expect(
-      verifySlackRequestSignature({ rawBody, timestamp: undefined, signature: valid, signingSecret: SECRET, nowMs }),
-    ).toBe(false)
-    expect(
-      verifySlackRequestSignature({ rawBody, timestamp: 'not-a-number', signature: valid, signingSecret: SECRET, nowMs }),
-    ).toBe(false)
-    expect(
-      verifySlackRequestSignature({ rawBody, timestamp: '-100', signature: valid, signingSecret: SECRET, nowMs }),
-    ).toBe(false)
-    expect(
-      verifySlackRequestSignature({ rawBody, timestamp, signature: undefined, signingSecret: SECRET, nowMs }),
-    ).toBe(false)
+    expect(verifySlackRequestSignature({ rawBody, timestamp: undefined, signature: valid, signingSecret: SECRET, nowMs })).toBe(false)
+    expect(verifySlackRequestSignature({ rawBody, timestamp: 'not-a-number', signature: valid, signingSecret: SECRET, nowMs })).toBe(false)
+    expect(verifySlackRequestSignature({ rawBody, timestamp: '-100', signature: valid, signingSecret: SECRET, nowMs })).toBe(false)
+    expect(verifySlackRequestSignature({ rawBody, timestamp, signature: undefined, signingSecret: SECRET, nowMs })).toBe(false)
     expect(
       verifySlackRequestSignature({
         rawBody,

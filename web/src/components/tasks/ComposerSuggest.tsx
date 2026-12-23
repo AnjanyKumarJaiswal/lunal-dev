@@ -62,7 +62,9 @@ const page = (starts: Suggestion[], contains: Suggestion[], limit: number): Sugg
 
 /** The agent's commands worth offering, in name order: not its internal ones ("__…") or ones it says are gone. */
 export const offeredCommands = (commands: AgentCommand[]) =>
-  commands.filter((command) => !command.name.startsWith('_') && !command.description?.startsWith('(removed)')).sort((a, b) => a.name.localeCompare(b.name))
+  commands
+    .filter((command) => !command.name.startsWith('_') && !command.description?.startsWith('(removed)'))
+    .sort((a, b) => a.name.localeCompare(b.name))
 
 const commandRow = (command: AgentCommand): Suggestion => ({
   key: `/${command.name}`,
@@ -75,7 +77,13 @@ const commandRow = (command: AgentCommand): Suggestion => ({
 
 const fileRow = (path: string): Suggestion => {
   const slash = path.lastIndexOf('/')
-  return { key: `@${path}`, insert: `@${path} `, label: path.slice(slash + 1), detail: slash > 0 ? `${path.slice(0, slash)}/` : undefined, kind: '@' }
+  return {
+    key: `@${path}`,
+    insert: `@${path} `,
+    label: path.slice(slash + 1),
+    detail: slash > 0 ? `${path.slice(0, slash)}/` : undefined,
+    kind: '@',
+  }
 }
 
 const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
@@ -84,7 +92,13 @@ const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 export const suggestionsFor = (trigger: Trigger | null, commands: AgentCommand[], files: string[] | null, limit = PAGE): Suggestions => {
   if (!trigger) return { items: [], more: false }
   if (trigger.kind === '/') {
-    const { starts, contains } = firstMatches(commands, (command) => command.name, (command) => command.name, trigger.query, limit)
+    const { starts, contains } = firstMatches(
+      commands,
+      (command) => command.name,
+      (command) => command.name,
+      trigger.query,
+      limit,
+    )
     return page(starts.map(commandRow), contains.map(commandRow), limit)
   }
   if (!files) return { items: [], more: false }
@@ -190,11 +204,15 @@ export default function ComposerSuggest({
                     <span className="flex min-w-0 items-baseline gap-2 text-[13.5px] leading-5">
                       <span className={cx('shrink-0 font-medium', on ? 'text-foreground' : 'text-text')}>{item.label}</span>
                       {item.hint && (
-                        <span className="min-w-0 overflow-clip font-mono text-[12px] text-ellipsis whitespace-nowrap text-fg-faint">{item.hint}</span>
+                        <span className="min-w-0 overflow-clip font-mono text-[12px] text-ellipsis whitespace-nowrap text-fg-faint">
+                          {item.hint}
+                        </span>
                       )}
                     </span>
                     {item.detail && (
-                      <span className="overflow-clip text-[12.5px] leading-4 text-ellipsis whitespace-nowrap text-fg-subtle">{item.detail}</span>
+                      <span className="overflow-clip text-[12.5px] leading-4 text-ellipsis whitespace-nowrap text-fg-subtle">
+                        {item.detail}
+                      </span>
                     )}
                   </span>
                 ) : (
@@ -239,7 +257,10 @@ function Keys({ keys, label }: { keys: string[]; label: string }) {
   return (
     <span className="flex items-center gap-1">
       {keys.map((key) => (
-        <kbd key={key} className="flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] bg-surface px-1 font-sans text-[11px] tracking-[0.02em] text-fg-subtle shadow-card">
+        <kbd
+          key={key}
+          className="flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] bg-surface px-1 font-sans text-[11px] tracking-[0.02em] text-fg-subtle shadow-card"
+        >
           {key}
         </kbd>
       ))}

@@ -79,9 +79,7 @@ export const allBindings = (): readonly Binding[] => {
       if (chords) list.push({ command, key, chords, custom: isCustomized(command) })
     }
   }
-  bindings = list.sort(
-    (a, b) => Number(b.custom) - Number(a.custom) || COMMANDS[a.command].areas.length - COMMANDS[b.command].areas.length,
-  )
+  bindings = list.sort((a, b) => Number(b.custom) - Number(a.custom) || COMMANDS[a.command].areas.length - COMMANDS[b.command].areas.length)
   return bindings
 }
 

@@ -1,9 +1,4 @@
-import {
-  getSlackConfig,
-  normalizeSlackScopes,
-  SLACK_OPTIONAL_BOT_SCOPES,
-  SLACK_REQUIRED_BOT_SCOPES,
-} from './slack.js'
+import { getSlackConfig, normalizeSlackScopes, SLACK_OPTIONAL_BOT_SCOPES, SLACK_REQUIRED_BOT_SCOPES } from './slack.js'
 
 /**
  * Minimal Slack OAuth and Web API client on plain fetch, matching lib/github.ts.
@@ -145,9 +140,7 @@ export const exchangeSlackOAuthCode = async (code: string): Promise<SlackOAuthAc
     grantedScopes: normalizeSlackScopes(scope),
     botUserId: typeof payload.bot_user_id === 'string' && payload.bot_user_id ? payload.bot_user_id : null,
     appId: typeof payload.app_id === 'string' && payload.app_id ? payload.app_id : null,
-    team: payload.team?.id
-      ? { id: payload.team.id, name: typeof payload.team.name === 'string' ? payload.team.name : null }
-      : null,
+    team: payload.team?.id ? { id: payload.team.id, name: typeof payload.team.name === 'string' ? payload.team.name : null } : null,
     enterprise: payload.enterprise?.id
       ? { id: payload.enterprise.id, name: typeof payload.enterprise.name === 'string' ? payload.enterprise.name : null }
       : null,

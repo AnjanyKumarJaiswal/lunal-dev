@@ -15,7 +15,9 @@ describe('what a settings page would save', () => {
     expect(settingsChanges(saved, { sandboxIdleMinutes: 15, branchPrefix: ' lunal/ ', defaults: { model: 'a', size: null } })).toBeNull()
   })
   test('only what differs, together', () => {
-    expect(settingsChanges(saved, { sandboxIdleMinutes: 30, sandboxDeleteDays: 7, branchPrefix: '', defaults: { model: null, effort: null } })).toEqual({
+    expect(
+      settingsChanges(saved, { sandboxIdleMinutes: 30, sandboxDeleteDays: 7, branchPrefix: '', defaults: { model: null, effort: null } }),
+    ).toEqual({
       sandboxIdleMinutes: 30,
       branchPrefix: '',
       defaults: { model: null },

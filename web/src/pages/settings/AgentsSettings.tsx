@@ -28,7 +28,12 @@ export default function AgentsSettings() {
           />
         </SettingsSection>
       )}
-      <ConnectProviderDialog provider={dialog?.connector ?? null} kind="AGENT" credential={dialog?.credential} onClose={() => setDialog(null)} />
+      <ConnectProviderDialog
+        provider={dialog?.connector ?? null}
+        kind="AGENT"
+        credential={dialog?.credential}
+        onClose={() => setDialog(null)}
+      />
     </SettingsFrame>
   )
 }

@@ -6,7 +6,15 @@ test('a file shows as staged before git says so', () => {
 })
 
 test('and as not staged', () => {
-  expect(['M ', 'MM', 'A ', 'AM', 'D ', ' M', '??'].map((code) => restaged(code, false))).toEqual([' M', ' M', '??', '??', ' D', ' M', '??'])
+  expect(['M ', 'MM', 'A ', 'AM', 'D ', ' M', '??'].map((code) => restaged(code, false))).toEqual([
+    ' M',
+    ' M',
+    '??',
+    '??',
+    ' D',
+    ' M',
+    '??',
+  ])
 })
 
 test('a conflict or a rename waits for git', () => {

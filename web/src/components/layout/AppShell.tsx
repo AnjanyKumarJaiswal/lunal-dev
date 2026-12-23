@@ -122,7 +122,9 @@ export default function AppShell() {
     'task.new': () => void navigate('/tasks/new'),
     // The message box showing on this page (the new task page's, or the open chat's).
     'chat.focusComposer': () => {
-      const box = [...document.querySelectorAll<HTMLTextAreaElement>('[data-composer] textarea')].find((el) => el.offsetParent && !el.disabled)
+      const box = [...document.querySelectorAll<HTMLTextAreaElement>('[data-composer] textarea')].find(
+        (el) => el.offsetParent && !el.disabled,
+      )
       if (!box) return false
       box.focus()
       box.setSelectionRange(box.value.length, box.value.length)
@@ -146,7 +148,11 @@ export default function AppShell() {
     // inset, rounded panel beside it. Phones: the page fills the screen.
     <div className="flex h-dvh overflow-hidden bg-background md:bg-sidebar">
       {/* Slides shut: the column narrows while the sidebar keeps its width, clipped. */}
-      <div className="relative hidden shrink-0 md:block" style={{ '--sidebar-width': `${sidebarWidth}px` } as CSSProperties} data-sidebar-width>
+      <div
+        className="relative hidden shrink-0 md:block"
+        style={{ '--sidebar-width': `${sidebarWidth}px` } as CSSProperties}
+        data-sidebar-width
+      >
         <aside
           className={cx(
             'h-full overflow-hidden select-none',
@@ -158,10 +164,16 @@ export default function AppShell() {
           aria-hidden={collapsed || undefined}
         >
           <div className={cx('h-full', SIDEBAR_WIDTH_CLASS)}>
-            {inSettings ? <SettingsSidebar backTo={backTo} onCollapse={() => setCollapsed(true)} /> : <Sidebar onCollapse={() => setCollapsed(true)} />}
+            {inSettings ? (
+              <SettingsSidebar backTo={backTo} onCollapse={() => setCollapsed(true)} />
+            ) : (
+              <Sidebar onCollapse={() => setCollapsed(true)} />
+            )}
           </div>
         </aside>
-        {!collapsed && <SidebarResizer edge="right" limits={MAIN_SIDEBAR} width={sidebarWidth} onResize={setSidebarWidth} onDragChange={setResizing} />}
+        {!collapsed && (
+          <SidebarResizer edge="right" limits={MAIN_SIDEBAR} width={sidebarWidth} onResize={setSidebarWidth} onDragChange={setResizing} />
+        )}
       </div>
 
       <AnimatePresence>

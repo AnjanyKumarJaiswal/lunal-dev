@@ -6,11 +6,25 @@ import { haptics } from '@/lib/feedback'
 import { monoFont, useColors } from '@/lib/theme'
 
 /** A row of the keys a phone's keyboard lacks (Terminal, Desktop). They scroll; `pinned` stays at the right, behind a hairline. */
-export default function KeyBar({ children, pinned, bottom }: { children: ReactNode; pinned: ReactNode; /** The home indicator's room. */ bottom: number }) {
+export default function KeyBar({
+  children,
+  pinned,
+  bottom,
+}: {
+  children: ReactNode
+  pinned: ReactNode
+  /** The home indicator's room. */ bottom: number
+}) {
   const c = useColors()
   return (
     <View style={[styles.bar, { backgroundColor: c.background, borderTopColor: c.border, paddingBottom: bottom }]}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={styles.fill} contentContainerStyle={styles.list}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="always"
+        style={styles.fill}
+        contentContainerStyle={styles.list}
+      >
         {children}
       </ScrollView>
       <View style={[styles.pinned, { borderLeftColor: c.border }]}>{pinned}</View>
@@ -68,7 +82,11 @@ export function Key({
       onPressOut={stop}
       style={({ pressed }) => [styles.key, { backgroundColor: on ? c.foreground : pressed ? c.washStrong : c.wash }]}
     >
-      {ios && md ? <Icon ios={ios} md={md} size={16} color={on ? c.background : c.foreground} /> : <Text style={[styles.keyText, { color: on ? c.background : c.foreground }]}>{text}</Text>}
+      {ios && md ? (
+        <Icon ios={ios} md={md} size={16} color={on ? c.background : c.foreground} />
+      ) : (
+        <Text style={[styles.keyText, { color: on ? c.background : c.foreground }]}>{text}</Text>
+      )}
     </Pressable>
   )
 }

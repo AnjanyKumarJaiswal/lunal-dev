@@ -45,7 +45,9 @@ function QuickBox({ ask }: { ask: QuickAsk }) {
         .map(({ item }) => item)
     }
     const words = query.split(/\s+/)
-    return ask.items.filter((item) => words.every((word) => `${item.label} ${item.description ?? ''} ${item.section ?? ''}`.toLowerCase().includes(word))).slice(0, shown)
+    return ask.items
+      .filter((item) => words.every((word) => `${item.label} ${item.description ?? ''} ${item.section ?? ''}`.toLowerCase().includes(word)))
+      .slice(0, shown)
   }, [ask, text])
 
   useEffect(() => {
@@ -103,7 +105,11 @@ function QuickBox({ ask }: { ask: QuickAsk }) {
         )}
       />
       {ask.items && (
-        <ul ref={listRef} role="listbox" className={cx('mt-1 overflow-auto', large ? 'max-h-[min(18rem,50vh)] scroll-py-1' : 'max-h-[50vh]')}>
+        <ul
+          ref={listRef}
+          role="listbox"
+          className={cx('mt-1 overflow-auto', large ? 'max-h-[min(18rem,50vh)] scroll-py-1' : 'max-h-[50vh]')}
+        >
           {items.map((item, index) => (
             <Fragment key={item.value}>
               {item.section && item.section !== items[index - 1]?.section && (
@@ -129,18 +135,24 @@ function QuickBox({ ask }: { ask: QuickAsk }) {
                 {item.icon}
                 <span className="shrink-0 truncate">{item.label}</span>
                 {item.description && (
-                  <span className={`min-w-0 truncate ${large ? 'text-[13px]' : 'text-[12px]'} ${index === active ? 'text-white/75' : 'text-fg-subtle'}`}>{item.description}</span>
+                  <span
+                    className={`min-w-0 truncate ${large ? 'text-[13px]' : 'text-[12px]'} ${index === active ? 'text-white/75' : 'text-fg-subtle'}`}
+                  >
+                    {item.description}
+                  </span>
                 )}
                 {item.hint && (
-                  <kbd className={`ml-auto shrink-0 pl-3 font-sans ${large ? 'text-[13px]' : 'text-[12px]'} ${index === active ? 'text-white/75' : 'text-fg-subtle'}`}>{item.hint}</kbd>
+                  <kbd
+                    className={`ml-auto shrink-0 pl-3 font-sans ${large ? 'text-[13px]' : 'text-[12px]'} ${index === active ? 'text-white/75' : 'text-fg-subtle'}`}
+                  >
+                    {item.hint}
+                  </kbd>
                 )}
               </li>
             </Fragment>
           ))}
           {!items.length && !ask.free && <li className="px-2 py-1 text-fg-subtle">No matching results</li>}
-          {!items.length && ask.free && text.trim() && (
-            <li className="px-2 py-1 text-fg-subtle">Press Enter to use “{text.trim()}”</li>
-          )}
+          {!items.length && ask.free && text.trim() && <li className="px-2 py-1 text-fg-subtle">Press Enter to use “{text.trim()}”</li>}
         </ul>
       )}
       {large && ask.items && (

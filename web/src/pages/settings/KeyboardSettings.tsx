@@ -10,7 +10,19 @@ import Segmented from '@/components/ui/Segmented'
 import { useUpdateSettings } from '@/hooks/useSettings'
 import { apiErrorMessage } from '@/lib/apiError'
 import { AREA_LABELS, AREAS, COMMAND_IDS, COMMANDS, commandInfo, type Area, type CommandId } from '@/lib/shortcuts/commands'
-import { formatShortcut, isBrowserReserved, keyNames, NOTHING_HELD, type HeldKeys, isMac, normalizeShortcut, parseSequence, parseShortcut, shortcutFromEvent, typesText } from '@/lib/shortcuts/keys'
+import {
+  formatShortcut,
+  isBrowserReserved,
+  keyNames,
+  NOTHING_HELD,
+  type HeldKeys,
+  isMac,
+  normalizeShortcut,
+  parseSequence,
+  parseShortcut,
+  shortcutFromEvent,
+  typesText,
+} from '@/lib/shortcuts/keys'
 import {
   commandsUsing,
   getKeybindingOverrides,
@@ -95,7 +107,12 @@ export default function KeyboardSettings() {
   const apply = ({ id, index, key, taken }: Pending) => {
     const next = { ...getKeybindingOverrides() }
     // The keys leave the commands that had them.
-    for (const other of taken) withKeys(next, other, keysFor(other).filter((k) => !keysClash(k, key)))
+    for (const other of taken)
+      withKeys(
+        next,
+        other,
+        keysFor(other).filter((k) => !keysClash(k, key)),
+      )
     const keys = [...keysFor(id)]
     if (index === null) keys.push(key)
     else keys[index] = key
@@ -133,13 +150,18 @@ export default function KeyboardSettings() {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const matches = (id: CommandId) => {
     const info = commandInfo(id)
-    const text = `${info.label} ${SECTION_TITLES[sectionOf(id)]} ${areaBadges(id).join(' ')} ${whenText(id)} ${keysFor(id).map((key) => formatShortcut(key)).join(' ')} ${keysFor(id).join(' ')}`
+    const text = `${info.label} ${SECTION_TITLES[sectionOf(id)]} ${areaBadges(id).join(' ')} ${whenText(id)} ${keysFor(id)
+      .map((key) => formatShortcut(key))
+      .join(' ')} ${keysFor(id).join(' ')}`
     return words.every((word) => text.toLowerCase().includes(word))
   }
   const shown = COMMAND_IDS.filter(matches)
   const sections = area === 'all' ? SECTIONS : [area]
   /** Shortcuts from other sections that also work in the chosen area. */
-  const alsoHere = area !== 'all' && area !== 'terminal' && shared ? shown.filter((id) => sectionOf(id) !== area && commandInfo(id).areas.includes(area)) : []
+  const alsoHere =
+    area !== 'all' && area !== 'terminal' && shared
+      ? shown.filter((id) => sectionOf(id) !== area && commandInfo(id).areas.includes(area))
+      : []
 
   const row = (id: CommandId) => (
     <CommandRow
@@ -176,10 +198,7 @@ export default function KeyboardSettings() {
   }
 
   return (
-    <SettingsFrame
-      title="Keyboard shortcuts"
-      description="Click a shortcut to change it."
-    >
+    <SettingsFrame title="Keyboard shortcuts" description="Click a shortcut to change it.">
       {/* Where shortcuts work, as tabs under the header; then the view controls. */}
       <div className="mt-8">
         <Segmented<Section | 'all'>
@@ -248,7 +267,10 @@ export default function KeyboardSettings() {
           )
         })}
       {alsoHere.length > 0 && area !== 'all' && (
-        <SettingsSection title={`Also in the ${SECTION_TITLES[area].toLowerCase()}`} description="Shortcuts from other sections that work here too.">
+        <SettingsSection
+          title={`Also in the ${SECTION_TITLES[area].toLowerCase()}`}
+          description="Shortcuts from other sections that work here too."
+        >
           <div className={`${cardClass} divide-y divide-border`}>{alsoHere.map(row)}</div>
         </SettingsSection>
       )}
@@ -299,11 +321,18 @@ function CommandRow({
           <h3 className="flex flex-wrap items-center gap-1.5 text-sm font-medium tracking-[-0.01em]">
             <span className="mr-0.5">{info.label}</span>
             {areaBadges(id).map((label) => (
-              <span key={label} className="inline-flex h-5 items-center rounded-full bg-wash px-2 text-[11px] font-medium tracking-normal text-fg-muted">
+              <span
+                key={label}
+                className="inline-flex h-5 items-center rounded-full bg-wash px-2 text-[11px] font-medium tracking-normal text-fg-muted"
+              >
                 {label}
               </span>
             ))}
-            {custom && <span className="inline-flex h-5 items-center rounded-full bg-brand/10 px-2 text-[11px] font-medium tracking-normal text-brand">Changed</span>}
+            {custom && (
+              <span className="inline-flex h-5 items-center rounded-full bg-brand/10 px-2 text-[11px] font-medium tracking-normal text-brand">
+                Changed
+              </span>
+            )}
           </h3>
           {whenText(id) && <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">{whenText(id)}</p>}
         </div>
@@ -479,4 +508,3 @@ function Recorder({ onRecorded, onCancel }: { onRecorded: (key: string) => void;
     </span>
   )
 }
-

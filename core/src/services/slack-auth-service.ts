@@ -1,18 +1,15 @@
-import type {
-  SlackAuthorizationDecision,
-  SlackAuthorizationVersions,
-  SlackCapabilityFlags,
-} from '@lunal/shared'
+import type { SlackAuthorizationDecision, SlackAuthorizationVersions, SlackCapabilityFlags } from '@lunal/shared'
 import { slackEnabled } from '../config/env.js'
 import type { SlackInstallation } from '../generated/prisma/client.js'
 import { forbidden, notFoundError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
 import { normalizeSlackScopes, slackCapabilitiesFromScopes } from '../lib/slack.js'
 
-const deny = (
-  reason: Extract<SlackAuthorizationDecision, { allowed: false }>['reason'],
-  message: string,
-): SlackAuthorizationDecision => ({ allowed: false, reason, message })
+const deny = (reason: Extract<SlackAuthorizationDecision, { allowed: false }>['reason'], message: string): SlackAuthorizationDecision => ({
+  allowed: false,
+  reason,
+  message,
+})
 
 /**
  * Verifies that `lunalUserId` is eligible (not blocked, email verified) and
@@ -71,9 +68,7 @@ export interface AuthorizeSlackActionInput {
  * Shared server-side authorization and policy check for Slack interactions,
  * queued work, and outbound delivery (issues #60, #61, #66).
  */
-export const authorizeSlackAction = async (
-  input: AuthorizeSlackActionInput,
-): Promise<SlackAuthorizationDecision> => {
+export const authorizeSlackAction = async (input: AuthorizeSlackActionInput): Promise<SlackAuthorizationDecision> => {
   if (!slackEnabled) {
     return deny('slack_disabled', 'Slack integration is not enabled on this server.')
   }
@@ -123,10 +118,7 @@ export const authorizeSlackAction = async (
     return deny('user_ineligible', 'Your Lunal account is not eligible to run Slack actions.')
   }
 
-  if (
-    installation.restrictToAllowedUsers &&
-    !installation.allowedSlackUserIds.includes(input.slackUserId)
-  ) {
+  if (installation.restrictToAllowedUsers && !installation.allowedSlackUserIds.includes(input.slackUserId)) {
     return deny('user_not_allowed', 'Your Slack account is not on the workspace allowlist for Lunal.')
   }
 
@@ -183,9 +175,7 @@ export const authorizeSlackAction = async (
       if (typeof input.isPrivateChannel !== 'boolean') {
         return deny('missing_scope', 'Channel visibility must be verified before reading thread context.')
       }
-      const hasHistoryScope = input.isPrivateChannel
-        ? capabilities.privateChannelHistory
-        : capabilities.publicChannelHistory
+      const hasHistoryScope = input.isPrivateChannel ? capabilities.privateChannelHistory : capabilities.publicChannelHistory
       if (!hasHistoryScope) {
         const needed = input.isPrivateChannel ? 'groups:history' : 'channels:history'
         return deny('missing_scope', `Thread context requires the ${needed} scope.`)

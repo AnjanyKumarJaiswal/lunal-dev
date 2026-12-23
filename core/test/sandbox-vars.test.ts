@@ -31,10 +31,15 @@ vi.mock('../src/lib/preview-url.js', () => ({
 }))
 
 const { encrypt } = await import('../src/lib/crypto.ts')
-const { envFilesCurrent, liveSharedVars, mergeDotenv, noteFileVars, noteSharedVars, sharedVarChanges, updateEnvFiles } = await import('../src/services/sandbox-vars.ts')
+const { envFilesCurrent, liveSharedVars, mergeDotenv, noteFileVars, noteSharedVars, sharedVarChanges, updateEnvFiles } =
+  await import('../src/services/sandbox-vars.ts')
 
 const environment = (shared: Record<string, string>, repos: Record<string, Record<string, string>> = {}) =>
-  ({ userId: 'u', envVars: encrypt(JSON.stringify(shared), 'environment-vars:u'), repoEnvVars: encrypt(JSON.stringify(repos), 'environment-vars:u') }) as unknown as Environment
+  ({
+    userId: 'u',
+    envVars: encrypt(JSON.stringify(shared), 'environment-vars:u'),
+    repoEnvVars: encrypt(JSON.stringify(repos), 'environment-vars:u'),
+  }) as unknown as Environment
 let repo = ''
 const file = (path: string) => readFileSync(join(repo, path), 'utf8')
 const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' })
@@ -95,7 +100,8 @@ describe('shared variables of a running sandbox', () => {
     expect(sharedVarChanges({ A: '1', B: '1', C: '1' }, { A: '1', B: '2', D: '1', PATH: '/x' }).env).toEqual({ B: '2', C: '', D: '1' })
   })
   test('one changed back is still sent', async () => {
-    const row = (shared: Record<string, string>) => (state.row = { id: 's', setup: { ...state.marks }, tasks: [{ environment: environment(shared) }] })
+    const row = (shared: Record<string, string>) =>
+      (state.row = { id: 's', setup: { ...state.marks }, tasks: [{ environment: environment(shared) }] })
     await noteSharedVars('s', { A: '1', B: '1' })
     row({ A: '1', B: '1' })
     expect(await liveSharedVars('s')).toEqual({})

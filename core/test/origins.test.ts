@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vitest'
-import { authorizedPartiesFor, clerkPartiesFor, isAllowedOrigin, isAzpAllowedWithoutOrigin, isNativeAzp, isNativeSocket } from '../src/lib/origins.ts'
+import {
+  authorizedPartiesFor,
+  clerkPartiesFor,
+  isAllowedOrigin,
+  isAzpAllowedWithoutOrigin,
+  isNativeAzp,
+  isNativeSocket,
+} from '../src/lib/origins.ts'
 
 // WEB_ORIGINS for tests (test/setup.ts): http://localhost:3000,https://*.preview.example.com
 

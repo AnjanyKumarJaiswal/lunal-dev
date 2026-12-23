@@ -11,11 +11,14 @@ import { useColors } from '@/lib/theme'
 export default function HideKeyboard({ floating }: { floating?: boolean }) {
   const c = useColors()
   const keyboard = useReanimatedKeyboardAnimation()
-  const shown = useAnimatedStyle(() => ({
-    opacity: keyboard.progress.value,
-    ...(floating ? {} : { width: 34 * keyboard.progress.value }),
-    pointerEvents: keyboard.progress.value > 0.5 ? 'auto' : 'none',
-  }), [floating])
+  const shown = useAnimatedStyle(
+    () => ({
+      opacity: keyboard.progress.value,
+      ...(floating ? {} : { width: 34 * keyboard.progress.value }),
+      pointerEvents: keyboard.progress.value > 0.5 ? 'auto' : 'none',
+    }),
+    [floating],
+  )
   return (
     <Animated.View style={[floating ? styles.floating : styles.hide, shown]}>
       <Pressable
@@ -23,7 +26,12 @@ export default function HideKeyboard({ floating }: { floating?: boolean }) {
         accessibilityLabel="Hide keyboard"
         hitSlop={6}
         onPress={() => void KeyboardController.dismiss()}
-        style={({ pressed }) => [styles.button, floating ? [styles.round, { backgroundColor: c.surface, borderColor: c.border }, pressed && { opacity: 0.8 }] : pressed && { backgroundColor: c.washStrong }]}
+        style={({ pressed }) => [
+          styles.button,
+          floating
+            ? [styles.round, { backgroundColor: c.surface, borderColor: c.border }, pressed && { opacity: 0.8 }]
+            : pressed && { backgroundColor: c.washStrong },
+        ]}
       >
         <Icon ios="keyboard.chevron.compact.down" md="keyboard_hide" size={18} color={c.fgMuted} />
       </Pressable>

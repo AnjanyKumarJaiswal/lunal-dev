@@ -2,7 +2,13 @@ import type { AddressInfo } from 'node:net'
 import { beforeAll, expect, test, vi } from 'vitest'
 
 vi.mock('../src/lib/prisma.ts', () => ({ prisma: {} }))
-vi.mock('../src/services/daemon-gateway.ts', () => ({ callDaemon: vi.fn(), daemonStatus: vi.fn(), followDaemon: vi.fn(), notifyDaemon: vi.fn(), onDaemonEvent: vi.fn() }))
+vi.mock('../src/services/daemon-gateway.ts', () => ({
+  callDaemon: vi.fn(),
+  daemonStatus: vi.fn(),
+  followDaemon: vi.fn(),
+  notifyDaemon: vi.fn(),
+  onDaemonEvent: vi.fn(),
+}))
 vi.mock('../src/services/daemon-service.ts', () => ({ ensureDaemon: vi.fn() }))
 vi.mock('../src/services/sandbox-service.ts', () => ({ sandboxToucher: vi.fn(), withSandboxAwake: vi.fn() }))
 
@@ -30,7 +36,8 @@ test('a preview on the network opens only with its link', async () => {
 })
 
 test('its link never leads to another site', async () => {
-  for (const path of ['//evil.example', '/\\evil.example']) expect((await get(`/__lunal/open/${signature}${path}`)).headers.get('location')).toBe('/evil.example')
+  for (const path of ['//evil.example', '/\\evil.example'])
+    expect((await get(`/__lunal/open/${signature}${path}`)).headers.get('location')).toBe('/evil.example')
 })
 
 test('only those who came over the network get such a link', async () => {

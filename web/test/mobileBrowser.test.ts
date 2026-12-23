@@ -4,7 +4,10 @@ import { changeTab, closeTab, newTabs, openTab, readIcon, readTabs, showTab, wri
 import { devtoolsUrl, readId, targetFor } from '../../mobile/src/lib/devtools'
 
 describe('DevTools for the phone', () => {
-  const targets = [{ id: 'web', connectedAt: 2 }, { id: 'phone', connectedAt: 1 }]
+  const targets = [
+    { id: 'web', connectedAt: 2 },
+    { id: 'phone', connectedAt: 1 },
+  ]
   it("picks the phone's own page, not a newer one open on web", () => {
     expect(targetFor(targets, 'phone')?.id).toBe('phone')
     expect(targetFor(targets, 'gone')).toBeNull()

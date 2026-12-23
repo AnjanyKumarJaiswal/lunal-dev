@@ -27,7 +27,10 @@ function LimitHint({ limits }: { limits: AgentLimits }) {
   const used = Math.round(tightest.usedPercent)
   return (
     <span
-      className={cx('text-[11.5px] tabular-nums', limits.blocked || used >= 95 ? 'text-danger' : used >= 80 ? 'text-warning' : 'text-fg-faint')}
+      className={cx(
+        'text-[11.5px] tabular-nums',
+        limits.blocked || used >= 95 ? 'text-danger' : used >= 80 ? 'text-warning' : 'text-fg-faint',
+      )}
       title={limits.windows.map((window) => `${window.label}: ${Math.round(window.usedPercent)}% used`).join('\n')}
     >
       {tightest.label} {used}%
@@ -124,7 +127,15 @@ export default function AgentMenu({
       value: currentModel?.label,
       choices: [
         ...models.map((m) => ({ id: m.id, label: m.label })),
-        ...(!modelsListed ? [{ id: NOTE, label: modelsDiscovering ? 'Finding this account’s models…' : 'Models available after its first task', disabled: true }] : []),
+        ...(!modelsListed
+          ? [
+              {
+                id: NOTE,
+                label: modelsDiscovering ? 'Finding this account’s models…' : 'Models available after its first task',
+                disabled: true,
+              },
+            ]
+          : []),
       ],
       width: 'w-64',
       selected: currentModel?.id,

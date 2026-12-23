@@ -71,7 +71,10 @@ export class Rpc {
   }
 
   /** For the connection: how events (and binary frames, if core takes them) go out, or null while disconnected. */
-  attach(sender: ((event: string, data: unknown) => boolean) | null, binarySender: ((frame: Uint8Array<ArrayBuffer>) => boolean) | null = null) {
+  attach(
+    sender: ((event: string, data: unknown) => boolean) | null,
+    binarySender: ((frame: Uint8Array<ArrayBuffer>) => boolean) | null = null,
+  ) {
     this.sender = sender
     this.binarySender = sender ? binarySender : null
     if (!sender) for (const listener of this.disconnectListeners) listener()

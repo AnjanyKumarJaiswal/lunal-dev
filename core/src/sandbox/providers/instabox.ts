@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { sizeOptions, type Credentials, type MachineSize, type ProviderErrorKind, type SandboxProvider, type SandboxState } from '../types.js'
+import {
+  sizeOptions,
+  type Credentials,
+  type MachineSize,
+  type ProviderErrorKind,
+  type SandboxProvider,
+  type SandboxState,
+} from '../types.js'
 import { classifyHttp, ProviderHttpError, restClient } from '../rest.js'
 import { truncateOutput, withProviderErrors } from '../util.js'
 
@@ -95,7 +102,8 @@ const classify = (error: unknown): ProviderErrorKind | undefined => {
   const code = (error as { code?: string })?.code
   if (code === 'rate_limited' || code === 'concurrency_limit') return 'rate_limited'
   if (code && PLAN_CODES.has(code)) return 'quota_exceeded'
-  if (code === 'no_capacity' || code === 'host_unavailable' || code === 'kernel_unavailable' || code === 'template_unavailable') return 'unavailable'
+  if (code === 'no_capacity' || code === 'host_unavailable' || code === 'kernel_unavailable' || code === 'template_unavailable')
+    return 'unavailable'
   return classifyHttp(error)
 }
 
@@ -174,10 +182,7 @@ const getMachine = (credentials: Credentials, id: string) => api(credentials)<Ma
 
 /** Runs a start, resume or stop and waits for it. */
 const transition = async (credentials: Credentials, id: string, action: 'start' | 'resume' | 'stop', body?: unknown) =>
-  settle(
-    credentials,
-    await whenFree(() => lifecycle(credentials)<Operation>('POST', `${machinePath(id)}/${action}`, { body: body ?? {} })),
-  )
+  settle(credentials, await whenFree(() => lifecycle(credentials)<Operation>('POST', `${machinePath(id)}/${action}`, { body: body ?? {} })))
 
 /** Brings a paused or stopped sandbox back up; one already up is left alone. Says what it found. */
 const ensureRunning = async (credentials: Credentials, id: string) => {
@@ -340,7 +345,11 @@ export const instaboxProvider: SandboxProvider = {
         await new Promise((resolve) => setTimeout(resolve, 2_000))
       }
       // 1-128 of letters, digits, '.', '_' or '-', from a letter or digit; unique in the workspace.
-      const base = name.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 110) || 'lunal'
+      const base =
+        name
+          .replace(/[^A-Za-z0-9._-]+/g, '-')
+          .replace(/^[^A-Za-z0-9]+/, '')
+          .slice(0, 110) || 'lunal'
       const snapshot = await lifecycle(credentials)<{ id: string }>('POST', `${machinePath(externalId)}/snapshots`, {
         body: { name: `${base}-${Date.now().toString(36)}` },
         timeoutMs: 10 * 60_000,
@@ -360,9 +369,7 @@ export const instaboxProvider: SandboxProvider = {
   destroy: (credentials, externalId) =>
     call(async () => {
       try {
-        await whenFree(() =>
-          lifecycle(credentials, { 'X-Confirm-Delete': externalId })('DELETE', machinePath(externalId)),
-        )
+        await whenFree(() => lifecycle(credentials, { 'X-Confirm-Delete': externalId })('DELETE', machinePath(externalId)))
       } catch (error) {
         if (!isGone(error)) throw error
       }

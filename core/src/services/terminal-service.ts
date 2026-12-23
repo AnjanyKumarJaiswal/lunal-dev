@@ -79,7 +79,14 @@ const clientMessage = z.discriminatedUnion('type', [
     ...size,
   }),
   z.object({ type: z.literal('direct-off') }),
-  z.object({ type: z.literal('ack'), bytes: z.number().int().min(0).max(1 << 30) }),
+  z.object({
+    type: z.literal('ack'),
+    bytes: z
+      .number()
+      .int()
+      .min(0)
+      .max(1 << 30),
+  }),
   z.object({ type: z.literal('input'), data: z.string().max(MAX_MESSAGE_BYTES) }),
   z.object({ type: z.literal('resize'), ...size }),
   z.object({ type: z.literal('close') }),
@@ -169,8 +176,7 @@ const authenticate = async (token: string, origin: string | undefined, native: b
   return user
 }
 
-const errorMessage = (error: unknown) =>
-  error instanceof HttpError ? error.message : 'Couldn’t open a terminal in this sandbox.'
+const errorMessage = (error: unknown) => (error instanceof HttpError ? error.message : 'Couldn’t open a terminal in this sandbox.')
 
 /**
  * Points a shell at its task's current sandbox when the task has moved to a
@@ -327,7 +333,13 @@ const link = (shell: Shell): Promise<void> => {
           prisma.sandbox.findUnique({ where: { id: sandboxId }, select: { repoPath: true } }),
           liveSharedVars(sandboxId),
         ])
-        await callDaemon(sandboxId, 'terminal.open', { id: shell.id, cols: shell.cols, rows: shell.rows, cwd: sandbox?.repoPath ?? undefined, env })
+        await callDaemon(sandboxId, 'terminal.open', {
+          id: shell.id,
+          cols: shell.cols,
+          rows: shell.rows,
+          cwd: sandbox?.repoPath ?? undefined,
+          env,
+        })
         shell.linked = true
         if (hadShell) replay(shell, Buffer.alloc(0), 'The sandbox restarted. This is a new shell.')
       }
@@ -540,7 +552,8 @@ const handleConnection = (socket: WebSocket, taskId: string, origin: string | un
     if (message.type === 'input') {
       notifyDaemon(shell.sandboxId, 'terminal.input', { id: shell.id, data: message.data })
       shell.touch?.()
-    } else if (message.type === 'resize') notifyDaemon(shell.sandboxId, 'terminal.resize', { id: shell.id, cols: message.cols, rows: message.rows })
+    } else if (message.type === 'resize')
+      notifyDaemon(shell.sandboxId, 'terminal.resize', { id: shell.id, cols: message.cols, rows: message.rows })
   })
 
   socket.on('close', () => {

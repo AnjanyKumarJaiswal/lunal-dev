@@ -9,7 +9,9 @@ import { defineConfig, type Plugin } from 'vite'
 const version = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version
 const build = `${version}+${Date.now().toString(36)}`
 // The file icons' version: in their URLs, so browsers can keep them for good (public/_headers).
-const iconsVersion = (JSON.parse(readFileSync(new URL('./node_modules/material-icon-theme/package.json', import.meta.url), 'utf8')) as { version: string }).version
+const iconsVersion = (
+  JSON.parse(readFileSync(new URL('./node_modules/material-icon-theme/package.json', import.meta.url), 'utf8')) as { version: string }
+).version
 
 const versionFile = (): Plugin => ({
   name: 'lunal-version-file',

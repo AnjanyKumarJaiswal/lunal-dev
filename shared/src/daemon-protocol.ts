@@ -175,7 +175,20 @@ export interface DaemonMethods {
 export type AgentDiscoverParams = Pick<AgentStartParams, 'agent' | 'cwd' | 'env' | 'login'>
 
 /** The agents the daemon has a driver for. */
-export type AgentKind = 'claude-code' | 'codex' | 'opencode' | 'gemini' | 'qwen' | 'copilot' | 'cursor' | 'goose' | 'kimi' | 'kiro' | 'pi' | 'muse' | 'acp'
+export type AgentKind =
+  | 'claude-code'
+  | 'codex'
+  | 'opencode'
+  | 'gemini'
+  | 'qwen'
+  | 'copilot'
+  | 'cursor'
+  | 'goose'
+  | 'kimi'
+  | 'kiro'
+  | 'pi'
+  | 'muse'
+  | 'acp'
 
 export interface AgentStartParams {
   /** The conversation: its agent process stays up between runs. */
@@ -431,7 +444,14 @@ export const parseCoreMessage = (raw: string): CoreMessage | null => {
   switch (message.type) {
     case 'welcome':
       return isString(message.sandboxId, 64) && isNumber(message.heartbeatMs) && message.heartbeatMs >= 1000
-        ? { type: 'welcome', sandboxId: message.sandboxId, heartbeatMs: message.heartbeatMs, binaryTerminal: message.binaryTerminal === true, desktopStart: message.desktopStart === true, previewLinks: message.previewLinks === true }
+        ? {
+            type: 'welcome',
+            sandboxId: message.sandboxId,
+            heartbeatMs: message.heartbeatMs,
+            binaryTerminal: message.binaryTerminal === true,
+            desktopStart: message.desktopStart === true,
+            previewLinks: message.previewLinks === true,
+          }
         : null
     case 'pong':
       return isNumber(message.at) ? { type: 'pong', at: message.at } : null

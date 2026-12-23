@@ -56,9 +56,7 @@ function ToastCard({ item }: { item: ToastItem }) {
       <Icon className={`mt-0.5 size-4 shrink-0 ${iconClass}`} aria-hidden />
       <div className="min-w-0">
         <p className="text-[13px] leading-5 font-medium text-foreground">{item.message}</p>
-        {item.description && (
-          <p className="text-[12.5px] leading-[18px] [overflow-wrap:anywhere] text-fg-muted">{item.description}</p>
-        )}
+        {item.description && <p className="text-[12.5px] leading-[18px] [overflow-wrap:anywhere] text-fg-muted">{item.description}</p>}
       </div>
     </motion.li>
   )

@@ -23,11 +23,15 @@ const PRIVATE = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)\d|\.loc
 const LABEL = /^[a-z0-9]+-(\d+)-([0-9a-f]+)$/
 const OPEN = /^\/__lunal\/open\/([0-9a-f]+)(\/[^]*|\?[^]*)?$/
 
-const same = (given: string, expected: string) => given.length === expected.length && timingSafeEqual(Buffer.from(given), Buffer.from(expected))
+const same = (given: string, expected: string) =>
+  given.length === expected.length && timingSafeEqual(Buffer.from(given), Buffer.from(expected))
 
 /** Takes our cookie out of a request, for the previewed app not to see it; its value. */
 const takeCookie = (req: IncomingMessage, name: string) => {
-  const cookies = (req.headers.cookie ?? '').split(';').map((item) => item.trim()).filter(Boolean)
+  const cookies = (req.headers.cookie ?? '')
+    .split(';')
+    .map((item) => item.trim())
+    .filter(Boolean)
   const ours = cookies.find((item) => item.startsWith(`${name}=`))
   const rest = cookies.filter((item) => item !== ours)
   if (rest.length) req.headers.cookie = rest.join('; ')
@@ -66,7 +70,13 @@ export const servePreviewAt = (host: string, address: string) => {
       if (open && same(open[1]!, signature)) {
         // One slash: two would be another site's address.
         const to = `/${(open[2] ?? '').replace(/^[/\\]+/, '')}`
-        return void res.writeHead(302, { location: to, 'set-cookie': `${cookie}=${signature}; Path=/; HttpOnly; SameSite=Lax`, 'cache-control': 'no-store' }).end()
+        return void res
+          .writeHead(302, {
+            location: to,
+            'set-cookie': `${cookie}=${signature}; Path=/; HttpOnly; SameSite=Lax`,
+            'cache-control': 'no-store',
+          })
+          .end()
       }
       if (!allowed(req)) return void res.writeHead(403, { 'content-type': 'text/plain' }).end('Open this from the task in Lunal.')
       req.headers.host = host

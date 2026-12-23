@@ -49,9 +49,7 @@ export const requireAdminKey = (req: Request, res: Response, next: NextFunction)
 export const auditLog = (req: Request, res: Response, next: NextFunction) => {
   const started = Date.now()
   res.on('finish', () => {
-    console.log(
-      `[admin] ${req.method} ${req.originalUrl.split('?')[0]} -> ${res.statusCode} (${Date.now() - started}ms) ip=${req.ip}`,
-    )
+    console.log(`[admin] ${req.method} ${req.originalUrl.split('?')[0]} -> ${res.statusCode} (${Date.now() - started}ms) ip=${req.ip}`)
   })
   next()
 }

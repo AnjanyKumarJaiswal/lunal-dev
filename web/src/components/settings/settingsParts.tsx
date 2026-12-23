@@ -6,15 +6,17 @@ import { effortLabel } from '@/components/tasks/options'
 import { rowClass, rowsClass, rowTextClass, SettingsSection } from '@/components/settings/SettingsFrame'
 import Segmented from '@/components/ui/Segmented'
 import { fieldClass } from '@/components/ui/classes'
-import { machineLabel, resolveModel, useAgentCatalog, useCredentialSizes, useCredentials, useProviderCatalog, withKeyModels } from '@/hooks/useProviders'
-import SizeTag from '@/components/tasks/SizeTag'
 import {
-  useBackgroundImage,
-  useRemoveBackground,
-  useSettings,
-  useUploadBackground,
-  type Settings,
-} from '@/hooks/useSettings'
+  machineLabel,
+  resolveModel,
+  useAgentCatalog,
+  useCredentialSizes,
+  useCredentials,
+  useProviderCatalog,
+  withKeyModels,
+} from '@/hooks/useProviders'
+import SizeTag from '@/components/tasks/SizeTag'
+import { useBackgroundImage, useRemoveBackground, useSettings, useUploadBackground, type Settings } from '@/hooks/useSettings'
 import { apiErrorMessage } from '@/lib/apiError'
 import type { SettingsDraft } from '@/lib/settingsDraft'
 import { toast } from '@/lib/toast'
@@ -103,21 +105,23 @@ function PictureSetting({ id }: { id: string | null }) {
       </div>
       {/* Together, so on a phone they wrap as one. */}
       <div className="flex items-center gap-2">
-      {id && (
-        <Button
-          size="sm"
-          variant="ghost"
-          loading={remove.isPending}
-          onClick={() =>
-            remove.mutate(undefined, { onError: (error) => toast.error("Couldn't remove the picture", { description: apiErrorMessage(error) }) })
-          }
-        >
-          Remove
+        {id && (
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={remove.isPending}
+            onClick={() =>
+              remove.mutate(undefined, {
+                onError: (error) => toast.error("Couldn't remove the picture", { description: apiErrorMessage(error) }),
+              })
+            }
+          >
+            Remove
+          </Button>
+        )}
+        <Button size="sm" loading={upload.isPending} onClick={() => input.current?.click()}>
+          {id ? 'Replace' : 'Upload'}
         </Button>
-      )}
-      <Button size="sm" loading={upload.isPending} onClick={() => input.current?.click()}>
-        {id ? 'Replace' : 'Upload'}
-      </Button>
       </div>
       <input
         ref={input}
@@ -139,7 +143,10 @@ export function TaskDefaults({ settings, saved, onChange }: SettingsPartProps) {
   const keys = (credentials.data ?? []).filter((c) => c.kind === 'AGENT' && c.status === 'VALID')
   const key = keys.find((k) => k.id === settings.defaults.agentCredentialId) ?? keys[0]
   // With the models listed for that key, like the task box.
-  const agent = withKeyModels(agents.data?.find((a) => a.id === key?.provider), key)
+  const agent = withKeyModels(
+    agents.data?.find((a) => a.id === key?.provider),
+    key,
+  )
   const savedModel = resolveModel(agent, settings.defaults.model ?? '')
   const model = agent?.models.some((m) => m.id === savedModel) ? savedModel : resolveModel(agent, '')
   const effort = agent?.efforts.includes(settings.defaults.effort ?? '') ? settings.defaults.effort! : (agent?.defaultEffort ?? '')
@@ -198,7 +205,11 @@ export function TaskDefaults({ settings, saved, onChange }: SettingsPartProps) {
   )
 
   return (
-    <SettingsSection id="defaults" title="New tasks" description="What a task starts with. Change it for one task from the menu in the task box.">
+    <SettingsSection
+      id="defaults"
+      title="New tasks"
+      description="What a task starts with. Change it for one task from the menu in the task box."
+    >
       <div className={rowsClass}>
         {!key || !agent ? (
           <p className="py-5 text-[13px] text-fg-subtle">Add a coding agent to set these.</p>
@@ -219,17 +230,18 @@ export function TaskDefaults({ settings, saved, onChange }: SettingsPartProps) {
                 }))}
               />,
             )}
-            {agent.models.length > 0 && row(
-              'Model',
-              'Bigger models are better at hard problems, smaller ones are faster.',
-              <ChipSelect
-                label="Model"
-                value={model}
-                onChange={pickModel}
-                menuWidth="w-48"
-                options={agent.models.map((m) => ({ value: m.id, label: m.label }))}
-              />,
-            )}
+            {agent.models.length > 0 &&
+              row(
+                'Model',
+                'Bigger models are better at hard problems, smaller ones are faster.',
+                <ChipSelect
+                  label="Model"
+                  value={model}
+                  onChange={pickModel}
+                  menuWidth="w-48"
+                  options={agent.models.map((m) => ({ value: m.id, label: m.label }))}
+                />,
+              )}
             {agent.efforts.length > 0 &&
               row(
                 'Effort',
@@ -294,7 +306,8 @@ export function BranchSettings({ settings, onChange }: Omit<SettingsPartProps, '
           <div className={rowTextClass}>
             <h3 className="text-sm font-medium tracking-[-0.01em]">Branch prefix</h3>
             <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">
-              Before the name, as in <code className="font-mono text-[12.5px] text-foreground">{shown}add-search-a1b2c3</code>. Leave it empty for none.
+              Before the name, as in <code className="font-mono text-[12.5px] text-foreground">{shown}add-search-a1b2c3</code>. Leave it
+              empty for none.
             </p>
           </div>
           <input
