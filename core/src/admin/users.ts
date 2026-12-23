@@ -3,6 +3,7 @@ import { HttpError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
 import { deletePrefix, r2Enabled } from '../lib/r2.js'
 import { disconnectGitHub } from '../services/github-service.js'
+import { deleteUserWithSlackCleanup } from '../services/slack-install-service.js'
 import { ACTIVE_STATUSES, deleteProviderSnapshot, destroyOnProvider } from '../services/sandbox-service.js'
 
 /**
@@ -91,6 +92,6 @@ export const deleteUserCompletely = async (id: string) => {
   } catch (error) {
     if (!isStatus(error, 404)) throw error
   }
-  await prisma.user.deleteMany({ where: { id } })
+  await deleteUserWithSlackCleanup({ id })
   return { sandboxes: sandboxes.length, snapshots: snapshots.length }
 }

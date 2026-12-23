@@ -1,0 +1,64 @@
+# Lunal Slack Integration Setup & Architecture
+
+This directory holds the Slack app manifest (`app-manifest.yaml`) and setup reference for Lunal issue #60 (workspace installation, access policy, account linking, revocation, and settings UI).
+
+## 1. Create the Slack App
+
+1. Open [Slack API Apps](https://api.slack.com/apps) and choose **Create New App → From a manifest**.
+2. Select a development workspace and paste the contents of `core/slack/app-manifest.yaml`, replacing:
+   - `YOUR_WEB_HOST` with your Lunal web frontend hostname (e.g. `app.lunal.example.com`)
+   - `YOUR_API_HOST` with your Lunal API hostname (e.g. `api.lunal.example.com`)
+3. Confirm the configured URLs:
+   - **OAuth Redirect URL:** `https://YOUR_WEB_HOST/slack/callback`
+   - **Slash Command URL (`/lunal`):** `https://YOUR_API_HOST/api/webhooks/slack/commands`
+   - **Events Request URL:** `https://YOUR_API_HOST/api/webhooks/slack/events`
+4. Org-wide Enterprise Grid installs are intentionally disabled (`org_deploy_enabled: false`) and rejected server-side in v1.
+
+## 2. Environment Variables (`core`)
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `SLACK_ENABLED` | No (default `false`) | Feature flag. Slack stays inactive unless `true` and all three credentials are set. |
+| `SLACK_CLIENT_ID` | All 3 or none | Slack app OAuth Client ID. |
+| `SLACK_CLIENT_SECRET` | All 3 or none | Slack app OAuth Client Secret (used only for `oauth.v2.access`). |
+| `SLACK_SIGNING_SECRET` | All 3 or none | Verifies `X-Slack-Signature` (`v0:<timestamp>:<rawBody>`) over raw request bytes with a 5-minute replay window. |
+| `SLACK_REDIRECT_URL` | No | Overrides the OAuth redirect URL. Defaults to `<first WEB_ORIGIN>/slack/callback`. |
+
+Partial credentials fail startup validation. When `SLACK_ENABLED=false` (or credentials are unset), `GET /api/slack` reports `{ configured, enabled: false, installAvailable: false }`, all mutating `/api/slack/*` endpoints return `503 slack_not_configured`, and Slack ingress routes under `/api/webhooks/slack/*` return `503`.
+
+## 3. Bot Scopes
+
+### Required scopes (requested on install)
+- `app_mentions:read` — receive `@Lunal` mentions in invited channels
+- `channels:read`, `groups:read` — validate and list public/private channels (excluding Slack Connect)
+- `chat:write` — post and update replies/cards
+- `commands` — handle `/lunal link`
+- `im:read`, `im:write`, `im:history` — receive and reply in direct messages
+
+> **Note:** `im:history` is required by Slack to deliver inbound DM events (`message.im`). It **never** unlocks reading channel thread history as task context.
+
+### Optional scopes (admin opt-in via reauthorization)
+- `channels:history` — read public channel thread history as task context
+- `groups:history` — read private channel thread history as task context
+- `files:read` — download explicitly selected Slack files as task attachments
+
+Slack reauthorization adds permissions to an existing token. To remove a granted scope, revoke the token by disconnecting or uninstalling the app, then reconnect and request only the scopes you need. If Slack does not confirm revocation, uninstall the app in Slack before reconnecting. You can disable context or file import in Lunal policy immediately. Lunal blocks any optional action whose scope is missing after reconnect and warns if the corresponding workspace policy is still enabled.
+
+## 4. Account Linking, Disconnection & Admin Recovery
+
+- **Account linking:** Users run `/lunal link` in Slack to receive an ephemeral single-use link (`<WEB_ORIGIN>/slack/link?token=...`, valid for 10 minutes, stored only as a SHA-256 hash). Visiting or previewing `/slack/link` is strictly read-only; linking occurs only when the authenticated Lunal user clicks **Confirm link**. Accounts are never auto-matched by email.
+- **Admin ownership:** The first installer becomes the workspace's initial `SlackIntegrationAdmin`. A second OAuth approval alone never transfers ownership. Granting admin access to another user requires that user to have an active `SlackIdentityLink` in that workspace (and `!blocked && emailVerified`).
+- **Last-admin protection:** `DELETE /api/slack/installations/:id/admins/:userId` locks the installation row `FOR UPDATE` and refuses to leave zero admins.
+- **Last-admin account deletion:** Deleting a user (via Clerk `user.deleted` webhook or the admin API) atomically disconnects any Slack installation where they were the sole admin (`status: DISCONNECTED`, `secret: null`, `version` bumped, pending challenges invalidated, `DISCONNECTED` audit event with `reason: last_admin_deleted`) and runs best-effort `auth.revoke` post-commit.
+- **Recover an orphaned workspace:** A deployment operator verifies the requester’s authority to manage the Slack workspace and the replacement Lunal account, then runs `pnpm --filter core exec tsx src/scripts/recover-slack-installation.ts <slackTeamId> <lunalUserId>` against the deployment database. This assigns the first replacement admin only when the last admin was deleted and the installation is disconnected. The replacement admin then uses **Reconnect** in Lunal. Existing policy and audit history are preserved.
+- **Disconnect & events:** Admin disconnect clears the stored token locally first, then calls `auth.revoke` best-effort (reporting a warning if Slack does not confirm). Verified `app_uninstalled` and `tokens_revoked` events update state idempotently and reject delayed events predating the current credential's `lastVerifiedAt` using microsecond `event_ts` when available. If an integer `event_time` overlaps the install, Lunal checks the current token with Slack before clearing that version.
+
+## 5. Shared Authorization Contract (for Issues #61 & #66)
+
+Future Slack task triggers, queues, and outbound delivery workers should reuse `core/src/services/slack-auth-service.ts` and the types in `@lunal/shared`:
+
+- `requireSlackIntegrationAdmin(installationId, lunalUserId)` — enforces eligibility and explicit workspace admin ownership.
+- `authorizeSlackAction(input)` — evaluates feature flag, `ACTIVE` installation, `ACTIVE` identity link, `!blocked && emailVerified`, workspace allowlist, DM policy or enabled `SlackChannelRule`, `allowSteering`, optional scope gating (requiring explicit boolean `isPrivateChannel` for channel thread context), and optional `expectedVersions`. Fails closed if neither `isDm` nor `channelId` is provided.
+- `requireSlackTaskOwner(input)` — composes `authorizeSlackAction` with `lunalUserId === taskOwnerUserId`.
+- `SlackAuthorizationVersions` — snapshot of `{ installationId, installationVersion, policyVersion, channelPolicyVersion, identityLinkId, identityLinkVersion }` carried across queued work and outbound delivery so any disconnect, revocation, reinstall, policy edit, channel edit, unlink, or relink invalidates stale operations.
+- `markSlackInstallationReconnectRequired({ installationId, expectedVersion, reason })` — compare-and-swap transition on Slack API revoked-token errors so late failures never clobber a freshly reinstalled token.

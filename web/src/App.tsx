@@ -9,6 +9,8 @@ import DashboardPage from '@/pages/DashboardPage'
 import EnvironmentPage from '@/pages/EnvironmentPage'
 import EnvironmentsPage from '@/pages/EnvironmentsPage'
 import GithubCallbackPage from '@/pages/GithubCallbackPage'
+import SlackCallbackPage from '@/pages/SlackCallbackPage'
+import SlackLinkPage from '@/pages/SlackLinkPage'
 import NewTaskPage from '@/pages/NewTaskPage'
 import AgentsSettings from '@/pages/settings/AgentsSettings'
 import AppearanceSettings from '@/pages/settings/AppearanceSettings'
@@ -17,6 +19,7 @@ import GeneralSettings from '@/pages/settings/GeneralSettings'
 import IntegrationsSettings from '@/pages/settings/IntegrationsSettings'
 import PlanSettings from '@/pages/settings/PlanSettings'
 import GithubSettingsPage from '@/components/settings/GithubSettings'
+import SlackSettingsPage from '@/components/settings/SlackSettings'
 import SandboxesSettings from '@/pages/settings/SandboxesSettings'
 import OnboardingPage from '@/pages/OnboardingPage'
 import TaskPage from '@/pages/TaskPage'
@@ -63,6 +66,22 @@ export default function App() {
         }
       />
       <Route
+        path="/slack/callback"
+        element={
+          <ProtectedRoute skipOnboarding>
+            <SlackCallbackPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/slack/link"
+        element={
+          <ProtectedRoute skipOnboarding>
+            <SlackLinkPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         element={
           <ProtectedRoute>
             <AppShell />
@@ -88,6 +107,7 @@ export default function App() {
         <Route path="/settings/environments/new" element={<EnvironmentPage />} />
         <Route path="/settings/environments/:environmentId" element={<EnvironmentPage />} />
         <Route path="/settings/integrations/github" element={<GithubSettingsPage />} />
+        <Route path="/settings/integrations/slack" element={<SlackSettingsPage />} />
         <Route path="/settings/connections" element={<OldConnections />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
