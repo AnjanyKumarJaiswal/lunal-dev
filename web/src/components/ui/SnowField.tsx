@@ -205,11 +205,11 @@ export default function SnowField({ landing, className }: { landing: RefObject<H
       stageStart = now
     }
 
-    /** Sizes and places on this box: Santa's are smaller and he has only the leader on a narrow one. */
+    /** Sizes and places on this box: Santa's are smaller and he has only one reindeer on a narrow one. */
     const places = (box: Box) => {
       const narrow = box.width < NARROW
       const size = narrow ? PIXEL * 0.6 : PIXEL
-      const pairs = narrow ? 0 : 1
+      const pairs = narrow ? 0 : 2
       const long = teamWidth(pairs) * size
       const chimney = {
         x: box.left + box.width - CHIMNEY_INSET * (size / PIXEL) - CHIMNEY_SIZE.width * size,

@@ -173,20 +173,26 @@ const DEER_X = 38
 const DEER_STEP = 19
 /** The far one of a pair, beside the near one. */
 const FAR = { x: 6, y: -2 }
-/** So many pairs, then the leader on its own. */
-export const teamWidth = (pairs: number) => DEER_X + pairs * DEER_STEP + 24
+/** So many pairs; with none, one reindeer on its own. */
+export const teamWidth = (pairs: number) => DEER_X + Math.max(0, pairs - 1) * DEER_STEP + 24 + (pairs ? FAR.x : 0)
 
 export type SantaPose = 'reins' | 'wave' | 'none'
 
 export const createSanta = (dark: boolean) => {
-  // Only the leader's nose is red; the far ones are in the near ones' shade.
+  // Only the leader's nose is red: the far one of the front pair, as it sticks out the furthest.
+  // The far ones are in the near ones' shade.
   const plain = { ...COLORS, N: COLORS.d! }
   const shaded = { ...plain, b: '#7b5036', d: '#5b3b26', t: '#a98463', a: '#a08056', R: '#b02534' }
   const deer = (colors: Colors) => ({
     stand: sprite([...DEER, ...STAND], dark, colors),
     gallop: GALLOP.map((legs) => sprite([...DEER, ...legs], dark, colors)),
   })
-  const herd = { leader: deer(COLORS), near: deer(plain), far: deer(shaded) }
+  const herd = {
+    alone: deer(COLORS),
+    near: deer(plain),
+    far: deer(shaded),
+    leader: deer({ ...shaded, N: COLORS.N! }),
+  }
   const sleigh = sprite(SLEIGH, dark)
   const body = sprite(SANTA, dark)
   const arms = { reins: sprite(REINS, dark), up: sprite(WAVE_UP, dark), out: sprite(WAVE_OUT, dark) }
@@ -210,11 +216,11 @@ export const createSanta = (dark: boolean) => {
     // Each a step behind the one before it.
     const place = (i: number, far: boolean) => {
       const step = (Math.floor(time / 170) + i + (far ? 1 : 0)) % 2
-      const kind = far ? herd.far : i === pairs ? herd.leader : herd.near
+      const kind = far ? (i === pairs - 1 ? herd.leader : herd.far) : pairs ? herd.near : herd.alone
       const image = flying ? kind.gallop[step]! : kind.stand
       return { image, x: DEER_X + i * DEER_STEP + (far ? FAR.x : 0), y: (flying ? top - 1 - step : -image.height) + (far ? FAR.y : 0) }
     }
-    const row = Array.from({ length: pairs + 1 }, (_, i) => i)
+    const row = Array.from({ length: Math.max(1, pairs) }, (_, i) => i)
     for (const i of row.slice(0, pairs)) {
       const { image, x, y } = place(i, true)
       ctx.drawImage(image, x, y)
