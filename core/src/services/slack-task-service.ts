@@ -24,7 +24,8 @@ type Request = NonNullable<Awaited<ReturnType<typeof createSlackTaskRequest>>>
 const privateSlackReply = async (connection: SlackTaskConnection, input: SlackTaskInput, text: string, buttonId?: string) => {
   const message = {
     channel: input.channelId,
-    thread_ts: input.rootTs,
+    // Slack only shows ephemeral replies in a thread that already exists.
+    ...((input.isDm || input.sourceTs !== input.rootTs) && { thread_ts: input.rootTs }),
     text,
     mrkdwn: false,
     ...(buttonId && { blocks: [

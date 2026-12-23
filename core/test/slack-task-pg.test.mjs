@@ -129,7 +129,7 @@ try {
   const mentionTs = '1771111111.000001'
   assert.equal(await post('events', mention(mentionTs), false), 401)
   assert.deepEqual(await Promise.all([post('events', mention(mentionTs)), post('events', mention(mentionTs))]), [200, 200])
-  await until(() => findReply('Connect GitHub first', channelId, mentionTs))
+  await until(() => findReply('Connect GitHub first', channelId))
   assert.equal(await prisma.slackTaskRequest.count({ where: { installationId, requestKey: `message:${channelId}:${mentionTs}` } }), 1)
   assert.equal(await prisma.slackTaskBinding.count({ where: { installationId } }), 0)
   assert.equal(await prisma.sandbox.count({ where: { userId: owner.user.id } }), 0)
@@ -170,7 +170,7 @@ try {
     data: { defaultEnvironmentId: null },
   })
   assert.equal(await post('events', mention(chooserTs)), 200)
-  const picker = await until(() => findReply('Choose an environment', channelId, chooserTs))
+  const picker = await until(() => findReply('Choose an environment', channelId))
   const pendingId = picker.body.blocks.find(({ type }) => type === 'actions').elements[0].value
   assert.equal(await post('interactions', {
     type: 'block_actions', team: { id: teamId }, user: { id: person }, api_app_id: appId,
@@ -179,7 +179,7 @@ try {
   await until(() => calls.find(({ name, body }) => name === 'views.update' && body.view.private_metadata === pendingId))
   await prisma.slackInstallation.update({ where: { id: installationId }, data: { policyVersion: { increment: 1 } } })
   assert.equal(await post('interactions', { ...submit, view: { ...submit.view, private_metadata: pendingId } }), 200)
-  await until(() => findReply('workspace policy changed', channelId, chooserTs))
+  await until(() => findReply('workspace policy changed', channelId))
   assert.equal(await prisma.task.count({ where: { userId: owner.user.id } }), 0)
 
   // Existing bound chat. Archive the fixture to prevent any agent or sandbox calls.
@@ -266,7 +266,7 @@ try {
   const missingTs = '1771111111.000011'
   channelError = 'channel_not_found'
   assert.equal(await post('events', mention(missingTs)), 200)
-  await until(() => findReply('only in invited, active channels', channelId, missingTs))
+  await until(() => findReply('only in invited, active channels', channelId))
   channelError = 'token_revoked'
   assert.equal(await post('events', mention('1771111111.000012')), 200)
   await until(async () => (await prisma.slackInstallation.findUniqueOrThrow({ where: { id: installationId } })).status === 'RECONNECT_REQUIRED')

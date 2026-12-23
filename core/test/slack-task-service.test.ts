@@ -105,6 +105,20 @@ describe('Slack task dispatch', () => {
     }
   })
 
+  it('sends private feedback without a thread timestamp for a top-level mention', async () => {
+    await dispatchSlackTaskEvent({ ...input, sourceTs: input.rootTs, text: '<@U9999>' })
+
+    expect(mocks.post).toHaveBeenCalledWith('chat.postEphemeral', 'fixture', {
+      body: {
+        channel: input.channelId,
+        user: input.userId,
+        text: 'Include a written prompt for the task. Slack attachments are not imported yet.',
+        mrkdwn: false,
+      },
+    })
+    expect(mocks.createTask).not.toHaveBeenCalled()
+  })
+
   it('keeps owner follow-ups in the bound chat and rejects a different requester', async () => {
     mocks.findBinding.mockResolvedValue({ ownerId: 'owner', taskId: 'task1', chatId: 'chat1' })
     mocks.findChat.mockResolvedValue({ id: 'chat1' })
@@ -112,7 +126,7 @@ describe('Slack task dispatch', () => {
     expect(mocks.send).toHaveBeenCalledOnce()
     expect(mocks.send).toHaveBeenCalledWith('owner', 'task1', expect.objectContaining({ chatId: 'chat1', prompt: 'Add a test' }))
     expect(mocks.post).toHaveBeenCalledWith('chat.postEphemeral', 'fixture', {
-      body: expect.objectContaining({ text: 'Follow-up sent to your Lunal task.' }),
+      body: expect.objectContaining({ text: 'Follow-up sent to your Lunal task.', thread_ts: input.rootTs }),
     })
 
     mocks.findBinding.mockResolvedValue({ ownerId: 'different', taskId: 'task2', chatId: 'chat2' })
