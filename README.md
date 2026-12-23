@@ -14,7 +14,7 @@ Start a task, close your laptop, and come back to the changes. Each task runs in
 
 ## What you get
 
-- **Your agents:** Claude Code, Codex, Gemini CLI, GitHub Copilot, OpenCode and more, several in one sandbox if you like.
+- **Your agents:** Claude Code, Codex, Gemini CLI, GitHub Copilot, OpenCode and more.
 - **Your sandboxes:** Modal, Daytona, Vercel, CodeSandbox and many other providers, with your own key.
 - **Environments:** your repos, setup scripts and variables, ready for every task.
 - **A full workspace:** editor, terminal, files and Git, with pull requests on GitHub.
