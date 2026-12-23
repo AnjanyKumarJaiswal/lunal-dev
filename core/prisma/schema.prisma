@@ -548,6 +548,7 @@ model SlackInstallation {
   channelRules    SlackChannelRule[]
   oauthChallenges SlackOAuthChallenge[]
   linkChallenges  SlackAccountLinkChallenge[]
+  taskRequests    SlackTaskRequest[]
 
   /// Supports composite foreign keys that guarantee child rows match this workspace ID.
   @@unique([id, slackTeamId])
@@ -702,4 +703,21 @@ model SlackAdminAuditEvent {
   createdAt      DateTime              @default(now())
 
   @@index([installationId, createdAt])
+}
+
+/// Short-lived Slack input and its single-use routing choices. The unique
+/// request key also deduplicates delivery of Slack messages.
+model SlackTaskRequest {
+  id             String            @id @default(uuid())
+  installationId String
+  installation   SlackInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  requestKey     String
+  input          Json
+  versions       Json?
+  choices        Json?
+  expiresAt      DateTime
+  claimedAt      DateTime?
+
+  @@unique([installationId, requestKey])
+  @@index([installationId, expiresAt])
 }
