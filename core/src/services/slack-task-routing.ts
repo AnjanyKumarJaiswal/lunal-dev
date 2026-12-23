@@ -7,7 +7,7 @@ import { decryptSlackBotCredential } from '../lib/slack.js'
 import { authorizeSlackAction } from './slack-auth-service.js'
 import { markSlackInstallationReconnectRequired } from './slack-revocation-service.js'
 
-export type SlackTaskSelection = { environmentId?: string; agentCredentialId?: string; model?: string }
+export type SlackTaskSelection = { environmentId?: string; agentCredentialId?: string; model?: string; effort?: string }
 type AgentChoice = { id: string; label: string; models: Array<{ id: string; label: string; efforts?: string[] }>; efforts: string[] }
 export type SlackTaskChoices = { environments: Array<{ id: string; name: string }>; agents: AgentChoice[] }
 
@@ -32,11 +32,13 @@ export const selectSlackRoute = (
   const agent = agentId ? choices.agents.find(({ id }) => id === agentId) : choices.agents.length === 1 ? choices.agents[0] : undefined
   if (!agent) return { kind: 'choose', message: 'Choose one of your connected agents before starting the task.' }
 
-  // An explicit agent choice supersedes the saved model and effort.
+  // An explicit agent choice supersedes the saved model and effort unless it matches the saved default.
+  const keptDefaultAgent = !selected.agentCredentialId || selected.agentCredentialId === defaults.agentCredentialId
+  const keptDefaultModel = !selected.agentCredentialId || (selected.model ?? undefined) === (defaults.model ?? undefined)
   const requestedModel = selected.model ?? (selected.agentCredentialId ? undefined : defaults.model)
   const model = requestedModel ? agent.models.find(({ id }) => id === requestedModel) : agent.models[0]
   if (requestedModel && !model) return { kind: 'choose', message: 'Choose a model supported by the selected agent.' }
-  const effort = selected.agentCredentialId ? undefined : defaults.effort
+  const effort = selected.effort ?? (keptDefaultAgent && keptDefaultModel ? defaults.effort : undefined)
   if (effort && !(model?.efforts ?? agent.efforts).includes(effort)) {
     return { kind: 'choose', message: 'The saved effort is incompatible. Choose an agent and model to use their default effort.' }
   }

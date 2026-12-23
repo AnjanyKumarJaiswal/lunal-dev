@@ -15,7 +15,12 @@ const plain = (text: string) => ({ type: 'plain_text', text })
 const info = (text: string): Modal => ({ type: 'modal', title: plain('Lunal'), blocks: [{ type: 'section', text: plain(text.slice(0, 2900)) }] })
 const option = (label: string, index: number) => ({ text: plain(label.slice(0, 75)), value: String(index) })
 
-export type MenuChoices = { followUp?: boolean; environments: string[]; agents: Array<{ agentCredentialId: string; model?: string }> }
+export type MenuChoices = {
+  followUp?: boolean
+  environments: string[]
+  agents: Array<{ agentCredentialId: string; model?: string }>
+  defaultEffort?: { agentCredentialId: string; model?: string; effort: string }
+}
 
 export const createSlackTaskRequest = async (installationId: string, requestKey: string, input: SlackTaskInput) => {
   const now = new Date()
@@ -99,7 +104,18 @@ const routeMenu = (id: string, input: SlackTaskInput, choices: SlackTaskChoices,
   const view: Modal = {
     type: 'modal', title: plain('Ask Lunal'), submit: plain(followUp ? 'Send follow-up' : 'Start task'), callback_id: modalId, private_metadata: id, blocks,
   }
-  return { view, choices: { followUp, environments: environments.map(({ id }) => id), agents: agentSelections.map(({ agentCredentialId, model }) => ({ agentCredentialId, ...(model && { model }) })) } }
+  const defaultEffort = !followUp && defaults.effort && configuredAgent
+    ? { agentCredentialId: configuredAgent, ...(defaults.model && { model: defaults.model }), effort: defaults.effort }
+    : undefined
+  return {
+    view,
+    choices: {
+      followUp,
+      environments: environments.map(({ id }) => id),
+      agents: agentSelections.map(({ agentCredentialId, model }) => ({ agentCredentialId, ...(model && { model }) })),
+      ...(defaultEffort && { defaultEffort }),
+    },
+  }
 }
 
 export const findSlackTaskRequest = async (id: string, scope: Scope) => {
@@ -177,5 +193,10 @@ export const resolveSlackMenuSelection = (
   if (!/^\d{1,5}$/.test(environment) || !/^\d{1,5}$/.test(agent)) return null
   const environmentId = choices.environments[Number(environment)]
   const selection = choices.agents[Number(agent)]
-  return environmentId && selection ? { environmentId, ...selection } : null
+  if (!environmentId || !selection) return null
+  const saved = choices.defaultEffort
+  const keepEffort = saved &&
+    saved.agentCredentialId === selection.agentCredentialId &&
+    (saved.model ?? undefined) === (selection.model ?? undefined)
+  return { environmentId, ...selection, ...(keepEffort && { effort: saved.effort }) }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeSlackShortcut, normalizeSlackTaskEvent, parseSlackTaskInteraction } from '../src/lib/slack-task-input.js'
 import { resolveSlackDefaults, selectSlackRoute } from '../src/services/slack-task-routing.js'
+import { resolveSlackMenuSelection } from '../src/services/slack-task-modal.js'
 
 const choices = {
   environments: [{ id: 'personal', name: 'Personal' }, { id: 'channel', name: 'Channel' }],
@@ -122,5 +123,23 @@ describe('Slack task routing', () => {
     ]) expect(selectSlackRoute(choices, defaults).kind).toBe('choose')
     expect(selectSlackRoute({ ...choices, agents: [...choices.agents, { ...choices.agents[0]!, id: 'second' }] }, { environmentId: 'personal' }).kind).toBe('choose')
     expect(selectSlackRoute({ ...choices, agents: [] }, { environmentId: 'personal' }).kind).toBe('blocked')
+  })
+
+  it('preserves saved effort on modal submissions when default agent and model are unchanged', () => {
+    const menu = {
+      environments: ['personal'],
+      agents: [{ agentCredentialId: 'owned-agent', model: 'model' }, { agentCredentialId: 'other-agent', model: 'other' }],
+      defaultEffort: { agentCredentialId: 'owned-agent', model: 'model', effort: 'low' },
+    }
+    const kept = resolveSlackMenuSelection(menu, '0', '0')
+    expect(kept).toEqual({ environmentId: 'personal', agentCredentialId: 'owned-agent', model: 'model', effort: 'low' })
+    expect(selectSlackRoute(choices, { environmentId: 'personal', agentCredentialId: 'owned-agent', model: 'model', effort: 'low' }, kept ?? undefined))
+      .toMatchObject({ kind: 'ready', effort: 'low' })
+
+    const changed = resolveSlackMenuSelection(menu, '0', '1')
+    expect(changed).toEqual({ environmentId: 'personal', agentCredentialId: 'other-agent', model: 'other' })
+    expect(selectSlackRoute(choices, { environmentId: 'personal', agentCredentialId: 'owned-agent', model: 'model', effort: 'low' }, {
+      environmentId: 'personal', agentCredentialId: 'owned-agent', model: 'model',
+    })).toMatchObject({ kind: 'ready', effort: 'low' })
   })
 })
