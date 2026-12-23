@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react'
 
 /*
- * The new task page's background: the field of dots (the default), Christmas
- * or plain, and the dots' color. Kept in this browser, like the theme, and shared live
+ * The new task page's background: the field of dots, Christmas (the default
+ * for the season) or plain, and the dots' color. Kept in this browser, like the theme, and shared live
  * so a change in Settings shows everywhere at once.
  */
 
@@ -26,7 +26,8 @@ export const DOT_COLORS = [
   { value: '#A1A1AA', label: 'Gray' },
 ]
 
-export const DEFAULT_BACKGROUND: Background = { style: 'dots', color: DOT_COLORS[0]!.value }
+/** For anyone who hasn't picked one. Christmas for the season: back to 'dots' after it. */
+export const DEFAULT_BACKGROUND: Background = { style: 'christmas', color: DOT_COLORS[0]!.value }
 
 const KEY = 'lunal.background'
 const listeners = new Set<() => void>()
