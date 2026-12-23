@@ -69,6 +69,9 @@ export const authorizeSlackTaskInput = async (
     expectedVersions,
   })
   if (!decision.allowed) return decision
+  if (!decision.capabilities.posting) {
+    return { allowed: false as const, message: 'Ask the workspace admin to reconnect Slack with permission to post replies.' }
+  }
 
   const connection = await slackTaskInstallation(input)
   if (!connection || connection.installation.version !== decision.versions.installationVersion) {
@@ -76,7 +79,12 @@ export const authorizeSlackTaskInput = async (
   }
 
   // A previously enabled channel can become shared or inaccessible later.
-  if (!input.isDm) {
+  if (input.isDm && input.source === 'shortcut') {
+    const dm = await slackConversationsInfo(connection.token, input.channelId)
+    if (dm.id !== input.channelId || !dm.isIm || dm.dmUserId !== input.userId) {
+      return { allowed: false as const, message: 'Use Ask Lunal in a direct message with the Lunal app.' }
+    }
+  } else if (!input.isDm) {
     const channel = await slackConversationsInfo(connection.token, input.channelId)
     if (channel.id !== input.channelId || !channel.isMember || channel.isArchived || channel.isShared || channel.isExtShared || channel.isOrgShared) {
       return { allowed: false as const, message: 'Lunal can start tasks only in invited, active channels in this workspace.' }

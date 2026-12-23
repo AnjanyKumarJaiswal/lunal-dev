@@ -1,6 +1,8 @@
-import express, { Router } from 'express'
+import express, { Router, type Request } from 'express'
 import { slackEnabled } from '../config/env.js'
 import { verifySlackRequestSignature } from '../lib/slack-signature.js'
+import { normalizeSlackTaskEvent, parseSlackTaskInteraction } from '../lib/slack-task-input.js'
+import { dispatchSlackTaskEvent, dispatchSlackTaskInteraction, slackTaskSubmissionError } from '../services/slack-task-service.js'
 import { createSlackLinkChallenge } from '../services/slack-link-service.js'
 import {
   processSlackLifecycleEvent,
@@ -8,6 +10,16 @@ import {
 } from '../services/slack-revocation-service.js'
 
 export const slackWebhooksRouter = Router()
+
+const verified = (req: Request) => Buffer.isBuffer(req.body) && verifySlackRequestSignature({
+  rawBody: req.body,
+  timestamp: req.header('x-slack-request-timestamp'),
+  signature: req.header('x-slack-signature'),
+})
+
+const dispatch = (work: Promise<unknown>) => {
+  void work.catch(() => console.warn('Slack task dispatch failed.'))
+}
 
 const ephemeral = (text: string) => ({
   response_type: 'ephemeral' as const,
@@ -27,14 +39,7 @@ slackWebhooksRouter.post(
       return
     }
 
-    if (
-      !Buffer.isBuffer(req.body) ||
-      !verifySlackRequestSignature({
-        rawBody: req.body,
-        timestamp: req.header('x-slack-request-timestamp'),
-        signature: req.header('x-slack-signature'),
-      })
-    ) {
+    if (!verified(req)) {
       res.status(401).json({ error: { code: 'invalid_signature', message: 'Slack request verification failed.' } })
       return
     }
@@ -99,14 +104,7 @@ slackWebhooksRouter.post(
       return
     }
 
-    if (
-      !Buffer.isBuffer(req.body) ||
-      !verifySlackRequestSignature({
-        rawBody: req.body,
-        timestamp: req.header('x-slack-request-timestamp'),
-        signature: req.header('x-slack-signature'),
-      })
-    ) {
+    if (!verified(req)) {
       res.status(401).json({ error: { code: 'invalid_signature', message: 'Slack request verification failed.' } })
       return
     }
@@ -135,6 +133,13 @@ slackWebhooksRouter.post(
       return
     }
 
+    const taskInput = normalizeSlackTaskEvent(payload)
+    if (taskInput) {
+      res.status(200).end()
+      dispatch(dispatchSlackTaskEvent(taskInput))
+      return
+    }
+
     if (type === 'event_callback') {
       const result = await processSlackLifecycleEvent(payload as SlackEventCallbackPayload)
       res.json({ ok: true, ...result })
@@ -142,5 +147,43 @@ slackWebhooksRouter.post(
     }
 
     res.json({ ok: true, handled: false, ignored: 'unsupported_type' })
+  },
+)
+
+slackWebhooksRouter.post(
+  '/interactions',
+  express.raw({ type: 'application/x-www-form-urlencoded', limit: '256kb' }),
+  async (req, res) => {
+    if (!slackEnabled) {
+      res.sendStatus(503)
+      return
+    }
+    if (!verified(req)) {
+      res.sendStatus(401)
+      return
+    }
+
+    let interaction
+    try {
+      const form = new URLSearchParams(req.body.toString('utf8'))
+      interaction = parseSlackTaskInteraction(JSON.parse(form.get('payload') ?? 'null'))
+    } catch {
+      res.sendStatus(400)
+      return
+    }
+    if (!interaction) {
+      res.status(200).end()
+      return
+    }
+    if (interaction.type === 'view_submission') {
+      const error = await slackTaskSubmissionError(interaction)
+      if (error) {
+        res.json({ response_action: 'errors', errors: { prompt: error } })
+        return
+      }
+    }
+
+    res.status(200).end()
+    dispatch(dispatchSlackTaskInteraction(interaction))
   },
 )

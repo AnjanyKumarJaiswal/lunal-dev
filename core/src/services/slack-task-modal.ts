@@ -14,7 +14,7 @@ const plain = (text: string) => ({ type: 'plain_text', text })
 const info = (text: string): Modal => ({ type: 'modal', title: plain('Lunal'), blocks: [{ type: 'section', text: plain(text.slice(0, 2900)) }] })
 const option = (label: string, index: number) => ({ text: plain(label.slice(0, 75)), value: String(index) })
 
-type MenuChoices = { environments: string[]; agents: Array<{ agentCredentialId: string; model?: string }> }
+export type MenuChoices = { followUp?: boolean; environments: string[]; agents: Array<{ agentCredentialId: string; model?: string }> }
 
 export const createSlackTaskRequest = async (installationId: string, requestKey: string, input: SlackTaskInput) => {
   const now = new Date()
@@ -29,19 +29,24 @@ export const createSlackTaskRequest = async (installationId: string, requestKey:
   return result[0] ?? null
 }
 
-const routeMenu = (id: string, input: SlackTaskInput, choices: SlackTaskChoices, defaults: SlackTaskSelection) => {
+export const findSlackTaskBinding = (installationId: string, input: SlackTaskInput) =>
+  prisma.slackTaskBinding.findUnique({
+    where: { installationId_channelId_threadTs: { installationId, channelId: input.channelId, threadTs: input.rootTs } },
+  })
+
+const routeMenu = (id: string, input: SlackTaskInput, choices: SlackTaskChoices, defaults: SlackTaskSelection, followUp: boolean) => {
   const environments = choices.environments.slice(0, 100)
   const environmentOptions = environments.map(({ name }, index) => option(name, index))
   const envIndex = environments.findIndex(({ id }) => id === defaults.environmentId)
-  const agentSelections = choices.agents.slice(0, 100).flatMap((agent) => {
+  type MenuAgent = MenuChoices['agents'][number] & { label: string }
+  const agentSelections = choices.agents.slice(0, 100).flatMap((agent): MenuAgent[] => {
     const models = agent.models.slice(0, 99)
     return [
       { agentCredentialId: agent.id, label: agent.label },
       ...models.map((model) => ({ agentCredentialId: agent.id, model: model.id, label: model.label })),
     ]
   })
-  type MenuAgent = MenuChoices['agents'][number] & { label: string }
-  const agentOptions = (agentSelections as MenuAgent[]).map(({ label }, index) => option(label, index))
+  const agentOptions = agentSelections.map(({ label }, index) => option(label, index))
   const indexesByAgent = new Map<string, typeof agentOptions>()
   agentSelections.forEach(({ agentCredentialId }, index) => {
     const options = indexesByAgent.get(agentCredentialId) ?? []
@@ -75,14 +80,18 @@ const routeMenu = (id: string, input: SlackTaskInput, choices: SlackTaskChoices,
     { type: 'input', block_id: 'agent', label: plain('Agent and model'), element: agentSelect },
   ]
 
+  if (followUp) {
+    blocks.splice(1)
+    blocks.push({ type: 'context', elements: [plain('This follows up in your existing Lunal task.')] })
+  }
   if (input.source === 'shortcut') {
     blocks.unshift({ type: 'section', text: plain(`Selected message\n${input.text.slice(0, 2800) || '(No text)'}`) })
   }
   blocks.push({ type: 'context', elements: [plain('Thread history and attachments will be available in a later update.')] })
   const view: Modal = {
-    type: 'modal', title: plain('Ask Lunal'), submit: plain('Start task'), callback_id: modalId, private_metadata: id, blocks,
+    type: 'modal', title: plain('Ask Lunal'), submit: plain(followUp ? 'Send follow-up' : 'Start task'), callback_id: modalId, private_metadata: id, blocks,
   }
-  return { view, choices: { environments: environments.map(({ id }) => id), agents: (agentSelections as MenuAgent[]).map(({ agentCredentialId, model }) => ({ agentCredentialId, model })) } }
+  return { view, choices: { followUp, environments: environments.map(({ id }) => id), agents: agentSelections.map(({ agentCredentialId, model }) => ({ agentCredentialId, ...(model && { model }) })) } }
 }
 
 export const findSlackTaskRequest = async (id: string, scope: Scope) => {
@@ -116,11 +125,14 @@ export const openSlackTaskModal = async (
       if (!authorization.allowed) {
         view = info(authorization.message)
       } else {
+        const binding = await findSlackTaskBinding(authorization.installation.id, pending.input)
         const { choices, defaults } = await loadSlackTaskRouting(pending.input, authorization.lunalUserId, authorization.installation.id)
-        if (!choices.environments.length || !choices.agents.length) {
+        if (binding && binding.ownerId !== authorization.lunalUserId) {
+          view = info('This thread belongs to another Lunal task owner. Start your task in a new thread.')
+        } else if (!binding && (!choices.environments.length || !choices.agents.length)) {
           view = info('Connect an agent and create an environment in Lunal before starting a Slack task.')
         } else {
-          const menu = routeMenu(pending.id, pending.input, choices, defaults)
+          const menu = routeMenu(pending.id, pending.input, choices, defaults, Boolean(binding))
           const saved = await prisma.slackTaskRequest.updateMany({
             where: { id: pending.id, claimedAt: null, expiresAt: { gt: new Date() }, choices: { equals: Prisma.DbNull } },
             data: { versions: authorization.versions as unknown as Prisma.InputJsonValue, choices: menu.choices },

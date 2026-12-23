@@ -76,6 +76,7 @@ model User {
   slackGrantedAdmins       SlackIntegrationAdmin[] @relation("SlackAdminGrantedBy")
   slackAuditActions        SlackAdminAuditEvent[]  @relation("SlackAuditActor")
   slackAuditTargets        SlackAdminAuditEvent[]  @relation("SlackAuditTarget")
+  slackTaskBindings       SlackTaskBinding[]
 
   @@index([email])
 }
@@ -549,6 +550,7 @@ model SlackInstallation {
   oauthChallenges SlackOAuthChallenge[]
   linkChallenges  SlackAccountLinkChallenge[]
   taskRequests    SlackTaskRequest[]
+  taskBindings    SlackTaskBinding[]
 
   /// Supports composite foreign keys that guarantee child rows match this workspace ID.
   @@unique([id, slackTeamId])
@@ -720,4 +722,21 @@ model SlackTaskRequest {
 
   @@unique([installationId, requestKey])
   @@index([installationId, expiresAt])
+}
+
+/// One Lunal task per Slack conversation thread. The task ID is reserved before
+/// provisioning so concurrent starts cannot start separate sandboxes.
+model SlackTaskBinding {
+  id               String            @id @default(cuid())
+  installationId   String
+  installation     SlackInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  channelId        String
+  threadTs         String
+  ownerId          String
+  owner            User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  taskId           String            @unique
+  chatId           String?
+  createdAt        DateTime          @default(now())
+
+  @@unique([installationId, channelId, threadTs])
 }

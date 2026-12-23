@@ -252,7 +252,15 @@ export interface CreateTaskRequest {
   id?: string
 }
 
-export const createTask = async (userId: string, input: CreateTaskRequest, user?: { selfHostLicensedAt: Date | null }) => {
+export const createTask = async (
+  userId: string,
+  input: CreateTaskRequest,
+  user?: { selfHostLicensedAt: Date | null },
+  options?: {
+    preflight?: (repos: RepoRef[]) => Promise<void>
+    bind?: (tx: Prisma.TransactionClient, taskId: string, chatId: string) => Promise<void>
+  },
+) => {
   // The checks don't depend on each other: one wait, not five.
   const [, sandboxCredentialId, agentCredentialId, environment] = await Promise.all([
     requireLicense(userId, user),
@@ -273,6 +281,7 @@ export const createTask = async (userId: string, input: CreateTaskRequest, user?
   // Now, not when its sandbox starts: an OS the provider doesn't run, or an account that can't run Lunal's
   // sandboxes (Daytona's lower tiers), would only fail later, in the background, after a VM was made.
   await checkSandboxKey(userId, sandboxCredentialId, input.os)
+  await options?.preflight?.(repos)
 
   // The task, its first chat, the prompt and the "Starting" reply, written at once and already running.
   const taskId = input.id ?? newId()
@@ -280,8 +289,8 @@ export const createTask = async (userId: string, input: CreateTaskRequest, user?
   const promptId = newId()
   const replyId = newId()
   const now = Date.now()
-  const task = await prisma.task
-    .create({
+  const insert = (db: Pick<Prisma.TransactionClient, 'task'>) =>
+    db.task.create({
       data: {
         id: taskId,
         userId,
@@ -314,6 +323,13 @@ export const createTask = async (userId: string, input: CreateTaskRequest, user?
       },
       include: TASK_INCLUDE,
     })
+  const bind = options?.bind
+  const task = await (bind
+    ? prisma.$transaction(async (tx) => {
+        await bind(tx, taskId, chatId)
+        return insert(tx)
+      })
+    : insert(prisma))
     .catch((error: unknown) => {
       if ((error as { code?: string })?.code === 'P2002') throw conflict('task_exists', 'That task already exists.')
       throw error
