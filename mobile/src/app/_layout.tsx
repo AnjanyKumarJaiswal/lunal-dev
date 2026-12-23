@@ -14,7 +14,7 @@ import { bottomSheet } from '@/components/BottomSheet'
 import { SheetHost } from '@/components/Sheet'
 import { Text } from '@/components/Text'
 import { clerkPublishableKey } from '@/lib/config'
-import { clearPrefs } from '@/lib/prefs'
+import { applyAppearance, clearPrefs } from '@/lib/prefs'
 import { forgetQueries, keepQueries, restoreQueries } from '@/lib/queryCache'
 import { sansFont, useColors } from '@/lib/theme'
 
@@ -25,6 +25,7 @@ export const unstable_settings = { anchor: '(app)' }
 // hands its result back to the app and closes it.
 WebBrowser.maybeCompleteAuthSession()
 void SplashScreen.preventAutoHideAsync()
+applyAppearance()
 
 /** One family, so `fontWeight` and `fontStyle` pick the face as they do with the system font. */
 const FONTS = [
@@ -50,23 +51,23 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-    {/* Keyboard position on every frame, on the UI thread: inputs move with it (5.1). */}
-    <KeyboardProvider>
-    <ThemeProvider value={theme}>
-      {clerkPublishableKey ? (
-        <ClerkProvider publishableKey={clerkPublishableKey} tokenCache={tokenCache}>
-          <QueryClientProvider client={queryClient}>
-            <AccountCache />
-            <RootStack />
-          </QueryClientProvider>
-        </ClerkProvider>
-      ) : (
-        <ClerkSetupRequired />
-      )}
-      <SheetHost />
-      <StatusBar style="auto" />
-    </ThemeProvider>
-    </KeyboardProvider>
+      {/* Keyboard position on every frame, on the UI thread: inputs move with it (5.1). */}
+      <KeyboardProvider>
+        <ThemeProvider value={theme}>
+          {clerkPublishableKey ? (
+            <ClerkProvider publishableKey={clerkPublishableKey} tokenCache={tokenCache}>
+              <QueryClientProvider client={queryClient}>
+                <AccountCache />
+                <RootStack />
+              </QueryClientProvider>
+            </ClerkProvider>
+          ) : (
+            <ClerkSetupRequired />
+          )}
+          <SheetHost />
+          <StatusBar style="auto" />
+        </ThemeProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   )
 }
@@ -125,6 +126,7 @@ function Screens() {
         <Stack.Screen name="settings/agents" options={{ ...pushed, title: 'Agents' }} />
         <Stack.Screen name="settings/sandboxes" options={{ ...pushed, title: 'Sandboxes' }} />
         <Stack.Screen name="settings/environments" options={{ ...pushed, title: 'Environments' }} />
+        <Stack.Screen name="settings/appearance" options={{ ...pushed, title: 'Appearance' }} />
         <Stack.Screen name="connect" options={{ ...sheet, title: '' }} />
         <Stack.Screen name="reveal" options={{ ...sheet, title: '' }} />
         <Stack.Screen name="text" options={{ ...sheet, title: '' }} />

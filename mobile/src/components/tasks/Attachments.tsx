@@ -83,19 +83,38 @@ function SentImage({ taskId, file, small }: { taskId: string; file: AttachmentIn
         cachePolicy="disk"
         recyclingKey={file.id}
         transition={120}
-        style={{ width: side, height: side, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, backgroundColor: c.wash }}
+        style={{
+          width: side,
+          height: side,
+          borderRadius: 12,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: c.border,
+          backgroundColor: c.wash,
+        }}
       />
     </Pressable>
   )
 }
 
 /** A sent message's files, above its text: pictures as thumbnails, other files as chips. */
-export const SentAttachments = memo(function SentAttachments({ taskId, files, small }: { taskId: string; files: AttachmentInfo[] | undefined; small?: boolean }) {
+export const SentAttachments = memo(function SentAttachments({
+  taskId,
+  files,
+  small,
+}: {
+  taskId: string
+  files: AttachmentInfo[] | undefined
+  small?: boolean
+}) {
   if (!files?.length) return null
   return (
     <View style={styles.sent}>
       {files.map((file) =>
-        isImage(file.mime) ? <SentImage key={file.id} taskId={taskId} file={file} small={small} /> : <FileChip key={file.id} name={file.name} size={file.size} />,
+        isImage(file.mime) ? (
+          <SentImage key={file.id} taskId={taskId} file={file} small={small} />
+        ) : (
+          <FileChip key={file.id} name={file.name} size={file.size} />
+        ),
       )}
     </View>
   )
@@ -104,8 +123,27 @@ export const SentAttachments = memo(function SentAttachments({ taskId, files, sm
 const styles = StyleSheet.create({
   tray: { gap: 10, paddingHorizontal: 14, paddingTop: 4, paddingBottom: 10 },
   thumb: { width: 56, height: 56, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
-  remove: { position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  file: { height: 56, maxWidth: 220, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12 },
+  remove: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  file: {
+    height: 56,
+    maxWidth: 220,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+  },
   fileText: { flexShrink: 1 },
   fileName: { fontSize: 13.5, fontWeight: '500' },
   fileSize: { fontSize: 12 },

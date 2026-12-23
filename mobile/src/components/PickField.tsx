@@ -20,7 +20,10 @@ interface Pick {
 
 const useChoice = ({ label, value, options, onChange, placeholder, mono, actions }: Pick) => {
   const picked = options.find((option) => option.id === value)
-  const open = usePicker({ title: label, pages: [{ key: 'pick', label, choices: options, selected: value, mono, actions, onPick: (id) => onChange(id) }] })
+  const open = usePicker({
+    title: label,
+    pages: [{ key: 'pick', label, choices: options, selected: value, mono, actions, onPick: (id) => onChange(id) }],
+  })
   return { open: () => open(), text: picked?.label ?? (value || placeholder || 'Choose'), empty: !picked && !value, icon: picked?.icon }
 }
 
@@ -36,7 +39,11 @@ export default function PickField({ hint, hideLabel, icon, ...pick }: Pick & { h
         accessibilityLabel={`${pick.label}: ${text}`}
         disabled={pick.disabled}
         onPress={open}
-        style={({ pressed }) => [styles.box, { backgroundColor: pressed ? c.washStrong : c.wash, borderColor: c.border }, pick.disabled && { opacity: 0.55 }]}
+        style={({ pressed }) => [
+          styles.box,
+          { backgroundColor: pressed ? c.washStrong : c.wash, borderColor: c.border },
+          pick.disabled && { opacity: 0.55 },
+        ]}
       >
         {own ?? icon}
         <Text numberOfLines={1} style={[styles.text, pick.mono && styles.mono, { color: empty ? c.fgFaint : c.foreground }]}>
@@ -50,7 +57,7 @@ export default function PickField({ hint, hideLabel, icon, ...pick }: Pick & { h
 }
 
 /** A setting in a card: its name and what it does, what's picked at the right. Opens the same sheet. */
-export function PickRow({ first, line, ...pick }: Pick & { first?: boolean; line?: string }) {
+export function PickRow({ first, line, tile, ...pick }: Pick & { first?: boolean; line?: string; tile?: ReactNode }) {
   const c = useColors()
   const { open, text, icon } = useChoice(pick)
   return (
@@ -59,9 +66,15 @@ export function PickRow({ first, line, ...pick }: Pick & { first?: boolean; line
       accessibilityLabel={`${pick.label}: ${text}`}
       disabled={pick.disabled}
       onPress={open}
-      style={({ pressed }) => [styles.row, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }, pressed && { backgroundColor: c.wash }]}
+      style={({ pressed }) => [
+        styles.row,
+        !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+        tile ? styles.tiled : null,
+        pressed && { backgroundColor: c.wash },
+      ]}
     >
-      <View style={styles.rowTop}>
+      <View style={[styles.rowTop, tile ? styles.tiledTop : null]}>
+        {tile}
         <Text style={[styles.rowTitle, { color: c.foreground }]}>{pick.label}</Text>
         <View style={styles.rowValue}>
           {icon}
@@ -79,12 +92,23 @@ export function PickRow({ first, line, ...pick }: Pick & { first?: boolean; line
 const styles = StyleSheet.create({
   field: { gap: 6 },
   label: { fontSize: 13, fontWeight: '500' },
-  box: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 9, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12 },
+  box: {
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+  },
   text: { flex: 1, fontSize: 16 },
   mono: { fontFamily: monoFont, fontSize: 14 },
   hint: { fontSize: 12.5, lineHeight: 17 },
   row: { gap: 4, paddingHorizontal: 16, paddingVertical: 13 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 22 },
+  // As tall as a Row with a tile.
+  tiled: { paddingVertical: 12 },
+  tiledTop: { gap: 12 },
   rowTitle: { fontSize: 15, fontWeight: '500' },
   rowValue: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 7 },
   value: { flexShrink: 1, fontSize: 14.5 },

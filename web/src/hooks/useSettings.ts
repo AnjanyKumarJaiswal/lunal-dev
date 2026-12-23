@@ -40,9 +40,10 @@ export const useUpdateSettings = () => {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (
-      input: Partial<Pick<Settings, 'sandboxIdleMinutes' | 'sandboxDeleteDays' | 'keybindings' | 'branchPrefix'>> & { defaults?: Partial<Settings['defaults']> },
-    ) =>
-      (await api.patch('/settings', input)).data.data as Settings,
+      input: Partial<Pick<Settings, 'sandboxIdleMinutes' | 'sandboxDeleteDays' | 'keybindings' | 'branchPrefix'>> & {
+        defaults?: Partial<Settings['defaults']>
+      },
+    ) => (await api.patch('/settings', input)).data.data as Settings,
     // Shown at once, put back if the server refuses.
     onMutate: async (input) => {
       await queryClient.cancelQueries({ queryKey: SETTINGS_KEY })
@@ -101,5 +102,6 @@ export const useBackgroundImage = (id: string | null | undefined) =>
     enabled: Boolean(id),
     staleTime: Infinity,
     gcTime: Infinity,
-    queryFn: async () => URL.createObjectURL((await api.get(`/settings/background-image/${id}`, { responseType: 'blob', timeout: 60_000 })).data as Blob),
+    queryFn: async () =>
+      URL.createObjectURL((await api.get(`/settings/background-image/${id}`, { responseType: 'blob', timeout: 60_000 })).data as Blob),
   })

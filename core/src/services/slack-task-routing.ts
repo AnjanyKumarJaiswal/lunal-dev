@@ -49,9 +49,7 @@ export const selectSlackRoute = (
   const allowedEfforts = model?.efforts ?? agent.efforts
   const rawEffort = selected.effort ?? (keptDefaultAgent && keptDefaultModel ? defaults.effort : undefined)
   // On a submitted form, drop an unsupported saved effort so the task starts with the model's default.
-  const effort = rawEffort && !allowedEfforts.includes(rawEffort) && selected.agentCredentialId
-    ? undefined
-    : rawEffort
+  const effort = rawEffort && !allowedEfforts.includes(rawEffort) && selected.agentCredentialId ? undefined : rawEffort
   if (effort && !allowedEfforts.includes(effort)) {
     return { kind: 'choose', message: 'The saved effort is incompatible. Choose an agent and model to use their default effort.' }
   }
@@ -81,7 +79,9 @@ export const withSlackTaskToken = async <T>(
   } catch (error) {
     if (error instanceof SlackError && error.isRevokedToken) {
       await markSlackInstallationReconnectRequired({
-        installationId: installation.id, expectedVersion: installation.version, reason: error.code,
+        installationId: installation.id,
+        expectedVersion: installation.version,
+        reason: error.code,
       })
     }
     throw error
@@ -114,7 +114,11 @@ export const authorizeSlackTaskInput = async (
 
   // Verify that the conversation still belongs to a supported Slack audience.
   const dmDenial = { allowed: false as const, canReply: false as const, message: 'Use Ask Lunal in a direct message with the Lunal app.' }
-  const channelDenial = { allowed: false as const, canReply: false as const, message: 'Lunal can start tasks only in invited, active channels in this workspace.' }
+  const channelDenial = {
+    allowed: false as const,
+    canReply: false as const,
+    message: 'Lunal can start tasks only in invited, active channels in this workspace.',
+  }
   const sharedChannelDenial = { allowed: false as const, message: 'Lunal can start tasks only in internal channels in this workspace.' }
   if (!input.isDm || input.source === 'shortcut') {
     try {
@@ -130,7 +134,11 @@ export const authorizeSlackTaskInput = async (
       if (error instanceof SlackError) {
         if (error.code === 'channel_not_found' || error.code === 'not_in_channel') return input.isDm ? dmDenial : channelDenial
         if (error.isRevokedToken) {
-          return { allowed: false as const, canReply: false as const, message: 'Ask a workspace admin to reconnect the Lunal app in Slack.' }
+          return {
+            allowed: false as const,
+            canReply: false as const,
+            message: 'Ask a workspace admin to reconnect the Lunal app in Slack.',
+          }
         }
       }
       throw error
@@ -152,8 +160,9 @@ export const resolveSlackDefaults = (
   workspace: SavedAgentDefaults,
   personalEnvironmentId?: string | null,
 ) => {
-  const environmentId = [channel?.defaultEnvironmentId, personalEnvironmentId]
-    .find((candidate) => choices.environments.some(({ id }) => id === candidate))
+  const environmentId = [channel?.defaultEnvironmentId, personalEnvironmentId].find((candidate) =>
+    choices.environments.some(({ id }) => id === candidate),
+  )
   const usableAgent = (credentialId: string | null | undefined) =>
     credentialId ? choices.agents.some(({ id }) => id === credentialId) : false
   const workspaceUsable = workspace.defaultAgentCredentialId
@@ -173,10 +182,10 @@ export const resolveSlackDefaults = (
     // agent and layer the channel's model/effort overrides onto it.
     const agentCredentialId = workspaceUsable ? (workspace.defaultAgentCredentialId ?? undefined) : undefined
     const model = channel.defaultModel ?? (workspaceUsable ? (workspace.defaultModel ?? undefined) : undefined)
-    const inheritedEffort = workspaceUsable && workspace.defaultEffort &&
-      supportedEfforts(choices, agentCredentialId, model)?.includes(workspace.defaultEffort)
-      ? workspace.defaultEffort
-      : undefined
+    const inheritedEffort =
+      workspaceUsable && workspace.defaultEffort && supportedEfforts(choices, agentCredentialId, model)?.includes(workspace.defaultEffort)
+        ? workspace.defaultEffort
+        : undefined
     return {
       environmentId: environmentId ?? undefined,
       agentCredentialId,
@@ -196,9 +205,11 @@ export const loadSlackTaskRouting = async (input: SlackTaskInput, userId: string
   const [installation, link, rule, environments, credentials] = await Promise.all([
     prisma.slackInstallation.findUniqueOrThrow({ where: { id: installationId } }),
     prisma.slackIdentityLink.findUnique({ where: { slackTeamId_slackUserId: { slackTeamId: input.teamId, slackUserId: input.userId } } }),
-    input.isDm ? null : prisma.slackChannelRule.findUnique({
-      where: { installationId_slackChannelId: { installationId, slackChannelId: input.channelId } },
-    }),
+    input.isDm
+      ? null
+      : prisma.slackChannelRule.findUnique({
+          where: { installationId_slackChannelId: { installationId, slackChannelId: input.channelId } },
+        }),
     prisma.environment.findMany({ where: { userId }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
     prisma.providerCredential.findMany({
       where: { userId, kind: 'AGENT', status: 'VALID' },
@@ -210,9 +221,10 @@ export const loadSlackTaskRouting = async (input: SlackTaskInput, userId: string
   const agents = credentials.flatMap((credential): AgentChoice[] => {
     const definition = catalog.get(credential.provider)
     if (!definition) return []
-    const models = Array.isArray(credential.models) && credential.models.length
-      ? credential.models as unknown as AgentChoice['models']
-      : definition.models
+    const models =
+      Array.isArray(credential.models) && credential.models.length
+        ? (credential.models as unknown as AgentChoice['models'])
+        : definition.models
     return [{ id: credential.id, label: credential.label, models, efforts: definition.efforts }]
   })
 

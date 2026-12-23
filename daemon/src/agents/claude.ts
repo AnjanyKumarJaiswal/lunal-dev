@@ -8,7 +8,6 @@ import { queryDriver, type OpenQuery } from './sdk-query.ts'
 type Json = Record<string, unknown>
 const str = (value: unknown) => (typeof value === 'string' ? value : '')
 
-
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 
 /** A tool call as a step, from the tool's name and input. */
@@ -36,7 +35,12 @@ const stepOf = (name: string, input: Json): StepBody => {
       return { kind: 'todo', items: todos(input) }
     case 'Task':
     case 'Agent':
-      return { kind: 'delegate', task: str(input.description) || str(input.prompt), helper: str(input.subagent_type) || undefined, output: '' }
+      return {
+        kind: 'delegate',
+        task: str(input.description) || str(input.prompt),
+        helper: str(input.subagent_type) || undefined,
+        output: '',
+      }
     default: {
       const ours = lunalStep(name, input)
       if (ours) return ours
@@ -52,7 +56,6 @@ const todos = (input: Json): TodoItem[] =>
     text: str(todo.content),
     state: todo.status === 'completed' ? 'done' : todo.status === 'in_progress' ? 'active' : 'pending',
   }))
-
 
 /** Root (Modal runs sandboxes as root); Claude Code won't skip permission checks there. */
 const isRoot = process.getuid?.() === 0

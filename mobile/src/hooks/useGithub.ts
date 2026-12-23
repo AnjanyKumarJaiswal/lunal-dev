@@ -66,8 +66,7 @@ export const useGithubRepos = (enabled: boolean) =>
 export const useRepoBranches = (repo: string | null) =>
   useQuery({
     queryKey: ['github-branches', repo],
-    queryFn: () =>
-      api.get<{ defaultBranch: string; branches: string[] }>('/github/branches', { params: { repo } }),
+    queryFn: () => api.get<{ defaultBranch: string; branches: string[] }>('/github/branches', { params: { repo } }),
     enabled: !!repo,
     staleTime: 60_000,
   })
@@ -75,8 +74,7 @@ export const useRepoBranches = (repo: string | null) =>
 export const useCompleteGithubConnection = () => {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: { code: string; state: string }) =>
-      api.post<GithubStatus>('/github/callback', input),
+    mutationFn: (input: { code: string; state: string }) => api.post<GithubStatus>('/github/callback', input),
     onSuccess: (status) => {
       queryClient.setQueryData(STATUS_KEY, status)
       void queryClient.invalidateQueries({ queryKey: REPOS_KEY })

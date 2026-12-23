@@ -13,7 +13,8 @@ process.env.GITHUB_APP_SLUG = 'fixture'
 process.env.GITHUB_APP_CLIENT_ID = 'fixture-client'
 process.env.GITHUB_APP_CLIENT_SECRET = 'fixture-secret'
 process.env.GITHUB_APP_PRIVATE_KEY = generateKeyPairSync('rsa', {
-  modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  modulusLength: 2048,
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
   publicKeyEncoding: { type: 'spki', format: 'pem' },
 }).privateKey
 
@@ -63,13 +64,19 @@ const until = async (look) => {
   assert.fail('Timed out waiting for Slack dispatch')
 }
 
-const findReply = (text, channel, thread) => calls.find((call) =>
-  call.body.channel === channel && call.body.thread_ts === thread && call.body.text?.includes(text))
+const findReply = (text, channel, thread) =>
+  calls.find((call) => call.body.channel === channel && call.body.thread_ts === thread && call.body.text?.includes(text))
 
 const event = (event) => ({ type: 'event_callback', team_id: teamId, api_app_id: appId, event })
-const mention = (ts, user = person, thread_ts) => event({
-  type: 'app_mention', user, channel: channelId, ts, thread_ts, text: '<@U9999> Add a regression test',
-})
+const mention = (ts, user = person, thread_ts) =>
+  event({
+    type: 'app_mention',
+    user,
+    channel: channelId,
+    ts,
+    thread_ts,
+    text: '<@U9999> Add a regression test',
+  })
 
 const makeUser = async (slackUserId) => {
   const user = await prisma.user.create({
@@ -94,10 +101,17 @@ const makeUser = async (slackUserId) => {
 try {
   await prisma.slackInstallation.create({
     data: {
-      id: installationId, slackTeamId: teamId, appId, botUserId: 'U9999', dmEnabled: true,
+      id: installationId,
+      slackTeamId: teamId,
+      appId,
+      botUserId: 'U9999',
+      dmEnabled: true,
       grantedScopes: [...SLACK_REQUIRED_BOT_SCOPES],
       secret: encryptSlackBotCredential(installationId, teamId, {
-        botToken: 'fixture-token', teamId, scope: SLACK_REQUIRED_BOT_SCOPES.join(' '), tokenType: 'bot',
+        botToken: 'fixture-token',
+        teamId,
+        scope: SLACK_REQUIRED_BOT_SCOPES.join(' '),
+        tokenType: 'bot',
       }),
       channelRules: { create: { slackChannelId: channelId, enabled: true, allowSteering: true } },
     },
@@ -135,14 +149,22 @@ try {
   assert.equal(await prisma.sandbox.count({ where: { userId: owner.user.id } }), 0)
 
   const dmTs = '1771111111.000002'
-  assert.equal(await post('events', event({ type: 'message', channel_type: 'im', channel: dmId, user: person, ts: dmTs, text: 'Run a test' })), 200)
+  assert.equal(
+    await post('events', event({ type: 'message', channel_type: 'im', channel: dmId, user: person, ts: dmTs, text: 'Run a test' })),
+    200,
+  )
   assert.equal((await until(() => findReply('Connect GitHub first', dmId, dmTs))).name, 'chat.postMessage')
 
   const shortcutTs = '1771111111.000003'
   const rootTs = '1771111111.000004'
   const shortcut = {
-    type: 'message_action', callback_id: 'ask_lunal', team: { id: teamId }, api_app_id: appId,
-    channel: { id: channelId }, user: { id: person }, trigger_id: 'test-trigger',
+    type: 'message_action',
+    callback_id: 'ask_lunal',
+    team: { id: teamId },
+    api_app_id: appId,
+    channel: { id: channelId },
+    user: { id: person },
+    trigger_id: 'test-trigger',
     message: { ts: shortcutTs, thread_ts: rootTs, text: 'A selected bot report &amp; alert', bot_id: 'B1234', subtype: 'bot_message' },
   }
   assert.equal(await post('interactions', shortcut, false), 401)
@@ -151,12 +173,20 @@ try {
   assert.match(JSON.stringify(modal), /A selected bot report & alert/)
   assert.equal(await prisma.task.count({ where: { userId: owner.user.id } }), 0)
   const submit = {
-    type: 'view_submission', team: { id: teamId }, api_app_id: appId, user: { id: person },
+    type: 'view_submission',
+    team: { id: teamId },
+    api_app_id: appId,
+    user: { id: person },
     view: {
-      callback_id: modal.callback_id, private_metadata: modal.private_metadata,
-      state: { values: { prompt: { value: { value: 'Add a regression test' } },
-        environment: { value: { selected_option: { value: '0' } } },
-        agent: { value: { selected_option: { value: '0' } } } } },
+      callback_id: modal.callback_id,
+      private_metadata: modal.private_metadata,
+      state: {
+        values: {
+          prompt: { value: { value: 'Add a regression test' } },
+          environment: { value: { selected_option: { value: '0' } } },
+          agent: { value: { selected_option: { value: '0' } } },
+        },
+      },
     },
   }
   assert.equal(await post('interactions', submit), 200)
@@ -172,10 +202,17 @@ try {
   assert.equal(await post('events', mention(chooserTs)), 200)
   const picker = await until(() => findReply('Choose an environment', channelId))
   const pendingId = picker.body.blocks.find(({ type }) => type === 'actions').elements[0].value
-  assert.equal(await post('interactions', {
-    type: 'block_actions', team: { id: teamId }, user: { id: person }, api_app_id: appId,
-    trigger_id: 'picker-trigger', actions: [{ action_id: 'lunal_choose_route', value: pendingId }],
-  }), 200)
+  assert.equal(
+    await post('interactions', {
+      type: 'block_actions',
+      team: { id: teamId },
+      user: { id: person },
+      api_app_id: appId,
+      trigger_id: 'picker-trigger',
+      actions: [{ action_id: 'lunal_choose_route', value: pendingId }],
+    }),
+    200,
+  )
   await until(() => calls.find(({ name, body }) => name === 'views.update' && body.view.private_metadata === pendingId))
   await prisma.slackInstallation.update({ where: { id: installationId }, data: { policyVersion: { increment: 1 } } })
   assert.equal(await post('interactions', { ...submit, view: { ...submit.view, private_metadata: pendingId } }), 200)
@@ -183,17 +220,27 @@ try {
   assert.equal(await prisma.task.count({ where: { userId: owner.user.id } }), 0)
 
   // Existing bound chat. Archive the fixture to prevent any agent or sandbox calls.
-  const task = await prisma.task.create({ data: {
-    userId: owner.user.id, repoFullName: 'example/test', title: 'Test binding', archivedAt: new Date(),
-    sandboxCredentialId: owner.sandbox.id, agentCredentialId: owner.agent.id,
-    chats: { create: { number: 0 } },
-  }, include: { chats: true } })
+  const task = await prisma.task.create({
+    data: {
+      userId: owner.user.id,
+      repoFullName: 'example/test',
+      title: 'Test binding',
+      archivedAt: new Date(),
+      sandboxCredentialId: owner.sandbox.id,
+      agentCredentialId: owner.agent.id,
+      chats: { create: { number: 0 } },
+    },
+    include: { chats: true },
+  })
   const data = { installationId, channelId, threadTs: rootTs, ownerId: owner.user.id, taskId: task.id, chatId: task.chats[0].id }
   const bindings = await Promise.all([
     prisma.slackTaskBinding.createMany({ data, skipDuplicates: true }),
     prisma.slackTaskBinding.createMany({ data, skipDuplicates: true }),
   ])
-  assert.equal(bindings.reduce((sum, result) => sum + result.count, 0), 1)
+  assert.equal(
+    bindings.reduce((sum, result) => sum + result.count, 0),
+    1,
+  )
   assert.equal(await post('events', mention('1771111111.000005', otherPerson, rootTs)), 200)
   await until(() => findReply('another Lunal task owner', channelId, rootTs))
   assert.equal(await post('events', mention('1771111111.000006', person, rootTs)), 200)
@@ -204,16 +251,29 @@ try {
   // thread can start with their personal environment and credential.
   await prisma.taskChat.delete({ where: { id: task.chats[0].id } })
   assert.equal(await prisma.slackTaskBinding.count({ where: { installationId, threadTs: rootTs } }), 0)
-  const otherTask = await prisma.task.create({ data: {
-    userId: owner.user.id, repoFullName: 'example/test', title: 'Mismatch check', archivedAt: new Date(),
-    sandboxCredentialId: owner.sandbox.id, agentCredentialId: owner.agent.id,
-    chats: { create: { number: 0 } },
-  }, include: { chats: true } })
+  const otherTask = await prisma.task.create({
+    data: {
+      userId: owner.user.id,
+      repoFullName: 'example/test',
+      title: 'Mismatch check',
+      archivedAt: new Date(),
+      sandboxCredentialId: owner.sandbox.id,
+      agentCredentialId: owner.agent.id,
+      chats: { create: { number: 0 } },
+    },
+    include: { chats: true },
+  })
   await assert.rejects(
-    prisma.slackTaskBinding.create({ data: {
-      installationId, channelId, threadTs: '1771111111.009999', ownerId: owner.user.id,
-      taskId: task.id, chatId: otherTask.chats[0].id,
-    } }),
+    prisma.slackTaskBinding.create({
+      data: {
+        installationId,
+        channelId,
+        threadTs: '1771111111.009999',
+        ownerId: owner.user.id,
+        taskId: task.id,
+        chatId: otherTask.chats[0].id,
+      },
+    }),
     (error) => error?.code === 'P2003',
   )
   await prisma.task.delete({ where: { id: otherTask.id } })
@@ -235,24 +295,30 @@ try {
   })
   const fixtureId = Number.parseInt(tag.slice(0, 6), 16)
   for (const [index, fixture] of [owner, neighbor].entries()) {
-    await prisma.gitHubConnection.create({ data: {
-      userId: fixture.user.id, githubUserId: fixtureId * 2 + index, login: `fixture-${index}`,
-      secret: encrypt(JSON.stringify({ accessToken: 'fixture-github' }), `github-connection:${fixture.user.id}`),
-    } })
+    await prisma.gitHubConnection.create({
+      data: {
+        userId: fixture.user.id,
+        githubUserId: fixtureId * 2 + index,
+        login: `fixture-${index}`,
+        secret: encrypt(JSON.stringify({ accessToken: 'fixture-github' }), `github-connection:${fixture.user.id}`),
+      },
+    })
   }
   const ownerTs = '1771111111.000008'
   const neighborTs = '1771111111.000009'
   const ownerStart = mention(ownerTs, person, rootTs)
   ownerStart.event.text = '<@U9999> env="R&amp;D" Check a &amp;&amp; b with <https://example.test|docs>'
-  assert.deepEqual(await Promise.all([
-    post('events', ownerStart), post('events', ownerStart), post('events', mention(neighborTs, otherPerson)),
-  ]), [200, 200, 200])
+  assert.deepEqual(
+    await Promise.all([post('events', ownerStart), post('events', ownerStart), post('events', mention(neighborTs, otherPerson))]),
+    [200, 200, 200],
+  )
   await until(() => findReply('Lunal task started', channelId, rootTs))
   await until(() => findReply('Lunal task started', channelId, neighborTs))
-  const readTask = (threadTs) => prisma.slackTaskBinding.findUnique({
-    where: { installationId_channelId_threadTs: { installationId, channelId, threadTs } },
-    include: { task: { include: { messages: true } }, chat: true },
-  })
+  const readTask = (threadTs) =>
+    prisma.slackTaskBinding.findUnique({
+      where: { installationId_channelId_threadTs: { installationId, channelId, threadTs } },
+      include: { task: { include: { messages: true } }, chat: true },
+    })
   const own = await readTask(rootTs)
   const theirs = await readTask(neighborTs)
   assert.equal(own.task.environmentId, override.id)
@@ -272,8 +338,13 @@ try {
   assert.equal(await readTask(neighborTs), null)
 
   const fileTs = '1771111111.000010'
-  assert.equal(await post('events', event({ type: 'message', subtype: 'file_share', channel_type: 'im',
-    channel: dmId, user: person, ts: fileTs, text: '' })), 200)
+  assert.equal(
+    await post(
+      'events',
+      event({ type: 'message', subtype: 'file_share', channel_type: 'im', channel: dmId, user: person, ts: fileTs, text: '' }),
+    ),
+    200,
+  )
   await until(() => findReply('Slack attachments are not imported yet', dmId, fileTs))
 
   const missingTs = '1771111111.000011'
@@ -283,11 +354,16 @@ try {
   assert.equal(await post('events', mention(missingTs)), 200)
   await until(() => calls.slice(callsBeforeMissing).some(({ name }) => name === 'conversations.info'))
   await delay(50)
-  assert.equal(calls.slice(callsBeforeMissing).some(({ name }) => name === 'chat.postEphemeral' || name === 'chat.postMessage'), false)
+  assert.equal(
+    calls.slice(callsBeforeMissing).some(({ name }) => name === 'chat.postEphemeral' || name === 'chat.postMessage'),
+    false,
+  )
   assert.equal(await prisma.task.count({ where: { userId: owner.user.id } }), tasksBeforeMissing)
   channelError = 'token_revoked'
   assert.equal(await post('events', mention('1771111111.000012')), 200)
-  await until(async () => (await prisma.slackInstallation.findUniqueOrThrow({ where: { id: installationId } })).status === 'RECONNECT_REQUIRED')
+  await until(
+    async () => (await prisma.slackInstallation.findUniqueOrThrow({ where: { id: installationId } })).status === 'RECONNECT_REQUIRED',
+  )
 
   console.log('PASS: signed Slack ingress, task and chat bindings, default routing, decoded overrides, preflight denial, and revocation')
 } finally {

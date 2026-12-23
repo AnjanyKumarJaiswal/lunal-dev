@@ -14,7 +14,11 @@ import { useColors } from '@/lib/theme'
 
 const COPY = {
   FEEDBACK: { title: 'Send feedback', line: 'What’s working, what isn’t, what you’d like to see.', placeholder: 'Your thoughts…' },
-  BUG: { title: 'Report a bug', line: 'What happened, and what you expected instead. Steps to repeat it help most.', placeholder: 'What went wrong…' },
+  BUG: {
+    title: 'Report a bug',
+    line: 'What happened, and what you expected instead. Steps to repeat it help most.',
+    placeholder: 'What went wrong…',
+  },
 }
 
 /** Feedback or a bug report, to the people who make Lunal. */

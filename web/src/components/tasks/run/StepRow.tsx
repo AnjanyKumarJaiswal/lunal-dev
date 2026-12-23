@@ -1,6 +1,19 @@
 import { createElement, memo, useState } from 'react'
 import type { FileChange, Step } from '@lunal/shared'
-import { IconBot, IconChevronRight, IconClick, IconClose, IconConsole, IconFileEdit, IconFileSearch, IconFileText, IconGlobe, IconSearch, IconWrench, type IconComponent } from '@/icons'
+import {
+  IconBot,
+  IconChevronRight,
+  IconClick,
+  IconClose,
+  IconConsole,
+  IconFileEdit,
+  IconFileSearch,
+  IconFileText,
+  IconGlobe,
+  IconSearch,
+  IconWrench,
+  type IconComponent,
+} from '@/icons'
 import { cx } from '@/components/ui/cx'
 import Spinner from '@/components/ui/Spinner'
 import { duration } from '@/lib/time'
@@ -63,14 +76,22 @@ const describe = (step: WorkStep, running: boolean): { verb: string; subject: st
       const ops = new Set(step.changes.map((change) => change.op))
       const [now, past] = ops.size === 1 ? CHANGE_VERB[[...ops][0]!] : CHANGE_VERB.modify
       const names = step.changes.map((change) => base(change.path))
-      return { verb: tense(now, past), subject: names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', '), icon: IconFileEdit }
+      return {
+        verb: tense(now, past),
+        subject: names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', '),
+        icon: IconFileEdit,
+      }
     }
     case 'read':
       return { verb: tense('Reading', 'Read'), subject: step.paths.map(base).join(', '), icon: IconFileText }
     case 'find':
       return step.scope === 'web'
         ? { verb: tense('Searching the web', 'Searched the web'), subject: step.query, icon: IconGlobe }
-        : { verb: tense(step.scope === 'files' ? 'Finding files' : 'Searching', step.scope === 'files' ? 'Found files' : 'Searched'), subject: step.query, icon: step.scope === 'files' ? IconFileSearch : IconSearch }
+        : {
+            verb: tense(step.scope === 'files' ? 'Finding files' : 'Searching', step.scope === 'files' ? 'Found files' : 'Searched'),
+            subject: step.query,
+            icon: step.scope === 'files' ? IconFileSearch : IconSearch,
+          }
     case 'fetch':
       return { verb: tense('Fetching', 'Fetched'), subject: step.url, icon: IconGlobe }
     case 'delegate':
@@ -78,7 +99,12 @@ const describe = (step: WorkStep, running: boolean): { verb: string; subject: st
     case 'tool': {
       const desktop = step.source === 'desktop' || step.source === 'computer'
       const ours = lunalTool(step)
-      if (ours) return { verb: tense(ours[0], ours[1]), subject: ours[2], icon: desktop ? IconClick : step.source === 'preview' ? IconGlobe : IconConsole }
+      if (ours)
+        return {
+          verb: tense(ours[0], ours[1]),
+          subject: ours[2],
+          icon: desktop ? IconClick : step.source === 'preview' ? IconGlobe : IconConsole,
+        }
       return { verb: step.name.replace(/_/g, ' '), subject: step.source ?? '', icon: desktop ? IconClick : IconWrench }
     }
   }
@@ -109,7 +135,9 @@ function DiffText({ diff }: { diff: string }) {
 }
 
 const OutputText = ({ text }: { text: string }) => (
-  <pre className="max-h-72 overflow-auto px-3 py-2 font-mono text-[11.5px] leading-[18px] whitespace-pre-wrap break-words text-fg-muted">{text}</pre>
+  <pre className="max-h-72 overflow-auto px-3 py-2 font-mono text-[11.5px] leading-[18px] whitespace-pre-wrap break-words text-fg-muted">
+    {text}
+  </pre>
 )
 
 const json = (value: unknown) => {
@@ -164,7 +192,12 @@ export const StepRow = memo(function StepRow({ step, waiting }: { step: WorkStep
   const running = step.state === 'running'
   const { verb, subject, icon } = describe(step, running)
   const more = open ? details(step) : null
-  const expandable = step.kind === 'shell' ? !!step.output : step.kind === 'edit' ? step.changes.some((change) => change.diff) || step.changes.length > 1 : step.kind === 'delegate' || step.kind === 'tool' || (step.kind === 'read' && step.paths.length > 1)
+  const expandable =
+    step.kind === 'shell'
+      ? !!step.output
+      : step.kind === 'edit'
+        ? step.changes.some((change) => change.diff) || step.changes.length > 1
+        : step.kind === 'delegate' || step.kind === 'tool' || (step.kind === 'read' && step.paths.length > 1)
   const exitCode = step.kind === 'shell' ? step.exitCode : undefined
 
   return (
@@ -176,14 +209,22 @@ export const StepRow = memo(function StepRow({ step, waiting }: { step: WorkStep
         aria-expanded={expandable ? open : undefined}
         className="group/step flex h-8 w-full min-w-0 items-center gap-2 px-2.5 text-left transition-colors enabled:hover:bg-surface-hover"
       >
-        <span className="flex size-4 shrink-0 items-center justify-center text-fg-subtle">{createElement(icon, { className: 'size-3.5' })}</span>
-        <span className="shimmer shrink-0 text-[12.5px] font-medium text-fg-muted first-letter:uppercase" data-active={running || undefined} data-text={verb}>
+        <span className="flex size-4 shrink-0 items-center justify-center text-fg-subtle">
+          {createElement(icon, { className: 'size-3.5' })}
+        </span>
+        <span
+          className="shimmer shrink-0 text-[12.5px] font-medium text-fg-muted first-letter:uppercase"
+          data-active={running || undefined}
+          data-text={verb}
+        >
           {verb}
         </span>
         <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-fg-subtle" title={subject}>
           {subject}
         </span>
-        {step.kind === 'find' && step.hits !== undefined && <span className="shrink-0 text-[11.5px] text-fg-faint tabular-nums">{step.hits} hits</span>}
+        {step.kind === 'find' && step.hits !== undefined && (
+          <span className="shrink-0 text-[11.5px] text-fg-faint tabular-nums">{step.hits} hits</span>
+        )}
         {exitCode !== undefined && exitCode !== 0 && <span className="shrink-0 font-mono text-[11.5px] text-danger">exit {exitCode}</span>}
         {waiting ? (
           <span className="shrink-0 text-[11.5px] font-medium text-warning">Waiting for you</span>
@@ -196,7 +237,9 @@ export const StepRow = memo(function StepRow({ step, waiting }: { step: WorkStep
         ) : step.endedAt && step.endedAt - step.startedAt >= 2000 ? (
           <span className="shrink-0 text-[11.5px] text-fg-faint tabular-nums">{duration(step.endedAt - step.startedAt)}</span>
         ) : null}
-        {expandable && <IconChevronRight className={cx('size-3 shrink-0 text-fg-faint transition-transform duration-150', open && 'rotate-90')} />}
+        {expandable && (
+          <IconChevronRight className={cx('size-3 shrink-0 text-fg-faint transition-transform duration-150', open && 'rotate-90')} />
+        )}
       </button>
       {more && <div className="border-t border-border bg-tray/60">{more}</div>}
       {step.state === 'failed' && step.error && open && <p className="px-3 py-1.5 text-[12px] text-danger">{step.error}</p>}

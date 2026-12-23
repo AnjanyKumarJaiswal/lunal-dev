@@ -359,7 +359,10 @@ const whileAwake = async <T>(userId: string, live: Live, busyMs: number, fn: () 
     // Nothing to extend, but its use counts: Lunal ends idle sandboxes by when they were last used.
     if (Date.now() - (touched.get(sandbox.id) ?? 0) > TOUCH_EVERY_MS) {
       touched.set(sandbox.id, Date.now())
-      await prisma.sandbox.updateMany({ where: { id: sandbox.id, status: { in: [...ACTIVE_STATUSES] } }, data: { lastActiveAt: new Date() } })
+      await prisma.sandbox.updateMany({
+        where: { id: sandbox.id, status: { in: [...ACTIVE_STATUSES] } },
+        data: { lastActiveAt: new Date() },
+      })
     }
     return fn()
   }
@@ -400,7 +403,10 @@ const whileAwake = async <T>(userId: string, live: Live, busyMs: number, fn: () 
       // instead of the call waiting on it. Unknown (after a restart) or past: waits, as that may resume it.
       const ahead = state.deadline - Date.now()
       const upNow = ahead > 30_000 && (daemonStatus(sandbox.id).connected || ahead > busyMs + AWAKE_SLACK_MS)
-      if (upNow) void extend().catch((error: unknown) => console.warn('[sandbox] keep awake', sandbox.id, error instanceof Error ? error.message : error))
+      if (upNow)
+        void extend().catch((error: unknown) =>
+          console.warn('[sandbox] keep awake', sandbox.id, error instanceof Error ? error.message : error),
+        )
       else await extend()
     }
     return await fn()
@@ -468,7 +474,11 @@ export const syncSandboxes = (userId: string) => {
     const results = await Promise.allSettled(sandboxes.map(syncOne))
     results.forEach((result, i) => {
       if (result.status === 'rejected') {
-        console.warn('[sandbox] state check failed for', sandboxes[i]!.id, result.reason instanceof Error ? result.reason.message : result.reason)
+        console.warn(
+          '[sandbox] state check failed for',
+          sandboxes[i]!.id,
+          result.reason instanceof Error ? result.reason.message : result.reason,
+        )
       }
     })
   })()
@@ -481,9 +491,7 @@ export const getSandboxPreviewUrl = async (userId: string, id: string, port: num
   const { provider, credentials, externalId, context } = live
   const getPreviewUrl = provider.getPreviewUrl
   if (!getPreviewUrl) throw new HttpError(400, 'preview_unsupported', `${provider.info.name} has no preview URLs of its own.`)
-  return whileAwake(userId, live, 0, () =>
-    providerCall(context, () => getPreviewUrl(credentials, externalId, port)),
-  )
+  return whileAwake(userId, live, 0, () => providerCall(context, () => getPreviewUrl(credentials, externalId, port)))
 }
 
 /** Browser URLs for sandbox ports, by sandbox and port: asking the provider takes a while. */
@@ -569,9 +577,7 @@ export const destroyOnProvider = async (userId: string, sandbox: Sandbox) => {
   const provider = getProvider(sandbox.provider)
   if (!provider) return
   const credential = await getCredential(userId, sandbox.credentialId)
-  await providerCall({ provider, credentialId: credential.id }, () =>
-    provider.destroy(revealCredentials(credential), sandbox.externalId!),
-  )
+  await providerCall({ provider, credentialId: credential.id }, () => provider.destroy(revealCredentials(credential), sandbox.externalId!))
 }
 
 /** Deletes a provider snapshot. Idempotent; a key that no longer works leaves it behind. */

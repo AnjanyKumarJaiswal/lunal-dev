@@ -1,7 +1,6 @@
 import type { AgentCommand } from '@lunal/shared'
 import { type ComponentRef, type ReactNode, useDeferredValue, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native'
-import HideKeyboard from '@/components/HideKeyboard'
 import Icon from '@/components/Icon'
 import { showActions } from '@/components/Sheet'
 import { AttachmentTray } from '@/components/tasks/Attachments'
@@ -27,6 +26,7 @@ export interface ComposerCommand {
 export default function Composer({
   draftKey,
   onSubmit,
+  onFocusChange,
   placeholder,
   disabled,
   pending,
@@ -37,10 +37,11 @@ export default function Composer({
   own = NO_OWN,
   loadFiles,
   attachments,
-  hideKeyboard = true,
 }: {
   draftKey: string
   onSubmit: (text: string) => void
+  /** As it's tapped and left, before the keyboard moves. */
+  onFocusChange?: (focused: boolean) => void
   placeholder: string
   disabled?: boolean
   pending?: boolean
@@ -54,13 +55,15 @@ export default function Composer({
   /** The task's file paths, for "@"; left out where there are no files yet. */
   loadFiles?: () => Promise<string[]>
   attachments: AttachmentsState
-  /** The button that puts the keyboard away, beside Send; off where the screen has it elsewhere. */
-  hideKeyboard?: boolean
 }) {
   const c = useColors()
   const [value, onChange] = usePref(draftKey)
   const input = useRef<ComponentRef<typeof TextInput>>(null)
   const [focused, setFocused] = useState(false)
+  const focus = (on: boolean) => {
+    setFocused(on)
+    onFocusChange?.(on)
+  }
   const [caret, setCaret] = useState(0)
 
   // "/" and "@": what's typed at the caret, matched a page at a time without holding up the typing.
@@ -80,7 +83,9 @@ export default function Composer({
   }, [fileTrigger, loadFiles])
   const query = useDeferredValue(trigger ? `${trigger.kind}${trigger.query}` : null)
   const [limit, setLimit] = useState({ query, shown: PAGE })
-  const offered = query?.startsWith('/') ? offeredCommands([...commands.filter((x) => !own.some((o) => o.name === x.name.toLowerCase())), ...own]) : []
+  const offered = query?.startsWith('/')
+    ? offeredCommands([...commands.filter((x) => !own.some((o) => o.name === x.name.toLowerCase())), ...own])
+    : []
   const { items, more } = suggestionsFor(
     query === null ? null : { kind: query[0] as '/' | '@', query: query.slice(1), start: 0 },
     offered,
@@ -115,8 +120,16 @@ export default function Composer({
     showActions(
       'Add to your message',
       [
-        { label: 'Camera', icon: <Icon ios="camera" md="photo_camera" size={24} color={c.foreground} />, onPress: () => void attachments.camera() },
-        { label: 'Photos', icon: <Icon ios="photo.on.rectangle" md="photo_library" size={24} color={c.foreground} />, onPress: () => void attachments.photos() },
+        {
+          label: 'Camera',
+          icon: <Icon ios="camera" md="photo_camera" size={24} color={c.foreground} />,
+          onPress: () => void attachments.camera(),
+        },
+        {
+          label: 'Photos',
+          icon: <Icon ios="photo.on.rectangle" md="photo_library" size={24} color={c.foreground} />,
+          onPress: () => void attachments.photos(),
+        },
         { label: 'Files', icon: <Icon ios="folder" md="folder" size={24} color={c.foreground} />, onPress: () => void attachments.files() },
       ],
       { tiles: true, note: ATTACHMENT_LIMITS },
@@ -151,7 +164,11 @@ export default function Composer({
                   ) : null}
                 </View>
                 {item.detail ? (
-                  <Text numberOfLines={1} ellipsizeMode={item.kind === '@' ? 'head' : 'tail'} style={[styles.suggestDetail, { color: c.fgSubtle }]}>
+                  <Text
+                    numberOfLines={1}
+                    ellipsizeMode={item.kind === '@' ? 'head' : 'tail'}
+                    style={[styles.suggestDetail, { color: c.fgSubtle }]}
+                  >
                     {item.detail}
                   </Text>
                 ) : null}
@@ -167,8 +184,8 @@ export default function Composer({
           value={value}
           onChangeText={onChange}
           onSelectionChange={(event) => setCaret(event.nativeEvent.selection.end)}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onFocus={() => focus(true)}
+          onBlur={() => focus(false)}
           editable={!disabled}
           placeholder={placeholder}
           placeholderTextColor={c.fgFaint}
@@ -188,7 +205,6 @@ export default function Composer({
             <Icon ios="plus" md="add" size={18} color={c.fgMuted} />
           </Pressable>
           <View style={styles.chips}>{footer}</View>
-          {hideKeyboard && <HideKeyboard />}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={stop ? 'Stop the agent' : 'Send'}
@@ -196,7 +212,11 @@ export default function Composer({
             disabled={stop ? stopping : !canSend}
             hitSlop={8}
             onPress={stop ? onStop : submit}
-            style={({ pressed }) => [styles.round, styles.send, { backgroundColor: c.foreground, opacity: stop || pending || canSend ? (pressed ? 0.8 : 1) : 0.3 }]}
+            style={({ pressed }) => [
+              styles.round,
+              styles.send,
+              { backgroundColor: c.foreground, opacity: stop || pending || canSend ? (pressed ? 0.8 : 1) : 0.3 },
+            ]}
           >
             {(stop ? stopping : pending) ? (
               <ActivityIndicator size="small" color={c.background} />
@@ -216,8 +236,23 @@ const NO_COMMANDS: AgentCommand[] = []
 const NO_OWN: ComposerCommand[] = []
 
 const styles = StyleSheet.create({
-  box: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, paddingTop: 12, paddingBottom: 8, boxShadow: '0 1px 2px rgba(0,0,0,0.04)' },
-  input: { fontSize: 16, lineHeight: 22, minHeight: 26, maxHeight: 176, paddingVertical: 0, paddingHorizontal: 14, textAlignVertical: 'top', ...noFocusRing },
+  box: {
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingTop: 12,
+    paddingBottom: 8,
+    boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
+  },
+  input: {
+    fontSize: 16,
+    lineHeight: 22,
+    minHeight: 26,
+    maxHeight: 176,
+    paddingVertical: 0,
+    paddingHorizontal: 14,
+    textAlignVertical: 'top',
+    ...noFocusRing,
+  },
   footer: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingTop: 8, gap: 2 },
   chips: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
   round: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },

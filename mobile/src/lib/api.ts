@@ -12,8 +12,7 @@ export class ApiError extends Error {
   }
 }
 
-export const isAuthRejection = (error: unknown) =>
-  error instanceof ApiError && (error.status === 401 || error.status === 403)
+export const isAuthRejection = (error: unknown) => error instanceof ApiError && (error.status === 401 || error.status === 403)
 
 export const apiErrorMessage = (error: unknown, fallback = 'Something went wrong.') =>
   error instanceof Error && error.message ? error.message : fallback
@@ -42,7 +41,12 @@ const query = (params: Params | undefined) => {
 }
 
 /** Calls core and gives what's in its `{ data }` envelope. */
-async function request<T>(method: string, path: string, body: unknown, { params, timeout = 12_000, signal, token }: Options = {}): Promise<T> {
+async function request<T>(
+  method: string,
+  path: string,
+  body: unknown,
+  { params, timeout = 12_000, signal, token }: Options = {},
+): Promise<T> {
   const bearer = token !== undefined ? token : await getToken()
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeout)

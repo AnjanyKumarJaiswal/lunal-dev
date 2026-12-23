@@ -31,7 +31,16 @@ export type Row = Base &
   (
     | { type: 'user'; id: string; text: string; files: AttachmentInfo[] | undefined; at: string }
     /** Over a reply: how long it took or has taken, and the fold its work is behind. */
-    | { type: 'head'; id: string; since: number; state: 'running' | 'done' | 'failed' | 'stopped'; tookMs: number | null; steps: number; open: boolean; phase: string | null }
+    | {
+        type: 'head'
+        id: string
+        since: number
+        state: 'running' | 'done' | 'failed' | 'stopped'
+        tookMs: number | null
+        steps: number
+        open: boolean
+        phase: string | null
+      }
     | { type: 'skeleton' }
     | { type: 'text'; text: string; small: boolean; live: boolean }
     | { type: 'thought'; step: Extract<Step, { kind: 'thought' }> }
@@ -51,7 +60,8 @@ const settled = (run: RunState, message: TaskMessage): RunState =>
     ? run
     : { ...run, status: message.status === 'FAILED' ? 'failed' : 'done', endedAt: run.startedAt + (message.durationMs ?? 0), waiting: [] }
 
-const steerNote = (state: Step['state']) => (state === 'running' ? 'Waiting for the agent to take it in' : state === 'ok' ? undefined : 'Didn’t reach the agent')
+const steerNote = (state: Step['state']) =>
+  state === 'running' ? 'Waiting for the agent to take it in' : state === 'ok' ? undefined : 'Didn’t reach the agent'
 
 const WITHIN = 12
 const BETWEEN = 30
@@ -62,10 +72,12 @@ const stepRows = (id: string, steps: Step[], waiting: Set<string>, live: boolean
   steps.forEach((step, i) => {
     const key = `${id}:${step.id}`
     if (step.kind === 'reply') {
-      if (step.text.trim()) rows.push({ key, top: WITHIN, type: 'text', text: step.text, small: !live, live: live && step.state === 'running' })
+      if (step.text.trim())
+        rows.push({ key, top: WITHIN, type: 'text', text: step.text, small: !live, live: live && step.state === 'running' })
     } else if (step.kind === 'thought') rows.push({ key, top: WITHIN, type: 'thought', step })
     else if (step.kind === 'todo') rows.push({ key, top: WITHIN, type: 'todo', items: step.items })
-    else if (step.kind === 'steer') rows.push({ key, top: WITHIN, type: 'steer', text: step.text, files: step.files, note: steerNote(step.state) })
+    else if (step.kind === 'steer')
+      rows.push({ key, top: WITHIN, type: 'steer', text: step.text, files: step.files, note: steerNote(step.state) })
     else {
       const work = (other: Step | undefined) => !!other && !['reply', 'thought', 'todo', 'steer'].includes(other.kind)
       const first = !work(steps[i - 1])
@@ -90,17 +102,38 @@ const runRows = (message: TaskMessage, raw: RunState, open: boolean): Row[] => {
   const waiting = new Set(run.waiting.flatMap((request) => (request.stepId ? [request.stepId] : [])))
 
   const rows: Row[] = [
-    { key: `${id}:head`, top: BETWEEN, type: 'head', id, since, state: run.status, tookMs: run.endedAt ? run.endedAt - run.startedAt : null, steps: live ? 0 : steps, open, phase: live && !run.steps.length ? 'Thinking' : null },
+    {
+      key: `${id}:head`,
+      top: BETWEEN,
+      type: 'head',
+      id,
+      since,
+      state: run.status,
+      tookMs: run.endedAt ? run.endedAt - run.startedAt : null,
+      steps: live ? 0 : steps,
+      open,
+      phase: live && !run.steps.length ? 'Thinking' : null,
+    },
   ]
   if (live && !run.steps.length) rows.push({ key: `${id}:skeleton`, top: WITHIN, type: 'skeleton' })
   // Once it's done the work folds away; what the user said meanwhile stays out of the fold.
   if (live || open) rows.push(...stepRows(id, work, waiting, live))
-  else rows.push(...stepRows(id, work.filter((step) => step.kind === 'steer'), waiting, live))
+  else
+    rows.push(
+      ...stepRows(
+        id,
+        work.filter((step) => step.kind === 'steer'),
+        waiting,
+        live,
+      ),
+    )
   if (answer) rows.push({ key: `${id}:answer`, top: WITHIN, type: 'text', text: answer, small: false, live: false })
   run.notices
     .filter((notice) => notice.level !== 'info' || live)
     .slice(-3)
-    .forEach((notice, i) => rows.push({ key: `${id}:notice-${i}`, top: i ? 4 : WITHIN, type: 'notice', level: notice.level, text: notice.text }))
+    .forEach((notice, i) =>
+      rows.push({ key: `${id}:notice-${i}`, top: i ? 4 : WITHIN, type: 'notice', level: notice.level, text: notice.text }),
+    )
   const error = message.error || run.error
   if (run.status === 'failed' && error) rows.push({ key: `${id}:error`, top: WITHIN, type: 'error', text: error })
   if (live) rows.push({ key: `${id}:dots`, top: 6, type: 'dots' })
@@ -115,7 +148,18 @@ const oldRows = (message: TaskMessage, open: boolean): Row[] => {
   const steps = message.steps ?? []
   const tools = steps.filter((step) => step.type === 'tool').length
   const rows: Row[] = [
-    { key: `${id}:head`, top: BETWEEN, type: 'head', id, since: new Date(message.createdAt).getTime(), state: live ? 'running' : message.status === 'FAILED' ? 'failed' : 'done', tookMs: message.durationMs, steps: live ? 0 : tools, open, phase: live ? message.phase : null },
+    {
+      key: `${id}:head`,
+      top: BETWEEN,
+      type: 'head',
+      id,
+      since: new Date(message.createdAt).getTime(),
+      state: live ? 'running' : message.status === 'FAILED' ? 'failed' : 'done',
+      tookMs: message.durationMs,
+      steps: live ? 0 : tools,
+      open,
+      phase: live ? message.phase : null,
+    },
   ]
   if (live && !steps.length) rows.push({ key: `${id}:skeleton`, top: WITHIN, type: 'skeleton' })
   if (live || open)
@@ -136,13 +180,29 @@ const oldRows = (message: TaskMessage, open: boolean): Row[] => {
 const kept = new WeakMap<TaskMessage, { open: boolean; rows: Row[] }>()
 
 const messageRows = (message: TaskMessage, live: RunState | null, open: boolean): Row[] => {
-  if (message.role === 'USER') return [{ key: message.id, top: BETWEEN, type: 'user', id: message.id, text: message.content, files: message.attachments, at: message.createdAt }]
+  if (message.role === 'USER')
+    return [
+      {
+        key: message.id,
+        top: BETWEEN,
+        type: 'user',
+        id: message.id,
+        text: message.content,
+        files: message.attachments,
+        at: message.createdAt,
+      },
+    ]
   const run = live ?? message.run
   if (live || !run) return run ? runRows(message, run, open) : oldRows(message, open)
   return runRows(message, run, open)
 }
 
-export const timelineRows = (messages: TaskMessage[], live: { messageId: string; run: RunState } | null, open: ReadonlySet<string>, steers: PendingSteer[]): Row[] => {
+export const timelineRows = (
+  messages: TaskMessage[],
+  live: { messageId: string; run: RunState } | null,
+  open: ReadonlySet<string>,
+  steers: PendingSteer[],
+): Row[] => {
   const rows: Row[] = []
   for (const message of messages) {
     const opened = open.has(message.id)
@@ -156,7 +216,14 @@ export const timelineRows = (messages: TaskMessage[], live: { messageId: string;
     }
   }
   steers.forEach((steer, i) =>
-    rows.push({ key: `steer-${steer.id}`, top: i ? 8 : WITHIN, type: 'steer', text: steer.text, files: steer.files, note: steer.sent ? 'Goes to the agent once it starts' : 'Sending…' }),
+    rows.push({
+      key: `steer-${steer.id}`,
+      top: i ? 8 : WITHIN,
+      type: 'steer',
+      text: steer.text,
+      files: steer.files,
+      note: steer.sent ? 'Goes to the agent once it starts' : 'Sending…',
+    }),
   )
   return rows
 }

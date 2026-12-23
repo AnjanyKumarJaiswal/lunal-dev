@@ -31,12 +31,14 @@ export type SlackTaskInput = z.infer<typeof slackTaskInput>
 
 // Slack escape sequences are decoded once. Unwrap links before decoding so
 // literal angle brackets never become Slack markup on a second pass.
-export const slackPlainText = (text: string) => text
-  .replace(/<((?:https?:\/\/|mailto:)[^<>|]+)(?:\|([^<>]+))?>/g, (_match, url: string, label?: string) =>
-    label && label !== url ? `${label} (${url})` : url)
-  .replaceAll('&lt;', '<')
-  .replaceAll('&gt;', '>')
-  .replaceAll('&amp;', '&')
+export const slackPlainText = (text: string) =>
+  text
+    .replace(/<((?:https?:\/\/|mailto:)[^<>|]+)(?:\|([^<>]+))?>/g, (_match, url: string, label?: string) =>
+      label && label !== url ? `${label} (${url})` : url,
+    )
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&')
 
 export const slackEventPrompt = (text: string, botUserId: string | null) =>
   slackPlainText(botUserId ? text.replaceAll(`<@${botUserId}>`, '') : text).trim()
@@ -57,8 +59,7 @@ const taskEvent = z.object({
 
 const MAX_EXTRACTED_CHARS = 40_000
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const pushText = (out: string[], value: string, mrkdwn: boolean) => {
   const cleaned = (mrkdwn ? slackPlainText(value) : value).trim()
@@ -236,10 +237,18 @@ const interaction = z.discriminatedUnion('type', [
     view: z.object({
       callback_id: z.literal('lunal_start_task'),
       private_metadata: z.string().uuid(),
-      state: z.object({ values: z.record(z.string(), z.record(z.string(), z.object({
-        value: z.string().nullish(),
-        selected_option: z.object({ value: z.string() }).nullish(),
-      }))) }),
+      state: z.object({
+        values: z.record(
+          z.string(),
+          z.record(
+            z.string(),
+            z.object({
+              value: z.string().nullish(),
+              selected_option: z.object({ value: z.string() }).nullish(),
+            }),
+          ),
+        ),
+      }),
     }),
   }),
 ])

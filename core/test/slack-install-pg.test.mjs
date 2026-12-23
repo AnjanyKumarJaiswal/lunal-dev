@@ -57,8 +57,7 @@ const makeOAuthResponse = (overrides = {}) =>
       ok: true,
       access_token: `xoxb-test-${randomUUID()}`,
       token_type: 'bot',
-      scope:
-        'app_mentions:read,channels:read,chat:write,commands,groups:read,im:history,im:read,im:write',
+      scope: 'app_mentions:read,channels:read,chat:write,commands,groups:read,im:history,im:read,im:write',
       bot_user_id: 'U_BOT',
       app_id: 'A_APP',
       is_enterprise_install: false,
@@ -278,8 +277,7 @@ try {
     sessionId: 'sess-win-re',
     installationId: winnerRow.id,
   })
-  globalThis.fetch = async () =>
-    makeOAuthResponse({ team: { id: teamIdB, name: 'Different Workspace' }, access_token: 'xoxb-other' })
+  globalThis.fetch = async () => makeOAuthResponse({ team: { id: teamIdB, name: 'Different Workspace' }, access_token: 'xoxb-other' })
   await assert.rejects(
     () =>
       completeSlackOAuthCallback({
@@ -341,12 +339,13 @@ try {
   assert.ok(linkAfter.invalidatedAt, 'pending link challenge must be invalidated on reinstall')
 
   await assert.rejects(
-    () => completeSlackOAuthCallback({
-      userId: winnerUserId,
-      sessionId: 'sess-win-stale',
-      code: 'code-reinstall-stale',
-      state: stateFromUrl(earlierAuthorization.authorizeUrl),
-    }),
+    () =>
+      completeSlackOAuthCallback({
+        userId: winnerUserId,
+        sessionId: 'sess-win-stale',
+        code: 'code-reinstall-stale',
+        state: stateFromUrl(earlierAuthorization.authorizeUrl),
+      }),
     { code: 'stale_slack_installation' },
   )
   assert.equal(
@@ -522,10 +521,9 @@ try {
 
   const replacement = await createUser('replacement')
   await recoverOrphanedSlackInstallation(afterLastDelete.slackTeamId, replacement.id)
-  await assert.rejects(
-    () => recoverOrphanedSlackInstallation(afterLastDelete.slackTeamId, replacement.id),
-    { code: 'slack_installation_not_orphaned' },
-  )
+  await assert.rejects(() => recoverOrphanedSlackInstallation(afterLastDelete.slackTeamId, replacement.id), {
+    code: 'slack_installation_not_orphaned',
+  })
   const recoveryStart = await startSlackInstall({
     userId: replacement.id,
     sessionId: 'sess-recovery',

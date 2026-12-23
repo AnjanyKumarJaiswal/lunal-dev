@@ -105,7 +105,11 @@ export const freestyleProvider: SandboxProvider = {
     }),
 
   snapshot: (credentials, externalId) =>
-    call(async () => (await api(credentials)<{ snapshotId: string }>('POST', `/v1/vms/${externalId}/snapshot`, { body: {}, timeoutMs: 10 * 60_000 })).snapshotId),
+    call(
+      async () =>
+        (await api(credentials)<{ snapshotId: string }>('POST', `/v1/vms/${externalId}/snapshot`, { body: {}, timeoutMs: 10 * 60_000 }))
+          .snapshotId,
+    ),
 
   deleteSnapshot: (credentials, snapshotId) =>
     call(async () => {

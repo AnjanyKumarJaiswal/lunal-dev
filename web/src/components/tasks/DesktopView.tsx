@@ -70,7 +70,15 @@ export default function DesktopView({
   const [stopping, setStopping] = useState(false)
   /** Shuts the desktop down, with everything open on it. */
   const stop = async () => {
-    if (!(await confirm({ title: 'Stop the desktop?', description: 'Everything open on it closes. The sandbox and your work stay.', confirmLabel: 'Stop desktop', danger: true }))) return
+    if (
+      !(await confirm({
+        title: 'Stop the desktop?',
+        description: 'Everything open on it closes. The sandbox and your work stay.',
+        confirmLabel: 'Stop desktop',
+        danger: true,
+      }))
+    )
+      return
     setStopping(true)
     try {
       await api.delete(`/tasks/${task.id}/desktop`, { timeout: 60_000 })
@@ -119,13 +127,26 @@ export default function DesktopView({
   const connected = status.state === 'connected'
   const busy = status.state === 'starting' || status.state === 'connecting'
   const tone = connected ? 'bg-success' : busy ? 'bg-warning animate-pulse' : status.state === 'closed' ? 'bg-danger' : 'bg-fg-faint'
-  const label = connected ? 'Connected' : status.state === 'starting' ? 'Starting' : busy ? 'Connecting' : status.state === 'closed' ? 'Disconnected' : 'Off'
+  const label = connected
+    ? 'Connected'
+    : status.state === 'starting'
+      ? 'Starting'
+      : busy
+        ? 'Connecting'
+        : status.state === 'closed'
+          ? 'Disconnected'
+          : 'Off'
 
   return (
     <div className="flex h-full flex-col bg-background">
       <div className="flex h-11 shrink-0 items-center gap-0.5 border-b border-border bg-tray px-1.5">
         {/* Just the status dot; its state is in the tooltip. */}
-        <span role="status" aria-label={`Desktop: ${label}`} title={`Desktop: ${label}`} className="ml-1.5 flex size-7 items-center justify-center">
+        <span
+          role="status"
+          aria-label={`Desktop: ${label}`}
+          title={`Desktop: ${label}`}
+          className="ml-1.5 flex size-7 items-center justify-center"
+        >
           <span className={`size-2 rounded-full ${tone}`} />
         </span>
         <span className="flex-1" />
@@ -223,7 +244,9 @@ export default function DesktopView({
                 <>
                   <IconDesktop className="size-14 text-fg-faint opacity-70 [&_[stroke-width]]:[stroke-width:1]" />
                   <div className="flex flex-col gap-1">
-                    <p className="text-[15px] font-medium text-fg-muted">{status.state === 'closed' ? 'Desktop disconnected' : 'Desktop is off'}</p>
+                    <p className="text-[15px] font-medium text-fg-muted">
+                      {status.state === 'closed' ? 'Desktop disconnected' : 'Desktop is off'}
+                    </p>
                     <p className="text-[13px] text-fg-subtle">
                       {status.state === 'closed' ? status.message : 'A Linux desktop for apps the agent opens'}
                     </p>
@@ -235,7 +258,13 @@ export default function DesktopView({
                     onClick={() => void start()}
                     disabled={!task.sandbox}
                     aria-label={status.state === 'closed' ? 'Reconnect' : 'Start desktop'}
-                    title={task.sandbox ? (status.state === 'closed' ? 'Reconnect' : 'Start desktop') : 'Send a message first to start the sandbox'}
+                    title={
+                      task.sandbox
+                        ? status.state === 'closed'
+                          ? 'Reconnect'
+                          : 'Start desktop'
+                        : 'Send a message first to start the sandbox'
+                    }
                     className="mt-2 size-11 rounded-[10px] px-0 [&_svg]:size-5"
                   />
                 </>
@@ -265,7 +294,15 @@ function ToolbarButton({
   children: React.ReactNode
 }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} aria-pressed={pressed} aria-label={label} title={label} className={TOOLBAR_BUTTON}>
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={pressed}
+      aria-label={label}
+      title={label}
+      className={TOOLBAR_BUTTON}
+    >
       {children}
     </button>
   )

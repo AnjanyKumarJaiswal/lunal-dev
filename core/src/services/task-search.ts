@@ -80,7 +80,11 @@ export const searchTasks = async (userId: string, query: string, limit: number):
   const words = wordsOf(query)
   if (!words.length) return []
   const phrase = query.trim().toLowerCase()
-  const every = (column: Prisma.Sql) => Prisma.join(words.map((word) => Prisma.sql`${column} ILIKE ${escapeLike(word)} ESCAPE '\\'`), ' AND ')
+  const every = (column: Prisma.Sql) =>
+    Prisma.join(
+      words.map((word) => Prisma.sql`${column} ILIKE ${escapeLike(word)} ESCAPE '\\'`),
+      ' AND ',
+    )
 
   const [titled, messages] = await Promise.all([
     prisma.$queryRaw<Task[]>`
@@ -110,9 +114,7 @@ export const searchTasks = async (userId: string, query: string, limit: number):
 
   const titleIds = new Set(titled.map((task) => task.id))
   const others = [...best.entries()].filter(([taskId]) => !titleIds.has(taskId))
-  const otherTasks = others.length
-    ? await prisma.task.findMany({ where: { userId, id: { in: others.map(([taskId]) => taskId) } } })
-    : []
+  const otherTasks = others.length ? await prisma.task.findMany({ where: { userId, id: { in: others.map(([taskId]) => taskId) } } }) : []
   const taskById = new Map(otherTasks.map((task) => [task.id, task]))
 
   const byTitle = titled
@@ -125,17 +127,15 @@ export const searchTasks = async (userId: string, query: string, limit: number):
       return task ? [{ task, ...found }] : []
     })
     .sort((a, b) => b.score - a.score || newestFirst(a.message.createdAt, b.message.createdAt))
-    .map(
-      ({ task, message, hits }): SearchResult => ({
-        task: toTaskSummary(task),
-        match: {
-          messageId: message.id,
-          chatId: message.chatId,
-          source: message.role === 'USER' ? 'user' : 'agent',
-          snippet: snippetOf(message.content, words),
-          hits,
-        },
-      }),
-    )
+    .map(({ task, message, hits }): SearchResult => ({
+      task: toTaskSummary(task),
+      match: {
+        messageId: message.id,
+        chatId: message.chatId,
+        source: message.role === 'USER' ? 'user' : 'agent',
+        snippet: snippetOf(message.content, words),
+        hits,
+      },
+    }))
   return [...byTitle, ...byMessage].slice(0, limit)
 }

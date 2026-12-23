@@ -1,12 +1,4 @@
-import {
-  AuthenticationError,
-  CommandExitError,
-  InvalidArgumentError,
-  NotFoundError,
-  RateLimitError,
-  Sandbox,
-  TimeoutError,
-} from 'e2b'
+import { AuthenticationError, CommandExitError, InvalidArgumentError, NotFoundError, RateLimitError, Sandbox, TimeoutError } from 'e2b'
 import { env } from '../../config/env.js'
 import { MACHINE_SPECS, sizeOptions, type Credentials, type MachineSize, type SandboxProvider, type SandboxState } from '../types.js'
 import { statusToKind, truncateOutput, withProviderErrors } from '../util.js'
@@ -66,7 +58,6 @@ export const makeE2bProvider = (cloud: E2bCloud): SandboxProvider => {
 
   // `connect` resumes a paused sandbox, so file/exec calls work after an idle pause.
   const connect = (credentials: Credentials, externalId: string) => Sandbox.connect(externalId, opts(credentials))
-
 
   const MAX_TIMEOUT_MS = cloud.maxTimeoutMs
 
@@ -138,8 +129,7 @@ export const makeE2bProvider = (cloud: E2bCloud): SandboxProvider => {
         }
       }),
 
-    snapshot: (credentials, externalId) =>
-      call(async () => (await Sandbox.createSnapshot(externalId, opts(credentials))).snapshotId),
+    snapshot: (credentials, externalId) => call(async () => (await Sandbox.createSnapshot(externalId, opts(credentials))).snapshotId),
 
     deleteSnapshot: (credentials, snapshotId) =>
       call(async () => {

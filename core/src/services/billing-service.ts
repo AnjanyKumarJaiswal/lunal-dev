@@ -15,7 +15,8 @@ import { prisma } from '../lib/prisma.js'
  * nobody needs a license.
  */
 
-export const billingEnabled = env.BILLING_ENABLED && Boolean(env.POLAR_ACCESS_TOKEN && env.POLAR_WEBHOOK_SECRET && env.POLAR_SELFHOST_PRODUCT_ID)
+export const billingEnabled =
+  env.BILLING_ENABLED && Boolean(env.POLAR_ACCESS_TOKEN && env.POLAR_WEBHOOK_SECRET && env.POLAR_SELFHOST_PRODUCT_ID)
 
 const apiBase = () => (env.POLAR_SERVER === 'production' ? 'https://api.polar.sh/v1' : 'https://sandbox-api.polar.sh/v1')
 
@@ -45,9 +46,9 @@ const licensePrice = async (): Promise<Price | null> => {
   let price: Price | null = null
   try {
     const product = await polar('GET', `/products/${env.POLAR_SELFHOST_PRODUCT_ID}`)
-    const fixed = (product.prices as { amount_type?: string; price_amount?: number; price_currency?: string; is_archived?: boolean }[] | undefined)?.find(
-      (p) => p.amount_type === 'fixed' && !p.is_archived,
-    )
+    const fixed = (
+      product.prices as { amount_type?: string; price_amount?: number; price_currency?: string; is_archived?: boolean }[] | undefined
+    )?.find((p) => p.amount_type === 'fixed' && !p.is_archived)
     if (fixed?.price_amount != null) price = { amount: fixed.price_amount, currency: fixed.price_currency ?? 'usd' }
   } catch {
     // Shown without a price; checkout still has it.
@@ -175,10 +176,7 @@ export const createPortal = async (user: { id: string; polarCustomerId: string |
  * (after `whsec_`) or as given, depending on how the endpoint was made, so
  * either one verifies.
  */
-export const verifyPolarWebhook = (
-  rawBody: Buffer,
-  headers: { id?: string; timestamp?: string; signature?: string },
-) => {
+export const verifyPolarWebhook = (rawBody: Buffer, headers: { id?: string; timestamp?: string; signature?: string }) => {
   const secret = env.POLAR_WEBHOOK_SECRET
   const { id, timestamp, signature } = headers
   if (!secret || !id || !timestamp || !signature || !Number.isFinite(Number(timestamp))) return false

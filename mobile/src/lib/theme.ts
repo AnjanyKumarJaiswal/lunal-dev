@@ -1,6 +1,8 @@
 import { Platform, type TextStyle, useColorScheme } from 'react-native'
+import { mixed, themeById } from '@/lib/colorThemes'
+import { useColorTheme } from '@/lib/prefs'
 
-// The web app's default tokens (web/src/index.css).
+// Lunal's own colors: the web app's default tokens (web/src/index.css).
 const light = {
   background: '#ffffff',
   surface: '#ffffff',
@@ -65,7 +67,20 @@ const dark: typeof light = {
 
 export type Colors = typeof light
 
-export const useColors = (): Colors => (useColorScheme() === 'dark' ? dark : light)
+const made = new Map<string, Colors>()
+/** One object per theme and mode, so what depends on it changes only when they do. */
+const colorsOf = (id: string, isDark: boolean): Colors => {
+  const base = isDark ? dark : light
+  const theme = themeById(id)
+  if (theme.id === 'lunal' || (theme.darkOnly && !isDark)) return base
+  const key = `${theme.id}.${isDark}`
+  let colors = made.get(key)
+  if (!colors) made.set(key, (colors = { ...base, ...mixed(isDark ? theme.dark : theme.light, isDark) }))
+  return colors
+}
+
+/** The colors of the theme picked in Settings, for the mode the phone is in. */
+export const useColors = (): Colors => colorsOf(useColorTheme(), useColorScheme() === 'dark')
 
 /** All other text: Inter, loaded in the root layout, applied by our `Text` and `TextInput`. */
 export const sansFont = 'Inter'

@@ -18,7 +18,11 @@ export const currentTokenVersion = async (sandboxId: string) =>
  * Returns the new version.
  */
 export const bumpTokenVersion = async (sandboxId: string) => {
-  const { tokenVersion } = await prisma.sandbox.update({ where: { id: sandboxId }, data: { tokenVersion: { increment: 1 } }, select: { tokenVersion: true } })
+  const { tokenVersion } = await prisma.sandbox.update({
+    where: { id: sandboxId },
+    data: { tokenVersion: { increment: 1 } },
+    select: { tokenVersion: true },
+  })
   raiseTokenFloor(sandboxId, tokenVersion)
   return tokenVersion
 }

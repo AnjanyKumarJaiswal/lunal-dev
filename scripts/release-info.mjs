@@ -6,11 +6,18 @@ const webPackages = ['web', '.', 'core', 'daemon', 'shared']
 export function releaseNotes(changelog, product, version) {
   const prefix = `## ${product} ${version} - `
   const lines = changelog.split(/\r?\n/)
-  const headings = lines.flatMap((line, index) => line.startsWith(prefix) && /^\d{4}-\d{2}-\d{2}$/.test(line.slice(prefix.length).trimEnd()) ? [index] : [])
+  const headings = lines.flatMap((line, index) =>
+    line.startsWith(prefix) && /^\d{4}-\d{2}-\d{2}$/.test(line.slice(prefix.length).trimEnd()) ? [index] : [],
+  )
   if (headings.length !== 1) throw new Error(`Expected one CHANGELOG.md section for ${product} ${version}.`)
   const start = headings[0] + 1
   const end = lines.findIndex((line, index) => index >= start && line.startsWith('## '))
-  const notes = lines.slice(start, end === -1 ? undefined : end).join('\n').replace(/<!--[\s\S]*?-->/g, '').replace(/^(?:[ \t]*\n)+/, '').trimEnd()
+  const notes = lines
+    .slice(start, end === -1 ? undefined : end)
+    .join('\n')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/^(?:[ \t]*\n)+/, '')
+    .trimEnd()
   if (!notes) {
     throw new Error(`Add release notes to the CHANGELOG.md section for ${product} ${version}.`)
   }

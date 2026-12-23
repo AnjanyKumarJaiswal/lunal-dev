@@ -1,5 +1,18 @@
 import { createElement } from 'react'
-import { IconBot, IconClick, IconClose, IconConsole, IconFileEdit, IconFileSearch, IconFileText, IconGlobe, IconSearch, IconTaskList, IconWrench, type IconComponent } from '@/icons'
+import {
+  IconBot,
+  IconClick,
+  IconClose,
+  IconConsole,
+  IconFileEdit,
+  IconFileSearch,
+  IconFileText,
+  IconGlobe,
+  IconSearch,
+  IconTaskList,
+  IconWrench,
+  type IconComponent,
+} from '@/icons'
 import { cx } from '@/components/ui/cx'
 import Spinner from '@/components/ui/Spinner'
 import Markdown from '@/components/tasks/Markdown'
@@ -55,7 +68,14 @@ function ToolIcon({ name }: { name: string }) {
 function DrawnCheck({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 16 16" fill="none" className={cx('draw size-3.5', className)} aria-label="Done">
-      <path d="M3.5 8.5 6.5 11.5 12.5 4.5" pathLength={1} stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d="M3.5 8.5 6.5 11.5 12.5 4.5"
+        pathLength={1}
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   )
 }
@@ -116,7 +136,9 @@ export default function AgentSteps({ steps, live = false }: { steps: AgentStep[]
           // Live, the text may be the reply itself; afterwards the reply shows on its own.
           <li
             key={`text-${group.index}`}
-            className={live ? undefined : 'text-fg-muted [&_.markdown]:text-[13.5px] [&_.markdown]:leading-[22px] [&_.markdown]:text-fg-muted'}
+            className={
+              live ? undefined : 'text-fg-muted [&_.markdown]:text-[13.5px] [&_.markdown]:leading-[22px] [&_.markdown]:text-fg-muted'
+            }
           >
             <Markdown>{group.text}</Markdown>
           </li>

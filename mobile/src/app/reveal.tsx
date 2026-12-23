@@ -29,7 +29,8 @@ export default function Reveal() {
   })
   // Each saved field under its label: the API key's, or the plan sign-in's, or its own name.
   const labelOf = (key: string) =>
-    connector?.fields.find((field) => field.key === key)?.label ?? (connector?.subscription?.field.key === key ? connector.subscription.field.label : key)
+    connector?.fields.find((field) => field.key === key)?.label ??
+    (connector?.subscription?.field.key === key ? connector.subscription.field.label : key)
 
   return (
     <>

@@ -11,12 +11,24 @@ import type { ConnectorInfo, Credential, CredentialKind, Sandbox } from '@/hooks
 import { noFocusRing, useColors } from '@/lib/theme'
 
 /** Everything that can be connected, a row each: what is (it opens its keys, app/connector.tsx), then the rest (it opens the form). */
-export default function Connectors({ kind, catalog, credentials, sandboxes }: { kind: CredentialKind; catalog: ConnectorInfo[]; credentials: Credential[]; sandboxes: Sandbox[] }) {
+export default function Connectors({
+  kind,
+  catalog,
+  credentials,
+  sandboxes,
+}: {
+  kind: CredentialKind
+  catalog: ConnectorInfo[]
+  credentials: Credential[]
+  sandboxes: Sandbox[]
+}) {
   const c = useColors()
   const [query, setQuery] = useState('')
   const keysOf = (id: string) => credentials.filter((key) => key.kind === kind && key.provider === id)
   const q = query.trim().toLowerCase()
-  const found = catalog.filter((item) => [item.name, ...keysOf(item.id).map((key) => key.label)].some((text) => text.toLowerCase().includes(q)))
+  const found = catalog.filter((item) =>
+    [item.name, ...keysOf(item.id).map((key) => key.label)].some((text) => text.toLowerCase().includes(q)),
+  )
   const connected = found.filter((item) => keysOf(item.id).length)
   const rest = found.filter((item) => !keysOf(item.id).length)
   const what = kind === 'AGENT' ? 'agents' : 'providers'
@@ -82,7 +94,8 @@ export default function Connectors({ kind, catalog, credentials, sandboxes }: { 
 
 /** One line on how a connected one is doing: a key that stopped working first, else its key, what runs on it and its tightest limit. */
 const statusOf = (item: ConnectorInfo, keys: Credential[], sandboxes: Sandbox[]) => {
-  if (keys.some((key) => key.status !== 'VALID')) return { failed: true, text: keys.length > 1 ? 'A key stopped working' : 'Its key stopped working' }
+  if (keys.some((key) => key.status !== 'VALID'))
+    return { failed: true, text: keys.length > 1 ? 'A key stopped working' : 'Its key stopped working' }
   const running = sandboxes.filter((sandbox) => sandbox.status === 'RUNNING' && keys.some((key) => key.id === sandbox.credentialId)).length
   const only = keys.length === 1 ? keys[0]! : undefined
   const facts = [
@@ -94,7 +107,16 @@ const statusOf = (item: ConnectorInfo, keys: Credential[], sandboxes: Sandbox[])
 }
 
 const styles = StyleSheet.create({
-  search: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, marginBottom: -8 },
+  search: {
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    marginBottom: -8,
+  },
   input: { flex: 1, height: 44, fontSize: 16, ...noFocusRing },
   none: { fontSize: 14, textAlign: 'center', paddingVertical: 24 },
 })

@@ -89,7 +89,10 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
   const [environmentId, setEnvironmentId] = useState(() => newTaskDraft()?.environmentId ?? '')
   // Kept as it's typed (a moment after), until it's sent.
   useEffect(() => {
-    const timer = setTimeout(() => saveNewTaskDraft({ text: prompt, environmentId: environmentId || undefined, updatedAt: new Date().toISOString() }), 300)
+    const timer = setTimeout(
+      () => saveNewTaskDraft({ text: prompt, environmentId: environmentId || undefined, updatedAt: new Date().toISOString() }),
+      300,
+    )
     return () => clearTimeout(timer)
   }, [prompt, environmentId])
   // The task box's picks last for this browser tab; a new tab starts from the saved defaults (Settings → General).
@@ -127,7 +130,10 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
     agentKeys[0]?.id ||
     ''
   const chosenKey = agentKeys.find((k) => k.id === chosenAgentKey)
-  const agent = withKeyModels(agents.data?.find((a) => a.id === chosenKey?.provider), chosenKey)
+  const agent = withKeyModels(
+    agents.data?.find((a) => a.id === chosenKey?.provider),
+    chosenKey,
+  )
   const chosenModel = resolveModel(agent, model || defaults?.model || '')
   const chosenEffort = effort || defaults?.effort || ''
   const provider = providers.data?.find((p) => p.id === sandboxKeys.find((k) => k.id === chosenSandboxKey)?.provider)
@@ -142,7 +148,9 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
   const sizes = !platform
     ? keyed.sizes
     : platform.sizes
-      ? keyed.sizes.map((s) => (s.unavailable || platform.sizes!.includes(s.id) ? s : { ...s, unavailable: `Not on ${OS_NAMES[platform.os]}` }))
+      ? keyed.sizes.map((s) =>
+          s.unavailable || platform.sizes!.includes(s.id) ? s : { ...s, unavailable: `Not on ${OS_NAMES[platform.os]}` },
+        )
       : []
   const fixedSize = platform ? undefined : keyed.fixedSize
   const fixedLabel = platform && !platform.sizes ? platform.fixedLabel : undefined
@@ -265,196 +273,205 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
         {/* No loader: the box shows at once and its menus fill in as the data arrives. It's always
             the box: with setup missing, sending from it opens onboarding. */}
         <>
-            {/* Above the box, on the page (not on its tray), at the left: which environment (repos) the task runs in. */}
-            <div className="mb-1.5 flex items-center gap-1 px-1">
-              {/* Blurred behind it, so it reads over the dots or a picture. */}
-              <span className="rounded-lg bg-background/40 backdrop-blur-md">
-                <ChipSelect
-                  label="Environment"
-                  icon={<IconLayers />}
-                  value={environment?.id ?? ''}
-                  placeholder="Environment"
-                  onChange={setEnvironmentId}
-                  searchable={(environments.data?.length ?? 0) > 6}
-                  menuWidth="w-80"
-                  options={(environments.data ?? []).map((e) => {
-                    const repos = e.repos.map((repo) => repo.fullName).join(', ')
-                    return { value: e.id, label: e.name, hint: e.name === repos ? undefined : repos }
-                  })}
-                  actions={environmentActions}
-                />
-              </span>
-              {/* The sandbox's OS: Linux on every provider; macOS and Windows where the provider runs them (Instabox), with its plan and price. */}
-              <span className="rounded-lg bg-background/40 backdrop-blur-md">
-                <ChipSelect
-                  label="Operating system"
-                  icon={OS_ICONS[chosenOs]}
-                  value={chosenOs}
-                  onChange={setOs}
-                  menuWidth="w-56"
-                  options={(['linux', 'macos', 'windows'] as const).map((value) => {
-                    const offered = value === 'linux' || provider?.platforms?.find((p) => p.os === value)
-                    // The provider runs it, but this key's plan doesn't (Instabox's free plan).
-                    const locked = value === 'linux' ? undefined : lockedPlatforms[value]
-                    return {
-                      value,
-                      label: OS_NAMES[value],
-                      icon: OS_ICONS[value],
-                      disabled: !offered || !!locked,
-                      hint: !offered ? (provider ? `Not on ${provider.name}` : undefined) : locked,
-                      // Its plan and price, also when locked: what the upgrade gets.
-                      detail: typeof offered === 'object' && provider ? <PlatformDetail platform={offered} provider={provider.name} /> : undefined,
-                    }
-                  })}
-                />
-              </span>
-            </div>
-            <Composer
-              value={prompt}
-              onChange={setPrompt}
-              onSubmit={submit}
-              autoFocus={!backdrop}
-              minRows={3}
-              attachments={attachments}
-              placeholder="Describe a change, a bug to fix, or a question about the code…"
-              commands={chosenKey?.commands?.length ? chosenKey.commands : agent?.commands}
-              modelPicker={{
-                agent,
-                model: chosenModel,
-                effort: chosenEffort,
-                modelsListed: hasListedModels(chosenKey, agent),
-                modelsDiscovering: !!chosenKey?.modelsDiscovering,
-                onSelect: ({ model, effort }) => {
-                  if (model !== undefined) setModel(model)
-                  if (effort !== undefined) setEffort(effort)
-                },
-              }}
-              pickers={[
-                agentPicker(harnesses, chosenAgentKey, setAgentKey),
-                {
-                  name: 'sandbox',
-                  description: 'Choose the sandbox provider',
-                  title: 'Sandbox',
-                  choices: sandboxChoices,
-                  selected: chosenSandboxKey,
-                  onPick: pickSandbox,
-                },
-                accessPicker(access, setAccess),
-              ]}
-              footer={
-                <>
-                  <NestedMenu
-                    title="Sandbox and machine size"
-                    icon={provider && <SandboxLogo provider={provider.id} className="size-3.5 shrink-0" />}
-                    summary={
-                      <>
-                        <span className="truncate">{provider?.name ?? 'Sandbox'}</span>
-                        {/* Phones: just the provider, so the box's chips fit on one line. */}
-                        {sizeLabel && <span className="hidden text-fg-subtle sm:inline">{sizeLabel}</span>}
-                      </>
-                    }
-                    rows={[
-                      {
-                        key: 'sandbox',
-                        label: 'Sandbox',
-                        value: provider?.name,
-                        valueIcon: provider && <SandboxLogo provider={provider.id} className="size-3.5" />,
-                        width: 'w-64',
-                        searchable: true,
-                        // Like the agent menu: your keys, then every other provider to connect.
-                        choices: sandboxChoices,
-                        selected: chosenSandboxKey,
-                        onPick: pickSandbox,
-                      },
-                      ...(sizes.length || fixedSize || fixedLabel
-                        ? [
-                            {
-                              key: 'size',
-                              label: 'Size',
-                              value: sizeLabel,
-                              width: sizes.length ? 'w-80' : fixedLabel ? 'w-64' : 'w-[26rem]',
-                              hintWhenSelected: true,
-                              choices: sizes.length
-                                ? sizes.map((s) => ({
-                                    id: s.id,
-                                    label: machineLabel(s),
-                                    icon: <SizeTag size={s.id} />,
-                                    disabled: !!s.unavailable,
-                                    hint: s.unavailable ? <LockHint reason={s.unavailable} /> : undefined,
-                                  }))
-                                : fixedLabel
-                                  ? // This OS comes in one machine.
-                                    [{ id: 'fixed', label: fixedLabel }]
-                                  : // The provider's template fixes the size: that one machine, then every other size, locked.
+          {/* Above the box, on the page (not on its tray), at the left: which environment (repos) the task runs in. */}
+          <div className="mb-1.5 flex items-center gap-1 px-1">
+            {/* Blurred behind it, so it reads over the dots or a picture. */}
+            <span className="rounded-lg bg-background/40 backdrop-blur-md">
+              <ChipSelect
+                label="Environment"
+                icon={<IconLayers />}
+                value={environment?.id ?? ''}
+                placeholder="Environment"
+                onChange={setEnvironmentId}
+                searchable={(environments.data?.length ?? 0) > 6}
+                menuWidth="w-80"
+                options={(environments.data ?? []).map((e) => {
+                  const repos = e.repos.map((repo) => repo.fullName).join(', ')
+                  return { value: e.id, label: e.name, hint: e.name === repos ? undefined : repos }
+                })}
+                actions={environmentActions}
+              />
+            </span>
+            {/* The sandbox's OS: Linux on every provider; macOS and Windows where the provider runs them (Instabox), with its plan and price. */}
+            <span className="rounded-lg bg-background/40 backdrop-blur-md">
+              <ChipSelect
+                label="Operating system"
+                icon={OS_ICONS[chosenOs]}
+                value={chosenOs}
+                onChange={setOs}
+                menuWidth="w-56"
+                options={(['linux', 'macos', 'windows'] as const).map((value) => {
+                  const offered = value === 'linux' || provider?.platforms?.find((p) => p.os === value)
+                  // The provider runs it, but this key's plan doesn't (Instabox's free plan).
+                  const locked = value === 'linux' ? undefined : lockedPlatforms[value]
+                  return {
+                    value,
+                    label: OS_NAMES[value],
+                    icon: OS_ICONS[value],
+                    disabled: !offered || !!locked,
+                    hint: !offered ? (provider ? `Not on ${provider.name}` : undefined) : locked,
+                    // Its plan and price, also when locked: what the upgrade gets.
+                    detail:
+                      typeof offered === 'object' && provider ? <PlatformDetail platform={offered} provider={provider.name} /> : undefined,
+                  }
+                })}
+              />
+            </span>
+          </div>
+          <Composer
+            value={prompt}
+            onChange={setPrompt}
+            onSubmit={submit}
+            autoFocus={!backdrop}
+            minRows={3}
+            attachments={attachments}
+            placeholder="Describe a change, a bug to fix, or a question about the code…"
+            commands={chosenKey?.commands?.length ? chosenKey.commands : agent?.commands}
+            modelPicker={{
+              agent,
+              model: chosenModel,
+              effort: chosenEffort,
+              modelsListed: hasListedModels(chosenKey, agent),
+              modelsDiscovering: !!chosenKey?.modelsDiscovering,
+              onSelect: ({ model, effort }) => {
+                if (model !== undefined) setModel(model)
+                if (effort !== undefined) setEffort(effort)
+              },
+            }}
+            pickers={[
+              agentPicker(harnesses, chosenAgentKey, setAgentKey),
+              {
+                name: 'sandbox',
+                description: 'Choose the sandbox provider',
+                title: 'Sandbox',
+                choices: sandboxChoices,
+                selected: chosenSandboxKey,
+                onPick: pickSandbox,
+              },
+              accessPicker(access, setAccess),
+            ]}
+            footer={
+              <>
+                <NestedMenu
+                  title="Sandbox and machine size"
+                  icon={provider && <SandboxLogo provider={provider.id} className="size-3.5 shrink-0" />}
+                  summary={
+                    <>
+                      <span className="truncate">{provider?.name ?? 'Sandbox'}</span>
+                      {/* Phones: just the provider, so the box's chips fit on one line. */}
+                      {sizeLabel && <span className="hidden text-fg-subtle sm:inline">{sizeLabel}</span>}
+                    </>
+                  }
+                  rows={[
+                    {
+                      key: 'sandbox',
+                      label: 'Sandbox',
+                      value: provider?.name,
+                      valueIcon: provider && <SandboxLogo provider={provider.id} className="size-3.5" />,
+                      width: 'w-64',
+                      searchable: true,
+                      // Like the agent menu: your keys, then every other provider to connect.
+                      choices: sandboxChoices,
+                      selected: chosenSandboxKey,
+                      onPick: pickSandbox,
+                    },
+                    ...(sizes.length || fixedSize || fixedLabel
+                      ? [
+                          {
+                            key: 'size',
+                            label: 'Size',
+                            value: sizeLabel,
+                            width: sizes.length ? 'w-80' : fixedLabel ? 'w-64' : 'w-[26rem]',
+                            hintWhenSelected: true,
+                            choices: sizes.length
+                              ? sizes.map((s) => ({
+                                  id: s.id,
+                                  label: machineLabel(s),
+                                  icon: <SizeTag size={s.id} />,
+                                  disabled: !!s.unavailable,
+                                  hint: s.unavailable ? <LockHint reason={s.unavailable} /> : undefined,
+                                }))
+                              : fixedLabel
+                                ? // This OS comes in one machine.
+                                  [{ id: 'fixed', label: fixedLabel }]
+                                : // The provider's template fixes the size: that one machine, then every other size, locked.
                                   [
                                     {
                                       id: 'fixed',
                                       label: machineLabel(fixedSize!),
-                                      icon: <SizeTag size={ALL_SIZES.find((s) => s.cpus === fixedSize!.cpus && s.memoryGB === fixedSize!.memoryGB)?.id ?? ''} />,
+                                      icon: (
+                                        <SizeTag
+                                          size={
+                                            ALL_SIZES.find((s) => s.cpus === fixedSize!.cpus && s.memoryGB === fixedSize!.memoryGB)?.id ??
+                                            ''
+                                          }
+                                        />
+                                      ),
                                     },
-                                    ...ALL_SIZES.filter((s) => s.cpus !== fixedSize!.cpus || s.memoryGB !== fixedSize!.memoryGB).map((s) => ({
-                                      id: `locked:${s.cpus}-${s.memoryGB}`,
-                                      label: machineLabel(s),
-                                      icon: <SizeTag size={s.id} />,
-                                      disabled: true,
-                                      hint: <LockHint reason={`${provider?.name ?? 'It'}: needs a template at this size`} />,
-                                    })),
+                                    ...ALL_SIZES.filter((s) => s.cpus !== fixedSize!.cpus || s.memoryGB !== fixedSize!.memoryGB).map(
+                                      (s) => ({
+                                        id: `locked:${s.cpus}-${s.memoryGB}`,
+                                        label: machineLabel(s),
+                                        icon: <SizeTag size={s.id} />,
+                                        disabled: true,
+                                        hint: <LockHint reason={`${provider?.name ?? 'It'}: needs a template at this size`} />,
+                                      }),
+                                    ),
                                   ],
-                              selected: sizes.length ? chosenSize : 'fixed',
-                              onPick: (id: string) => sizes.length && setSize(id),
-                            },
-                          ]
-                        : []),
-                    ]}
+                            selected: sizes.length ? chosenSize : 'fixed',
+                            onPick: (id: string) => sizes.length && setSize(id),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+                <AgentMenu
+                  agent={agent}
+                  harnesses={harnesses}
+                  harness={chosenAgentKey}
+                  onHarnessChange={setAgentKey}
+                  model={chosenModel}
+                  onModelChange={setModel}
+                  effort={chosenEffort}
+                  onEffortChange={setEffort}
+                  modelsListed={hasListedModels(chosenKey, agent)}
+                  modelsDiscovering={!!chosenKey?.modelsDiscovering}
+                />
+              </>
+            }
+            tray={
+              <>
+                {/* The branch the task starts from (its first repo's): the environment's, unless another is picked. */}
+                {environment?.repos[0] && (
+                  <ChipSelect
+                    label="Branch"
+                    icon={<IconBranch />}
+                    mono
+                    value={shownBranch}
+                    placeholder="Branch"
+                    onChange={setBranch}
+                    searchable={(repoBranches.data?.branches.length ?? 0) > 8}
+                    menuWidth="w-72"
+                    options={(repoBranches.data?.branches ?? (shownBranch ? [shownBranch] : [])).map((name) => ({
+                      value: name,
+                      label: name,
+                      hint: name === repoBranches.data?.defaultBranch ? 'default' : undefined,
+                    }))}
                   />
-                  <AgentMenu
-                    agent={agent}
-                    harnesses={harnesses}
-                    harness={chosenAgentKey}
-                    onHarnessChange={setAgentKey}
-                    model={chosenModel}
-                    onModelChange={setModel}
-                    effort={chosenEffort}
-                    onEffortChange={setEffort}
-                    modelsListed={hasListedModels(chosenKey, agent)}
-                    modelsDiscovering={!!chosenKey?.modelsDiscovering}
-                  />
-                </>
-              }
-              tray={
-                <>
-                  {/* The branch the task starts from (its first repo's): the environment's, unless another is picked. */}
-                  {environment?.repos[0] && (
-                    <ChipSelect
-                      label="Branch"
-                      icon={<IconBranch />}
-                      mono
-                      value={shownBranch}
-                      placeholder="Branch"
-                      onChange={setBranch}
-                      searchable={(repoBranches.data?.branches.length ?? 0) > 8}
-                      menuWidth="w-72"
-                      options={(repoBranches.data?.branches ?? (shownBranch ? [shownBranch] : [])).map((name) => ({
-                        value: name,
-                        label: name,
-                        hint: name === repoBranches.data?.defaultBranch ? 'default' : undefined,
-                      }))}
-                    />
-                  )}
-                  {/* At the right, as in a task: what the agent may do, then each agent account's limits. */}
-                  <div className="ml-auto flex shrink-0 items-center gap-1">
-                    <AccessChip value={access} onChange={setAccess} />
-                    <UsageButton iconOnly above className="relative mr-1.5 flex h-7 items-center" />
-                  </div>
-                </>
-              }
-            />
+                )}
+                {/* At the right, as in a task: what the agent may do, then each agent account's limits. */}
+                <div className="ml-auto flex shrink-0 items-center gap-1">
+                  <AccessChip value={access} onChange={setAccess} />
+                  <UsageButton iconOnly above className="relative mr-1.5 flex h-7 items-center" />
+                </div>
+              </>
+            }
+          />
         </>
       </div>
     </div>
   )
 }
-
 
 /** A start stopped before any sandbox was made, because this key's account can't run Lunal's: why, and the way to the provider. */
 function SandboxBlockedDialog({ reason, provider, onClose }: { reason: string | null; provider?: ProviderInfo; onClose: () => void }) {
@@ -471,7 +488,13 @@ function SandboxBlockedDialog({ reason, provider, onClose }: { reason: string | 
             Close
           </Button>
           {provider && (
-            <a href={provider.website} target="_blank" rel="noreferrer" onClick={onClose} className={buttonClass({ variant: 'primary', size: 'sm' })}>
+            <a
+              href={provider.website}
+              target="_blank"
+              rel="noreferrer"
+              onClick={onClose}
+              className={buttonClass({ variant: 'primary', size: 'sm' })}
+            >
               Open {provider.name}
             </a>
           )}

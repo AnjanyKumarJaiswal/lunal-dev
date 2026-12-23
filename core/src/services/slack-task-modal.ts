@@ -4,7 +4,14 @@ import { prisma } from '../lib/prisma.js'
 import { logSlackTaskFailure } from '../lib/slack-task-log.js'
 import { slackApiRequest } from '../lib/slack-client.js'
 import { slackTaskInput, type SlackTaskInput } from '../lib/slack-task-input.js'
-import { authorizeSlackTaskInput, loadSlackTaskRouting, slackTaskInstallation, withSlackTaskToken, type SlackTaskChoices, type SlackTaskSelection } from './slack-task-routing.js'
+import {
+  authorizeSlackTaskInput,
+  loadSlackTaskRouting,
+  slackTaskInstallation,
+  withSlackTaskToken,
+  type SlackTaskChoices,
+  type SlackTaskSelection,
+} from './slack-task-routing.js'
 
 const modalTtl = 15 * 60_000
 const modalId = 'lunal_start_task'
@@ -12,7 +19,11 @@ type Modal = { type: 'modal'; title: object; blocks: object[]; callback_id?: str
 type Scope = { teamId: string; userId: string; appId?: string }
 
 const plain = (text: string) => ({ type: 'plain_text', text })
-const info = (text: string): Modal => ({ type: 'modal', title: plain('Lunal'), blocks: [{ type: 'section', text: plain(text.slice(0, 2900)) }] })
+const info = (text: string): Modal => ({
+  type: 'modal',
+  title: plain('Lunal'),
+  blocks: [{ type: 'section', text: plain(text.slice(0, 2900)) }],
+})
 const option = (label: string, index: number) => ({ text: plain(label.slice(0, 75)), value: String(index) })
 
 export type MenuChoices = {
@@ -40,15 +51,22 @@ export const findSlackTaskBinding = (installationId: string, input: SlackTaskInp
     where: { installationId_channelId_threadTs: { installationId, channelId: input.channelId, threadTs: input.rootTs } },
   })
 
-export const routeMenu = (id: string, input: SlackTaskInput, choices: SlackTaskChoices, defaults: SlackTaskSelection, followUp: boolean) => {
+export const routeMenu = (
+  id: string,
+  input: SlackTaskInput,
+  choices: SlackTaskChoices,
+  defaults: SlackTaskSelection,
+  followUp: boolean,
+) => {
   const environments = choices.environments.slice(0, 100)
   const environmentOptions = environments.map(({ name }, index) => option(name, index))
   const envIndex = environments.findIndex(({ id }) => id === defaults.environmentId)
   type MenuAgent = MenuChoices['agents'][number] & { label: string }
   const agentSelections = choices.agents.slice(0, 100).flatMap((agent): MenuAgent[] => {
-    const configured = agent.id === defaults.agentCredentialId || (!defaults.agentCredentialId && choices.agents.length === 1)
-      ? agent.models.find(({ id }) => id === defaults.model)
-      : undefined
+    const configured =
+      agent.id === defaults.agentCredentialId || (!defaults.agentCredentialId && choices.agents.length === 1)
+        ? agent.models.find(({ id }) => id === defaults.model)
+        : undefined
     const models = agent.models.slice(0, 99)
     if (configured && !models.includes(configured)) models.splice(98, 1, configured)
     return [
@@ -64,8 +82,9 @@ export const routeMenu = (id: string, input: SlackTaskInput, choices: SlackTaskC
     indexesByAgent.set(agentCredentialId, options)
   })
   const configuredAgent = defaults.agentCredentialId ?? (choices.agents.length === 1 ? choices.agents[0]?.id : undefined)
-  const agentIndex = agentSelections.findIndex((selection: MenuAgent) =>
-    selection.agentCredentialId === configuredAgent && selection.model === defaults.model)
+  const agentIndex = agentSelections.findIndex(
+    (selection: MenuAgent) => selection.agentCredentialId === configuredAgent && selection.model === defaults.model,
+  )
   const agentSelect = {
     type: 'static_select',
     action_id: 'value',
@@ -78,14 +97,27 @@ export const routeMenu = (id: string, input: SlackTaskInput, choices: SlackTaskC
   }
   const blocks: object[] = [
     {
-      type: 'input', block_id: 'prompt', label: plain('Prompt'),
-      element: { type: 'plain_text_input', action_id: 'value', multiline: true, max_length: 3000,
-        ...(input.source !== 'shortcut' && input.text && { initial_value: input.text.slice(0, 3000) }) },
+      type: 'input',
+      block_id: 'prompt',
+      label: plain('Prompt'),
+      element: {
+        type: 'plain_text_input',
+        action_id: 'value',
+        multiline: true,
+        max_length: 3000,
+        ...(input.source !== 'shortcut' && input.text && { initial_value: input.text.slice(0, 3000) }),
+      },
     },
     {
-      type: 'input', block_id: 'environment', label: plain('Environment'),
-      element: { type: 'static_select', action_id: 'value', options: environmentOptions,
-        ...(envIndex >= 0 && { initial_option: environmentOptions[envIndex] }) },
+      type: 'input',
+      block_id: 'environment',
+      label: plain('Environment'),
+      element: {
+        type: 'static_select',
+        action_id: 'value',
+        options: environmentOptions,
+        ...(envIndex >= 0 && { initial_option: environmentOptions[envIndex] }),
+      },
     },
     { type: 'input', block_id: 'agent', label: plain('Agent and model'), element: agentSelect },
   ]
@@ -95,18 +127,23 @@ export const routeMenu = (id: string, input: SlackTaskInput, choices: SlackTaskC
     blocks.push({ type: 'context', elements: [plain('This follows up in your existing Lunal task.')] })
   }
   if (input.source === 'shortcut') {
-    const emptyText = input.unreadableContent
-      ? '(Message content could not be read. Describe what you need in the prompt.)'
-      : '(No text)'
+    const emptyText = input.unreadableContent ? '(Message content could not be read. Describe what you need in the prompt.)' : '(No text)'
     blocks.unshift({ type: 'section', text: plain(`Selected message\n${input.text.slice(0, 2800) || emptyText}`) })
   }
   blocks.push({ type: 'context', elements: [plain('Thread history and attachments will be available in a later update.')] })
   const view: Modal = {
-    type: 'modal', title: plain('Ask Lunal'), submit: plain(followUp ? 'Send follow-up' : 'Start task'), callback_id: modalId, private_metadata: id, blocks,
+    type: 'modal',
+    title: plain('Ask Lunal'),
+    submit: plain(followUp ? 'Send follow-up' : 'Start task'),
+    callback_id: modalId,
+    private_metadata: id,
+    blocks,
   }
   const defaultAgentChoice = configuredAgent ? choices.agents.find(({ id }) => id === configuredAgent) : undefined
   const defaultModelChoice = defaultAgentChoice
-    ? (defaults.model ? defaultAgentChoice.models.find(({ id }) => id === defaults.model) : defaultAgentChoice.models[0])
+    ? defaults.model
+      ? defaultAgentChoice.models.find(({ id }) => id === defaults.model)
+      : defaultAgentChoice.models[0]
     : undefined
   const defaultEffortSupported = Boolean(
     defaults.effort &&
@@ -114,9 +151,10 @@ export const routeMenu = (id: string, input: SlackTaskInput, choices: SlackTaskC
     (!defaults.model || defaultModelChoice) &&
     (defaultModelChoice?.efforts ?? defaultAgentChoice.efforts).includes(defaults.effort),
   )
-  const defaultEffort = !followUp && defaultEffortSupported && configuredAgent && defaults.effort
-    ? { agentCredentialId: configuredAgent, ...(defaults.model && { model: defaults.model }), effort: defaults.effort }
-    : undefined
+  const defaultEffort =
+    !followUp && defaultEffortSupported && configuredAgent && defaults.effort
+      ? { agentCredentialId: configuredAgent, ...(defaults.model && { model: defaults.model }), effort: defaults.effort }
+      : undefined
   return {
     view,
     choices: {
@@ -132,7 +170,8 @@ export const findSlackTaskRequest = async (id: string, scope: Scope) => {
   const request = await prisma.slackTaskRequest.findUnique({ where: { id } })
   if (!request || request.expiresAt <= new Date() || request.claimedAt) return null
   const input = slackTaskInput.parse(request.input)
-  if (input.teamId !== scope.teamId || input.userId !== scope.userId || (input.appId && scope.appId && input.appId !== scope.appId)) return null
+  if (input.teamId !== scope.teamId || input.userId !== scope.userId || (input.appId && scope.appId && input.appId !== scope.appId))
+    return null
   return { request, input }
 }
 
@@ -144,10 +183,12 @@ export const openSlackTaskModal = async (
 ) => {
   const connection = await slackTaskInstallation(scope)
   if (!connection) return
-  const opened = await withSlackTaskToken(connection, (token) => slackApiRequest<{ view: { id: string } }>('views.open', token, {
-    timeoutMs: 2300,
-    body: { trigger_id: triggerId, view: info('Loading task settings…') },
-  }))
+  const opened = await withSlackTaskToken(connection, (token) =>
+    slackApiRequest<{ view: { id: string } }>('views.open', token, {
+      timeoutMs: 2300,
+      body: { trigger_id: triggerId, view: info('Loading task settings…') },
+    }),
+  )
 
   let view: Modal
   let requestId = opened.view.id
@@ -195,18 +236,13 @@ export const openSlackTaskModal = async (
   await withSlackTaskToken(connection, (token) => slackApiRequest('views.update', token, { body: { view_id: opened.view.id, view } }))
 }
 
-export const resolveSlackMenuSelection = (
-  choices: MenuChoices,
-  environment: string,
-  agent: string,
-): SlackTaskSelection | null => {
+export const resolveSlackMenuSelection = (choices: MenuChoices, environment: string, agent: string): SlackTaskSelection | null => {
   if (!/^\d{1,5}$/.test(environment) || !/^\d{1,5}$/.test(agent)) return null
   const environmentId = choices.environments[Number(environment)]
   const selection = choices.agents[Number(agent)]
   if (!environmentId || !selection) return null
   const saved = choices.defaultEffort
-  const keepEffort = saved &&
-    saved.agentCredentialId === selection.agentCredentialId &&
-    (saved.model ?? undefined) === (selection.model ?? undefined)
+  const keepEffort =
+    saved && saved.agentCredentialId === selection.agentCredentialId && (saved.model ?? undefined) === (selection.model ?? undefined)
   return { environmentId, ...selection, ...(keepEffort && { effort: saved.effort }) }
 }

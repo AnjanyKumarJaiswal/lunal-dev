@@ -1,9 +1,18 @@
-import { keepPreviousData, useMutation, useMutationState, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  useMutation,
+  useMutationState,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey,
+} from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import type { AccessMode, RequestReply, RunState } from '@lunal/shared'
 import { retryWhileWaking, wakingRetryDelay } from '@/lib/waking'
 import { randomUUID } from 'expo-crypto'
 import { api } from '@/lib/api'
+import { restaged } from '@/lib/gitStatus'
 import { forgetChat } from '@/lib/lastChat'
 import type { Sandbox } from '@/hooks/useProviders'
 import type { AttachmentInfo, AttachmentPayload } from '@/lib/attachments'
@@ -34,7 +43,8 @@ export interface TaskSummary {
 }
 
 export type AgentStep =
-  { type: 'text'; text: string } | { type: 'tool'; id: string; name: string; summary: string; status: 'running' | 'done' | 'error' }
+  | { type: 'text'; text: string }
+  | { type: 'tool'; id: string; name: string; summary: string; status: 'running' | 'done' | 'error' }
 
 export interface TaskMessage {
   id: string
@@ -179,9 +189,17 @@ export const useRefreshTask = (taskId: string) => {
           const chats = task.chats.map((c) => (c.id === reply.chatId ? { ...c, status: (failed ? 'FAILED' : 'IDLE') as TaskStatus } : c))
           return {
             ...task,
-            status: chats.some((c) => c.status === 'RUNNING') ? 'RUNNING' : task.status === 'RUNNING' ? (failed ? 'FAILED' : 'IDLE') : task.status,
+            status: chats.some((c) => c.status === 'RUNNING')
+              ? 'RUNNING'
+              : task.status === 'RUNNING'
+                ? failed
+                  ? 'FAILED'
+                  : 'IDLE'
+                : task.status,
             chats,
-            messages: task.messages.map((m) => (m.id === reply.id ? { ...m, status: failed ? 'FAILED' : 'DONE', phase: null, run: finished.run } : m)),
+            messages: task.messages.map((m) =>
+              m.id === reply.id ? { ...m, status: failed ? 'FAILED' : 'DONE', phase: null, run: finished.run } : m,
+            ),
           }
         })
       }
@@ -275,8 +293,33 @@ const withCreating = (queryClient: QueryClient, list: TaskSummary[]) => {
     const id = (mutation.state.variables as { id?: string } | undefined)?.id
     const task = id && !out.some((t) => t.id === id) ? queryClient.getQueryData<Task>(taskKey(id)) : undefined
     if (!task) continue
-    const { title, status, repoFullName, environmentId, agentCredentialId, sandboxCredentialId, model, archived, pinned, createdAt, updatedAt } = task
-    out = placeTask(out, { id: task.id, title, status, repoFullName, environmentId, agentCredentialId, sandboxCredentialId, model, archived, pinned, createdAt, updatedAt })
+    const {
+      title,
+      status,
+      repoFullName,
+      environmentId,
+      agentCredentialId,
+      sandboxCredentialId,
+      model,
+      archived,
+      pinned,
+      createdAt,
+      updatedAt,
+    } = task
+    out = placeTask(out, {
+      id: task.id,
+      title,
+      status,
+      repoFullName,
+      environmentId,
+      agentCredentialId,
+      sandboxCredentialId,
+      model,
+      archived,
+      pinned,
+      createdAt,
+      updatedAt,
+    })
   }
   return out
 }
@@ -357,7 +400,14 @@ export const useCreateTask = () => {
           },
         ],
         messages: [
-          { ...message, id: `pending-prompt-${input.id}`, role: 'USER', status: 'DONE', content: input.prompt, attachments: input.attachmentInfo },
+          {
+            ...message,
+            id: `pending-prompt-${input.id}`,
+            role: 'USER',
+            status: 'DONE',
+            content: input.prompt,
+            attachments: input.attachmentInfo,
+          },
           { ...message, id: `pending-reply-${input.id}`, role: 'AGENT', status: 'RUNNING', content: '', phase: 'Starting' },
         ],
       })
@@ -417,8 +467,23 @@ export const useSendMessage = (taskId: string) => {
           chats: task.chats.map((c) => (c.id === chatId ? { ...c, status: 'RUNNING' } : c)),
           messages: [
             ...task.messages,
-            { ...message, id: `pending-prompt-${now}`, role: 'USER', status: 'DONE', content: input.prompt, phase: null, attachments: input.attachmentInfo },
-            { ...message, id: `pending-reply-${now}`, role: 'AGENT', status: 'RUNNING', content: '', phase: followUp ? 'Thinking' : 'Starting' },
+            {
+              ...message,
+              id: `pending-prompt-${now}`,
+              role: 'USER',
+              status: 'DONE',
+              content: input.prompt,
+              phase: null,
+              attachments: input.attachmentInfo,
+            },
+            {
+              ...message,
+              id: `pending-reply-${now}`,
+              role: 'AGENT',
+              status: 'RUNNING',
+              content: '',
+              phase: followUp ? 'Thinking' : 'Starting',
+            },
           ],
         }
       })
@@ -442,7 +507,10 @@ const opening = new Map<string, Promise<unknown>>()
 
 /** Tabs opened in the task that the server hasn't made yet: they can't take messages or close yet. */
 export const useNewChats = (taskId: string) =>
-  useMutationState({ filters: { mutationKey: newChatKey(taskId), status: 'pending' }, select: (mutation) => mutation.state.variables as string })
+  useMutationState({
+    filters: { mutationKey: newChatKey(taskId), status: 'pending' },
+    select: (mutation) => mutation.state.variables as string,
+  })
 
 /**
  * Opens a new chat (tab) in the task, under an id from newChatId: the tab
@@ -513,8 +581,7 @@ export const useUpdateTask = (taskId: string) => {
   const store = useStoreTask()
   return useMutation({
     mutationKey: taskMutationKey(taskId),
-    mutationFn: (input: { title?: string; archived?: boolean; pinned?: boolean }) =>
-      api.patch<Task>(`/tasks/${taskId}`, input),
+    mutationFn: (input: { title?: string; archived?: boolean; pinned?: boolean }) => api.patch<Task>(`/tasks/${taskId}`, input),
     onMutate: async (input) => {
       const saved = await snapshot(queryClient, taskId)
       const apply = <T extends TaskSummary>(task: T): T => ({
@@ -746,12 +813,20 @@ export const useGitFile = (taskId: string, path: string, ref: 'HEAD' | 'index', 
     retryDelay: wakingRetryDelay,
   })
 
-/** Git actions refresh the changes and the history. */
-const useGitAction = <T, R = unknown>(taskId: string, action: 'run' | 'stage' | 'discard') => {
+const gitActionKey = (taskId: string) => ['task-git-action', taskId] as const
+
+/** Git actions run one after another (git locks its index), then refresh the changes and the history. */
+const useGitAction = <T, R = unknown>(taskId: string, action: 'run' | 'stage' | 'discard', onStart?: (input: T) => Promise<() => void>) => {
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: gitActionKey(taskId),
+    scope: { id: `task-git-${taskId}` },
+    onMutate: onStart,
     mutationFn: (input: T) => api.post<R>(`/tasks/${taskId}/git/${action}`, input, SLOW),
+    onError: (_error, _input, undo) => undo?.(),
     onSettled: () => {
+      // Others are waiting: what git says now would undo what they already show.
+      if (queryClient.isMutating({ mutationKey: gitActionKey(taskId) }) > 1) return
       void queryClient.invalidateQueries({ queryKey: taskGitKey(taskId) })
       void queryClient.invalidateQueries({ queryKey: [...taskFilesKey(taskId), 'dir'] })
       // Discarding, pulling, stashing and checking out change files on disk.
@@ -777,7 +852,27 @@ export type GitOperation =
   | { op: 'addRemote'; name: string; url: string }
 
 export const useGitRun = (taskId: string) => useGitAction<{ repo: string; operation: GitOperation }, { output: string }>(taskId, 'run')
-export const useGitStage = (taskId: string) => useGitAction<{ repo: string; paths: string[]; stage: boolean }>(taskId, 'stage')
+/** Stages files, or takes them out: they move over at once, and back if git refuses. */
+export const useGitStage = (taskId: string) => {
+  const queryClient = useQueryClient()
+  return useGitAction<{ repo: string; paths: string[]; stage: boolean }>(taskId, 'stage', async ({ paths, stage }) => {
+    const queryKey = [...taskFilesKey(taskId), 'dir']
+    await queryClient.cancelQueries({ queryKey })
+    const before = queryClient.getQueriesData<DirListing>({ queryKey })
+    const moved = new Set(paths)
+    queryClient.setQueriesData<DirListing>(
+      { queryKey },
+      (dir) =>
+        dir && {
+          ...dir,
+          changed: dir.changed.map((file) =>
+            moved.has(file.path) ? { ...file, status: restaged(file.status, stage) ?? file.status } : file,
+          ),
+        },
+    )
+    return () => before.forEach(([key, data]) => queryClient.setQueryData(key, data))
+  })
+}
 export const useGitDiscard = (taskId: string) => useGitAction<{ repo: string; paths: string[] }>(taskId, 'discard')
 
 /** What Search in Files looks for: its toggles and include/exclude globs. */
@@ -830,18 +925,15 @@ export const useExplorerActions = (taskId: string) => {
     void queryClient.invalidateQueries({ queryKey: taskGitKey(taskId) })
   }
   const create = useMutation({
-    mutationFn: (input: { path: string; kind: 'file' | 'dir' }) =>
-      api.post<{ path: string }>(`/tasks/${taskId}/files/create`, input, SLOW),
+    mutationFn: (input: { path: string; kind: 'file' | 'dir' }) => api.post<{ path: string }>(`/tasks/${taskId}/files/create`, input, SLOW),
     onSettled: settle,
   })
   const rename = useMutation({
-    mutationFn: (input: { from: string; to: string }) =>
-      api.post<{ path: string }>(`/tasks/${taskId}/files/rename`, input, SLOW),
+    mutationFn: (input: { from: string; to: string }) => api.post<{ path: string }>(`/tasks/${taskId}/files/rename`, input, SLOW),
     onSettled: settle,
   })
   const remove = useMutation({
-    mutationFn: (input: { paths: string[] }) =>
-      api.post<{ paths: string[] }>(`/tasks/${taskId}/files/delete`, input, SLOW),
+    mutationFn: (input: { paths: string[] }) => api.post<{ paths: string[] }>(`/tasks/${taskId}/files/delete`, input, SLOW),
     onSettled: settle,
   })
   const refresh = useCallback(() => void queryClient.invalidateQueries({ queryKey: taskFilesKey(taskId) }), [queryClient, taskId])

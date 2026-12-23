@@ -43,7 +43,10 @@ export function WindowRow({ window, compact = false }: { window: LimitWindow; co
         {window.label}
       </span>
       <div className="h-1 overflow-hidden rounded-full bg-wash-strong">
-        <div className={cx('h-full rounded-full transition-[width] duration-500', barTone(used))} style={{ width: `${Math.max(used, 1.5)}%` }} />
+        <div
+          className={cx('h-full rounded-full transition-[width] duration-500', barTone(used))}
+          style={{ width: `${Math.max(used, 1.5)}%` }}
+        />
       </div>
       <span className={cx('text-right font-medium tabular-nums', textTone(used))}>{used}%</span>
       {!compact && <span className="hidden truncate text-right text-fg-faint tabular-nums sm:inline">{reset ?? ''}</span>}

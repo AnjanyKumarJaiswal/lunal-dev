@@ -46,7 +46,8 @@ export interface ServerLayout {
 const VIEWS: readonly unknown[] = ['chat', 'editor', 'browser', 'desktop']
 const TABS: readonly unknown[] = ['files', 'search', 'changes', 'terminal']
 const SID = /^[0-9a-f-]{36}$/i
-const list = (value: unknown) => (Array.isArray(value) ? (value as Record<string, unknown>[]).filter((item) => item && typeof item === 'object') : [])
+const list = (value: unknown) =>
+  Array.isArray(value) ? (value as Record<string, unknown>[]).filter((item) => item && typeof item === 'object') : []
 const text = (value: unknown, max: number) => (typeof value === 'string' && value.length <= max ? value : null)
 
 /** A layout made safe to use and to save: within the server's limits, and whole whatever version wrote it. Null if it isn't one. */
@@ -60,7 +61,14 @@ export const cleanLayout = (value: unknown): TaskLayout | null => {
   const pages = list(raw.pages).flatMap((page): SavedPage[] => {
     const id = text(page.id, 100)
     if (!id) return []
-    return [{ id, label: String(page.label ?? '').slice(0, 200) || 'New Tab', icon: text(page.icon, 2000), address: text(page.address, 2000) || null }]
+    return [
+      {
+        id,
+        label: String(page.label ?? '').slice(0, 200) || 'New Tab',
+        icon: text(page.icon, 2000),
+        address: text(page.address, 2000) || null,
+      },
+    ]
   })
   const saved = (raw.terminals ?? {}) as Record<string, unknown>
   const terminals = list(saved.tabs).flatMap((tab) =>
@@ -70,7 +78,7 @@ export const cleanLayout = (value: unknown): TaskLayout | null => {
   )
   const sidebar = (raw.sidebar ?? {}) as Record<string, unknown>
   const activeOf = <T>(items: T[], idOf: (item: T) => unknown, active: unknown) =>
-    ((items.find((item) => idOf(item) === active) ?? items[0]) as T | undefined)
+    (items.find((item) => idOf(item) === active) ?? items[0]) as T | undefined
   const keptFiles = files.slice(0, 50)
   const keptPages = pages.slice(0, 20)
   const keptTerminals = terminals.slice(0, 10)
@@ -83,7 +91,9 @@ export const cleanLayout = (value: unknown): TaskLayout | null => {
     activeFile: activeOf(keptFiles, (file) => file.target, raw.activeFile)?.target ?? null,
     pages: keptPages,
     activePage: activeOf(keptPages, (page) => page.id, raw.activePage)?.id ?? null,
-    terminals: keptTerminals.length ? { tabs: keptTerminals, activeId: activeOf(keptTerminals, (tab) => tab.id, saved.activeId)!.id } : null,
+    terminals: keptTerminals.length
+      ? { tabs: keptTerminals, activeId: activeOf(keptTerminals, (tab) => tab.id, saved.activeId)!.id }
+      : null,
     desktop: raw.desktop === true,
     sidebar: { open: sidebar.open === true, tab: TABS.includes(sidebar.tab) ? (sidebar.tab as SidebarTab) : 'files' },
   }

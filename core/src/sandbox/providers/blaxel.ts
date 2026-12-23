@@ -1,5 +1,13 @@
 import { errorReason } from '../../lib/error-reason.js'
-import { sizeOptions, type Credentials, type ExecInput, type ExecResult, type MachineSize, type SandboxProvider, type SandboxState } from '../types.js'
+import {
+  sizeOptions,
+  type Credentials,
+  type ExecInput,
+  type ExecResult,
+  type MachineSize,
+  type SandboxProvider,
+  type SandboxState,
+} from '../types.js'
 import { classifyHttp, ProviderHttpError, restClient, waitFor } from '../rest.js'
 import { truncateOutput, withProviderErrors } from '../util.js'
 
@@ -205,10 +213,12 @@ export const blaxelProvider: SandboxProvider = {
         return sandbox.status === 'DEPLOYED'
       }, READY_TIMEOUT_MS)
       // A sandbox without them still runs a task: worth a warning, not a failed start.
-      const tools = await runProcess(credentials, name, { command: TOOLS_COMMAND, timeoutMs: TOOLS_TIMEOUT_MS }).catch((error: unknown) => ({
-        exitCode: null,
-        stderr: errorReason(error),
-      }))
+      const tools = await runProcess(credentials, name, { command: TOOLS_COMMAND, timeoutMs: TOOLS_TIMEOUT_MS }).catch(
+        (error: unknown) => ({
+          exitCode: null,
+          stderr: errorReason(error),
+        }),
+      )
       if (tools.exitCode !== 0) console.warn('[blaxel] tools not installed', name, tools.stderr.slice(-800))
       return { externalId: name, state: 'RUNNING' as const }
     }),

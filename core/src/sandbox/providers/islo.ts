@@ -48,10 +48,20 @@ const toState = (status: string): SandboxState => {
 }
 
 /** Starts a command and polls until it finishes. A paused sandbox resumes on it. */
-const run = async (credentials: Credentials, name: string, command: string, options: { cwd?: string; env?: Record<string, string>; timeoutMs: number }) => {
+const run = async (
+  credentials: Credentials,
+  name: string,
+  command: string,
+  options: { cwd?: string; env?: Record<string, string>; timeoutMs: number },
+) => {
   const request = api(credentials)
   const started = await request<{ exec_id: string }>('POST', `${path(name)}/exec`, {
-    body: { command: ['/bin/sh', '-c', command], env: options.env, workdir: options.cwd, timeout_secs: Math.ceil(options.timeoutMs / 1000) },
+    body: {
+      command: ['/bin/sh', '-c', command],
+      env: options.env,
+      workdir: options.cwd,
+      timeout_secs: Math.ceil(options.timeoutMs / 1000),
+    },
   })
   const deadline = Date.now() + options.timeoutMs
   for (;;) {
@@ -97,9 +107,7 @@ export const isloProvider: SandboxProvider = {
           env: input.env,
           internet_enabled: true,
           // Set once at create; Islo can't change it later.
-          lifecycle: input.pauseWhenIdle
-            ? { pause_after_idle: Math.ceil(input.timeoutMs / 1000), auto_resume: 'on_activity' }
-            : null,
+          lifecycle: input.pauseWhenIdle ? { pause_after_idle: Math.ceil(input.timeoutMs / 1000), auto_resume: 'on_activity' } : null,
         },
         timeoutMs: 180_000,
       })

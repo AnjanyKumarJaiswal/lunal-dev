@@ -37,11 +37,7 @@ export class GitHubError extends Error {
   }
 }
 
-export const githubRequest = async <T>(
-  path: string,
-  token: string,
-  options: { method?: string; body?: unknown } = {},
-): Promise<T> => {
+export const githubRequest = async <T>(path: string, token: string, options: { method?: string; body?: unknown } = {}): Promise<T> => {
   const response = await fetch(`${API}${path}`, {
     method: options.method ?? 'GET',
     headers: {
@@ -87,8 +83,7 @@ export const createRepoToken = async (installationId: number, repo: string, acce
       method: 'POST',
       body: {
         repositories: [repo],
-        permissions:
-          access === 'write' ? { contents: 'write', pull_requests: 'write' } : { contents: 'read' },
+        permissions: access === 'write' ? { contents: 'write', pull_requests: 'write' } : { contents: 'read' },
       },
     })
   ).token
@@ -126,11 +121,9 @@ const tokenRequest = async (params: Record<string, string>): Promise<UserTokenSe
   }
 }
 
-export const exchangeOAuthCode = (code: string) =>
-  tokenRequest({ code, redirect_uri: config().callbackUrl })
+export const exchangeOAuthCode = (code: string) => tokenRequest({ code, redirect_uri: config().callbackUrl })
 
-export const refreshUserToken = (refreshToken: string) =>
-  tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshToken })
+export const refreshUserToken = (refreshToken: string) => tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshToken })
 
 /** Revokes every token this app holds for the user. Best effort. */
 export const revokeUserGrant = async (accessToken: string) => {
@@ -154,5 +147,4 @@ export const authorizeUrl = (state: string) => {
   return `https://github.com/login/oauth/authorize?${params}`
 }
 
-export const installUrl = (state: string) =>
-  `https://github.com/apps/${config().slug}/installations/new?${new URLSearchParams({ state })}`
+export const installUrl = (state: string) => `https://github.com/apps/${config().slug}/installations/new?${new URLSearchParams({ state })}`

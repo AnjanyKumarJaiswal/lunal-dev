@@ -25,11 +25,13 @@ import { INSTALL_MARKER } from './snapshot-service.js'
  */
 
 /** Commands run again on their own: servers and watchers, which were left running. */
-const SERVER = /\b(dev|serve|server|start|preview|watch)\b|\b(uvicorn|gunicorn|nodemon|hypercorn|jupyter)\b|\bflask run\b|\brails (s|server)\b|http\.server|\bcompose up\b/i
+const SERVER =
+  /\b(dev|serve|server|start|preview|watch)\b|\b(uvicorn|gunicorn|nodemon|hypercorn|jupyter)\b|\bflask run\b|\brails (s|server)\b|http\.server|\bcompose up\b/i
 /** …unless they could change something outside the sandbox or delete things: those wait for the user. */
 const RISKY = /\b(rm|deploy|publish|push|migrate|reset|drop|delete|destroy|release|kill)\b/i
 
-const NOTE = '\r\n\x1b[0m\x1b[?1049l\x1b[2m── Your sandbox was saved and started again. This is a new shell in the same folder. ──\x1b[0m\r\n'
+const NOTE =
+  '\r\n\x1b[0m\x1b[?1049l\x1b[2m── Your sandbox was saved and started again. This is a new shell in the same folder. ──\x1b[0m\r\n'
 
 /** A UUID from a name, so a start script's terminal keeps the same id (and browser tab) from one sandbox to the next. */
 const stableId = (name: string) => {
@@ -129,6 +131,8 @@ export const runStartScripts = async (userId: string, taskId: string, sandbox: S
       run,
       waitFor: INSTALL_MARKER,
       once: true,
-    }).catch((error: unknown) => console.warn('[terminal] start script failed', taskId, step.key, error instanceof Error ? error.message : error))
+    }).catch((error: unknown) =>
+      console.warn('[terminal] start script failed', taskId, step.key, error instanceof Error ? error.message : error),
+    )
   }
 }

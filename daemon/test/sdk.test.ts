@@ -18,7 +18,8 @@ test('an updated SDK is loaded beside the one in use, and a missing update falls
   put('global', 'old')
   const updated = put('week', 'new')
   const env = { ...process.env, npm_config_prefix: join(dir, 'global'), NPM_CONFIG_PREFIX: join(dir, 'global') }
-  const version = async (extra = {}) => (await loadSdk<{ version: string }>({ ...env, ...extra }, 'thing/index.mjs', 'Not installed.')).version
+  const version = async (extra = {}) =>
+    (await loadSdk<{ version: string }>({ ...env, ...extra }, 'thing/index.mjs', 'Not installed.')).version
   expect(await version()).toBe('old')
   expect(await version({ LUNAL_SDK_ROOT: updated })).toBe('new')
   expect(await version({ LUNAL_SDK_ROOT: join(dir, 'gone') })).toBe('old')

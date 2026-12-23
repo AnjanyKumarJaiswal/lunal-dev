@@ -39,10 +39,7 @@ export default function App() {
         path="/sso-callback"
         element={
           // Google sign-ups (new accounts) take the sign-up branch.
-          <AuthenticateWithRedirectCallback
-            signInFallbackRedirectUrl="/dashboard"
-            signUpFallbackRedirectUrl="/dashboard"
-          />
+          <AuthenticateWithRedirectCallback signInFallbackRedirectUrl="/dashboard" signUpFallbackRedirectUrl="/dashboard" />
         }
       />
       <Route

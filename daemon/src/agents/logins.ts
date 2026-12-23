@@ -28,7 +28,12 @@ export const parseLogin = (params: Record<string, unknown>): AgentLogin | undefi
         return { path: p.string(entry, 'path', 500), content: p.string(entry, 'content', 32_768) }
       })
     : undefined
-  return { id: p.string(login, 'id', 100), path: p.string(login, 'path', 500), content: p.string(login, 'content', 32_768), ...(files ? { files } : {}) }
+  return {
+    id: p.string(login, 'id', 100),
+    path: p.string(login, 'path', 500),
+    content: p.string(login, 'content', 32_768),
+    ...(files ? { files } : {}),
+  }
 }
 
 /**

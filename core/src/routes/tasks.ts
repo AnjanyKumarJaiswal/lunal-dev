@@ -6,6 +6,7 @@ import { desktopAction, desktopScreenshot, startDesktop, stopDesktop } from '../
 import { createEntry, deleteEntries, listFiles, readFile, renameEntry, writeFile } from '../services/file-service.js'
 import { fileIndex, replaceInFiles, searchFiles, searchQuery } from '../services/search-service.js'
 import { discardFiles, getGitState, gitOperation, readGitVersion, runGit, stageFiles } from '../services/git-service.js'
+import { reachablePreview } from '../services/preview-lan.js'
 import { openPreview } from '../services/preview-service.js'
 import { listTaskTerminals } from '../services/terminal-service.js'
 import { BRANCH_PATTERN, REPO_PATTERN } from '../services/github-service.js'
@@ -50,7 +51,10 @@ const attachments = z
     }),
   )
   .max(10, 'Up to 10 files at a time.')
-  .refine((files) => files.reduce((sum, file) => sum + Math.floor((file.base64.length * 3) / 4), 0) <= MAX_ATTACHMENTS_BYTES, 'Files can be up to 10 MB together.')
+  .refine(
+    (files) => files.reduce((sum, file) => sum + Math.floor((file.base64.length * 3) / 4), 0) <= MAX_ATTACHMENTS_BYTES,
+    'Files can be up to 10 MB together.',
+  )
 const chatParams = idParam.extend({ chatId: z.string().min(1).max(64) })
 
 tasksRouter.get('/', async (req, res) => {
@@ -132,7 +136,10 @@ tasksRouter.post('/:id/messages', async (req, res) => {
       attachments: attachments.optional(),
       reuseAttachments: z.array(z.string().min(1).max(64)).max(10).optional(),
       /** For a message that steers a running chat: how the app finds it in the run. */
-      steerId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/).optional(),
+      steerId: z
+        .string()
+        .regex(/^[A-Za-z0-9-]{8,64}$/)
+        .optional(),
     })
     .parse(req.body)
   const { task, steered } = await sendMessage(req.user!.id, id, body)
@@ -208,7 +215,14 @@ tasksRouter.get('/:id/chats/:chatId/live', async (req, res) => {
 tasksRouter.post('/:id/chats', async (req, res) => {
   const { id } = idParam.parse(req.params)
   // The id the app made for it, like a new task's.
-  const body = z.object({ id: z.string().regex(/^c[a-z0-9]{20,31}$/).optional() }).parse(req.body ?? {})
+  const body = z
+    .object({
+      id: z
+        .string()
+        .regex(/^c[a-z0-9]{20,31}$/)
+        .optional(),
+    })
+    .parse(req.body ?? {})
   res.status(201).json({ data: toTaskDto(await createChat(req.user!.id, id, body.id)) })
 })
 
@@ -284,7 +298,8 @@ tasksRouter.put('/:id/files/content', async (req, res) => {
 /** Starts the task's desktop and returns the link to its viewer. */
 tasksRouter.post('/:id/desktop', async (req, res) => {
   const { id } = idParam.parse(req.params)
-  res.json({ data: await startDesktop(req.user!.id, id) })
+  const session = await startDesktop(req.user!.id, id)
+  res.json({ data: { ...session, url: await reachablePreview(req, session.url) } })
 })
 
 /** Shuts the task's desktop down, with everything open on it. */
@@ -391,5 +406,6 @@ tasksRouter.delete('/:id', async (req, res) => {
 tasksRouter.post('/:id/preview', async (req, res) => {
   const { id } = idParam.parse(req.params)
   const { port } = z.object({ port: z.number().int().min(1).max(65535) }).parse(req.body)
-  res.json({ data: await openPreview(req.user!.id, id, port) })
+  const preview = await openPreview(req.user!.id, id, port)
+  res.json({ data: { ...preview, url: await reachablePreview(req, preview.url) } })
 })

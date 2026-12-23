@@ -88,7 +88,10 @@ export const ensureGitLogin = (userId: string, sandbox: Pick<Sandbox, 'id'>) => 
  * about to hand the sandbox to someone who may push (a terminal, an agent run).
  */
 export const freshenGitLogin = (userId: string, sandboxId: string) =>
-  Promise.race([ensureGitLogin(userId, { id: sandboxId }).catch(() => {}), new Promise<void>((resolve) => setTimeout(resolve, WAIT_MS).unref())])
+  Promise.race([
+    ensureGitLogin(userId, { id: sandboxId }).catch(() => {}),
+    new Promise<void>((resolve) => setTimeout(resolve, WAIT_MS).unref()),
+  ])
 
 /**
  * After the sandbox's token version moved on (its daemon was started over),
@@ -109,10 +112,13 @@ export const renewGitLogin = async (userId: string, sandboxId: string) => {
  */
 const scheduleRefresh = (userId: string, sandboxId: string, delayMs: number) => {
   clearTimeout(refreshes.get(sandboxId))
-  const timer = setTimeout(() => {
-    refreshes.delete(sandboxId)
-    if (daemonStatus(sandboxId).connected) void ensureGitLogin(userId, { id: sandboxId }).catch(() => {})
-  }, Math.max(delayMs, 60_000))
+  const timer = setTimeout(
+    () => {
+      refreshes.delete(sandboxId)
+      if (daemonStatus(sandboxId).connected) void ensureGitLogin(userId, { id: sandboxId }).catch(() => {})
+    },
+    Math.max(delayMs, 60_000),
+  )
   timer.unref()
   refreshes.set(sandboxId, timer)
 }
@@ -156,7 +162,8 @@ const setUp = async (userId: string, sandboxId: string, apiUrl: string, tries = 
   // over): then its token is already dead, so write it again at the new one.
   const now = await prisma.sandbox.findUnique({ where: { id: sandboxId }, select: { tokenVersion: true } })
   if (!now) return
-  if (now.tokenVersion !== row.tokenVersion) return tries > 1 ? setUp(userId, sandboxId, apiUrl, tries - 1) : scheduleRefresh(userId, sandboxId, RETRY_MS)
+  if (now.tokenVersion !== row.tokenVersion)
+    return tries > 1 ? setUp(userId, sandboxId, apiUrl, tries - 1) : scheduleRefresh(userId, sandboxId, RETRY_MS)
   await markSetup(sandboxId, { [SETUP_KEY]: `${row.tokenVersion}.${expiresAt}` })
   scheduleRefresh(userId, sandboxId, expiresAt - REFRESH_WITHIN_MS - Date.now() + 60_000)
 }

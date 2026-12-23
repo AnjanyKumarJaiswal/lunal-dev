@@ -1,227 +1,133 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router'
-import * as WebBrowser from 'expo-web-browser'
-import { useEffect, useRef, useState } from 'react'
-import { BackHandler, Platform, StyleSheet, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { WebView, type WebViewNavigation } from 'react-native-webview'
-import Button from '@/components/Button'
-import EmptyState from '@/components/EmptyState'
+import { Stack, useLocalSearchParams } from 'expo-router'
+import { useEffect, useState } from 'react'
+import { BackHandler, StyleSheet, View } from 'react-native'
 import Icon from '@/components/Icon'
-import IconButton from '@/components/IconButton'
+import { showActions } from '@/components/Sheet'
+import BrowserTab from '@/components/tasks/BrowserTab'
+import BrowserTabs from '@/components/tasks/BrowserTabs'
 import WithSandbox from '@/components/tasks/WithSandbox'
-import { Text, TextInput } from '@/components/Text'
 import type { Task } from '@/hooks/useTasks'
-import { api, apiErrorMessage } from '@/lib/api'
+import { changeTab, closeTab, newTabs, openTab, readTabs, showTab, writeTabs } from '@/lib/browserTabs'
 import { haptics } from '@/lib/feedback'
 import { parseAddress } from '@/lib/localAddress'
 import { getPref, setPref } from '@/lib/prefs'
-import { noFocusRing, useColors } from '@/lib/theme'
+import { useColors } from '@/lib/theme'
 
-/** Where dev servers usually are. */
-const USUAL = ['3000', '5173', '8080']
-
-/** The sandbox's own servers, seen from the phone. */
+/** The sandbox's own servers, seen from the phone: web's Browser, with its buttons down where a thumb is. */
 export default function BrowserScreen() {
   return <WithSandbox>{(task) => <Browser key={task.id} task={task} />}</WithSandbox>
 }
 
-interface Page {
-  port: number
-  /** The preview's address, without a slash at its end. */
-  origin: string
-  /** Where it was opened: what's gone to from there is the web view's own. */
-  url: string
+const newId = () => Math.random().toString(36).slice(2, 10)
+/** A link's address as a tab shows it. */
+const tidy = (address: string) => {
+  const target = parseAddress(address)
+  return target ? `localhost:${target.port}${target.path === '/' ? '' : target.path}` : ''
 }
 
 function Browser({ task }: { task: Task }) {
   const { address: asked } = useLocalSearchParams<{ address?: string }>()
   const c = useColors()
-  const insets = useSafeAreaInsets()
-  const view = useRef<WebView<object>>(null)
-  const key = `lunal.address.${task.id}`
-  const [address, setAddress] = useState(() => asked ?? getPref(key))
-  const [page, setPage] = useState<Page | null>(null)
-  const [nav, setNav] = useState<Pick<WebViewNavigation, 'canGoBack' | 'canGoForward' | 'url' | 'title'> | null>(null)
-  const [state, setState] = useState<'idle' | 'opening' | 'loading'>('idle')
-  const [progress, setProgress] = useState(0)
-  const [problem, setProblem] = useState<string | null>(null)
-  const typing = useRef(false)
-  const latest = useRef(0)
-
-  const go = async (to: string) => {
-    const target = parseAddress(to)
-    if (!target) return setProblem('Only servers in the sandbox open here: type a port, like 3000 or localhost:3000/docs.')
-    const mine = ++latest.current
-    setProblem(null)
-    setState('opening')
-    try {
-      // A sandbox saved while idle takes a while to come back.
-      const { url } = await api.post<{ url: string }>(`/tasks/${task.id}/preview`, { port: target.port }, { timeout: 180_000 })
-      if (latest.current !== mine) return
-      const origin = url.replace(/\/$/, '')
-      const shown = `localhost:${target.port}${target.path === '/' ? '' : target.path}`
-      setAddress(shown)
-      setPref(key, shown)
-      setNav(null)
-      setState('loading')
-      setProgress(0)
-      setPage({ port: target.port, origin, url: `${origin}${target.path}` })
-      // The same address again.
-      if (page?.url === `${origin}${target.path}`) view.current?.reload()
-    } catch (error) {
-      if (latest.current !== mine) return
-      setState('idle')
-      setProblem(apiErrorMessage(error))
-    }
-  }
-
-  // The link this was opened with, or where it was last.
-  const first = useRef(false)
-  useEffect(() => {
-    if (first.current || !address) return
-    first.current = true
-    void go(address)
+  const key = `lunal.tabs.${task.id}`
+  // As they were, and the link this was opened with. `lunal.address` is from when there was one page.
+  const [state, setState] = useState(() => {
+    const last = readTabs(getPref(key)) ?? newTabs(newId(), getPref(`lunal.address.${task.id}`))
+    const link = asked ? tidy(asked) : ''
+    if (!link) return last
+    return last.tabs.every((tab) => !tab.address) ? newTabs(newId(), link) : openTab(last, link, newId())
   })
+  useEffect(() => setPref(key, writeTabs(state)), [key, state])
+  const [icons, setIcons] = useState<Record<string, string>>({})
+  const [choosing, setChoosing] = useState(false)
+  const [focus, setFocus] = useState(0)
+  const active = state.used[0]!
+  const current = state.tabs.find((tab) => tab.id === active)
 
-  // Android's Back goes back in the page first.
-  const back = !!nav?.canGoBack
+  const add = () => {
+    haptics.press()
+    setChoosing(false)
+    setState(openTab(state, '', newId()))
+    setFocus(focus + 1)
+  }
+  const close = (id: string) => {
+    haptics.select()
+    // The last one: a new tab instead, with nothing to choose from.
+    if (state.tabs.length === 1) setChoosing(false)
+    setState(closeTab(state, id, newId()))
+  }
+  const menu = () =>
+    showActions(undefined, [
+      { label: 'New tab', icon: <Icon ios="plus" md="add" color={c.fgMuted} />, onPress: add },
+      { label: 'Close tab', icon: <Icon ios="xmark" md="close" color={c.fgMuted} />, onPress: () => close(active) },
+    ])
+
+  // Android's Back goes back to the page.
   useEffect(() => {
-    if (!back) return
+    if (!choosing) return
     const watch = BackHandler.addEventListener('hardwareBackPress', () => {
-      view.current?.goBack()
+      setChoosing(false)
       return true
     })
     return () => watch.remove()
-  }, [back])
-
-  const onNavigate = (next: WebViewNavigation) => {
-    setNav(next)
-    if (!page || typing.current || !next.url.startsWith(page.origin)) return
-    const path = next.url.slice(page.origin.length)
-    const shown = `localhost:${page.port}${path === '/' ? '' : path}`
-    setAddress(shown)
-    setPref(key, shown)
-  }
+  }, [choosing])
 
   return (
     <View style={[styles.fill, { backgroundColor: c.background }]}>
-      <Stack.Screen options={{ title: nav?.title && !nav.title.startsWith('http') ? nav.title : 'Browser' }} />
-      <View style={[styles.address, { backgroundColor: c.wash, borderColor: c.border }]}>
-        <Icon ios="globe" md="language" size={16} color={c.fgSubtle} />
-        <TextInput
-          value={address}
-          onChangeText={setAddress}
-          onFocus={() => (typing.current = true)}
-          onBlur={() => (typing.current = false)}
-          onSubmitEditing={() => void go(address)}
-          placeholder="Port, like localhost:3000"
-          placeholderTextColor={c.fgFaint}
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          keyboardType="url"
-          returnKeyType="go"
-          selectTextOnFocus
-          accessibilityLabel="Address"
-          style={[styles.input, { color: c.foreground }]}
+      <Stack.Screen
+        options={{
+          title: choosing
+            ? state.tabs.length === 1
+              ? '1 tab'
+              : `${state.tabs.length} tabs`
+            : current?.title || (current?.address ? 'Browser' : 'New tab'),
+        }}
+      />
+      <View
+        style={styles.fill}
+        accessibilityElementsHidden={choosing}
+        importantForAccessibility={choosing ? 'no-hide-descendants' : 'auto'}
+      >
+        {state.tabs
+          .filter((tab) => state.used.includes(tab.id))
+          .map((tab) => (
+            <BrowserTab
+              key={tab.id}
+              taskId={task.id}
+              tab={tab}
+              active={tab.id === active}
+              icon={icons[tab.id]}
+              count={state.tabs.length}
+              focus={focus}
+              onChange={(change) => setState((now) => changeTab(now, tab.id, change))}
+              onIcon={(icon) => setIcons((now) => (now[tab.id] === icon ? now : { ...now, [tab.id]: icon }))}
+              onOpen={(address) => setState((now) => openTab(now, address, newId()))}
+              onTabs={() => setChoosing(true)}
+              onTabsMenu={menu}
+            />
+          ))}
+      </View>
+      {choosing && (
+        <BrowserTabs
+          tabs={state.tabs}
+          active={active}
+          icons={icons}
+          onShow={(id) => {
+            haptics.select()
+            setState(showTab(state, id))
+            setChoosing(false)
+          }}
+          onClose={close}
+          onCloseAll={() => {
+            haptics.press()
+            setState(newTabs(newId()))
+            setChoosing(false)
+          }}
+          onNew={add}
+          onDone={() => setChoosing(false)}
         />
-        {page && (
-          <IconButton
-            label={state === 'loading' ? 'Stop' : 'Reload'}
-            ios={state === 'loading' ? 'xmark' : 'arrow.clockwise'}
-            md={state === 'loading' ? 'close' : 'refresh'}
-            size={15}
-            onPress={() => {
-              if (state === 'loading') {
-                view.current?.stopLoading()
-                return setState('idle')
-              }
-              haptics.press()
-              setProblem(null)
-              setState('loading')
-              view.current?.reload()
-            }}
-          />
-        )}
-      </View>
-      <View style={styles.track}>{state === 'loading' && <View style={[styles.bar, { backgroundColor: c.accent, width: `${Math.max(8, progress * 100)}%` }]} />}</View>
-
-      <View style={styles.fill}>
-        {page && !problem && (
-          <WebView
-            ref={view}
-            source={{ uri: page.url }}
-            // The page is whatever runs in the sandbox: it opens web pages here, and nothing else on the phone.
-            originWhitelist={['*']}
-            onShouldStartLoadWithRequest={({ url }) => /^(https?:|about:|blob:|data:)/i.test(url)}
-            setSupportMultipleWindows={false}
-            onNavigationStateChange={onNavigate}
-            onLoadStart={() => setState('loading')}
-            onLoadProgress={({ nativeEvent }) => setProgress(nativeEvent.progress)}
-            onLoadEnd={() => setState('idle')}
-            onError={({ nativeEvent }) => setProblem(nativeEvent.description || "The page didn't load.")}
-            onContentProcessDidTerminate={() => view.current?.reload()}
-            allowsBackForwardNavigationGestures
-            allowsInlineMediaPlayback
-            pullToRefreshEnabled
-            webviewDebuggingEnabled={__DEV__}
-            style={styles.fill}
-          />
-        )}
-        {problem ? (
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
-            <EmptyState ios="exclamationmark.circle" md="error" title="Couldn't open it" line={problem}>
-              <View style={styles.retry}>
-                <Button label="Try again" variant="secondary" onPress={() => void go(address)} />
-              </View>
-            </EmptyState>
-          </View>
-        ) : (
-          !page &&
-          (state === 'opening' ? (
-            <EmptyState ios="globe" md="language" title="Opening…" line={address} />
-          ) : (
-            <EmptyState ios="globe" md="language" title="Open a server" line="See what's running in the sandbox, by its port.">
-              <View style={styles.usual}>
-                {USUAL.map((port) => (
-                  <Button key={port} small variant="secondary" label={port} onPress={() => void go(port)} />
-                ))}
-              </View>
-            </EmptyState>
-          ))
-        )}
-      </View>
-
-      {page && (
-        <View style={[styles.tools, { borderTopColor: c.border, paddingBottom: Math.max(insets.bottom, 6) }]}>
-          <IconButton label="Back" ios="chevron.left" md="arrow_back" size={20} color={c.foreground} disabled={!nav?.canGoBack} onPress={() => view.current?.goBack()} />
-          <IconButton label="Forward" ios="chevron.right" md="arrow_forward" size={20} color={c.foreground} disabled={!nav?.canGoForward} onPress={() => view.current?.goForward()} />
-          <Text numberOfLines={1} style={[styles.where, { color: c.fgSubtle }]}>
-            {state === 'opening' ? 'Opening…' : ''}
-          </Text>
-          <IconButton
-            label="Open in the phone's browser"
-            ios={Platform.OS === 'ios' ? 'safari' : 'globe'}
-            md="open_in_new"
-            size={20}
-            color={c.foreground}
-            onPress={() => void WebBrowser.openBrowserAsync(nav?.url && /^https?:/i.test(nav.url) ? nav.url : page.url)}
-          />
-          <IconButton label="Terminal" ios="terminal" md="terminal" size={19} color={c.foreground} onPress={() => router.push({ pathname: '/tasks/[id]/terminal', params: { id: task.id } })} />
-        </View>
       )}
     </View>
   )
 }
 
-const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  address: { height: 40, flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginTop: 4, marginBottom: 6, paddingLeft: 12, paddingRight: 2, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
-  input: { flex: 1, height: '100%', fontSize: 15, paddingVertical: 0, ...noFocusRing },
-  track: { height: 2 },
-  bar: { height: 2, borderRadius: 1 },
-  retry: { marginTop: 12, minWidth: 140 },
-  usual: { flexDirection: 'row', gap: 8, marginTop: 14 },
-  tools: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 6, paddingHorizontal: 14, borderTopWidth: StyleSheet.hairlineWidth },
-  where: { flex: 1, textAlign: 'center', fontSize: 13 },
-})
+const styles = StyleSheet.create({ fill: { flex: 1 } })

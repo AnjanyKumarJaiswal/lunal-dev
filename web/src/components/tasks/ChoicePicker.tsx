@@ -31,7 +31,11 @@ export interface CommandPicker {
 const SEARCH_FROM = 8
 
 /** One of Lunal's "/" pickers: a short list over the task box. Picking closes it. */
-export default function ChoicePicker({ picker, anchorRef, onClose }: {
+export default function ChoicePicker({
+  picker,
+  anchorRef,
+  onClose,
+}: {
   picker: CommandPicker
   anchorRef: RefObject<HTMLFormElement | null>
   onClose: (restoreFocus: boolean) => void
@@ -66,7 +70,9 @@ export default function ChoicePicker({ picker, anchorRef, onClose }: {
     if (!panel) return
     const current = listRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
     const field = searchable ? panel.querySelector<HTMLInputElement>('input') : null
-    ;(field ?? current ?? listRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? panel).focus({ preventScroll: true })
+    ;(field ?? current ?? listRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? panel).focus({
+      preventScroll: true,
+    })
     current?.scrollIntoView({ block: 'nearest' })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it opens
   }, [])
@@ -137,8 +143,16 @@ export default function ChoicePicker({ picker, anchorRef, onClose }: {
           />
         </label>
       )}
-      <div ref={listRef} role="group" aria-labelledby={titleId} className="min-h-0 space-y-0.5 overflow-y-auto overscroll-contain" onMouseLeave={() => setActive(null)}>
-        <h2 id={titleId} className="px-2.5 py-1 text-xs font-medium text-fg-subtle">{picker.title}</h2>
+      <div
+        ref={listRef}
+        role="group"
+        aria-labelledby={titleId}
+        className="min-h-0 space-y-0.5 overflow-y-auto overscroll-contain"
+        onMouseLeave={() => setActive(null)}
+      >
+        <h2 id={titleId} className="px-2.5 py-1 text-xs font-medium text-fg-subtle">
+          {picker.title}
+        </h2>
         {shown.map((choice, index) => (
           <Fragment key={choice.id}>
             {choice.heading && choice.heading !== picker.title && (
@@ -166,7 +180,9 @@ export default function ChoicePicker({ picker, anchorRef, onClose }: {
                 />
               )}
               {choice.icon && <span className="relative flex shrink-0 items-center">{choice.icon}</span>}
-              <span className="relative min-w-0 flex-1 truncate" title={choice.label}>{choice.label}</span>
+              <span className="relative min-w-0 flex-1 truncate" title={choice.label}>
+                {choice.label}
+              </span>
               {choice.hint && <span className="relative shrink-0 text-[12px] font-normal text-fg-subtle">{choice.hint}</span>}
               {choice.id === picker.selected && <IconCheck className="relative size-3.5 shrink-0 text-foreground" aria-hidden />}
             </button>

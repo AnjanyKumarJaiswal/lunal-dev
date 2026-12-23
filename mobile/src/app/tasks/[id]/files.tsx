@@ -11,10 +11,20 @@ import IconButton from '@/components/IconButton'
 import LoadFailed from '@/components/LoadFailed'
 import { SkeletonRows } from '@/components/Motion'
 import { promptText, showActions } from '@/components/Sheet'
+import FileIcon from '@/components/tasks/FileIcon'
 import WithSandbox, { isLocked } from '@/components/tasks/WithSandbox'
 import { Text, TextInput } from '@/components/Text'
 import { useRefresh } from '@/hooks/useRefresh'
-import { type FileEntry, fileIndexQuery, type SearchMatch, type Task, useExplorerActions, useFileSearch, useTaskChanges, useTaskDir } from '@/hooks/useTasks'
+import {
+  type FileEntry,
+  fileIndexQuery,
+  type SearchMatch,
+  type Task,
+  useExplorerActions,
+  useFileSearch,
+  useTaskChanges,
+  useTaskDir,
+} from '@/hooks/useTasks'
 import { apiErrorMessage } from '@/lib/api'
 import { confirmDestructive, haptics, notify } from '@/lib/feedback'
 import { changeStyle } from '@/lib/gitStatus'
@@ -42,7 +52,18 @@ function Files({ task }: { task: Task }) {
       <Stack.Screen
         options={{
           title: path ? nameOf(path) : 'Files',
-          headerRight: locked ? undefined : () => <IconButton label="New file or folder" ios="plus" md="add" size={20} color={c.foreground} onPress={() => actions.add(path)} />,
+          headerRight: locked
+            ? undefined
+            : () => (
+                <IconButton
+                  label="New file or folder"
+                  ios="plus"
+                  md="add"
+                  size={20}
+                  color={c.foreground}
+                  onPress={() => actions.add(path)}
+                />
+              ),
         }}
       />
       <View style={[styles.field, { backgroundColor: c.wash, borderColor: c.border }]}>
@@ -79,7 +100,15 @@ function Folder({ task, path, onHold }: { task: Task; path: string; onHold: (ent
     return folders
   }, [changes])
 
-  if (listing.isError && !listing.data) return <LoadFailed title="Couldn't read this folder" error={listing.error} retrying={listing.isFetching} onRetry={() => void listing.refetch()} />
+  if (listing.isError && !listing.data)
+    return (
+      <LoadFailed
+        title="Couldn't read this folder"
+        error={listing.error}
+        retrying={listing.isFetching}
+        onRetry={() => void listing.refetch()}
+      />
+    )
   if (!listing.data) {
     return (
       <View style={styles.loading}>
@@ -102,12 +131,21 @@ function Folder({ task, path, onHold }: { task: Task; path: string; onHold: (ent
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${dir ? 'Folder' : 'File'} ${item.name}${style ? `, ${style.title}` : ''}`}
-            onPress={() => (dir ? router.push({ pathname: '/tasks/[id]/files', params: { id: task.id, path: item.path } }) : openFile(task.id, item.path))}
+            onPress={() =>
+              dir ? router.push({ pathname: '/tasks/[id]/files', params: { id: task.id, path: item.path } }) : openFile(task.id, item.path)
+            }
             onLongPress={() => onHold(item)}
             style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.wash }]}
           >
-            <Icon ios={dir ? 'folder.fill' : 'doc'} md={dir ? 'folder' : 'description'} size={19} color={dir ? c.accent : c.fgSubtle} />
-            <Text numberOfLines={1} style={[styles.name, { color: style ? c[style.color] : c.foreground }, item.name.startsWith('.') && !style && { color: c.fgMuted }]}>
+            <FileIcon name={item.name} folder={dir} size={20} />
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.name,
+                { color: style ? c[style.color] : c.foreground },
+                item.name.startsWith('.') && !style && { color: c.fgMuted },
+              ]}
+            >
               {item.name}
             </Text>
             {style && <Text style={[styles.letter, { color: c[style.color] }]}>{style.label}</Text>}
@@ -117,13 +155,20 @@ function Folder({ task, path, onHold }: { task: Task; path: string; onHold: (ent
         )
       }}
       ListEmptyComponent={<EmptyState ios="folder" md="folder" title="This folder is empty" />}
-      ListFooterComponent={listing.data.truncated ? <Text style={[styles.note, { color: c.fgSubtle }]}>There's more here than can be listed. Search to find the rest.</Text> : null}
+      ListFooterComponent={
+        listing.data.truncated ? (
+          <Text style={[styles.note, { color: c.fgSubtle }]}>There's more here than can be listed. Search to find the rest.</Text>
+        ) : null
+      }
       contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
     />
   )
 }
 
-type FoundRow = { kind: 'title'; text: string } | { kind: 'file'; path: string; count?: number } | { kind: 'match'; path: string; match: SearchMatch }
+type FoundRow =
+  | { kind: 'title'; text: string }
+  | { kind: 'file'; path: string; count?: number }
+  | { kind: 'match'; path: string; match: SearchMatch }
 
 /** Files by name at once (every path is on the phone), then what's in them, from the sandbox. */
 function Found({ taskId, query }: { taskId: string; query: string }) {
@@ -135,8 +180,14 @@ function Found({ taskId, query }: { taskId: string; query: string }) {
     return () => clearTimeout(timer)
   }, [query])
   const index = useQuery(fileIndexQuery(taskId))
-  const inside = useFileSearch(taskId, settled.length >= 2 ? { query: settled, regex: false, matchCase: false, wholeWord: false, include: '', exclude: '' } : null)
-  const names = useMemo(() => suggestionsFor({ kind: '@', query, start: 0 }, [], index.data?.paths ?? null, 20).items.map((item) => item.key.slice(1)), [query, index.data])
+  const inside = useFileSearch(
+    taskId,
+    settled.length >= 2 ? { query: settled, regex: false, matchCase: false, wholeWord: false, include: '', exclude: '' } : null,
+  )
+  const names = useMemo(
+    () => suggestionsFor({ kind: '@', query, start: 0 }, [], index.data?.paths ?? null, 20).items.map((item) => item.key.slice(1)),
+    [query, index.data],
+  )
   const contents = settled === query && query.length >= 2 ? inside.data : undefined
   const looking = index.isPending || (query.length >= 2 && (settled !== query || inside.isFetching))
 
@@ -146,7 +197,10 @@ function Found({ taskId, query }: { taskId: string; query: string }) {
       ...(contents?.files.length
         ? [
             { kind: 'title', text: `In files · ${contents.count}${contents.truncated ? '+' : ''}` } as const,
-            ...contents.files.flatMap(({ path, matches }) => [{ kind: 'file', path, count: matches.length } as const, ...matches.map((match) => ({ kind: 'match', path, match }) as const)]),
+            ...contents.files.flatMap(({ path, matches }) => [
+              { kind: 'file', path, count: matches.length } as const,
+              ...matches.map((match) => ({ kind: 'match', path, match }) as const),
+            ]),
           ]
         : []),
     ],
@@ -154,12 +208,25 @@ function Found({ taskId, query }: { taskId: string; query: string }) {
   )
   if (!rows.length && !looking) {
     const error = inside.error ?? index.error
-    return <EmptyState ios="magnifyingglass" md="search" title={error ? "Couldn't search" : 'No results'} line={error ? apiErrorMessage(error) : `Nothing matches “${query}”.`} />
+    return (
+      <EmptyState
+        ios="magnifyingglass"
+        md="search"
+        title={error ? "Couldn't search" : 'No results'}
+        line={error ? apiErrorMessage(error) : `Nothing matches “${query}”.`}
+      />
+    )
   }
   return (
     <FlashList
       data={rows}
-      keyExtractor={(row, i) => (row.kind === 'title' ? row.text : row.kind === 'file' ? `${row.count ? 'in' : 'name'}:${row.path}` : `${row.path}:${row.match.line}:${i}`)}
+      keyExtractor={(row, i) =>
+        row.kind === 'title'
+          ? row.text
+          : row.kind === 'file'
+            ? `${row.count ? 'in' : 'name'}:${row.path}`
+            : `${row.path}:${row.match.line}:${i}`
+      }
       getItemType={(row) => row.kind}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
@@ -188,8 +255,12 @@ function Found({ taskId, query }: { taskId: string; query: string }) {
           )
         }
         return (
-          <Pressable accessibilityRole="button" onPress={() => openFile(taskId, item.path)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.wash }]}>
-            <Icon ios="doc" md="description" size={18} color={c.fgSubtle} />
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => openFile(taskId, item.path)}
+            style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.wash }]}
+          >
+            <FileIcon name={nameOf(item.path)} size={20} />
             <Text numberOfLines={1} style={[styles.found, { color: c.foreground }]}>
               {nameOf(item.path)}
             </Text>
@@ -243,7 +314,11 @@ function useFileActions(task: Task, locked: boolean) {
     const path = folder ? `${folder}/${name}` : name
     create.mutate(
       { path, kind },
-      { onError: failed, onSuccess: () => (kind === 'file' ? openFile(task.id, path) : router.push({ pathname: '/tasks/[id]/files', params: { id: task.id, path } })) },
+      {
+        onError: failed,
+        onSuccess: () =>
+          kind === 'file' ? openFile(task.id, path) : router.push({ pathname: '/tasks/[id]/files', params: { id: task.id, path } }),
+      },
     )
   }
   const copy = (text: string) => {
@@ -253,15 +328,31 @@ function useFileActions(task: Task, locked: boolean) {
   return {
     add: (folder: string) =>
       showActions(undefined, [
-        { label: 'New file', icon: <Icon ios="doc.badge.plus" md="note_add" color={c.fgMuted} />, onPress: () => void make(folder, 'file') },
-        { label: 'New folder', icon: <Icon ios="folder.badge.plus" md="create_new_folder" color={c.fgMuted} />, onPress: () => void make(folder, 'dir') },
+        {
+          label: 'New file',
+          icon: <Icon ios="doc.badge.plus" md="note_add" color={c.fgMuted} />,
+          onPress: () => void make(folder, 'file'),
+        },
+        {
+          label: 'New folder',
+          icon: <Icon ios="folder.badge.plus" md="create_new_folder" color={c.fgMuted} />,
+          onPress: () => void make(folder, 'dir'),
+        },
       ]),
     hold: (entry: FileEntry) => {
       haptics.press()
       const root = task.sandbox?.workPath
       showActions(entry.path, [
-        { label: 'Copy path', icon: <Icon ios="doc.on.doc" md="content_copy" color={c.fgMuted} />, onPress: () => copy(root ? `${root}/${entry.path}` : entry.path) },
-        { label: 'Copy relative path', icon: <Icon ios="doc.on.doc" md="content_copy" color={c.fgMuted} />, onPress: () => copy(entry.path) },
+        {
+          label: 'Copy path',
+          icon: <Icon ios="doc.on.doc" md="content_copy" color={c.fgMuted} />,
+          onPress: () => copy(root ? `${root}/${entry.path}` : entry.path),
+        },
+        {
+          label: 'Copy relative path',
+          icon: <Icon ios="doc.on.doc" md="content_copy" color={c.fgMuted} />,
+          onPress: () => copy(entry.path),
+        },
         ...(locked
           ? []
           : [
@@ -282,7 +373,8 @@ function useFileActions(task: Task, locked: boolean) {
                 separated: true,
                 onPress: async () => {
                   const what = entry.type === 'dir' ? `the folder “${entry.name}” and everything in it` : `“${entry.name}”`
-                  if (await confirmDestructive(`Delete ${what}?`, "This can't be undone.", 'Delete')) remove.mutate({ paths: [entry.path] }, { onError: failed })
+                  if (await confirmDestructive(`Delete ${what}?`, "This can't be undone.", 'Delete'))
+                    remove.mutate({ paths: [entry.path] }, { onError: failed })
                 },
               },
             ]),
@@ -293,7 +385,18 @@ function useFileActions(task: Task, locked: boolean) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  field: { height: 40, flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginTop: 4, marginBottom: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
+  field: {
+    height: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 4,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   input: { flex: 1, height: '100%', fontSize: 16, paddingVertical: 0, ...noFocusRing },
   loading: { paddingHorizontal: 16 },
   row: { minHeight: ROW_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 },

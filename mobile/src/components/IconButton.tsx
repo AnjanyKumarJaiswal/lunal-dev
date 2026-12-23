@@ -12,6 +12,7 @@ export default function IconButton({
   color,
   loading,
   disabled,
+  on,
   onPress,
 }: {
   label: string
@@ -21,6 +22,8 @@ export default function IconButton({
   color?: string
   loading?: boolean
   disabled?: boolean
+  /** What it turns on is on. */
+  on?: boolean
   onPress: () => void
 }) {
   const c = useColors()
@@ -28,13 +31,22 @@ export default function IconButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: !!disabled, busy: !!loading }}
+      accessibilityState={{ disabled: !!disabled, busy: !!loading, selected: on }}
       disabled={disabled || loading}
       hitSlop={4}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, disabled && { opacity: 0.4 }, pressed && { backgroundColor: c.washStrong }]}
+      style={({ pressed }) => [
+        styles.button,
+        disabled && { opacity: 0.4 },
+        on && { backgroundColor: c.washStrong },
+        pressed && { backgroundColor: c.washStrong },
+      ]}
     >
-      {loading ? <ActivityIndicator size="small" color={c.fgSubtle} /> : <Icon ios={ios} md={md} size={size} color={color ?? c.fgMuted} />}
+      {loading ? (
+        <ActivityIndicator size="small" color={c.fgSubtle} />
+      ) : (
+        <Icon ios={ios} md={md} size={size} color={color ?? (on ? c.foreground : c.fgMuted)} />
+      )}
     </Pressable>
   )
 }

@@ -12,8 +12,7 @@ export const useSettingsDraft = (saved: Settings | undefined) => {
   return {
     /** The settings as the page shows them: what's saved, with the changes over it. */
     settings: saved && { ...saved, ...draft, defaults: { ...saved.defaults, ...draft.defaults } },
-    change: (next: SettingsDraft) =>
-      setDraft((current) => ({ ...current, ...next, defaults: { ...current.defaults, ...next.defaults } })),
+    change: (next: SettingsDraft) => setDraft((current) => ({ ...current, ...next, defaults: { ...current.defaults, ...next.defaults } })),
     /** For the page's SaveBar. */
     bar: {
       open: !!changes,

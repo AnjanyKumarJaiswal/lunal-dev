@@ -23,7 +23,10 @@ const taskRepos = async (userId: string, taskId: string, options: { forWrite?: b
   if (!task) throw new HttpError(404, 'not_found', 'Task not found.')
   if (options.forWrite && task.status === 'RUNNING') throw conflict('task_running', 'Wait for the task to finish first.')
   // Saved and removed while idle: brought back, work and all.
-  const sandbox = task.sandbox && task.sandbox.status !== 'TERMINATED' && task.sandbox.status !== 'ERROR' ? task.sandbox : await taskSandbox(userId, taskId)
+  const sandbox =
+    task.sandbox && task.sandbox.status !== 'TERMINATED' && task.sandbox.status !== 'ERROR'
+      ? task.sandbox
+      : await taskSandbox(userId, taskId)
   if (!sandbox.repoPath) throw conflict('no_files', 'The repo isn’t cloned yet.')
   return { sandboxId: sandbox.id, root: sandbox.repoPath, repos: sandboxRepos(sandbox) }
 }
@@ -61,8 +64,18 @@ const repoState = async (userId: string, sandboxId: string, root: string, repo: 
     `git log -n ${LOG_LIMIT} --format='%H${FIELD}%h${FIELD}%s${FIELD}%an${FIELD}%at${FIELD}%D${RECORD}' 2>/dev/null`,
   ].join('\n')
   const result = await run(userId, sandboxId, script)
-  const [branch = '', upstream = '', counts = '0 0', heads = '', remotes = '', tags = '', stashes = '', remoteNames = '', inProgress = '', ...rest] =
-    result.stdout.split('\n')
+  const [
+    branch = '',
+    upstream = '',
+    counts = '0 0',
+    heads = '',
+    remotes = '',
+    tags = '',
+    stashes = '',
+    remoteNames = '',
+    inProgress = '',
+    ...rest
+  ] = result.stdout.split('\n')
   const list = (line: string) => line.split(FIELD).filter(Boolean)
   const [ahead = 0, behind = 0] = counts.trim().split(/\s+/).map(Number)
   const commits = rest
@@ -210,7 +223,10 @@ const script = (operation: GitOperation): { lines: string[]; env?: Record<string
       }
     case 'createBranch':
       return {
-        lines: ['git check-ref-format --branch "$NAME" >/dev/null', operation.from ? 'git switch -c "$NAME" "$FROM"' : 'git switch -c "$NAME"'],
+        lines: [
+          'git check-ref-format --branch "$NAME" >/dev/null',
+          operation.from ? 'git switch -c "$NAME" "$FROM"' : 'git switch -c "$NAME"',
+        ],
         env: { NAME: operation.name, FROM: operation.from ?? '' },
       }
     case 'renameBranch':
@@ -251,7 +267,10 @@ const script = (operation: GitOperation): { lines: string[]; env?: Record<string
       return { lines: ['git stash clear'] }
     case 'createTag':
       return {
-        lines: ['git check-ref-format "refs/tags/$NAME"', operation.message.trim() ? 'git tag -a "$NAME" -m "$MESSAGE"' : 'git tag "$NAME"'],
+        lines: [
+          'git check-ref-format "refs/tags/$NAME"',
+          operation.message.trim() ? 'git tag -a "$NAME" -m "$MESSAGE"' : 'git tag "$NAME"',
+        ],
         env: { NAME: operation.name, MESSAGE: operation.message.trim() },
       }
     case 'deleteTag':
@@ -283,14 +302,11 @@ export const runGit = async (userId: string, taskId: string, input: { repo: stri
       GIT_TERMINAL_PROMPT: '0',
     })
   }
-  const result = await run(
-    userId,
-    sandboxId,
-    ['set -e', `cd ${quote(repo.path)}`, ...lines].join('\n'),
-    env,
-    remote ? 5 * 60_000 : 60_000,
-  )
-  const output = [result.stdout, result.stderr].filter((text) => text.trim()).join('\n').trim()
+  const result = await run(userId, sandboxId, ['set -e', `cd ${quote(repo.path)}`, ...lines].join('\n'), env, remote ? 5 * 60_000 : 60_000)
+  const output = [result.stdout, result.stderr]
+    .filter((text) => text.trim())
+    .join('\n')
+    .trim()
   if (result.exitCode !== 0) {
     if (result.exitCode === 3) throw conflict('nothing_to_do', tail(result.stderr.trim() || 'Nothing to do.'))
     throw new HttpError(422, 'git_failed', tail(output || 'Git failed.'))
@@ -317,7 +333,13 @@ const forEachPath = async (userId: string, taskId: string, input: { repo: string
   const result = await run(
     userId,
     sandboxId,
-    [`cd ${quote(repo.path)} || exit 1`, 'while IFS= read -r p; do', '  [ -n "$p" ] || continue', `  ${perPath}`, 'done <<<"$LUNAL_PATHS"'].join('\n'),
+    [
+      `cd ${quote(repo.path)} || exit 1`,
+      'while IFS= read -r p; do',
+      '  [ -n "$p" ] || continue',
+      `  ${perPath}`,
+      'done <<<"$LUNAL_PATHS"',
+    ].join('\n'),
     { LUNAL_PATHS: paths.join('\n') },
   )
   if (result.exitCode !== 0) throw new HttpError(422, 'git_failed', tail(result.stderr || result.stdout))
@@ -326,7 +348,12 @@ const forEachPath = async (userId: string, taskId: string, input: { repo: string
 
 /** Stages or unstages files (the + and − on a row). */
 export const stageFiles = (userId: string, taskId: string, input: { repo: string; paths: string[]; stage: boolean }) =>
-  forEachPath(userId, taskId, input, input.stage ? 'git add -A -- "$p" || exit 1' : 'git restore --staged -- "$p" 2>/dev/null || git rm --cached -rq -- "$p" || exit 1')
+  forEachPath(
+    userId,
+    taskId,
+    input,
+    input.stage ? 'git add -A -- "$p" || exit 1' : 'git restore --staged -- "$p" 2>/dev/null || git rm --cached -rq -- "$p" || exit 1',
+  )
 
 /** Throws away unstaged changes: tracked files go back to their staged or committed state, new files are deleted. */
 export const discardFiles = (userId: string, taskId: string, input: { repo: string; paths: string[] }) =>

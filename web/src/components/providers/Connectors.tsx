@@ -69,7 +69,14 @@ export function ConnectorSection({
         // One card for all: connected ones first, each with its keys under it.
         <ul className={rowsClass}>
           {matches.map((connector) => (
-            <ConnectorRow key={connector.id} connector={connector} kind={kind} keys={keysOf(connector.id)} sandboxes={sandboxes} onOpen={onOpen} />
+            <ConnectorRow
+              key={connector.id}
+              connector={connector}
+              kind={kind}
+              keys={keysOf(connector.id)}
+              sandboxes={sandboxes}
+              onOpen={onOpen}
+            />
           ))}
         </ul>
       )}
@@ -390,7 +397,9 @@ export function SandboxList({
                 <p className="flex min-w-0 items-center gap-1.5 text-[12.5px] leading-[18px] text-fg-subtle">
                   <Dot live={sandbox.status === 'STARTING'} className={state.dot} />
                   <span className="shrink-0" title={`Started ${new Date(sandbox.createdAt).toLocaleString()}`}>
-                    {[state.label, name, keyLabel(sandbox), age === 'now' ? 'used just now' : `used ${age} ago`].filter(Boolean).join(' · ')}
+                    {[state.label, name, keyLabel(sandbox), age === 'now' ? 'used just now' : `used ${age} ago`]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </span>
                   <span className="hidden truncate font-mono text-[11.5px] text-fg-faint sm:inline" title={id}>
                     {id}

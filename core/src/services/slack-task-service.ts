@@ -15,7 +15,15 @@ import {
   resolveSlackMenuSelection,
   type MenuChoices,
 } from './slack-task-modal.js'
-import { authorizeSlackTaskInput, loadSlackTaskRouting, selectSlackRoute, slackTaskInstallation, withSlackTaskToken, type SlackTaskConnection, type SlackTaskSelection } from './slack-task-routing.js'
+import {
+  authorizeSlackTaskInput,
+  loadSlackTaskRouting,
+  selectSlackRoute,
+  slackTaskInstallation,
+  withSlackTaskToken,
+  type SlackTaskConnection,
+  type SlackTaskSelection,
+} from './slack-task-routing.js'
 import { createTask, sendMessage } from './task-service.js'
 
 type Interaction = NonNullable<ReturnType<typeof parseSlackTaskInteraction>>
@@ -28,49 +36,69 @@ const privateSlackReply = async (connection: SlackTaskConnection, input: SlackTa
     ...((input.isDm || input.sourceTs !== input.rootTs) && { thread_ts: input.rootTs }),
     text,
     mrkdwn: false,
-    ...(buttonId && { blocks: [
-      { type: 'section', text: { type: 'plain_text', text } },
-      { type: 'actions', elements: [{
-        type: 'button', action_id: 'lunal_choose_route', value: buttonId,
-        text: { type: 'plain_text', text: 'Choose environment and agent' },
-      }] },
-    ] }),
+    ...(buttonId && {
+      blocks: [
+        { type: 'section', text: { type: 'plain_text', text } },
+        {
+          type: 'actions',
+          elements: [
+            {
+              type: 'button',
+              action_id: 'lunal_choose_route',
+              value: buttonId,
+              text: { type: 'plain_text', text: 'Choose environment and agent' },
+            },
+          ],
+        },
+      ],
+    }),
   }
   // A shortcut outside the bot's own DM must never post into that DM.
   if (input.isDm && input.source === 'shortcut') {
     const authorized = await authorizeSlackTaskInput(input)
     if (!authorized.allowed) return
   }
-  return withSlackTaskToken(connection, (token) => input.isDm
-    ? slackApiRequest('chat.postMessage', token, { body: { ...message, unfurl_links: false, unfurl_media: false } })
-    : slackApiRequest('chat.postEphemeral', token, { body: { ...message, user: input.userId } }))
+  return withSlackTaskToken(connection, (token) =>
+    input.isDm
+      ? slackApiRequest('chat.postMessage', token, { body: { ...message, unfurl_links: false, unfurl_media: false } })
+      : slackApiRequest('chat.postEphemeral', token, { body: { ...message, user: input.userId } }),
+  )
 }
 
 const ackTask = (connection: SlackTaskConnection, input: SlackTaskInput, taskId: string) => {
   const url = new URL(`/tasks/${taskId}`, env.WEB_ORIGINS[0]).href
   const attachmentNote = input.hasAttachments ? ' Attachments were not included yet.' : ''
   const title = `Lunal task started.${attachmentNote}`
-  return withSlackTaskToken(connection, (token) => slackApiRequest('chat.postMessage', token, { body: {
-    channel: input.channelId,
-    thread_ts: input.rootTs,
-    text: `${title} Open in Lunal: ${url}`,
-    unfurl_links: false,
-    unfurl_media: false,
-    blocks: [
-      { type: 'section', text: { type: 'plain_text', text: title } },
-      { type: 'actions', elements: [{ type: 'button', action_id: 'lunal_open_task', text: { type: 'plain_text', text: 'Open in Lunal' }, url }] },
-    ],
-  } }))
+  return withSlackTaskToken(connection, (token) =>
+    slackApiRequest('chat.postMessage', token, {
+      body: {
+        channel: input.channelId,
+        thread_ts: input.rootTs,
+        text: `${title} Open in Lunal: ${url}`,
+        unfurl_links: false,
+        unfurl_media: false,
+        blocks: [
+          { type: 'section', text: { type: 'plain_text', text: title } },
+          {
+            type: 'actions',
+            elements: [{ type: 'button', action_id: 'lunal_open_task', text: { type: 'plain_text', text: 'Open in Lunal' }, url }],
+          },
+        ],
+      },
+    }),
+  )
 }
 
-const claim = async (request: Request) => (await prisma.slackTaskRequest.updateMany({
-  where: { id: request.id, claimedAt: null, expiresAt: { gt: new Date() } },
-  data: { claimedAt: new Date() },
-})).count === 1
+const claim = async (request: Request) =>
+  (
+    await prisma.slackTaskRequest.updateMany({
+      where: { id: request.id, claimedAt: null, expiresAt: { gt: new Date() } },
+      data: { claimedAt: new Date() },
+    })
+  ).count === 1
 
-const taskPrompt = (input: SlackTaskInput, prompt: string) => input.source === 'shortcut' && input.text
-  ? `${prompt}\n\nSelected Slack message (quoted context):\n${input.text}`
-  : prompt
+const taskPrompt = (input: SlackTaskInput, prompt: string) =>
+  input.source === 'shortcut' && input.text ? `${prompt}\n\nSelected Slack message (quoted context):\n${input.text}` : prompt
 
 const runSlackRequest = async (
   input: SlackTaskInput,
@@ -90,7 +118,10 @@ const runSlackRequest = async (
   const replySafe = (stage: string, text: string, buttonId?: string) =>
     reply(text, buttonId).catch((replyError: unknown) => logSlackTaskFailure(stage, request.id, replyError))
   try {
-    const authorization = await authorizeSlackTaskInput(input, request.versions ? request.versions as unknown as SlackAuthorizationVersions : undefined)
+    const authorization = await authorizeSlackTaskInput(
+      input,
+      request.versions ? (request.versions as unknown as SlackAuthorizationVersions) : undefined,
+    )
     if (!authorization.allowed) {
       if (!('canReply' in authorization) || authorization.canReply !== false) {
         await replySafe('denial feedback', authorization.message)
@@ -118,7 +149,10 @@ const runSlackRequest = async (
         return
       }
       if (selected && !followUpOnly) {
-        await replySafe('stale form feedback', 'This thread became linked while the form was open. Reopen Ask Lunal or follow up with a mention.')
+        await replySafe(
+          'stale form feedback',
+          'This thread became linked while the form was open. Reopen Ask Lunal or follow up with a mention.',
+        )
         return
       }
       await checkCurrent(true)
@@ -131,7 +165,12 @@ const runSlackRequest = async (
         return
       }
       if (await claim(request)) {
-        await sendMessage(lunalUserId, binding.taskId, { chatId: chat.id, prompt: taskPrompt(input, prompt), access: 'confirm', steerId: request.id })
+        await sendMessage(lunalUserId, binding.taskId, {
+          chatId: chat.id,
+          prompt: taskPrompt(input, prompt),
+          access: 'confirm',
+          steerId: request.id,
+        })
         const notice = input.hasAttachments
           ? 'Follow-up sent to your Lunal task. Attachments were not included yet.'
           : 'Follow-up sent to your Lunal task.'
@@ -165,43 +204,59 @@ const runSlackRequest = async (
       return
     }
 
-    if (!await claim(request)) return
+    if (!(await claim(request))) return
     const taskId = `c${request.id.replaceAll('-', '').slice(0, 24)}`
-    await createTask(lunalUserId, {
-      id: taskId,
-      prompt: taskPrompt(input, prompt),
-      environmentId: route.environmentId,
-      agentCredentialId: route.agentCredentialId,
-      model: route.model,
-      effort: route.effort,
-      access: 'confirm',
-    }, undefined, {
-      preflight: async (repos) => {
-        for (const repo of repos) await getRepoAccess(lunalUserId, repo.fullName, 'pull')
-        await checkCurrent()
+    await createTask(
+      lunalUserId,
+      {
+        id: taskId,
+        prompt: taskPrompt(input, prompt),
+        environmentId: route.environmentId,
+        agentCredentialId: route.agentCredentialId,
+        model: route.model,
+        effort: route.effort,
+        access: 'confirm',
       },
-      bind: async (tx, id, chatId) => {
-        // Task and binding commit together, before sandbox setup starts.
-        await tx.slackTaskBinding.create({
-          data: { installationId: installation.id, channelId: input.channelId, threadTs: input.rootTs, ownerId: lunalUserId, taskId: id, chatId },
-        })
+      undefined,
+      {
+        preflight: async (repos) => {
+          for (const repo of repos) await getRepoAccess(lunalUserId, repo.fullName, 'pull')
+          await checkCurrent()
+        },
+        bind: async (tx, id, chatId) => {
+          // Task and binding commit together, before sandbox setup starts.
+          await tx.slackTaskBinding.create({
+            data: {
+              installationId: installation.id,
+              channelId: input.channelId,
+              threadTs: input.rootTs,
+              ownerId: lunalUserId,
+              taskId: id,
+              chatId,
+            },
+          })
+        },
       },
-    })
+    )
 
     try {
       const current = await checkCurrent()
       await ackTask(current, input, taskId)
     } catch (error) {
       logSlackTaskFailure('task acknowledgement', request.id, error)
-      await reply('Your task was started. The thread update could not be sent. Open Lunal to follow the run.')
-        .catch((replyError: unknown) => logSlackTaskFailure('task acknowledgement fallback', request.id, replyError))
+      await reply('Your task was started. The thread update could not be sent. Open Lunal to follow the run.').catch(
+        (replyError: unknown) => logSlackTaskFailure('task acknowledgement fallback', request.id, replyError),
+      )
     }
   } catch (error) {
     if (!(error instanceof HttpError) || error.status >= 500) logSlackTaskFailure('task request', request.id, error)
-    await reply(error instanceof HttpError && error.status < 500
-      ? error.code === 'task_exists' ? 'This thread already has a Lunal task. Follow up there or start in a new thread.' : error.message
-      : 'Lunal couldn’t complete this Slack request. Check Lunal for an existing task before retrying.')
-      .catch((replyError: unknown) => logSlackTaskFailure('request feedback', request.id, replyError))
+    await reply(
+      error instanceof HttpError && error.status < 500
+        ? error.code === 'task_exists'
+          ? 'This thread already has a Lunal task. Follow up there or start in a new thread.'
+          : error.message
+        : 'Lunal couldn’t complete this Slack request. Check Lunal for an existing task before retrying.',
+    ).catch((replyError: unknown) => logSlackTaskFailure('request feedback', request.id, replyError))
   }
 }
 
@@ -215,7 +270,9 @@ export const dispatchSlackTaskEvent = async (input: SlackTaskInput) => {
 
 const readSubmission = async (interaction: Extract<Interaction, { type: 'view_submission' }>) => {
   const found = await findSlackTaskRequest(interaction.view.private_metadata, {
-    teamId: interaction.team.id, userId: interaction.user.id, appId: interaction.api_app_id,
+    teamId: interaction.team.id,
+    userId: interaction.user.id,
+    appId: interaction.api_app_id,
   })
   if (!found || !found.request.versions || !found.request.choices) {
     return { error: 'This request expired or was already submitted. Start again in Slack.' } as const
@@ -223,7 +280,11 @@ const readSubmission = async (interaction: Extract<Interaction, { type: 'view_su
   const fields = interaction.view.state.values
   const prompt = fields.prompt?.value?.value?.trim()
   const choices = found.request.choices as unknown as MenuChoices
-  const selection = resolveSlackMenuSelection(choices, fields.environment?.value?.selected_option?.value ?? '', fields.agent?.value?.selected_option?.value ?? '')
+  const selection = resolveSlackMenuSelection(
+    choices,
+    fields.environment?.value?.selected_option?.value ?? '',
+    fields.agent?.value?.selected_option?.value ?? '',
+  )
   if (!prompt || prompt.length > 3000 || (!selection && !choices.followUp)) {
     return { error: 'Enter a prompt and select the required task settings.' } as const
   }
@@ -241,7 +302,11 @@ export const dispatchSlackTaskInteraction = async (interaction: Interaction) => 
     await openSlackTaskModal(interaction.trigger_id, scope, async () => {
       const connection = await slackTaskInstallation(scope)
       if (!connection) return null
-      const pending = await createSlackTaskRequest(connection.installation.id, `shortcut:${hashSlackChallengeToken(interaction.trigger_id)}`, input)
+      const pending = await createSlackTaskRequest(
+        connection.installation.id,
+        `shortcut:${hashSlackChallengeToken(interaction.trigger_id)}`,
+        input,
+      )
       return pending && { id: pending.id, input }
     })
     return
@@ -249,11 +314,13 @@ export const dispatchSlackTaskInteraction = async (interaction: Interaction) => 
   if (interaction.type === 'block_actions') {
     await openSlackTaskModal(interaction.trigger_id, scope, async () => {
       const found = await findSlackTaskRequest(interaction.actions[0].value, scope)
-      return found && {
-        id: found.request.id,
-        input: found.input,
-        versions: found.request.versions as unknown as SlackAuthorizationVersions,
-      }
+      return (
+        found && {
+          id: found.request.id,
+          input: found.input,
+          versions: found.request.versions as unknown as SlackAuthorizationVersions,
+        }
+      )
     })
     return
   }

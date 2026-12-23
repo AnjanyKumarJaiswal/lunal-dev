@@ -20,7 +20,12 @@ export interface ModelPickerOptions {
  * `/model`: the models, with the effort levels beside them when the agent has
  * any. `/effort`: only the effort levels, closing on a pick.
  */
-export default function ModelPicker({ options, mode, anchorRef, onClose }: {
+export default function ModelPicker({
+  options,
+  mode,
+  anchorRef,
+  onClose,
+}: {
   options: ModelPickerOptions
   mode: 'model' | 'effort'
   anchorRef: RefObject<HTMLFormElement | null>
@@ -142,7 +147,9 @@ export default function ModelPicker({ options, mode, anchorRef, onClose }: {
       transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
       className="@container fixed z-50 flex min-h-0 flex-col rounded-[14px] bg-surface p-[5px] shadow-popover outline-none"
     >
-      <h2 id={titleId} className="sr-only">{twoColumns ? 'Model and effort' : showModels ? 'Model' : 'Effort'}</h2>
+      <h2 id={titleId} className="sr-only">
+        {twoColumns ? 'Model and effort' : showModels ? 'Model' : 'Effort'}
+      </h2>
       {searchable && (
         <label className="field field-sm mb-[5px] flex shrink-0 items-center gap-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-solid has-[:focus-visible]:outline-focus">
           <IconSearch className="size-3.5 shrink-0 text-fg-subtle" aria-hidden />
@@ -164,75 +171,95 @@ export default function ModelPicker({ options, mode, anchorRef, onClose }: {
           />
         </label>
       )}
-      <div className={`-mx-[5px] -mb-[5px] min-h-0 ${searchable ? '' : '-mt-[5px]'} overflow-y-auto overscroll-contain ${twoColumns ? '@min-[380px]:grid @min-[380px]:grid-cols-[minmax(0,1fr)_160px] @min-[380px]:overflow-hidden' : ''}`}>
+      <div
+        className={`-mx-[5px] -mb-[5px] min-h-0 ${searchable ? '' : '-mt-[5px]'} overflow-y-auto overscroll-contain ${twoColumns ? '@min-[380px]:grid @min-[380px]:grid-cols-[minmax(0,1fr)_160px] @min-[380px]:overflow-hidden' : ''}`}
+      >
         {showModels && (
-        <div ref={modelListRef} role="group" aria-label="Models" className="max-h-52 min-h-0 space-y-0.5 overflow-y-auto overscroll-contain p-[5px] @min-[380px]:max-h-none" onMouseLeave={() => setActive(null)}>
-          <h3 className="px-2.5 py-1 text-xs font-medium text-fg-subtle">Model</h3>
-          {shown.map((choice) => (
-            <button
-              key={choice.id}
-              ref={choice.id === selected ? selectedRef : undefined}
-              type="button"
-              tabIndex={choice.id === tabStop?.id ? 0 : -1}
-              aria-pressed={choice.id === selected}
-              onClick={() => chooseModel(choice.id)}
-              onMouseEnter={() => setActive(choice.id)}
-              onFocus={() => {
-                setActive(choice.id)
-                setFocusedModel(choice.id)
-              }}
-              onBlur={() => setActive(null)}
-              className="relative flex h-[34px] w-full select-none items-center gap-2.5 rounded-lg px-2.5 text-left text-[13.5px] font-medium text-text outline-none touch:h-10"
-            >
-              {(active ?? selected) === choice.id && (
-                <motion.span
-                  aria-hidden
-                  layoutId={reduceMotion ? undefined : highlightId}
-                  className="pointer-events-none absolute inset-0 rounded-lg bg-wash"
-                  transition={{ type: 'spring', stiffness: 700, damping: 45, mass: 0.6 }}
-                />
-              )}
-              <span className="relative min-w-0 flex-1 truncate" title={choice.label}>{choice.label}</span>
-              {choice.id === selected && <IconCheck className="relative size-3.5 shrink-0 text-foreground" aria-hidden />}
-            </button>
-          ))}
-          {!shown.length && (
-            <p className="px-2.5 py-2 text-sm text-fg-muted">
-              {query
-                ? 'No matching models.'
-                : !agent
-                  ? 'Connect an agent to choose a model.'
-                  : modelsDiscovering
-                    ? 'Finding the models this account can use…'
-                    : !modelsListed
-                      ? 'Models will appear when available for this account.'
-                      : 'No models available.'}
-            </p>
-          )}
-          {!modelsListed && !query && shown.length > 0 && (
-            <p className="flex h-[34px] select-none items-center px-2.5 text-[13px] text-fg-faint touch:h-10">
-              {modelsDiscovering ? 'Finding more for this account…' : 'More after its first task'}
-            </p>
-          )}
-        </div>
+          <div
+            ref={modelListRef}
+            role="group"
+            aria-label="Models"
+            className="max-h-52 min-h-0 space-y-0.5 overflow-y-auto overscroll-contain p-[5px] @min-[380px]:max-h-none"
+            onMouseLeave={() => setActive(null)}
+          >
+            <h3 className="px-2.5 py-1 text-xs font-medium text-fg-subtle">Model</h3>
+            {shown.map((choice) => (
+              <button
+                key={choice.id}
+                ref={choice.id === selected ? selectedRef : undefined}
+                type="button"
+                tabIndex={choice.id === tabStop?.id ? 0 : -1}
+                aria-pressed={choice.id === selected}
+                onClick={() => chooseModel(choice.id)}
+                onMouseEnter={() => setActive(choice.id)}
+                onFocus={() => {
+                  setActive(choice.id)
+                  setFocusedModel(choice.id)
+                }}
+                onBlur={() => setActive(null)}
+                className="relative flex h-[34px] w-full select-none items-center gap-2.5 rounded-lg px-2.5 text-left text-[13.5px] font-medium text-text outline-none touch:h-10"
+              >
+                {(active ?? selected) === choice.id && (
+                  <motion.span
+                    aria-hidden
+                    layoutId={reduceMotion ? undefined : highlightId}
+                    className="pointer-events-none absolute inset-0 rounded-lg bg-wash"
+                    transition={{ type: 'spring', stiffness: 700, damping: 45, mass: 0.6 }}
+                  />
+                )}
+                <span className="relative min-w-0 flex-1 truncate" title={choice.label}>
+                  {choice.label}
+                </span>
+                {choice.id === selected && <IconCheck className="relative size-3.5 shrink-0 text-foreground" aria-hidden />}
+              </button>
+            ))}
+            {!shown.length && (
+              <p className="px-2.5 py-2 text-sm text-fg-muted">
+                {query
+                  ? 'No matching models.'
+                  : !agent
+                    ? 'Connect an agent to choose a model.'
+                    : modelsDiscovering
+                      ? 'Finding the models this account can use…'
+                      : !modelsListed
+                        ? 'Models will appear when available for this account.'
+                        : 'No models available.'}
+              </p>
+            )}
+            {!modelsListed && !query && shown.length > 0 && (
+              <p className="flex h-[34px] select-none items-center px-2.5 text-[13px] text-fg-faint touch:h-10">
+                {modelsDiscovering ? 'Finding more for this account…' : 'More after its first task'}
+              </p>
+            )}
+          </div>
         )}
         {showEfforts && (
-        <div ref={effortListRef} role="group" aria-labelledby={effortTitleId} className={`min-h-0 space-y-0.5 overflow-y-auto p-[5px] ${twoColumns ? 'border-t border-border @min-[380px]:border-t-0 @min-[380px]:border-l' : ''}`}>
-          <h3 id={effortTitleId} className="px-2.5 py-1 text-xs font-medium text-fg-subtle">Effort</h3>
-          {efforts.map((level) => (
-            <button
-              key={level}
-              type="button"
-              aria-pressed={level === selectedEffort}
-              onClick={() => chooseEffort(level)}
-              className="flex h-[34px] w-full select-none items-center justify-between gap-1.5 rounded-lg px-2.5 text-left text-[13.5px] font-medium text-text outline-none hover:bg-wash focus-visible:bg-wash aria-pressed:bg-wash touch:h-10"
-            >
-              <span>{effortLabel(level)}{level === modelDefault && <span className="ml-1 text-fg-subtle">(Default)</span>}</span>
-              {level === selectedEffort && <IconCheck className="size-3.5 shrink-0 text-foreground" aria-hidden />}
-            </button>
-          ))}
-          {!efforts.length && <p className="px-2.5 py-2 text-sm text-fg-muted">This model has no effort levels.</p>}
-        </div>
+          <div
+            ref={effortListRef}
+            role="group"
+            aria-labelledby={effortTitleId}
+            className={`min-h-0 space-y-0.5 overflow-y-auto p-[5px] ${twoColumns ? 'border-t border-border @min-[380px]:border-t-0 @min-[380px]:border-l' : ''}`}
+          >
+            <h3 id={effortTitleId} className="px-2.5 py-1 text-xs font-medium text-fg-subtle">
+              Effort
+            </h3>
+            {efforts.map((level) => (
+              <button
+                key={level}
+                type="button"
+                aria-pressed={level === selectedEffort}
+                onClick={() => chooseEffort(level)}
+                className="flex h-[34px] w-full select-none items-center justify-between gap-1.5 rounded-lg px-2.5 text-left text-[13.5px] font-medium text-text outline-none hover:bg-wash focus-visible:bg-wash aria-pressed:bg-wash touch:h-10"
+              >
+                <span>
+                  {effortLabel(level)}
+                  {level === modelDefault && <span className="ml-1 text-fg-subtle">(Default)</span>}
+                </span>
+                {level === selectedEffort && <IconCheck className="size-3.5 shrink-0 text-foreground" aria-hidden />}
+              </button>
+            ))}
+            {!efforts.length && <p className="px-2.5 py-2 text-sm text-fg-muted">This model has no effort levels.</p>}
+          </div>
         )}
       </div>
     </motion.div>,

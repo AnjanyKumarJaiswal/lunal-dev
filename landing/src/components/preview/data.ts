@@ -219,12 +219,23 @@ export const tree: TreeNode = {
   name: 'checkout-app',
   path: '',
   children: [
-    { name: '.github', path: '.github', children: [{ name: 'workflows', path: '.github/workflows', children: [{ name: 'ci.yml', path: '.github/workflows/ci.yml' }] }] },
+    {
+      name: '.github',
+      path: '.github',
+      children: [{ name: 'workflows', path: '.github/workflows', children: [{ name: 'ci.yml', path: '.github/workflows/ci.yml' }] }],
+    },
     {
       name: 'src',
       path: 'src',
       children: [
-        { name: 'api', path: 'src/api', children: [{ name: 'orders.ts', path: 'src/api/orders.ts' }, { name: 'pricing.ts', path: 'src/api/pricing.ts' }] },
+        {
+          name: 'api',
+          path: 'src/api',
+          children: [
+            { name: 'orders.ts', path: 'src/api/orders.ts' },
+            { name: 'pricing.ts', path: 'src/api/pricing.ts' },
+          ],
+        },
         { name: 'cart', path: 'src/cart', children: [{ name: 'CartTotal.tsx', path: 'src/cart/CartTotal.tsx' }] },
       ],
     },
@@ -341,9 +352,7 @@ export default defineConfig({
 
 // ── A little syntax colouring, done at build time ───────────────────────────
 
-const KEYWORDS = new Set(
-  'import from export default async await function return const let if else new true false null as on'.split(' '),
-)
+const KEYWORDS = new Set('import from export default async await function return const let if else new true false null as on'.split(' '))
 
 const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 

@@ -21,9 +21,15 @@ export default function Usage() {
               <Text numberOfLines={1} style={[styles.name, { color: c.foreground }]}>
                 {h.label}
               </Text>
-              <Text style={[styles.small, { color: c.fgSubtle }]}>{[h.limits?.plan && planName(h.limits.plan), h.limits && limitsAge(h.limits)].filter(Boolean).join(' · ')}</Text>
+              <Text style={[styles.small, { color: c.fgSubtle }]}>
+                {[h.limits?.plan && planName(h.limits.plan), h.limits && limitsAge(h.limits)].filter(Boolean).join(' · ')}
+              </Text>
             </View>
-            {h.limits ? <Limits limits={h.limits} /> : <Text style={[styles.small, { color: c.fgSubtle }]}>No usage yet: it shows after its first task.</Text>}
+            {h.limits ? (
+              <Limits limits={h.limits} />
+            ) : (
+              <Text style={[styles.small, { color: c.fgSubtle }]}>No usage yet: it shows after its first task.</Text>
+            )}
           </View>
         ))}
       </SheetScroll>

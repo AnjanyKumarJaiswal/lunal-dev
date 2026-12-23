@@ -24,7 +24,9 @@ beforeEach(() => {
 })
 
 test('starts the desktop once for requests at the same time, and answers each', async () => {
-  mocks.call.mockImplementation(async (_user, _sandbox, method) => (method === 'exec' ? { exitCode: 0, stdout: 'READY\n', stderr: '' } : { size: 1 }))
+  mocks.call.mockImplementation(async (_user, _sandbox, method) =>
+    method === 'exec' ? { exitCode: 0, stdout: 'READY\n', stderr: '' } : { size: 1 },
+  )
   mocks.listener!('box', { id: 'one' })
   mocks.listener!('box', { id: 'two' })
   await vi.waitFor(() => expect(mocks.notify).toHaveBeenCalledTimes(2))
@@ -37,12 +39,18 @@ test('starts the desktop once for requests at the same time, and answers each', 
 })
 
 test('says why it couldn’t', async () => {
-  mocks.call.mockImplementation(async (_user, _sandbox, method) => (method === 'exec' ? { exitCode: 127, stdout: '', stderr: 'The desktop needs Debian.' } : { size: 1 }))
+  mocks.call.mockImplementation(async (_user, _sandbox, method) =>
+    method === 'exec' ? { exitCode: 127, stdout: '', stderr: 'The desktop needs Debian.' } : { size: 1 },
+  )
   mocks.listener!('box', { id: 'one' })
-  await vi.waitFor(() => expect(mocks.notify).toHaveBeenCalledWith('box', 'desktop.started', { id: 'one', error: 'The desktop needs Debian.' }))
+  await vi.waitFor(() =>
+    expect(mocks.notify).toHaveBeenCalledWith('box', 'desktop.started', { id: 'one', error: 'The desktop needs Debian.' }),
+  )
   mocks.call.mockRejectedValue(new HttpError(409, 'daemon_not_connected', 'The sandbox isn’t connected.'))
   mocks.listener!('box', { id: 'two' })
-  await vi.waitFor(() => expect(mocks.notify).toHaveBeenCalledWith('box', 'desktop.started', { id: 'two', error: 'The sandbox isn’t connected.' }))
+  await vi.waitFor(() =>
+    expect(mocks.notify).toHaveBeenCalledWith('box', 'desktop.started', { id: 'two', error: 'The sandbox isn’t connected.' }),
+  )
 })
 
 test('ignores a request that isn’t one', async () => {

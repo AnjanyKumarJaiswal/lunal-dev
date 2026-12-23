@@ -55,7 +55,10 @@ function inline(tokens: Token[] | undefined, look: Look, taskId: string | undefi
         )
       case 'codespan':
         return (
-          <Text key={i} style={{ fontFamily: monoFont, fontSize: look.size * 0.88, color: look.c.foreground, backgroundColor: look.c.washStrong }}>
+          <Text
+            key={i}
+            style={{ fontFamily: monoFont, fontSize: look.size * 0.88, color: look.c.foreground, backgroundColor: look.c.washStrong }}
+          >
             {plain(token.text)}
           </Text>
         )
@@ -78,7 +81,9 @@ function inline(tokens: Token[] | undefined, look: Look, taskId: string | undefi
       case 'escape':
         return token.text
       default:
-        return 'tokens' in token && token.tokens ? inline(token.tokens, look, taskId) : plain('text' in token ? String(token.text) : token.raw)
+        return 'tokens' in token && token.tokens
+          ? inline(token.tokens, look, taskId)
+          : plain('text' in token ? String(token.text) : token.raw)
     }
   })
 }
@@ -135,7 +140,11 @@ function Shown({ uri, alt, onPress }: { uri: string; alt: string; onPress: () =>
         contentFit="contain"
         onLoad={(event) => event.source.height > 0 && setRatio(event.source.width / event.source.height)}
         onError={() => setFailed(true)}
-        style={[styles.picture, { backgroundColor: c.wash, borderColor: c.border }, ratio ? { height: undefined, aspectRatio: Math.max(ratio, 0.6) } : null]}
+        style={[
+          styles.picture,
+          { backgroundColor: c.wash, borderColor: c.border },
+          ratio ? { height: undefined, aspectRatio: Math.max(ratio, 0.6) } : null,
+        ]}
       />
     </Pressable>
   )
@@ -154,7 +163,17 @@ function Missing({ label }: { label: string }) {
   )
 }
 
-function Paragraph({ tokens, look, taskId, strong }: { tokens: Token[] | undefined; look: Look; taskId: string | undefined; strong?: { size: number } }) {
+function Paragraph({
+  tokens,
+  look,
+  taskId,
+  strong,
+}: {
+  tokens: Token[] | undefined
+  look: Look
+  taskId: string | undefined
+  strong?: { size: number }
+}) {
   const picture = tokens?.length === 1 && tokens[0]!.type === 'image' ? (tokens[0] as Tokens.Image) : null
   if (picture) return <Picture src={picture.href} alt={picture.text} />
   return (
@@ -178,7 +197,14 @@ function Block({ token, look, taskId }: { token: Token; look: Look; taskId: stri
     case 'def':
       return null
     case 'heading':
-      return <Paragraph tokens={token.tokens} look={look} taskId={taskId} strong={{ size: look.size * (token.depth === 1 ? 1.25 : token.depth === 2 ? 1.12 : 1) }} />
+      return (
+        <Paragraph
+          tokens={token.tokens}
+          look={look}
+          taskId={taskId}
+          strong={{ size: look.size * (token.depth === 1 ? 1.25 : token.depth === 2 ? 1.12 : 1) }}
+        />
+      )
     case 'code':
       return (
         <View style={[styles.code, { backgroundColor: c.wash, borderColor: c.border }]}>
@@ -205,11 +231,20 @@ function Block({ token, look, taskId }: { token: Token; look: Look; taskId: stri
           {list.items.map((item, i) => (
             <View key={i} style={styles.item}>
               {item.task ? (
-                <View style={[styles.box, { borderColor: c.borderStrong }, item.checked && { backgroundColor: c.success, borderColor: c.success }, { marginTop: (look.line - 15) / 2 }]}>
+                <View
+                  style={[
+                    styles.box,
+                    { borderColor: c.borderStrong },
+                    item.checked && { backgroundColor: c.success, borderColor: c.success },
+                    { marginTop: (look.line - 15) / 2 },
+                  ]}
+                >
                   {item.checked ? <Icon ios="checkmark" md="check" size={9} color={c.background} /> : null}
                 </View>
               ) : (
-                <Text style={[styles.marker, { fontSize: look.size, lineHeight: look.line, color: list.ordered ? c.fgSubtle : c.fgFaint }]}>{list.ordered ? `${first + i}.` : '•'}</Text>
+                <Text style={[styles.marker, { fontSize: look.size, lineHeight: look.line, color: list.ordered ? c.fgSubtle : c.fgFaint }]}>
+                  {list.ordered ? `${first + i}.` : '•'}
+                </Text>
               )}
               <View style={styles.itemBody}>
                 <Blocks tokens={item.tokens.filter((t) => t.type !== 'checkbox')} look={look} taskId={taskId} gap={6} />
@@ -242,10 +277,25 @@ function Table({ table, look, taskId }: { table: Tokens.Table; look: Look; taskI
     return Math.min(240, Math.max(64, longest * 7.4 + 26))
   })
   const row = (cells: Tokens.TableCell[], key: number, head: boolean) => (
-    <View key={key} style={[styles.tableRow, head ? { backgroundColor: c.wash } : { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}>
+    <View
+      key={key}
+      style={[styles.tableRow, head ? { backgroundColor: c.wash } : { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }]}
+    >
       {cells.map((cell, col) => (
-        <View key={col} style={[styles.cell, { width: widths[col] }, col > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: c.border }]}>
-          <Text selectable style={{ fontSize: 13.5, lineHeight: 19, textAlign: cell.align ?? 'left', color: head ? c.foreground : look.color, fontWeight: head ? '500' : '400' }}>
+        <View
+          key={col}
+          style={[styles.cell, { width: widths[col] }, col > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: c.border }]}
+        >
+          <Text
+            selectable
+            style={{
+              fontSize: 13.5,
+              lineHeight: 19,
+              textAlign: cell.align ?? 'left',
+              color: head ? c.foreground : look.color,
+              fontWeight: head ? '500' : '400',
+            }}
+          >
             {inline(cell.tokens, { ...look, size: 13.5 }, taskId)}
           </Text>
         </View>
@@ -264,7 +314,9 @@ function Table({ table, look, taskId }: { table: Tokens.Table; look: Look; taskI
 
 const Blocks = ({ tokens, look, taskId, gap = 11 }: { tokens: Token[]; look: Look; taskId: string | undefined; gap?: number }) => (
   <View style={{ gap }}>
-    {tokens.map((token, i) => (token.type === 'space' || token.type === 'def' ? null : <Block key={i} token={token} look={look} taskId={taskId} />))}
+    {tokens.map((token, i) =>
+      token.type === 'space' || token.type === 'def' ? null : <Block key={i} token={token} look={look} taskId={taskId} />,
+    )}
   </View>
 )
 
@@ -325,5 +377,14 @@ const styles = StyleSheet.create({
   tableRow: { flexDirection: 'row' },
   cell: { paddingHorizontal: 12, paddingVertical: 7 },
   picture: { width: '100%', height: 200, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
-  missing: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 },
+  missing: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
 })

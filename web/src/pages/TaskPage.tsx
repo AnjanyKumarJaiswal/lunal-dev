@@ -83,7 +83,16 @@ import { useLiveRun } from '@/lib/liveRun'
 import { duration } from '@/lib/time'
 import { readSidebarWidth } from '@/lib/sidebarWidth'
 import { matches, PHONE } from '@/lib/media'
-import { flushLayout, layoutFor, saveLayout, type SavedPage, type SavedTerminals, type SidebarTab, type TaskLayout, type TaskView as View } from '@/lib/taskLayout'
+import {
+  flushLayout,
+  layoutFor,
+  saveLayout,
+  type SavedPage,
+  type SavedTerminals,
+  type SidebarTab,
+  type TaskLayout,
+  type TaskView as View,
+} from '@/lib/taskLayout'
 import { MenuButton, type ShellContext } from '@/components/layout/AppShell'
 import { toast } from '@/lib/toast'
 import { confirm } from '@/components/ui/ConfirmDialog'
@@ -227,7 +236,9 @@ function TaskView({ task, saved }: { task: Task; saved: TaskLayout | null }) {
     showView('editor')
   }
 
-  const [sidebar, setSidebarState] = useState(() => (saved ? { ...saved.sidebar, open: saved.sidebar.open && matches(WIDE) } : readSidebar()))
+  const [sidebar, setSidebarState] = useState(() =>
+    saved ? { ...saved.sidebar, open: saved.sidebar.open && matches(WIDE) } : readSidebar(),
+  )
   const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth)
   /** Mounts the terminal panel once opened. The shells keep running on the server, even after the page is left. */
   const [terminalStarted, setTerminalStarted] = useState(sidebar.open && sidebar.tab === 'terminal')
@@ -296,7 +307,9 @@ function TaskView({ task, saved }: { task: Task; saved: TaskLayout | null }) {
     })
   const createChat = useCreateChat(task.id)
   const closeChat = useCloseChat(task.id)
-  const [chatId, setChatId] = useState(() => (saved?.chatId && task.chats.some((c) => c.id === saved.chatId) ? saved.chatId : task.chats[0]?.id))
+  const [chatId, setChatId] = useState(() =>
+    saved?.chatId && task.chats.some((c) => c.id === saved.chatId) ? saved.chatId : task.chats[0]?.id,
+  )
   // The tab shown last: kept for the moment a picked one isn't in the task yet (a new tab, a frame
   // before it's added), instead of jumping to the first tab and back.
   const [shownId, setShownId] = useState(chatId)
@@ -385,7 +398,12 @@ function TaskView({ task, saved }: { task: Task; saved: TaskLayout | null }) {
   const lastReply = messages.findLast((m) => m.role === 'AGENT')
   // Live as soon as the server has the reply, while its sandbox and agent are still readied too: the
   // stream waits for the run to start, so a background tab (where polling stops) doesn't miss it.
-  const live = useLiveRun(task.id, chat?.id, running && lastReply?.status === 'RUNNING' && !lastReply.id.startsWith('pending-'), refreshTask)
+  const live = useLiveRun(
+    task.id,
+    chat?.id,
+    running && lastReply?.status === 'RUNNING' && !lastReply.id.startsWith('pending-'),
+    refreshTask,
+  )
   const activeRun = live?.run ?? (lastReply?.status === 'RUNNING' ? lastReply.run : null)
   const waiting = activeRun?.status === 'running' ? activeRun.waiting : []
   const shownSteers = chat ? steersInRuns(chat.id, live?.run) : new Set<string>()
@@ -401,7 +419,9 @@ function TaskView({ task, saved }: { task: Task; saved: TaskLayout | null }) {
       if (!lost.length) continue
       const text = lost.map((item) => item.text).join('\n\n')
       setDrafts((all) => ({ ...all, [chatId]: all[chatId]?.trim() ? `${all[chatId]}\n\n${text}` : text }))
-      toast.info(lost.length === 1 ? 'Your message didn’t reach the agent' : 'Your messages didn’t reach the agent', { description: 'It’s back in the box, to send again.' })
+      toast.info(lost.length === 1 ? 'Your message didn’t reach the agent' : 'Your messages didn’t reach the agent', {
+        description: 'It’s back in the box, to send again.',
+      })
     }
     // Only when a chat's status changes: what's in the runs is read then.
   }, [task.chats])
@@ -426,7 +446,11 @@ function TaskView({ task, saved }: { task: Task; saved: TaskLayout | null }) {
   const onCloseChat = async (id: string) => {
     const index = task.chats.findIndex((c) => c.id === id)
     const hasMessages = task.messages.some((m) => m.chatId === id)
-    if (hasMessages && !(await confirm({ title: 'Close this chat?', description: 'Its messages are deleted.', confirmLabel: 'Close chat' }))) return
+    if (
+      hasMessages &&
+      !(await confirm({ title: 'Close this chat?', description: 'Its messages are deleted.', confirmLabel: 'Close chat' }))
+    )
+      return
     // Closing the open tab moves to its neighbor; the tab goes at once and comes back if the server refuses.
     const previous = chat?.id
     if (id === previous) setChatId((task.chats[index + 1] ?? task.chats[index - 1])?.id)
@@ -533,7 +557,11 @@ function TaskView({ task, saved }: { task: Task; saved: TaskLayout | null }) {
       }))
     if (target && steerId) setSteering((all) => ({ ...all, [target]: [...(all[target] ?? []), { id: steerId, text, files: files.info }] }))
     try {
-      const sent = await sendPrompt(text, { attachments: files.payload.length ? files.payload : undefined, attachmentInfo: files.info, steerId })
+      const sent = await sendPrompt(text, {
+        attachments: files.payload.length ? files.payload : undefined,
+        attachmentInfo: files.info,
+        steerId,
+      })
       // It started a run of its own instead (the agent had just finished): the conversation has it.
       settle(sent.steered)
     } catch (error) {
@@ -552,7 +580,15 @@ function TaskView({ task, saved }: { task: Task; saved: TaskLayout | null }) {
     // An effort the model doesn't take (picked for another model) becomes the model's own default.
     const { efforts, defaultEffort } = effortChoices(agentInfo, model)
     const sentEffort = !effort || efforts.includes(effort) ? effort : defaultEffort
-    return send.mutateAsync({ prompt: text, model, effort: sentEffort, chatId: chat?.id, access, agentCredentialId: pick.harness, ...files })
+    return send.mutateAsync({
+      prompt: text,
+      model,
+      effort: sentEffort,
+      chatId: chat?.id,
+      access,
+      agentCredentialId: pick.harness,
+      ...files,
+    })
   }
 
   // Pictures the agent made in the sandbox show in its replies; a click opens them in the editor.
@@ -560,290 +596,316 @@ function TaskView({ task, saved }: { task: Task; saved: TaskLayout | null }) {
 
   return (
     <OpenInBrowserContext.Provider value={openInBrowser}>
-    <TaskFilesContext.Provider value={taskFiles}>
-    <div className="flex h-full overflow-hidden">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TaskHeader
-          task={task}
-          chatId={chat?.id}
-          onSelectChat={selectChat}
-          onNewChat={onNewChat}
-          onCloseChat={onCloseChat}
-          chatAgent={(c) => agentOf(harnessOf(c))}
-          creatingChat={createChat.isPending}
-          unsavedChat={unsaved}
-          indent={sidebarCollapsed}
-          view={view}
-          onViewChange={showView}
-          sidebarOpen={sidebar.open}
-          onToggleSidebar={() => setSidebar({ ...sidebar, open: !sidebar.open })}
-          tabs={tabs}
-          browserTabs={browserTabs}
-          activeBrowser={activeBrowser}
-          onSelectBrowser={setActiveBrowser}
-          onCloseBrowser={closeBrowserTab}
-          onNewBrowser={newBrowserTab}
-        />
-        <div className="flex min-h-0 flex-1">
-          {editorOpened && (
-            <div data-shortcut-area="editor" className={`min-h-0 min-w-0 flex-1 ${view === 'editor' ? '' : 'hidden'}`}>
-              <EditorArea task={task} tabs={tabs} onOpenFile={open} onQuickOpen={quickOpen} onSearch={searchFiles} />
-            </div>
-          )}
-          {browserTabs.filter((tab) => shownPages.has(tab.id)).map((tab) => (
-            <div key={tab.id} className={`min-h-0 min-w-0 flex-1 ${view === 'browser' && tab.id === activeBrowser ? '' : 'hidden'}`}>
-              <BrowserView
-                task={task}
-                initialAddress={tab.address}
-                open={browserRequest?.tab === tab.id ? browserRequest : null}
-                onTabInfo={(info) =>
-                  setBrowserTabs((list) =>
-                    list.map((item) => (item.id === tab.id && (item.label !== info.label || item.icon !== info.icon || item.address !== info.address) ? { ...item, ...info } : item)),
-                  )
-                }
-              />
-            </div>
-          ))}
-          {desktopOpened && (
-            <div className={`min-h-0 min-w-0 flex-1 ${view === 'desktop' ? '' : 'hidden'}`}>
-              <Suspense fallback={<Loading className="h-full" />}>
-                <DesktopView task={task} visible={view === 'desktop'} wasOn={desktopOn} onPower={setDesktopOn} />
-              </Suspense>
-            </div>
-          )}
-          <div data-shortcut-area="chat" className={`@container relative min-w-0 flex-1 flex-col ${view === 'chat' ? 'flex' : 'hidden'}`}>
-            <div
-              aria-hidden
-              className={cx(
-                'pointer-events-none absolute top-0 right-3 left-0 z-10 h-10 bg-linear-to-b from-background to-transparent transition-opacity duration-200',
-                scrolled ? 'opacity-100' : 'opacity-0',
-              )}
+      <TaskFilesContext.Provider value={taskFiles}>
+        <div className="flex h-full overflow-hidden">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <TaskHeader
+              task={task}
+              chatId={chat?.id}
+              onSelectChat={selectChat}
+              onNewChat={onNewChat}
+              onCloseChat={onCloseChat}
+              chatAgent={(c) => agentOf(harnessOf(c))}
+              creatingChat={createChat.isPending}
+              unsavedChat={unsaved}
+              indent={sidebarCollapsed}
+              view={view}
+              onViewChange={showView}
+              sidebarOpen={sidebar.open}
+              onToggleSidebar={() => setSidebar({ ...sidebar, open: !sidebar.open })}
+              tabs={tabs}
+              browserTabs={browserTabs}
+              activeBrowser={activeBrowser}
+              onSelectBrowser={setActiveBrowser}
+              onCloseBrowser={closeBrowserTab}
+              onNewBrowser={newBrowserTab}
             />
-            <div
-              ref={scrollRef}
-              onScroll={(event) => measureScroll(event.currentTarget)}
-              className={cx('min-h-0 flex-1 overflow-y-auto', emptyAgent && 'relative')}
-            >
-              {emptyAgent && (
-                <div className="pointer-events-none absolute inset-0 grid place-items-center">
-                  <AnimatePresence mode="wait" initial={false}>
-                    <motion.div
-                      key={emptyAgent.id}
-                      initial={{ opacity: 0, scale: 0.9 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.1 } }}
-                      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                    >
-                      <AgentLogo agent={emptyAgent.id} name={emptyAgent.name} className="size-20" />
-                    </motion.div>
-                  </AnimatePresence>
+            <div className="flex min-h-0 flex-1">
+              {editorOpened && (
+                <div data-shortcut-area="editor" className={`min-h-0 min-w-0 flex-1 ${view === 'editor' ? '' : 'hidden'}`}>
+                  <EditorArea task={task} tabs={tabs} onOpenFile={open} onQuickOpen={quickOpen} onSearch={searchFiles} />
                 </div>
               )}
-              <ol ref={listRef} className="chat-log mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 pt-4 pb-10 sm:pt-8">
-                {messages.map((message) =>
-                  message.role === 'USER' ? (
-                    <UserMessage key={message.id} taskId={task.id} message={message} />
-                  ) : (
-                    <AgentMessage key={message.id} taskId={task.id} message={message} live={live?.messageId === message.id ? live.run : null} />
-                  ),
-                )}
-                {pendingSteers.length > 0 && (
-                  <li className="-mt-6 flex animate-fade-up flex-col gap-3">
-                    {pendingSteers.map((item) => (
-                      <SteerBubble key={item.id} taskId={task.id} text={item.text} files={item.files} note={item.sent ? 'Goes to the agent once it starts' : 'Sending…'} />
-                    ))}
-                  </li>
-                )}
-              </ol>
-            </div>
-
-            <div className="relative mx-auto w-full max-w-3xl px-2 pb-2 sm:px-4 sm:pb-4">
-              <AnimatePresence>
-                {farFromBottom && (
-                  <motion.button
-                    type="button"
-                    aria-label="Scroll to the latest"
-                    title="Scroll to the latest"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 6, transition: { duration: 0.12 } }}
-                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                    onClick={() => {
-                      nearBottom.current = true
-                      scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
-                    }}
-                    className="absolute -top-11 left-1/2 z-10 -ml-4 grid size-8 place-items-center rounded-full border border-border bg-surface text-fg-muted shadow-card transition-colors hover:text-foreground"
-                  >
-                    <LuArrowDown className="size-4" />
-                  </motion.button>
-                )}
-              </AnimatePresence>
-              {task.archived ? (
-                <Notice icon={<IconArchive />} className="justify-center">
-                  This task is archived. Unarchive it from the menu to continue.
-                </Notice>
-              ) : (
-                <>
-                  {task.hasSnapshot && !running && (
-                    <p className="mb-2 px-4 text-center text-[12.5px] leading-[18px] text-balance text-fg-subtle">
-                      This task's sandbox was cleaned up after going unused. Your work is saved, and your next message
-                      restores it.
-                    </p>
-                  )}
-                  {chat && waiting[0] && (
-                    <RequestCard
-                      key={waiting[0].id}
-                      request={waiting[0]}
-                      more={waiting.length - 1}
-                      onReply={(reply) =>
-                        replyToAgent.mutateAsync({ chatId: chat.id, requestId: waiting[0]!.id, reply }).catch((error: unknown) => {
-                          toast.error("Couldn't answer the agent", { description: apiErrorMessage(error) })
-                          throw error
-                        })
+              {browserTabs
+                .filter((tab) => shownPages.has(tab.id))
+                .map((tab) => (
+                  <div key={tab.id} className={`min-h-0 min-w-0 flex-1 ${view === 'browser' && tab.id === activeBrowser ? '' : 'hidden'}`}>
+                    <BrowserView
+                      task={task}
+                      initialAddress={tab.address}
+                      open={browserRequest?.tab === tab.id ? browserRequest : null}
+                      onTabInfo={(info) =>
+                        setBrowserTabs((list) =>
+                          list.map((item) =>
+                            item.id === tab.id && (item.label !== info.label || item.icon !== info.icon || item.address !== info.address)
+                              ? { ...item, ...info }
+                              : item,
+                          ),
+                        )
                       }
                     />
-                  )}
-                  <Composer
-                    key={chat?.id}
-                    value={prompt}
-                    onChange={setPrompt}
-                    onSubmit={submit}
-                    pending={send.isPending}
-                    onStop={running ? stopRun : undefined}
-                    stopping={stop.isPending}
-                    // A tab still being made can't take messages yet. While the agent works, what's sent steers it.
-                    disabled={isPendingChat(chat?.id)}
-                    placeholder={running ? 'The agent is working. Send a message to steer it…' : 'Ask for a follow-up…'}
-                    commands={commandsOf(harness)}
-                    modelPicker={{
-                      agent: agentInfo,
-                      model,
-                      effort,
-                      onSelect: setPick,
-                      modelsListed: modelsListed(harness),
-                      modelsDiscovering: modelsDiscovering(harness),
-                    }}
-                    // /agent only where the chip's harness list can change (see below), and has more than one to pick.
-                    pickers={[
-                      ...(chat && !isPendingChat(chat.id) && !running && ((messages.length === 0 ? harnesses : accounts) ?? []).filter((h) => !h.disabled).length > 1
-                        ? [agentPicker((messages.length === 0 ? harnesses : accounts) ?? [], harness, (id) => setPick({ harness: id, model: '', effort: '' }))]
-                        : []),
-                      accessPicker(access, setAccess),
-                    ]}
-                    loadFiles={loadFiles}
-                    attachments={attachments}
-                    footer={
-                      <>
-                        {/* A chat picks its harness before its first message; then only its account, for the same agent.
-                            While its tab is still being made or the agent works, it shows but can't change. */}
-                        <AgentMenu
-                          agent={agentInfo}
-                          harnesses={chat ? (messages.length === 0 ? harnesses : accounts) : undefined}
-                          harnessLocked={isPendingChat(chat?.id) || running}
-                          harness={harness}
-                          onHarnessChange={(id) => setPick({ harness: id, model: '', effort: '' })}
-                          model={model}
-                          onModelChange={(value) => setPick({ model: value })}
-                          effort={effort}
-                          onEffortChange={(value) => setPick({ effort: value })}
-                          modelsListed={modelsListed(harness)}
-                          modelsDiscovering={modelsDiscovering(harness)}
-                        />
-                      </>
-                    }
-                    // In the box's dark tray, under it on the left: the branch the sandbox is on, to switch.
-                    tray={
-                      <>
-                        {task.sandbox?.workPath && <BranchPicker task={task} locked={running} />}
-                        {/* At the tray's right: what the agent may do, then each agent account's limits. */}
-                        <span className="ml-auto flex shrink-0 items-center gap-1">
-                          <AccessChip value={access} onChange={setAccess} />
-                          <UsageButton iconOnly above className="relative mr-1.5 flex h-7 items-center" />
-                        </span>
-                      </>
-                    }
-                  />
-                </>
+                  </div>
+                ))}
+              {desktopOpened && (
+                <div className={`min-h-0 min-w-0 flex-1 ${view === 'desktop' ? '' : 'hidden'}`}>
+                  <Suspense fallback={<Loading className="h-full" />}>
+                    <DesktopView task={task} visible={view === 'desktop'} wasOn={desktopOn} onPower={setDesktopOn} />
+                  </Suspense>
+                </div>
               )}
+              <div
+                data-shortcut-area="chat"
+                className={`@container relative min-w-0 flex-1 flex-col ${view === 'chat' ? 'flex' : 'hidden'}`}
+              >
+                <div
+                  aria-hidden
+                  className={cx(
+                    'pointer-events-none absolute top-0 right-3 left-0 z-10 h-10 bg-linear-to-b from-background to-transparent transition-opacity duration-200',
+                    scrolled ? 'opacity-100' : 'opacity-0',
+                  )}
+                />
+                <div
+                  ref={scrollRef}
+                  onScroll={(event) => measureScroll(event.currentTarget)}
+                  className={cx('min-h-0 flex-1 overflow-y-auto', emptyAgent && 'relative')}
+                >
+                  {emptyAgent && (
+                    <div className="pointer-events-none absolute inset-0 grid place-items-center">
+                      <AnimatePresence mode="wait" initial={false}>
+                        <motion.div
+                          key={emptyAgent.id}
+                          initial={{ opacity: 0, scale: 0.9 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.1 } }}
+                          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                        >
+                          <AgentLogo agent={emptyAgent.id} name={emptyAgent.name} className="size-20" />
+                        </motion.div>
+                      </AnimatePresence>
+                    </div>
+                  )}
+                  <ol ref={listRef} className="chat-log mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 pt-4 pb-10 sm:pt-8">
+                    {messages.map((message) =>
+                      message.role === 'USER' ? (
+                        <UserMessage key={message.id} taskId={task.id} message={message} />
+                      ) : (
+                        <AgentMessage
+                          key={message.id}
+                          taskId={task.id}
+                          message={message}
+                          live={live?.messageId === message.id ? live.run : null}
+                        />
+                      ),
+                    )}
+                    {pendingSteers.length > 0 && (
+                      <li className="-mt-6 flex animate-fade-up flex-col gap-3">
+                        {pendingSteers.map((item) => (
+                          <SteerBubble
+                            key={item.id}
+                            taskId={task.id}
+                            text={item.text}
+                            files={item.files}
+                            note={item.sent ? 'Goes to the agent once it starts' : 'Sending…'}
+                          />
+                        ))}
+                      </li>
+                    )}
+                  </ol>
+                </div>
+
+                <div className="relative mx-auto w-full max-w-3xl px-2 pb-2 sm:px-4 sm:pb-4">
+                  <AnimatePresence>
+                    {farFromBottom && (
+                      <motion.button
+                        type="button"
+                        aria-label="Scroll to the latest"
+                        title="Scroll to the latest"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 6, transition: { duration: 0.12 } }}
+                        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                        onClick={() => {
+                          nearBottom.current = true
+                          scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
+                        }}
+                        className="absolute -top-11 left-1/2 z-10 -ml-4 grid size-8 place-items-center rounded-full border border-border bg-surface text-fg-muted shadow-card transition-colors hover:text-foreground"
+                      >
+                        <LuArrowDown className="size-4" />
+                      </motion.button>
+                    )}
+                  </AnimatePresence>
+                  {task.archived ? (
+                    <Notice icon={<IconArchive />} className="justify-center">
+                      This task is archived. Unarchive it from the menu to continue.
+                    </Notice>
+                  ) : (
+                    <>
+                      {task.hasSnapshot && !running && (
+                        <p className="mb-2 px-4 text-center text-[12.5px] leading-[18px] text-balance text-fg-subtle">
+                          This task's sandbox was cleaned up after going unused. Your work is saved, and your next message restores it.
+                        </p>
+                      )}
+                      {chat && waiting[0] && (
+                        <RequestCard
+                          key={waiting[0].id}
+                          request={waiting[0]}
+                          more={waiting.length - 1}
+                          onReply={(reply) =>
+                            replyToAgent.mutateAsync({ chatId: chat.id, requestId: waiting[0]!.id, reply }).catch((error: unknown) => {
+                              toast.error("Couldn't answer the agent", { description: apiErrorMessage(error) })
+                              throw error
+                            })
+                          }
+                        />
+                      )}
+                      <Composer
+                        key={chat?.id}
+                        value={prompt}
+                        onChange={setPrompt}
+                        onSubmit={submit}
+                        pending={send.isPending}
+                        onStop={running ? stopRun : undefined}
+                        stopping={stop.isPending}
+                        // A tab still being made can't take messages yet. While the agent works, what's sent steers it.
+                        disabled={isPendingChat(chat?.id)}
+                        placeholder={running ? 'The agent is working. Send a message to steer it…' : 'Ask for a follow-up…'}
+                        commands={commandsOf(harness)}
+                        modelPicker={{
+                          agent: agentInfo,
+                          model,
+                          effort,
+                          onSelect: setPick,
+                          modelsListed: modelsListed(harness),
+                          modelsDiscovering: modelsDiscovering(harness),
+                        }}
+                        // /agent only where the chip's harness list can change (see below), and has more than one to pick.
+                        pickers={[
+                          ...(chat &&
+                          !isPendingChat(chat.id) &&
+                          !running &&
+                          ((messages.length === 0 ? harnesses : accounts) ?? []).filter((h) => !h.disabled).length > 1
+                            ? [
+                                agentPicker((messages.length === 0 ? harnesses : accounts) ?? [], harness, (id) =>
+                                  setPick({ harness: id, model: '', effort: '' }),
+                                ),
+                              ]
+                            : []),
+                          accessPicker(access, setAccess),
+                        ]}
+                        loadFiles={loadFiles}
+                        attachments={attachments}
+                        footer={
+                          <>
+                            {/* A chat picks its harness before its first message; then only its account, for the same agent.
+                            While its tab is still being made or the agent works, it shows but can't change. */}
+                            <AgentMenu
+                              agent={agentInfo}
+                              harnesses={chat ? (messages.length === 0 ? harnesses : accounts) : undefined}
+                              harnessLocked={isPendingChat(chat?.id) || running}
+                              harness={harness}
+                              onHarnessChange={(id) => setPick({ harness: id, model: '', effort: '' })}
+                              model={model}
+                              onModelChange={(value) => setPick({ model: value })}
+                              effort={effort}
+                              onEffortChange={(value) => setPick({ effort: value })}
+                              modelsListed={modelsListed(harness)}
+                              modelsDiscovering={modelsDiscovering(harness)}
+                            />
+                          </>
+                        }
+                        // In the box's dark tray, under it on the left: the branch the sandbox is on, to switch.
+                        tray={
+                          <>
+                            {task.sandbox?.workPath && <BranchPicker task={task} locked={running} />}
+                            {/* At the tray's right: what the agent may do, then each agent account's limits. */}
+                            <span className="ml-auto flex shrink-0 items-center gap-1">
+                              <AccessChip value={access} onChange={setAccess} />
+                              <UsageButton iconOnly above className="relative mr-1.5 flex h-7 items-center" />
+                            </span>
+                          </>
+                        }
+                      />
+                    </>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      </div>
-      {/* Below lg it's a sheet over the page: a tap beside it shuts it. */}
-      <AnimatePresence>
-        {sidebar.open && (
-          <motion.div
-            aria-hidden
-            className="fixed inset-0 z-40 bg-[var(--scrim)] lg:hidden"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setSidebar({ ...sidebar, open: false })}
-          />
-        )}
-      </AnimatePresence>
-      {/* Full-height column on wide screens (it widens open). Below that, a sheet sliding in from the
+          {/* Below lg it's a sheet over the page: a tap beside it shuts it. */}
+          <AnimatePresence>
+            {sidebar.open && (
+              <motion.div
+                aria-hidden
+                className="fixed inset-0 z-40 bg-[var(--scrim)] lg:hidden"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setSidebar({ ...sidebar, open: false })}
+              />
+            )}
+          </AnimatePresence>
+          {/* Full-height column on wide screens (it widens open). Below that, a sheet sliding in from the
           right: the whole screen on a phone, its own width from sm (a tablet), the page beside it.
           Kept mounted while shut, so running shells survive. */}
-      <aside
-        className={cx(
-          'fixed inset-y-0 right-0 z-40 w-full border-border bg-background duration-300 ease-soft motion-reduce:transition-none sm:w-(--sidebar-width) sm:max-w-full sm:shadow-popover lg:relative lg:inset-auto lg:z-auto lg:shrink-0 lg:translate-x-0 lg:shadow-none',
-          // Only opening and closing slide. `transition-none`, not just no transition class: the duration alone animates everything.
-          resizing ? 'transition-none' : 'transition-[translate,width,visibility]',
-          sidebar.open ? 'border-l lg:w-(--sidebar-width)' : 'invisible translate-x-full lg:w-0',
-        )}
-        style={{ '--sidebar-width': `${sidebarWidth}px` } as React.CSSProperties}
-        data-sidebar-width
-        inert={!sidebar.open}
-        onTransitionEnd={(event) => {
-          if (event.target === event.currentTarget && !sidebar.open) setSidebarContent(false)
-        }}
-      >
-        {(sidebarContent || terminalStarted) && (
-          // Its own width, so sliding clips it instead of squeezing it.
-          <div className="relative h-full lg:w-(--sidebar-width)">
-            <SidebarResizer width={sidebarWidth} onResize={setSidebarWidth} onDragChange={setResizing} />
-            <TaskSidebar
-              task={task}
-              visible={sidebar.open}
-              tab={sidebar.tab}
-              onTabChange={(tab) => setSidebar({ open: true, tab })}
-              selectedFile={tabs.active}
-              searchNonce={searchNonce}
-              onFilesRemoved={(paths, renamedTo) => {
-                // Tabs on what's gone close; a renamed open file reopens under its new name.
-                const gone = (target: string) => {
-                  const { path } = parseTarget(target)
-                  return paths.some((removed) => path === removed || path.startsWith(`${removed}/`))
-                }
-                const closing = tabs.tabs.map((tab) => tab.target).filter(gone)
-                const wasOpen = closing.some((target) => target === paths[0])
-                if (closing.length)
-                  void tabs.close(closing).then((closed) => {
-                    if (closed && renamedTo && wasOpen) open(renamedTo, { pin: true })
-                  })
-              }}
-              onOpenFile={(path, options) => {
-                open(path, options)
-                // On small screens the sidebar covers the editor: get out of the way.
-                if (!window.matchMedia('(min-width: 1024px)').matches) setSidebar({ ...sidebar, open: false })
-              }}
-              terminalStarted={terminalStarted}
-              terminals={terminals}
-              onTerminalsChange={setTerminals}
-              terminalQuiet={terminalQuiet}
-              onTerminalKill={() => {
-                setTerminals(null)
-                setTerminalStarted(false)
-                setSidebar({ open: sidebar.open, tab: 'files' })
-              }}
-              onClose={() => setSidebar({ ...sidebar, open: false })}
-            />
-          </div>
-        )}
-      </aside>
-    </div>
-    </TaskFilesContext.Provider>
+          <aside
+            className={cx(
+              'fixed inset-y-0 right-0 z-40 w-full border-border bg-background duration-300 ease-soft motion-reduce:transition-none sm:w-(--sidebar-width) sm:max-w-full sm:shadow-popover lg:relative lg:inset-auto lg:z-auto lg:shrink-0 lg:translate-x-0 lg:shadow-none',
+              // Only opening and closing slide. `transition-none`, not just no transition class: the duration alone animates everything.
+              resizing ? 'transition-none' : 'transition-[translate,width,visibility]',
+              sidebar.open ? 'border-l lg:w-(--sidebar-width)' : 'invisible translate-x-full lg:w-0',
+            )}
+            style={{ '--sidebar-width': `${sidebarWidth}px` } as React.CSSProperties}
+            data-sidebar-width
+            inert={!sidebar.open}
+            onTransitionEnd={(event) => {
+              if (event.target === event.currentTarget && !sidebar.open) setSidebarContent(false)
+            }}
+          >
+            {(sidebarContent || terminalStarted) && (
+              // Its own width, so sliding clips it instead of squeezing it.
+              <div className="relative h-full lg:w-(--sidebar-width)">
+                <SidebarResizer width={sidebarWidth} onResize={setSidebarWidth} onDragChange={setResizing} />
+                <TaskSidebar
+                  task={task}
+                  visible={sidebar.open}
+                  tab={sidebar.tab}
+                  onTabChange={(tab) => setSidebar({ open: true, tab })}
+                  selectedFile={tabs.active}
+                  searchNonce={searchNonce}
+                  onFilesRemoved={(paths, renamedTo) => {
+                    // Tabs on what's gone close; a renamed open file reopens under its new name.
+                    const gone = (target: string) => {
+                      const { path } = parseTarget(target)
+                      return paths.some((removed) => path === removed || path.startsWith(`${removed}/`))
+                    }
+                    const closing = tabs.tabs.map((tab) => tab.target).filter(gone)
+                    const wasOpen = closing.some((target) => target === paths[0])
+                    if (closing.length)
+                      void tabs.close(closing).then((closed) => {
+                        if (closed && renamedTo && wasOpen) open(renamedTo, { pin: true })
+                      })
+                  }}
+                  onOpenFile={(path, options) => {
+                    open(path, options)
+                    // On small screens the sidebar covers the editor: get out of the way.
+                    if (!window.matchMedia('(min-width: 1024px)').matches) setSidebar({ ...sidebar, open: false })
+                  }}
+                  terminalStarted={terminalStarted}
+                  terminals={terminals}
+                  onTerminalsChange={setTerminals}
+                  terminalQuiet={terminalQuiet}
+                  onTerminalKill={() => {
+                    setTerminals(null)
+                    setTerminalStarted(false)
+                    setSidebar({ open: sidebar.open, tab: 'files' })
+                  }}
+                  onClose={() => setSidebar({ ...sidebar, open: false })}
+                />
+              </div>
+            )}
+          </aside>
+        </div>
+      </TaskFilesContext.Provider>
     </OpenInBrowserContext.Provider>
   )
 }
@@ -1031,10 +1093,7 @@ function TaskHeader({
   // Compact: two rows. The menu button (phones), the title (and its repo) and the panel button;
   // then the views beside the open view's tabs, which scroll sideways.
   return (
-    <header
-      ref={headerRef}
-      className={cx('shrink-0', compact ? 'px-2' : 'flex h-12 items-center gap-3 pr-2 pl-4', indent && 'md:pl-12')}
-    >
+    <header ref={headerRef} className={cx('shrink-0', compact ? 'px-2' : 'flex h-12 items-center gap-3 pr-2 pl-4', indent && 'md:pl-12')}>
       {compact ? (
         <>
           <div className="flex h-12 items-center gap-1">
@@ -1100,13 +1159,7 @@ const sentAt = (iso: string) => {
     : `${at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${time}`
 }
 
-function UserMessage({
-  taskId,
-  message,
-}: {
-  taskId: string
-  message: TaskMessage
-}) {
+function UserMessage({ taskId, message }: { taskId: string; message: TaskMessage }) {
   const long = message.content.split('\n').length > LONG_MESSAGE_LINES || message.content.length > LONG_MESSAGE_CHARS
   const [open, setOpen] = useState(false)
   const folded = long && !open
@@ -1136,7 +1189,11 @@ function UserMessage({
         )}
         {/* On hover (always, on touch): when it was sent, and copy it. */}
         <div className="flex h-[30px] items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100 touch:opacity-100">
-          <time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString()} className="mr-1 text-[12px] text-fg-faint tabular-nums">
+          <time
+            dateTime={message.createdAt}
+            title={new Date(message.createdAt).toLocaleString()}
+            className="mr-1 text-[12px] text-fg-faint tabular-nums"
+          >
             {sentAt(message.createdAt)}
           </time>
           <CopyButton text={message.content} label="Copy message" />

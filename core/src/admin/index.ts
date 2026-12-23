@@ -91,7 +91,10 @@ adminRoutes.get('/stats/overview', async (_req, res) => {
     perDay('TaskMessage', 30),
     prisma.taskMessage.count({ where: { role: 'AGENT', ...since(7) } }),
     prisma.taskMessage.count({ where: { role: 'AGENT', status: 'FAILED', ...since(7) } }),
-    prisma.taskMessage.aggregate({ where: { role: 'AGENT', status: 'DONE', durationMs: { not: null }, ...since(7) }, _avg: { durationMs: true } }),
+    prisma.taskMessage.aggregate({
+      where: { role: 'AGENT', status: 'DONE', durationMs: { not: null }, ...since(7) },
+      _avg: { durationMs: true },
+    }),
     prisma.$queryRaw<Array<{ n: bigint }>>`
       SELECT count(DISTINCT t."userId") AS n FROM "TaskMessage" m JOIN "Task" t ON t.id = m."taskId"
       WHERE m."role" = 'USER' AND m."createdAt" >= ${new Date(now - 7 * DAY)}`,
@@ -272,10 +275,7 @@ adminRoutes.get('/feedback', async (req, res) => {
     ...(type === 'bug' ? { kind: 'BUG' } : type === 'feedback' ? { kind: 'FEEDBACK' } : {}),
     ...(q
       ? {
-          OR: [
-            { message: { contains: q, mode: 'insensitive' } },
-            { user: { email: { contains: q, mode: 'insensitive' } } },
-          ],
+          OR: [{ message: { contains: q, mode: 'insensitive' } }, { user: { email: { contains: q, mode: 'insensitive' } } }],
         }
       : {}),
   }
@@ -352,7 +352,13 @@ adminRoutes.get('/runs', async (req, res) => {
   const limit = limitOf(req.query.limit)
   const where: Prisma.TaskMessageWhereInput = {
     role: 'AGENT',
-    ...(status === 'failed' ? { status: 'FAILED' } : status === 'running' ? { status: 'RUNNING' } : status === 'done' ? { status: 'DONE' } : {}),
+    ...(status === 'failed'
+      ? { status: 'FAILED' }
+      : status === 'running'
+        ? { status: 'RUNNING' }
+        : status === 'done'
+          ? { status: 'DONE' }
+          : {}),
   }
   const [rows, total] = await Promise.all([
     prisma.taskMessage.findMany({
@@ -376,7 +382,10 @@ adminRoutes.get('/runs', async (req, res) => {
   // Which agent and sandbox provider each ran on (the keys' providers, never the keys).
   const ids = [...new Set(page.flatMap((row) => [row.chat.agentCredentialId ?? row.task.agentCredentialId, row.task.sandboxCredentialId]))]
   const providers = new Map(
-    (await prisma.providerCredential.findMany({ where: { id: { in: ids } }, select: { id: true, provider: true } })).map((c) => [c.id, c.provider]),
+    (await prisma.providerCredential.findMany({ where: { id: { in: ids } }, select: { id: true, provider: true } })).map((c) => [
+      c.id,
+      c.provider,
+    ]),
   )
   res.json({
     runs: page.map((row) => ({
@@ -442,7 +451,12 @@ adminRoutes.get('/sandboxes', async (req, res) => {
   ])
   const page = rows.slice(0, limit)
   res.json({
-    sandboxes: page.map(({ _count, lastError, userId, ...row }) => ({ ...row, errorKind: errorKind(lastError), tasks: _count.tasks, user: pseudonym(userId) })),
+    sandboxes: page.map(({ _count, lastError, userId, ...row }) => ({
+      ...row,
+      errorKind: errorKind(lastError),
+      tasks: _count.tasks,
+      user: pseudonym(userId),
+    })),
     total,
     providers: byProvider.map((row) => ({ provider: row.provider, count: row._count._all })).sort((a, b) => b.count - a.count),
     nextCursor: rows.length > limit ? page[page.length - 1]!.id : null,
@@ -468,7 +482,8 @@ adminRoutes.get('/onboarding/source-stats', async (_req, res) => {
 
 // --- Pricing: the Self-host plan ---
 
-const cents = (value: unknown) => (Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 1_000_000 ? (value as number) : null)
+const cents = (value: unknown) =>
+  Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 1_000_000 ? (value as number) : null
 
 /** { pricing: { enabled, currency, licenseCents, originalCents } }: the charged price (Polar's) and the crossed-out one. */
 adminRoutes.get('/pricing', async (_req, res) => {

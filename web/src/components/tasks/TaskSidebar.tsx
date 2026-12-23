@@ -21,7 +21,6 @@ const REFRESH_LABEL: Record<SidebarTab, string> = {
 // xterm.js only loads once someone opens a terminal.
 const TerminalPanel = lazy(() => import('@/components/tasks/TerminalPanel'))
 
-
 /**
  * The task's right sidebar: the file tree, the changed files, and terminals.
  * Everything stays mounted while you switch tabs (or hide the sidebar), so

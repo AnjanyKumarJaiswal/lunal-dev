@@ -1,0 +1,7 @@
+{
+  "semi": false,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "printWidth": 140,
+  "ignorePatterns": ["**/dist/**", "**/.astro/**", "core/src/generated/**", "web/public/file-icons/**", "**/vendor/**"]
+}

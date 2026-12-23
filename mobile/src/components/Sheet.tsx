@@ -49,10 +49,17 @@ let open: ((request: Request) => void) | null = null
 export function promptText(title: string, value: string, action = 'Save', ask: Ask = {}): Promise<string | null> {
   if (Platform.OS === 'ios') {
     return new Promise((resolve) =>
-      Alert.prompt(title, ask.label, [
-        { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
-        { text: action, onPress: (text?: string) => resolve(text ?? null) },
-      ], 'plain-text', value, ask.numeric ? 'number-pad' : undefined),
+      Alert.prompt(
+        title,
+        ask.label,
+        [
+          { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
+          { text: action, onPress: (text?: string) => resolve(text ?? null) },
+        ],
+        'plain-text',
+        value,
+        ask.numeric ? 'number-pad' : undefined,
+      ),
     )
   }
   return new Promise((resolve) => (open ? open({ ...ask, title, value, action, resolve }) : resolve(null)))
@@ -131,7 +138,10 @@ function Tiles({ actions }: { actions: SheetAction[] }) {
               accessibilityState={{ disabled: !!action.disabled }}
               disabled={action.disabled}
               onPress={() => close(action.onPress)}
-              style={({ pressed }) => [styles.tile, { backgroundColor: pressed ? c.washStrong : c.wash, borderColor: c.border, opacity: action.disabled ? 0.55 : 1 }]}
+              style={({ pressed }) => [
+                styles.tile,
+                { backgroundColor: pressed ? c.washStrong : c.wash, borderColor: c.border, opacity: action.disabled ? 0.55 : 1 },
+              ]}
             >
               {action.icon}
               <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.tileLabel, { color: c.foreground }]}>
@@ -184,7 +194,16 @@ const styles = StyleSheet.create({
   actionLabel: { fontSize: 16 },
   tiles: { gap: 8, paddingHorizontal: 8, paddingTop: 4 },
   tileRow: { flexDirection: 'row', gap: 8 },
-  tile: { flex: 1, height: 92, alignItems: 'center', justifyContent: 'center', gap: 10, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 6 },
+  tile: {
+    flex: 1,
+    height: 92,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 6,
+  },
   tileLabel: { fontSize: 14, fontWeight: '500' },
   note: { fontSize: 12.5, textAlign: 'center', paddingTop: 12 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },

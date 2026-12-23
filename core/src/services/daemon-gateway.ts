@@ -265,10 +265,7 @@ export const waitForDaemon = (sandboxId: string, timeoutMs: number) =>
  * that stops listening. Something opened through a connection (a terminal)
  * goes with it, so the listener ends when that connection does.
  */
-export const followDaemon = (
-  sandboxId: string,
-  listeners: { onEvent(event: string, data: unknown): void; onDisconnect(): void },
-) => {
+export const followDaemon = (sandboxId: string, listeners: { onEvent(event: string, data: unknown): void; onDisconnect(): void }) => {
   const socket = connections.get(sandboxId)?.socket
   const onEvent = (event: string, data: unknown) => listeners.onEvent(event, data)
   const onDisconnect = (closed: WebSocket) => {

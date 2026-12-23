@@ -18,7 +18,8 @@ const extras = (environment: Environment) => {
   const scripts =
     [environment.setupScript, environment.updateScript, environment.startScript].some((script) => script?.trim()) ||
     Object.values(environment.repoScripts ?? {}).some((own) => own.setup.trim() || own.update.trim() || own.start?.trim())
-  const variables = environment.envVarNames.length + Object.values(environment.repoEnvVarNames ?? {}).reduce((sum, names) => sum + names.length, 0)
+  const variables =
+    environment.envVarNames.length + Object.values(environment.repoEnvVarNames ?? {}).reduce((sum, names) => sum + names.length, 0)
   return [scripts && 'Scripts', variables > 0 && `${variables} variable${variables === 1 ? '' : 's'}`].filter(Boolean).join(' · ')
 }
 
@@ -32,7 +33,15 @@ export default function Environments() {
   const [query, setQuery] = useState('')
 
   if (!environments.data) {
-    if (environments.isError) return <LoadFailed title="Couldn't load environments" error={environments.error} retrying={environments.isFetching} onRetry={() => void environments.refetch()} />
+    if (environments.isError)
+      return (
+        <LoadFailed
+          title="Couldn't load environments"
+          error={environments.error}
+          retrying={environments.isFetching}
+          onRetry={() => void environments.refetch()}
+        />
+      )
     return (
       <Page>
         <SkeletonRows rows={3} />
@@ -41,7 +50,12 @@ export default function Environments() {
   }
   if (!environments.data.length) {
     return (
-      <EmptyState ios="square.3.layers.3d" md="layers" title="No environments yet" line="Pick the repos, and add scripts and variables if they need them. Tasks start from it.">
+      <EmptyState
+        ios="square.3.layers.3d"
+        md="layers"
+        title="No environments yet"
+        line="Pick the repos, and add scripts and variables if they need them. Tasks start from it."
+      >
         <View style={styles.create}>
           <Button label="New environment" onPress={create} />
         </View>
@@ -49,7 +63,9 @@ export default function Environments() {
     )
   }
   const q = query.trim().toLowerCase()
-  const matches = environments.data.filter((environment) => [environment.name, ...environment.repos.map((repo) => repo.fullName)].some((text) => text.toLowerCase().includes(q)))
+  const matches = environments.data.filter((environment) =>
+    [environment.name, ...environment.repos.map((repo) => repo.fullName)].some((text) => text.toLowerCase().includes(q)),
+  )
   return (
     <Page refreshControl={refresh} style={{ gap: 14 }}>
       {environments.data.length > 6 && (
@@ -88,13 +104,26 @@ export default function Environments() {
         })}
         {!matches.length && <Row first title="No environments match" />}
       </Section>
-      <Button variant="secondary" label="New environment" icon={<Icon ios="plus" md="add" size={16} color={c.foreground} />} onPress={create} />
+      <Button
+        variant="secondary"
+        label="New environment"
+        icon={<Icon ios="plus" md="add" size={16} color={c.foreground} />}
+        onPress={create}
+      />
     </Page>
   )
 }
 
 const styles = StyleSheet.create({
   create: { marginTop: 12, minWidth: 180 },
-  search: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12 },
+  search: {
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+  },
   input: { flex: 1, height: 44, fontSize: 16, ...noFocusRing },
 })

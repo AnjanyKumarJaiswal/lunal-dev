@@ -14,7 +14,8 @@ const fakeBlaxel = () => {
   const sent: { method: string; url: string; body: Record<string, unknown> | null }[] = []
   vi.stubGlobal('fetch', async (input: URL | string, init: RequestInit = {}) => {
     const url = String(input)
-    if (url === 'https://api.blaxel.ai/v0/sandboxes/box') return Response.json({ metadata: { name: 'box', url: 'https://box.example' }, status: 'DEPLOYED' })
+    if (url === 'https://api.blaxel.ai/v0/sandboxes/box')
+      return Response.json({ metadata: { name: 'box', url: 'https://box.example' }, status: 'DEPLOYED' })
     sent.push({ method: init.method ?? 'GET', url, body: init.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null })
     return Response.json({})
   })
@@ -39,7 +40,9 @@ describe('Blaxel keepAwake', () => {
 describe('holdCommand', () => {
   /** Runs a hold with its file in `folder` and a quick check, resolving with how long it lasted. */
   const hold = (folder: string, seconds: number) => {
-    const command = holdCommand(seconds).replace('/tmp/lunal-awake', join(folder, 'awake')).replace(/sleep \d+/, 'sleep 0.1')
+    const command = holdCommand(seconds)
+      .replace('/tmp/lunal-awake', join(folder, 'awake'))
+      .replace(/sleep \d+/, 'sleep 0.1')
     const started = Date.now()
     return new Promise<{ code: number | null; ms: number }>((resolve) => {
       spawn('sh', ['-c', command]).on('close', (code) => resolve({ code, ms: Date.now() - started }))

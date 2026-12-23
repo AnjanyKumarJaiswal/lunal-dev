@@ -21,6 +21,11 @@
       brightYellow: '#ca8a04',
     },
   }
+  // Over the app's own background and in its text color (its theme's), which the body has.
+  const colorsOf = (theme) => {
+    const { background, color } = document.body.style
+    return { ...(THEMES[theme] || THEMES.dark), background, cursorAccent: background, foreground: color, cursor: color }
+  }
   const ACK_BYTES = __ACK_BYTES__
   const MAX_WAIT_MS = 10000
   /** Touched or typed in this recently: a reconnect may wake a sandbox saved while idle. */
@@ -38,7 +43,7 @@
     fontSize: 12,
     lineHeight: 1.2,
     scrollback: 3000,
-    theme: THEMES[document.body.dataset.theme] || THEMES.dark,
+    theme: colorsOf(document.body.dataset.theme),
   })
   const fit = new FitAddon.FitAddon()
   term.loadAddon(fit)
@@ -100,7 +105,15 @@
       onToken = (id, token) => {
         if (id !== asked || socket !== ws) return
         onToken = null
-        send({ type: 'auth', token: token || '', terminal: shell.sid, ...size(), wake: Date.now() - lastActive < ACTIVE_MS, flow: true, direct: false })
+        send({
+          type: 'auth',
+          token: token || '',
+          terminal: shell.sid,
+          ...size(),
+          wake: Date.now() - lastActive < ACTIVE_MS,
+          flow: true,
+          direct: false,
+        })
       }
       post({ type: 'token', id: asked })
     }
@@ -160,7 +173,7 @@
   const input = (data) => {
     lastActive = Date.now()
     if (!ready) return
-    for (let at = 0; at < data.length; ) {
+    for (let at = 0; at < data.length;) {
       let end = Math.min(at + PIECE, data.length)
       // Not between the two halves of an emoji.
       if (end < data.length && data.charCodeAt(end - 1) >= 0xd800 && data.charCodeAt(end - 1) <= 0xdbff) end--
@@ -256,8 +269,9 @@
       case 'keyboard':
         return message.open ? term.focus() : term.blur()
       case 'theme':
-        term.options.theme = THEMES[message.theme]
-        document.body.style.background = THEMES[message.theme].background
+        document.body.style.background = message.background
+        document.body.style.color = message.foreground
+        term.options.theme = colorsOf(message.theme)
         return
     }
   }

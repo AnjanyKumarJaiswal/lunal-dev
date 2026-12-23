@@ -25,7 +25,14 @@ vi.mock('../src/services/daemon-gateway.js', () => ({ daemonStatus: () => ({ con
 
 const { syncSandboxes } = await import('../src/services/sandbox-service.ts')
 
-const row = (id: string, status: string, externalId: string | null = `ext-${id}`): Row => ({ id, userId: 'u', credentialId: 'key', provider: 'fake', externalId, status })
+const row = (id: string, status: string, externalId: string | null = `ext-${id}`): Row => ({
+  id,
+  userId: 'u',
+  credentialId: 'key',
+  provider: 'fake',
+  externalId,
+  status,
+})
 const status = (id: string) => db.rows.find((candidate) => candidate.id === id)!.status
 
 beforeEach(() => {

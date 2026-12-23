@@ -129,7 +129,9 @@ if (!isPlaceholder(finalPublishable) && !isPublishableKey(finalPublishable)) {
   clerkReady = false
 }
 if (!isPlaceholder(finalWeb) && !isPublishableKey(finalWeb)) {
-  warn('VITE_CLERK_PUBLISHABLE_KEY in web/.env isn’t a publishable key. Anything in it is sent to the browser: if it’s a secret key, replace it and rotate that key in Clerk.')
+  warn(
+    'VITE_CLERK_PUBLISHABLE_KEY in web/.env isn’t a publishable key. Anything in it is sent to the browser: if it’s a secret key, replace it and rotate that key in Clerk.',
+  )
   clerkReady = false
 }
 if (isPublishableKey(finalPublishable) && isPublishableKey(finalWeb) && finalPublishable !== finalWeb) {
@@ -161,11 +163,15 @@ const databaseEnv = () => ({
   SHADOW_DATABASE_URL: getEnv(coreEnv, 'SHADOW_DATABASE_URL') ?? '',
 })
 if (process.env.DATABASE_URL && process.env.DATABASE_URL !== getEnv(coreEnv, 'DATABASE_URL')) {
-  warn('DATABASE_URL is exported in your shell. This setup uses core/.env’s; `pnpm dev` would use the shell’s. Unset it to avoid surprises.')
+  warn(
+    'DATABASE_URL is exported in your shell. This setup uses core/.env’s; `pnpm dev` would use the shell’s. Unset it to avoid surprises.',
+  )
 }
 const brokenServer = () => {
   fail(`The local database "${SERVER_NAME}" was created with the same port for both of its databases (an older db:start did this).`)
-  console.log(`  To recreate it, ${bold('this deletes its data')}: pnpm db:stop && pnpm --filter core exec prisma dev rm ${SERVER_NAME}, then run this again.`)
+  console.log(
+    `  To recreate it, ${bold('this deletes its data')}: pnpm db:stop && pnpm --filter core exec prisma dev rm ${SERVER_NAME}, then run this again.`,
+  )
 }
 if (flags.has('--skip-db')) console.log(dim('Skipped (--skip-db).'))
 else if (serverUrls(SERVER_NAME)?.broken) brokenServer()
@@ -175,10 +181,15 @@ else if (!runHidden('pnpm', ['db:start'], { cwd: root, env: databaseEnv() })) {
 } else {
   const urls = serverUrls(SERVER_NAME)
   if (!urls) {
-    warn(`Started, but couldn’t read its address. Run \`cd core && PORT= pnpm exec prisma dev --name ${SERVER_NAME}\` to see it, and set DATABASE_URL and SHADOW_DATABASE_URL in core/.env.`)
+    warn(
+      `Started, but couldn’t read its address. Run \`cd core && PORT= pnpm exec prisma dev --name ${SERVER_NAME}\` to see it, and set DATABASE_URL and SHADOW_DATABASE_URL in core/.env.`,
+    )
   } else if (urls.broken) brokenServer()
   else {
-    for (const [key, value] of [['DATABASE_URL', urls.database], ['SHADOW_DATABASE_URL', urls.shadow]]) {
+    for (const [key, value] of [
+      ['DATABASE_URL', urls.database],
+      ['SHADOW_DATABASE_URL', urls.shadow],
+    ]) {
       if (getEnv(coreEnv, key) === value) continue
       coreEnv = edit(coreEnv, 'core/.env', key, value)
       ok(`${key} → ${redact(value)}`)
@@ -190,7 +201,9 @@ else if (!runHidden('pnpm', ['db:start'], { cwd: root, env: databaseEnv() })) {
     step('5. Migrations')
     const saved = readFileSync(files.core, 'utf8')
     if (getEnv(saved, 'DATABASE_URL') !== urls.database || getEnv(saved, 'SHADOW_DATABASE_URL') !== urls.shadow) {
-      fail('core/.env doesn’t point at the local database after editing it. Check DATABASE_URL and SHADOW_DATABASE_URL there; nothing was migrated.')
+      fail(
+        'core/.env doesn’t point at the local database after editing it. Check DATABASE_URL and SHADOW_DATABASE_URL there; nothing was migrated.',
+      )
     } else databaseReady = runHidden('pnpm', ['db:deploy'], { cwd: root, env: databaseEnv() })
     if (databaseReady) ok(`Migrations applied to ${redact(urls.database)}`)
     else fail('Migrations failed. Fix the error above and run `pnpm db:deploy`.')

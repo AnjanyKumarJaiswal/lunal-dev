@@ -91,7 +91,17 @@ const STATES: Record<SandboxStatus, { label: string; order: number }> = {
   TERMINATED: { label: 'Ended', order: 4 },
 }
 
-function Running({ sandboxes, credentials, providers, checking }: { sandboxes: ListedSandbox[]; credentials: Credential[]; providers: ProviderInfo[]; checking: boolean }) {
+function Running({
+  sandboxes,
+  credentials,
+  providers,
+  checking,
+}: {
+  sandboxes: ListedSandbox[]
+  credentials: Credential[]
+  providers: ProviderInfo[]
+  checking: boolean
+}) {
   const c = useColors()
   const destroy = useDestroySandbox()
   const nameOf = (id: string) => providers.find((provider) => provider.id === id)?.name ?? id
@@ -100,10 +110,23 @@ function Running({ sandboxes, credentials, providers, checking }: { sandboxes: L
     const keys = credentials.filter((key) => key.provider === sandbox.provider)
     return keys.length > 1 ? keys.find((key) => key.id === sandbox.credentialId)?.label : undefined
   }
-  const dot: Record<SandboxStatus, string> = { STARTING: c.info, RUNNING: c.success, STOPPED: c.fgFaint, ERROR: c.danger, TERMINATED: c.fgFaint }
+  const dot: Record<SandboxStatus, string> = {
+    STARTING: c.info,
+    RUNNING: c.success,
+    STOPPED: c.fgFaint,
+    ERROR: c.danger,
+    TERMINATED: c.fgFaint,
+  }
   const terminate = async (sandbox: ListedSandbox) => {
     const stays = sandbox.task ? ' The task stays: your next message starts a new sandbox.' : ''
-    if (!(await confirmDestructive('Terminate this sandbox?', `It's deleted from ${nameOf(sandbox.provider)}, with any changes that weren't pushed.${stays}`, 'Terminate'))) return
+    if (
+      !(await confirmDestructive(
+        'Terminate this sandbox?',
+        `It's deleted from ${nameOf(sandbox.provider)}, with any changes that weren't pushed.${stays}`,
+        'Terminate',
+      ))
+    )
+      return
     destroy.mutate(sandbox.id, {
       onError: (error) => {
         haptics.error()
@@ -122,11 +145,21 @@ function Running({ sandboxes, credentials, providers, checking }: { sandboxes: L
   }
   const options = (sandbox: ListedSandbox) =>
     showActions(sandbox.task?.title ?? `${nameOf(sandbox.provider)} sandbox`, [
-      ...(sandbox.task ? [{ label: 'Open task', icon: <Icon ios="bubble.left" md="chat_bubble" color={c.fgMuted} />, onPress: () => open(sandbox) }] : []),
-      { label: 'Terminate', icon: <Icon ios="trash" md="delete" color={c.danger} />, destructive: true, separated: !!sandbox.task, onPress: () => void terminate(sandbox) },
+      ...(sandbox.task
+        ? [{ label: 'Open task', icon: <Icon ios="bubble.left" md="chat_bubble" color={c.fgMuted} />, onPress: () => open(sandbox) }]
+        : []),
+      {
+        label: 'Terminate',
+        icon: <Icon ios="trash" md="delete" color={c.danger} />,
+        destructive: true,
+        separated: !!sandbox.task,
+        onPress: () => void terminate(sandbox),
+      },
     ])
 
-  const sorted = [...sandboxes].sort((a, b) => STATES[a.status].order - STATES[b.status].order || b.lastActiveAt.localeCompare(a.lastActiveAt))
+  const sorted = [...sandboxes].sort(
+    (a, b) => STATES[a.status].order - STATES[b.status].order || b.lastActiveAt.localeCompare(a.lastActiveAt),
+  )
   return (
     <Section
       title="Your sandboxes"
@@ -141,7 +174,11 @@ function Running({ sandboxes, credentials, providers, checking }: { sandboxes: L
             key={sandbox.id}
             first={i === 0}
             title={sandbox.task?.title ?? 'No task'}
-            line={[STATES[sandbox.status].label, keyOf(sandbox) ?? nameOf(sandbox.provider), age === 'now' ? 'just now' : `${age} ago`].join(' · ')}
+            line={[
+              STATES[sandbox.status].label,
+              keyOf(sandbox) ?? nameOf(sandbox.provider),
+              age === 'now' ? 'just now' : `${age} ago`,
+            ].join(' · ')}
             lines={1}
             tile={
               <View>
@@ -150,7 +187,14 @@ function Running({ sandboxes, credentials, providers, checking }: { sandboxes: L
               </View>
             }
             chevron={false}
-            action={<IconButton label={`${sandbox.task?.title ?? 'Sandbox'} options`} ios="ellipsis" md="more_horiz" onPress={() => options(sandbox)} />}
+            action={
+              <IconButton
+                label={`${sandbox.task?.title ?? 'Sandbox'} options`}
+                ios="ellipsis"
+                md="more_horiz"
+                onPress={() => options(sandbox)}
+              />
+            }
             onPress={() => (sandbox.task ? open(sandbox) : options(sandbox))}
             onLongPress={() => {
               haptics.press()

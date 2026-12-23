@@ -17,7 +17,13 @@ afterEach(() => rmSync(home, { recursive: true, force: true }))
 const script = (name: string, body: string) => writeFileSync(join(home, 'bin', name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
 const sh = (command: string) => {
   try {
-    return { code: 0, out: execFileSync('/bin/sh', ['-c', command], { env: { HOME: home, PATH: `${home}/bin:/usr/bin:/bin` }, stdio: ['ignore', 'pipe', 'ignore'] }).toString() }
+    return {
+      code: 0,
+      out: execFileSync('/bin/sh', ['-c', command], {
+        env: { HOME: home, PATH: `${home}/bin:/usr/bin:/bin` },
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).toString(),
+    }
   } catch (error) {
     return { code: (error as { status: number }).status, out: '' }
   }
@@ -26,7 +32,13 @@ const age = (path: string, days: number) => {
   const at = Date.now() / 1000 - days * 86_400
   utimesSync(path, at, at)
 }
-const cli: AgentRuntime = { kind: 'codex', command: 'codex', latest: true, install: 'printf "#!/bin/sh\\n" > "$HOME/bin/codex"; chmod +x "$HOME/bin/codex"', env: () => ({}) }
+const cli: AgentRuntime = {
+  kind: 'codex',
+  command: 'codex',
+  latest: true,
+  install: 'printf "#!/bin/sh\\n" > "$HOME/bin/codex"; chmod +x "$HOME/bin/codex"',
+  env: () => ({}),
+}
 
 describe('agents in a sandbox', () => {
   it('are installed when missing, fine for a week, then updated', () => {
@@ -69,18 +81,31 @@ describe('agents in a sandbox', () => {
   })
 
   it('are all kept new', () => {
-    for (const agent of [codex, copilot, cursor, gemini, goose, kimi, kiro, muse, opencode, pi, qwen]) expect(agent.runtime.latest, agent.info.id).toBe(true)
+    for (const agent of [codex, copilot, cursor, gemini, goose, kimi, kiro, muse, opencode, pi, qwen])
+      expect(agent.runtime.latest, agent.info.id).toBe(true)
   })
 })
 
 describe('models that came out since', () => {
   const model = (id: string, label = id) => ({ id, label })
   const registry = {
-    openai: { models: Object.fromEntries([['gpt-a', '2026-10-01'], ['gpt-b', '2026-11-01'], ['gpt-b-mini', '2026-10-20'], ['gpt-c', '2026-12-20']].map(([id, release_date]) => [id, { id, release_date }])) },
+    openai: {
+      models: Object.fromEntries(
+        [
+          ['gpt-a', '2026-10-01'],
+          ['gpt-b', '2026-11-01'],
+          ['gpt-b-mini', '2026-10-20'],
+          ['gpt-c', '2026-12-20'],
+        ].map(([id, release_date]) => [id, { id, release_date }]),
+      ),
+    },
   }
   const load = async (body: unknown) => {
     vi.resetModules()
-    vi.stubGlobal('fetch', vi.fn(async () => (body ? new Response(JSON.stringify(body)) : new Response('', { status: 500 }))))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => (body ? new Response(JSON.stringify(body)) : new Response('', { status: 500 }))),
+    )
     return (await import('../src/agents/models.js')).withNewer
   }
   afterEach(() => vi.unstubAllGlobals())

@@ -272,7 +272,7 @@ const page = (res: ServerResponse, status: number, title: string, detail: string
   if (res.headersSent) return void res.destroy()
   res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
   res.end(
-    `<!doctype html><meta charset="utf-8"><title>${title}</title>${retry ? '<meta http-equiv="refresh" content="3">' : ''}` +
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${retry ? '<meta http-equiv="refresh" content="3">' : ''}` +
       `<body style="font:14px system-ui;padding:32px;color:#555"><h2 style="color:#111">${title}</h2><p>${detail}</p></body>`,
   )
 }
@@ -304,7 +304,14 @@ const serveDevtoolsProxy = (preview: Preview, req: IncomingMessage, res: ServerR
   let head: HttpResponseHead | null = null
   requestLocal(
     preview,
-    { method: 'GET', path, headers: [['host', `localhost:${preview.port}`], ['accept-encoding', 'identity']] },
+    {
+      method: 'GET',
+      path,
+      headers: [
+        ['host', `localhost:${preview.port}`],
+        ['accept-encoding', 'identity'],
+      ],
+    },
     {
       head: (value) => void (head = value),
       data: (chunk) => void chunks.push(chunk),
@@ -388,7 +395,10 @@ export const handlePreviewRequest = (req: IncomingMessage, res: ServerResponse) 
           const type = String(outHeaders['content-type'] ?? '').toLowerCase()
           const encoding = String(outHeaders['content-encoding'] ?? 'identity').toLowerCase()
           inject =
-            document && type.startsWith('text/html') && encoding === 'identity' && Number(outHeaders['content-length'] ?? 0) <= MAX_INJECT_BYTES
+            document &&
+            type.startsWith('text/html') &&
+            encoding === 'identity' &&
+            Number(outHeaders['content-length'] ?? 0) <= MAX_INJECT_BYTES
           if (!inject) res.writeHead(head.status, head.statusText || undefined, outHeaders)
         },
         data: (chunk) => {

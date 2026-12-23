@@ -258,7 +258,12 @@ export const claudePlanLimits = (windows: Record<string, unknown> | null | undef
     const window = windows?.[key] as { utilization?: unknown; resets_at?: unknown } | null | undefined
     if (typeof window?.utilization !== 'number') continue
     const resetsAt = typeof window.resets_at === 'string' ? Date.parse(window.resets_at) : NaN
-    found.push({ id, label, usedPercent: Math.max(0, Math.min(100, window.utilization)), resetsAt: Number.isFinite(resetsAt) ? resetsAt : undefined })
+    found.push({
+      id,
+      label,
+      usedPercent: Math.max(0, Math.min(100, window.utilization)),
+      resetsAt: Number.isFinite(resetsAt) ? resetsAt : undefined,
+    })
   }
   return found.length ? { plan: plan ?? undefined, windows: found, at: Date.now() } : null
 }
@@ -315,8 +320,7 @@ export const MAX_STEP_OUTPUT = 64 * 1024
 /** Notices kept per run (the newest). */
 const MAX_NOTICES = 50
 
-const keepTail = (text: string) =>
-  text.length > MAX_STEP_OUTPUT ? `…\n${text.slice(text.length - MAX_STEP_OUTPUT)}` : text
+const keepTail = (text: string) => (text.length > MAX_STEP_OUTPUT ? `…\n${text.slice(text.length - MAX_STEP_OUTPUT)}` : text)
 
 export const emptyRun = (id: string, at: number, agent = ''): RunState => ({
   id,

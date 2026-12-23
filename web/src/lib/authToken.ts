@@ -1,16 +1,16 @@
-type AuthTokenGetter = () => Promise<string | null>;
+type AuthTokenGetter = () => Promise<string | null>
 
-let authTokenGetter: AuthTokenGetter | null = null;
+let authTokenGetter: AuthTokenGetter | null = null
 
 export const setAuthTokenGetter = (getter: AuthTokenGetter) => {
-  authTokenGetter = getter;
-};
+  authTokenGetter = getter
+}
 
 export const clearAuthTokenGetter = () => {
-  authTokenGetter = null;
-};
+  authTokenGetter = null
+}
 
 export const getAuthToken = async (): Promise<string | null> => {
-  if (!authTokenGetter) return null;
-  return authTokenGetter();
-};
+  if (!authTokenGetter) return null
+  return authTokenGetter()
+}

@@ -70,7 +70,11 @@ export const readContext = (target: EventTarget | null = document.activeElement)
     area === 'terminal' ||
     !!element?.closest('.monaco-editor') ||
     (element instanceof HTMLElement &&
-      (element.isContentEditable || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement || (element instanceof HTMLInputElement && !['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'file', 'color'].includes(element.type))))
+      (element.isContentEditable ||
+        element instanceof HTMLTextAreaElement ||
+        element instanceof HTMLSelectElement ||
+        (element instanceof HTMLInputElement &&
+          !['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'file', 'color'].includes(element.type))))
   return {
     area,
     composerFocus: !!element?.closest('[data-composer]'),
@@ -144,7 +148,9 @@ const dispatch = (event: KeyboardEvent, phase: 'capture' | 'bubble') => {
   for (const binding of bindings) {
     if (binding.chords.length === 1 && matchesShortcut(binding.chords[0]!, event) && run(binding, binding.chords[0]!)) return
   }
-  const starts = bindings.filter((binding) => binding.chords.length === 2 && matchesShortcut(binding.chords[0]!, event) && ready(binding, binding.chords[0]!))
+  const starts = bindings.filter(
+    (binding) => binding.chords.length === 2 && matchesShortcut(binding.chords[0]!, event) && ready(binding, binding.chords[0]!),
+  )
   if (starts.length) {
     pending = { bindings: starts, until: Date.now() + SEQUENCE_MS }
     consume()
@@ -166,9 +172,13 @@ const previewKey = (event: KeyboardEvent, show: (hits: readonly Binding[]) => vo
   if (finished.length) return (consume(), show(finished))
 
   const bindings = allBindings()
-  const hits = bindings.filter((binding) => binding.chords.length === 1 && matchesShortcut(binding.chords[0]!, event) && usable(binding.chords[0]!))
+  const hits = bindings.filter(
+    (binding) => binding.chords.length === 1 && matchesShortcut(binding.chords[0]!, event) && usable(binding.chords[0]!),
+  )
   if (hits.length) return (consume(), show(hits))
-  const starts = bindings.filter((binding) => binding.chords.length === 2 && matchesShortcut(binding.chords[0]!, event) && usable(binding.chords[0]!))
+  const starts = bindings.filter(
+    (binding) => binding.chords.length === 2 && matchesShortcut(binding.chords[0]!, event) && usable(binding.chords[0]!),
+  )
   if (starts.length) {
     pending = { bindings: starts, until: Date.now() + SEQUENCE_MS }
     consume()

@@ -1,10 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type {
-  SlackChannelRuleView,
-  SlackIdentityLinkView,
-  SlackInstallationView,
-  SlackOutputMode,
-} from '@lunal/shared'
+import type { SlackChannelRuleView, SlackIdentityLinkView, SlackInstallationView, SlackOutputMode } from '@lunal/shared'
 import api from '@/lib/api'
 
 export const SLACK_STATUS_KEY = ['slack-status'] as const
@@ -108,8 +103,7 @@ export const useCompleteSlackInstall = () => {
 export const useSlackLinkPreview = (token: string | null) =>
   useQuery({
     queryKey: ['slack-link-preview', token],
-    queryFn: async () =>
-      (await api.get('/slack/link/preview', { params: { token } })).data.data as SlackLinkPreview,
+    queryFn: async () => (await api.get('/slack/link/preview', { params: { token } })).data.data as SlackLinkPreview,
     enabled: Boolean(token),
     retry: false,
     staleTime: 0,
@@ -118,8 +112,7 @@ export const useSlackLinkPreview = (token: string | null) =>
 export const useConfirmSlackLink = () => {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (token: string) =>
-      (await api.post('/slack/link/confirm', { token })).data.data as SlackIdentityLinkView,
+    mutationFn: async (token: string) => (await api.post('/slack/link/confirm', { token })).data.data as SlackIdentityLinkView,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: SLACK_STATUS_KEY })
     },
@@ -156,8 +149,7 @@ export const useUpdateSlackPolicy = () => {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (input: { installationId: string; patch: SlackWorkspacePolicyPatch }) =>
-      (await api.patch(`/slack/installations/${input.installationId}/policy`, input.patch)).data
-        .data as SlackWorkspaceSummary,
+      (await api.patch(`/slack/installations/${input.installationId}/policy`, input.patch)).data.data as SlackWorkspaceSummary,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: SLACK_STATUS_KEY })
     },
@@ -167,9 +159,7 @@ export const useUpdateSlackPolicy = () => {
 export const useSlackAvailableChannels = (installationId: string, enabled: boolean) =>
   useQuery({
     queryKey: ['slack-channels', installationId],
-    queryFn: async () =>
-      (await api.get(`/slack/installations/${installationId}/channels/available`)).data
-        .data as SlackAvailableChannel[],
+    queryFn: async () => (await api.get(`/slack/installations/${installationId}/channels/available`)).data.data as SlackAvailableChannel[],
     enabled,
     staleTime: 60_000,
     retry: false,
@@ -178,17 +168,9 @@ export const useSlackAvailableChannels = (installationId: string, enabled: boole
 export const useUpsertSlackChannel = () => {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (input: {
-      installationId: string
-      channelId: string
-      rule: SlackChannelRuleInput
-    }) =>
-      (
-        await api.put(
-          `/slack/installations/${input.installationId}/channels/${input.channelId}`,
-          input.rule,
-        )
-      ).data.data as SlackChannelRuleView,
+    mutationFn: async (input: { installationId: string; channelId: string; rule: SlackChannelRuleInput }) =>
+      (await api.put(`/slack/installations/${input.installationId}/channels/${input.channelId}`, input.rule)).data
+        .data as SlackChannelRuleView,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: SLACK_STATUS_KEY })
     },
@@ -210,8 +192,7 @@ export const useDeleteSlackChannel = () => {
 export const useSlackAdmins = (installationId: string, enabled: boolean) =>
   useQuery({
     queryKey: ['slack-admins', installationId],
-    queryFn: async () =>
-      (await api.get(`/slack/installations/${installationId}/admins`)).data.data as SlackAdminView[],
+    queryFn: async () => (await api.get(`/slack/installations/${installationId}/admins`)).data.data as SlackAdminView[],
     enabled,
   })
 
@@ -219,8 +200,7 @@ export const useGrantSlackAdmin = () => {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (input: { installationId: string; userId: string }) =>
-      (await api.post(`/slack/installations/${input.installationId}/admins`, { userId: input.userId })).data
-        .data as SlackAdminView,
+      (await api.post(`/slack/installations/${input.installationId}/admins`, { userId: input.userId })).data.data as SlackAdminView,
     onSuccess: (_data, vars) => {
       void queryClient.invalidateQueries({ queryKey: ['slack-admins', vars.installationId] })
     },

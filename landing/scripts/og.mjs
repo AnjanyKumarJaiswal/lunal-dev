@@ -23,7 +23,9 @@ const mark = (name, size) => {
   const m = agents.find((a) => a.name === name)
   return `<svg viewBox="${m.viewBox ?? '0 0 24 24'}" width="${size}" height="${size}" style="color:${m.color ?? c.ink};flex:none"><path d="${m.path}" fill="currentColor"${m.evenodd ? ' fill-rule="evenodd"' : ''}/></svg>`
 }
-const chips = ['Claude Code', 'Codex', 'Gemini', 'Cursor', 'Copilot', 'OpenCode'].map((n) => `<span class="chip">${mark(n, 26)}</span>`).join('')
+const chips = ['Claude Code', 'Codex', 'Gemini', 'Cursor', 'Copilot', 'OpenCode']
+  .map((n) => `<span class="chip">${mark(n, 26)}</span>`)
+  .join('')
 
 const html = `<!doctype html>
 <html><head><meta charset="utf-8"><style>
@@ -47,8 +49,18 @@ p { margin-top: 40px; max-width: 790px; font-size: 32px; line-height: 1.35; colo
 
 const page = join(mkdtempSync(join(tmpdir(), 'lunal-og-')), 'og.html')
 writeFileSync(page, html)
-execFileSync(chrome, [
-  '--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1',
-  '--window-size=1200,630', `--screenshot=${out}`, '--virtual-time-budget=2000', pathToFileURL(page).href,
-], { stdio: 'ignore' })
+execFileSync(
+  chrome,
+  [
+    '--headless=new',
+    '--disable-gpu',
+    '--hide-scrollbars',
+    '--force-device-scale-factor=1',
+    '--window-size=1200,630',
+    `--screenshot=${out}`,
+    '--virtual-time-budget=2000',
+    pathToFileURL(page).href,
+  ],
+  { stdio: 'ignore' },
+)
 console.log(out)

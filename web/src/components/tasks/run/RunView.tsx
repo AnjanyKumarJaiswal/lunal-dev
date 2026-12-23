@@ -124,7 +124,9 @@ const Thought = memo(function Thought({ step }: { step: Extract<Step, { kind: 't
         </span>
         {text && <IconChevronRight className={cx('size-3 transition-transform duration-150', open && 'rotate-90')} />}
       </button>
-      {open && text && <StreamText text={text} className="mt-1 border-l-2 border-border pl-3 text-[13.5px]! leading-[22px]! text-fg-muted" />}
+      {open && text && (
+        <StreamText text={text} className="mt-1 border-l-2 border-border pl-3 text-[13.5px]! leading-[22px]! text-fg-muted" />
+      )}
     </div>
   )
 })
@@ -145,13 +147,24 @@ const TodoList = memo(function TodoList({ items }: { items: TodoItem[] }) {
             <span
               className={cx(
                 'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border',
-                item.state === 'done' ? 'border-success bg-success text-background' : item.state === 'active' ? 'border-info' : 'border-border-strong',
+                item.state === 'done'
+                  ? 'border-success bg-success text-background'
+                  : item.state === 'active'
+                    ? 'border-info'
+                    : 'border-border-strong',
               )}
             >
               {item.state === 'done' && <IconCheck className="size-2.5" />}
               {item.state === 'active' && <span className="size-1.5 rounded-full bg-info" />}
             </span>
-            <span className={cx(item.state === 'done' && 'text-fg-subtle line-through decoration-fg-faint', item.state === 'active' && 'font-medium')}>{item.text}</span>
+            <span
+              className={cx(
+                item.state === 'done' && 'text-fg-subtle line-through decoration-fg-faint',
+                item.state === 'active' && 'font-medium',
+              )}
+            >
+              {item.text}
+            </span>
           </li>
         ))}
       </ol>
@@ -167,7 +180,17 @@ const STEER_NOTE = { running: 'Waiting for the agent to take it in', failed: 'Di
  * A message the user sent while the agent worked: their bubble, at the point
  * the agent took it in. `note` says what's become of it while it isn't in.
  */
-export const SteerBubble = memo(function SteerBubble({ taskId, text, files, note }: { taskId: string; text: string; files?: AttachmentInfo[]; note?: string }) {
+export const SteerBubble = memo(function SteerBubble({
+  taskId,
+  text,
+  files,
+  note,
+}: {
+  taskId: string
+  text: string
+  files?: AttachmentInfo[]
+  note?: string
+}) {
   return (
     <div className="flex justify-end">
       <div className="flex max-w-[85%] min-w-0 flex-col items-end gap-1">
@@ -290,12 +313,14 @@ export default function RunView({ taskId, run, error, since }: { taskId: string;
         <span className="h-px flex-1 bg-border" />
       </div>
 
-      {live && run.steps.length === 0 && (
-        <Skeleton widths={[75, 50]} className="gap-3 pt-1.5" />
-      )}
+      {live && run.steps.length === 0 && <Skeleton widths={[75, 50]} className="gap-3 pt-1.5" />}
 
       {(live || showWork) && work.length > 0 && (
-        <div className={cx(!live && 'mb-4 animate-fade-up [&_.markdown]:text-[13.5px] [&_.markdown]:leading-[22px] [&_.markdown]:text-fg-muted')}>
+        <div
+          className={cx(
+            !live && 'mb-4 animate-fade-up [&_.markdown]:text-[13.5px] [&_.markdown]:leading-[22px] [&_.markdown]:text-fg-muted',
+          )}
+        >
           <Timeline taskId={taskId} steps={work} waitingSteps={waitingSteps} />
         </div>
       )}
@@ -313,7 +338,13 @@ export default function RunView({ taskId, run, error, since }: { taskId: string;
       {notices.length > 0 && (
         <ul className="mt-3 flex flex-col gap-1">
           {notices.slice(-3).map((notice, index) => (
-            <li key={index} className={cx('text-[12.5px]', notice.level === 'error' ? 'text-danger' : notice.level === 'warning' ? 'text-warning' : 'text-fg-subtle')}>
+            <li
+              key={index}
+              className={cx(
+                'text-[12.5px]',
+                notice.level === 'error' ? 'text-danger' : notice.level === 'warning' ? 'text-warning' : 'text-fg-subtle',
+              )}
+            >
               {notice.text}
             </li>
           ))}
@@ -343,19 +374,23 @@ export default function RunView({ taskId, run, error, since }: { taskId: string;
 }
 
 /** "12.4k" for token counts. */
-const tokens = (count: number) => (count >= 1_000_000 ? `${(count / 1_000_000).toFixed(1)}M` : count >= 1000 ? `${(count / 1000).toFixed(1)}k` : String(count))
+const tokens = (count: number) =>
+  count >= 1_000_000 ? `${(count / 1_000_000).toFixed(1)}M` : count >= 1000 ? `${(count / 1000).toFixed(1)}k` : String(count)
 
 /** What the run used: tokens in and out, how full the context is, and the cost when the agent knows it. */
 function UsageLine({ usage }: { usage: Usage }) {
   const parts: string[] = []
   if (usage.inputTokens || usage.outputTokens) parts.push(`${tokens(usage.inputTokens)} in · ${tokens(usage.outputTokens)} out`)
-  if (usage.contextTokens && usage.contextLimit) parts.push(`${Math.max(1, Math.round((usage.contextTokens / usage.contextLimit) * 100))}% context`)
+  if (usage.contextTokens && usage.contextLimit)
+    parts.push(`${Math.max(1, Math.round((usage.contextTokens / usage.contextLimit) * 100))}% context`)
   if (usage.costUsd !== undefined) parts.push(`$${usage.costUsd.toFixed(3)}`)
   if (!parts.length) return null
   const title = [
     `Input: ${usage.inputTokens.toLocaleString()} tokens${usage.cachedTokens ? ` (${usage.cachedTokens.toLocaleString()} from cache)` : ''}`,
     `Output: ${usage.outputTokens.toLocaleString()} tokens`,
-    usage.contextTokens && usage.contextLimit ? `Context: ${usage.contextTokens.toLocaleString()} of ${usage.contextLimit.toLocaleString()} tokens` : '',
+    usage.contextTokens && usage.contextLimit
+      ? `Context: ${usage.contextTokens.toLocaleString()} of ${usage.contextLimit.toLocaleString()} tokens`
+      : '',
   ]
     .filter(Boolean)
     .join('\n')

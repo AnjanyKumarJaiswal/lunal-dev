@@ -142,8 +142,7 @@ export const useDeleteEnvironment = () => {
 export const useBuildEnvironment = (id: string) => {
   const store = useStore()
   return useMutation({
-    mutationFn: async (credentialId: string) =>
-      (await api.post(`/environments/${id}/build`, { credentialId })).data.data as Environment,
+    mutationFn: async (credentialId: string) => (await api.post(`/environments/${id}/build`, { credentialId })).data.data as Environment,
     onSuccess: store,
   })
 }

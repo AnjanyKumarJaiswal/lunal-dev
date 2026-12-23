@@ -110,8 +110,7 @@ export const withinLimits = (sizes: SizeOption[], limits: SizeLimits): SizeOptio
       return { ...size, unavailable: 'Not on your plan' }
     }
     const tooBig =
-      (limits.maxCpus !== null && size.cpus > limits.maxCpus) ||
-      (limits.maxMemoryGB !== null && size.memoryGB > limits.maxMemoryGB)
+      (limits.maxCpus !== null && size.cpus > limits.maxCpus) || (limits.maxMemoryGB !== null && size.memoryGB > limits.maxMemoryGB)
     if (!tooBig) return size
     const max = [limits.maxCpus !== null && `${limits.maxCpus} CPU`, limits.maxMemoryGB !== null && `${limits.maxMemoryGB} GB`]
       .filter(Boolean)

@@ -77,7 +77,14 @@ function Steps({ me }: { me: MeUser }) {
       <View style={styles.top}>
         <View accessible accessibilityLabel={`Step ${index + 1} of ${STEPS.length}`} style={styles.dots}>
           {STEPS.map((id, i) => (
-            <Animated.View key={id} layout={LinearTransition.duration(220)} style={[styles.dot, { width: i === index ? 18 : 6, backgroundColor: i === index ? c.foreground : i < index ? c.fgSubtle : c.washStrong }]} />
+            <Animated.View
+              key={id}
+              layout={LinearTransition.duration(220)}
+              style={[
+                styles.dot,
+                { width: i === index ? 18 : 6, backgroundColor: i === index ? c.foreground : i < index ? c.fgSubtle : c.washStrong },
+              ]}
+            />
           ))}
         </View>
         <IconButton label="Close" ios="xmark" md="close" size={17} onPress={close} />
@@ -109,7 +116,12 @@ function Steps({ me }: { me: MeUser }) {
           </View>
         )}
         <View style={styles.fill}>
-          <Button label={current === 'star' ? 'Start using Lunal' : 'Continue'} disabled={!ready} loading={save.isPending} onPress={() => void next()} />
+          <Button
+            label={current === 'star' ? 'Start using Lunal' : 'Continue'}
+            disabled={!ready}
+            loading={save.isPending}
+            onPress={() => void next()}
+          />
         </View>
       </View>
     </View>
@@ -142,7 +154,10 @@ function Heard({ value, onChange }: { value: string; onChange: (value: string) =
               if (!on) haptics.select()
               onChange(name)
             }}
-            style={({ pressed }) => [styles.place, { borderColor: on ? c.borderFocus : c.border, backgroundColor: on || pressed ? c.wash : c.surface }]}
+            style={({ pressed }) => [
+              styles.place,
+              { borderColor: on ? c.borderFocus : c.border, backgroundColor: on || pressed ? c.wash : c.surface },
+            ]}
           >
             {icon(name.startsWith('X') ? c.foreground : c.fgMuted)}
             <Text style={[styles.placeName, { color: c.foreground }]}>{name}</Text>
@@ -167,7 +182,11 @@ function Github() {
           first
           title="Couldn't check GitHub"
           line={apiErrorMessage(status.error, 'Trying again…')}
-          tile={<Tile><GitHubIcon color={c.foreground} /></Tile>}
+          tile={
+            <Tile>
+              <GitHubIcon color={c.foreground} />
+            </Tile>
+          }
           right={<Button small variant="secondary" label="Try again" loading={status.isFetching} onPress={() => void status.refetch()} />}
         />
       </Section>
@@ -188,11 +207,23 @@ function Github() {
       <Row
         first
         title={done && data.connected ? `Connected as @${data.account.login}` : signedIn ? 'Choose repos' : 'Your GitHub account'}
-        line={done ? `Repos from ${installations.map((i) => i.account).join(', ')}` : signedIn ? 'Now pick the repos agents can use.' : 'So agents can work on your repos as you.'}
+        line={
+          done
+            ? `Repos from ${installations.map((i) => i.account).join(', ')}`
+            : signedIn
+              ? 'Now pick the repos agents can use.'
+              : 'So agents can work on your repos as you.'
+        }
         tile={<Tile>{done ? <Icon ios="checkmark" md="check" size={16} color={c.success} /> : <GitHubIcon color={c.foreground} />}</Tile>}
         right={
           done ? (
-            <Button small variant="secondary" label="Change" loading={github.busy} onPress={() => void (installations.length === 1 ? github.manage(installations[0]!.settingsUrl) : github.install())} />
+            <Button
+              small
+              variant="secondary"
+              label="Change"
+              loading={github.busy}
+              onPress={() => void (installations.length === 1 ? github.manage(installations[0]!.settingsUrl) : github.install())}
+            />
           ) : (
             <Button small label={signedIn ? 'Choose' : 'Connect'} loading={github.busy} onPress={() => void github.connect()} />
           )
@@ -302,7 +333,15 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 10 },
   back: { width: 96 },
   places: { gap: 8 },
-  place: { height: 48, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14 },
+  place: {
+    height: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+  },
   placeName: { flex: 1, fontSize: 15 },
   notice: { fontSize: 14, lineHeight: 20, borderRadius: 10, overflow: 'hidden', padding: 12 },
   star: { alignItems: 'center', gap: 4, paddingTop: 24 },

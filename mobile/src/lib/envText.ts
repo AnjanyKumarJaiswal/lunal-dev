@@ -22,7 +22,11 @@ export const placeLabel = (place: string) => {
 export const dotenvLine = ({ key, value }: Pick<EnvVar, 'key' | 'value'>) =>
   `${key.trim()}=${/[\s#]|^['"`]/.test(value) ? `"${value.replace(/"/g, '\\"').replace(/\n/g, '\\n')}"` : value}`
 
-const lines = (rows: EnvVar[]) => rows.filter((row) => row.key.trim()).map(dotenvLine).join('\n')
+const lines = (rows: EnvVar[]) =>
+  rows
+    .filter((row) => row.key.trim())
+    .map(dotenvLine)
+    .join('\n')
 
 /** One place's lines, or all of them: shared first, then each file under a `# owner/name/path` line. */
 export const toText = (rows: EnvVar[], place: string) => {

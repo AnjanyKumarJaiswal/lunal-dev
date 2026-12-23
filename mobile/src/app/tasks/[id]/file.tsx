@@ -32,7 +32,8 @@ import { monoFont, noFocusRing, useColors } from '@/lib/theme'
 /** Longer than this a phone's text field stutters on every letter: read only. */
 const MAX_EDIT = 200_000
 
-const sizeOf = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`)
+const sizeOf = (bytes: number) =>
+  bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`
 
 /** One file: its code to read and edit, or a preview of a picture, a document, a film. */
 export default function FileScreen() {
@@ -60,7 +61,11 @@ function Viewer({ task, path }: { task: Task; path: string }) {
     return (
       <>
         <Stack.Screen options={{ title: name }} />
-        {file.isError ? <LoadFailed title="Couldn't open this file" error={file.error} retrying={file.isFetching} onRetry={() => void file.refetch()} /> : <Loader />}
+        {file.isError ? (
+          <LoadFailed title="Couldn't open this file" error={file.error} retrying={file.isFetching} onRetry={() => void file.refetch()} />
+        ) : (
+          <Loader />
+        )}
       </>
     )
   }
@@ -101,7 +106,11 @@ function Viewer({ task, path }: { task: Task; path: string }) {
               label: 'Show changes',
               icon: <Icon ios="plus.forwardslash.minus" md="difference" color={c.fgMuted} />,
               // "XY": only staged when nothing's changed since.
-              onPress: () => router.push({ pathname: '/tasks/[id]/diff', params: { id: task.id, path, side: changes.get(path)![1] === ' ' ? 'staged' : 'working' } }),
+              onPress: () =>
+                router.push({
+                  pathname: '/tasks/[id]/diff',
+                  params: { id: task.id, path, side: changes.get(path)![1] === ' ' ? 'staged' : 'working' },
+                }),
             },
           ]
         : []),
@@ -118,7 +127,15 @@ function Viewer({ task, path }: { task: Task; path: string }) {
           ]
         : []),
       { label: 'Copy path', icon: <Icon ios="link" md="link" color={c.fgMuted} />, onPress: () => void Clipboard.setStringAsync(path) },
-      ...(Platform.OS === 'ios' && (text !== null || data.base64) ? [{ label: 'Share', icon: <Icon ios="square.and.arrow.up" md="ios_share" color={c.fgMuted} />, onPress: () => void Share.share({ url: onDisk(data, name) }).catch(() => {}) }] : []),
+      ...(Platform.OS === 'ios' && (text !== null || data.base64)
+        ? [
+            {
+              label: 'Share',
+              icon: <Icon ios="square.and.arrow.up" md="ios_share" color={c.fgMuted} />,
+              onPress: () => void Share.share({ url: onDisk(data, name) }).catch(() => {}),
+            },
+          ]
+        : []),
     ])
 
   return (
@@ -184,7 +201,16 @@ function Code({ text, path, at }: { text: string; path: string; at?: number }) {
       keyExtractor={(_, i) => String(i)}
       // A little above it, so what leads to it shows too.
       initialScrollIndex={at ? Math.max(0, Math.min(at, lines.length) - 6) : undefined}
-      renderItem={({ item, index }) => <CodeLine text={item} number={index + 1} gutter={gutter} language={language} inComment={inside[index] === 1} marked={index + 1 === at} />}
+      renderItem={({ item, index }) => (
+        <CodeLine
+          text={item}
+          number={index + 1}
+          gutter={gutter}
+          language={language}
+          inComment={inside[index] === 1}
+          marked={index + 1 === at}
+        />
+      )}
       contentContainerStyle={{ paddingTop: 4, paddingBottom: insets.bottom + 24 }}
     />
   )
@@ -230,7 +256,10 @@ function Preview({ task, data, markdown }: { task: Task; data: FileContent; mark
   const c = useColors()
   const insets = useSafeAreaInsets()
   const { width, height } = useWindowDimensions()
-  const context = useMemo(() => ({ taskId: task.id, root: task.workPath ?? task.sandbox?.workPath }), [task.id, task.workPath, task.sandbox?.workPath])
+  const context = useMemo(
+    () => ({ taskId: task.id, root: task.workPath ?? task.sandbox?.workPath }),
+    [task.id, task.workPath, task.sandbox?.workPath],
+  )
   if (data.tooLarge) return <EmptyState ios="doc" md="description" title="Too large to show" line={`This file is ${sizeOf(data.size)}.`} />
   if (markdown && data.content !== null) {
     return (
@@ -241,23 +270,47 @@ function Preview({ task, data, markdown }: { task: Task; data: FileContent; mark
       </TaskContext.Provider>
     )
   }
-  const zoom = { maximumZoomScale: 6, minimumZoomScale: 1, centerContent: true, contentContainerStyle: styles.center, style: { backgroundColor: c.wash } }
+  const zoom = {
+    maximumZoomScale: 6,
+    minimumZoomScale: 1,
+    centerContent: true,
+    contentContainerStyle: styles.center,
+    style: { backgroundColor: c.wash },
+  }
   if (data.mime === 'image/svg+xml' && data.content !== null) {
     return (
       <ScrollView {...zoom}>
-        <SvgXml xml={data.content} width={width - 48} height={Math.min(width, height * 0.6)} fallback={<Text style={{ color: c.fgMuted }}>Couldn't draw this SVG.</Text>} />
+        <SvgXml
+          xml={data.content}
+          width={width - 48}
+          height={Math.min(width, height * 0.6)}
+          fallback={<Text style={{ color: c.fgMuted }}>Couldn't draw this SVG.</Text>}
+        />
       </ScrollView>
     )
   }
   if (data.kind === 'image' && data.base64) {
     return (
       <ScrollView {...zoom}>
-        <Image source={`data:${data.mime ?? 'image/png'};base64,${data.base64}`} contentFit="contain" style={{ width, height: height * 0.7 }} accessibilityLabel={data.path} />
+        <Image
+          source={`data:${data.mime ?? 'image/png'};base64,${data.base64}`}
+          contentFit="contain"
+          style={{ width, height: height * 0.7 }}
+          accessibilityLabel={data.path}
+        />
       </ScrollView>
     )
   }
-  if (data.base64 && (data.kind === 'video' || data.kind === 'audio' || (data.kind === 'pdf' && Platform.OS === 'ios'))) return <Media data={data} />
-  return <EmptyState ios="doc" md="description" title={data.kind === 'pdf' ? "PDFs can't be shown here" : 'Binary file'} line={`It's ${sizeOf(data.size)}.`} />
+  if (data.base64 && (data.kind === 'video' || data.kind === 'audio' || (data.kind === 'pdf' && Platform.OS === 'ios')))
+    return <Media data={data} />
+  return (
+    <EmptyState
+      ios="doc"
+      md="description"
+      title={data.kind === 'pdf' ? "PDFs can't be shown here" : 'Binary file'}
+      line={`It's ${sizeOf(data.size)}.`}
+    />
+  )
 }
 
 /** The system's viewer for a PDF, a film or a sound. iOS opens it from a file, Android's web view plays it from the page. */
@@ -266,13 +319,24 @@ function Media({ data }: { data: FileContent }) {
   useEffect(() => {
     if (Platform.OS === 'ios') setUri(onDisk(data, data.path.slice(data.path.lastIndexOf('/') + 1)))
   }, [data])
-  if (Platform.OS === 'ios') return uri ? <WebView source={{ uri }} originWhitelist={['file://*']} allowingReadAccessToURL={opened.uri} allowsInlineMediaPlayback style={styles.fill} /> : null
+  if (Platform.OS === 'ios')
+    return uri ? (
+      <WebView
+        source={{ uri }}
+        originWhitelist={['file://*']}
+        allowingReadAccessToURL={opened.uri}
+        allowsInlineMediaPlayback
+        style={styles.fill}
+      />
+    ) : null
   // The type comes from core's own list, never from the file.
   const tag = data.kind === 'video' ? 'video' : 'audio'
   return (
     <WebView
       originWhitelist={['about:blank']}
-      source={{ html: `<body style="margin:0;height:100vh;display:grid;place-items:center;background:#000"><${tag} controls style="max-width:100%;max-height:100%" src="data:${data.mime};base64,${data.base64}"></${tag}>` }}
+      source={{
+        html: `<body style="margin:0;height:100vh;display:grid;place-items:center;background:#000"><${tag} controls style="max-width:100%;max-height:100%" src="data:${data.mime};base64,${data.base64}"></${tag}>`,
+      }}
       style={styles.fill}
     />
   )
@@ -282,6 +346,15 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   right: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   switch: { paddingHorizontal: 16, paddingBottom: 8 },
-  editor: { flex: 1, paddingHorizontal: 14, paddingTop: 8, fontFamily: monoFont, fontSize: 13, lineHeight: 20, textAlignVertical: 'top', ...noFocusRing },
+  editor: {
+    flex: 1,
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    fontFamily: monoFont,
+    fontSize: 13,
+    lineHeight: 20,
+    textAlignVertical: 'top',
+    ...noFocusRing,
+  },
   center: { flexGrow: 1, alignItems: 'center', justifyContent: 'center' },
 })

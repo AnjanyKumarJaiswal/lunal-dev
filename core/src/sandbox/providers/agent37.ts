@@ -51,7 +51,8 @@ const toState = (status: string): SandboxState => {
   }
 }
 
-const getInstance = (credentials: Credentials, id: string) => lifecycle(credentials)<Instance>('GET', `/instances/${encodeURIComponent(id)}`)
+const getInstance = (credentials: Credentials, id: string) =>
+  lifecycle(credentials)<Instance>('GET', `/instances/${encodeURIComponent(id)}`)
 
 /** A stopped instance needs an explicit start; a sleeping one wakes on a command. */
 const ensureUp = async (credentials: Credentials, id: string) => {

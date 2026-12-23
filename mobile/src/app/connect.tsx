@@ -81,7 +81,9 @@ function KeyForm({ connector, kind, credential }: { connector: ConnectorInfo; ki
 
   const plan = mode === 'subscription' ? subscription : undefined
   // A field for one choice only (a custom endpoint's address) shows while that one is picked.
-  const form = (plan ? [plan.field] : connector.fields).filter((f) => !f.showWhen || f.showWhen.values.includes(values[f.showWhen.field] ?? ''))
+  const form = (plan ? [plan.field] : connector.fields).filter(
+    (f) => !f.showWhen || f.showWhen.values.includes(values[f.showWhen.field] ?? ''),
+  )
   const missing = form.some((f) => f.required && !values[f.key]?.trim())
   // A picked option has its own keys page, or none (a custom endpoint).
   const picked = connector.fields.flatMap((f) => f.options?.find((option) => option.value === values[f.key]) ?? [])[0]
@@ -109,7 +111,16 @@ function KeyForm({ connector, kind, credential }: { connector: ConnectorInfo; ki
         <Text style={[styles.about, { color: c.fgMuted }]}>{connector.description}</Text>
       </View>
 
-      <TextField label="Name" optional value={label} onChangeText={setLabel} maxLength={60} placeholder={connector.name} hint="Shown in your list, like “Personal” or “Work”." autoCapitalize="words" />
+      <TextField
+        label="Name"
+        optional
+        value={label}
+        onChangeText={setLabel}
+        maxLength={60}
+        placeholder={connector.name}
+        hint="Shown in your list, like “Personal” or “Work”."
+        autoCapitalize="words"
+      />
 
       {subscription && (
         <View style={styles.field}>
@@ -172,7 +183,11 @@ function KeyForm({ connector, kind, credential }: { connector: ConnectorInfo; ki
       )}
 
       {keysUrl ? (
-        <Text accessibilityRole="link" onPress={() => void WebBrowser.openBrowserAsync(keysUrl)} style={[styles.link, { color: c.foreground, textDecorationColor: c.borderStrong }]}>
+        <Text
+          accessibilityRole="link"
+          onPress={() => void WebBrowser.openBrowserAsync(keysUrl)}
+          style={[styles.link, { color: c.foreground, textDecorationColor: c.borderStrong }]}
+        >
           Get your API key
         </Text>
       ) : null}
@@ -207,11 +222,20 @@ type Manager = keyof typeof MANAGERS
 function Commands({ plan }: { plan: SubscriptionLogin }) {
   const c = useColors()
   const [manager, setManager] = useState<Manager>('npm')
-  const commands = plan.npmPackage ? [`${MANAGERS[manager].install} ${plan.npmPackage}`, plan.command] : [`${MANAGERS[manager].once} ${plan.command}`]
+  const commands = plan.npmPackage
+    ? [`${MANAGERS[manager].install} ${plan.npmPackage}`, plan.command]
+    : [`${MANAGERS[manager].once} ${plan.command}`]
   return (
     <View style={styles.field}>
-      <Text style={[styles.label, { color: c.fgMuted }]}>Run this in a terminal on your computer, sign in, then paste {plan.field.long ? 'what it prints' : 'the token'} below</Text>
-      <Segmented label="Package manager" value={manager} options={(Object.keys(MANAGERS) as Manager[]).map((name) => ({ value: name, label: name }))} onChange={setManager} />
+      <Text style={[styles.label, { color: c.fgMuted }]}>
+        Run this in a terminal on your computer, sign in, then paste {plan.field.long ? 'what it prints' : 'the token'} below
+      </Text>
+      <Segmented
+        label="Package manager"
+        value={manager}
+        options={(Object.keys(MANAGERS) as Manager[]).map((name) => ({ value: name, label: name }))}
+        onChange={setManager}
+      />
       <View style={[styles.commands, { backgroundColor: c.wash, borderColor: c.border }]}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.lines}>
           <Text selectable style={[styles.command, { color: c.foreground }]}>

@@ -35,8 +35,7 @@ const postgresKinds = new Map([
 const property = (value: unknown, key: string): unknown =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined
 
-const postgresState = (value: unknown) =>
-  typeof value === 'string' && /^[0-9]{2}[A-Z0-9]{3}$/.test(value) ? value : undefined
+const postgresState = (value: unknown) => (typeof value === 'string' && /^[0-9]{2}[A-Z0-9]{3}$/.test(value) ? value : undefined)
 
 const builtInErrorNames = new Set([
   'TypeError',
@@ -62,10 +61,12 @@ const failureFields = (error: unknown): { kind: string; code?: string; sqlState?
     const code = rawCode && /^P\d{4}$/.test(rawCode) ? rawCode : undefined
     const meta = error instanceof Prisma.PrismaClientKnownRequestError ? error.meta : undefined
     const driverCause = property(property(meta, 'driverAdapterError'), 'cause')
-    const sqlState = postgresState(property(driverCause, 'originalCode')) ??
-      (code === 'P2010' ? postgresState(property(meta, 'code')) : undefined)
+    const sqlState =
+      postgresState(property(driverCause, 'originalCode')) ?? (code === 'P2010' ? postgresState(property(meta, 'code')) : undefined)
     return {
-      kind: (code && prismaKinds.get(code)) || (sqlState && postgresKinds.get(sqlState)) ||
+      kind:
+        (code && prismaKinds.get(code)) ||
+        (sqlState && postgresKinds.get(sqlState)) ||
         (error instanceof Prisma.PrismaClientInitializationError ? 'DatabaseInitializationError' : 'DatabaseQueryError'),
       code,
       ...(sqlState && { sqlState }),

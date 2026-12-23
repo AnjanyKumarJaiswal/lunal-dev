@@ -1,6 +1,36 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { IconAdd, IconArchive, IconSearch, IconBot, IconChat, IconCheck, IconChevronDown, IconChevronRight, IconChevronUpDown, IconCompose, IconCrown, IconCube, IconDelete, IconError, IconLayers, IconDesktop, IconMail, IconMoon, IconMore, IconPanelLeftClose, IconPin, IconReload, IconRename, IconSettings, IconSignOut, IconSun, IconSupport, IconUnarchive, IconUnpin } from '@/icons'
+import {
+  IconAdd,
+  IconArchive,
+  IconSearch,
+  IconBot,
+  IconChat,
+  IconCheck,
+  IconChevronDown,
+  IconChevronRight,
+  IconChevronUpDown,
+  IconCompose,
+  IconCrown,
+  IconCube,
+  IconDelete,
+  IconError,
+  IconLayers,
+  IconDesktop,
+  IconMail,
+  IconMoon,
+  IconMore,
+  IconPanelLeftClose,
+  IconPin,
+  IconReload,
+  IconRename,
+  IconSettings,
+  IconSignOut,
+  IconSun,
+  IconSupport,
+  IconUnarchive,
+  IconUnpin,
+} from '@/icons'
 import Button, { IconButton } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import Dialog from '@/components/ui/Dialog'
@@ -54,7 +84,14 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
           onClick={onNavigate}
           className="flex h-8 items-center gap-2 rounded-lg px-0.5 text-[15px] font-semibold tracking-[-0.015em]"
         >
-          <img src="/logo-48.webp" srcSet="/logo-48.webp 2x, /logo-72.webp 3x" alt="" width={24} height={24} className="size-6 shrink-0 rounded-sm" />
+          <img
+            src="/logo-48.webp"
+            srcSet="/logo-48.webp 2x, /logo-72.webp 3x"
+            alt=""
+            width={24}
+            height={24}
+            className="size-6 shrink-0 rounded-sm"
+          />
           Lunal
           <BetaTag />
         </Link>
@@ -141,7 +178,9 @@ function ThreadList() {
   // Running threads sit in the list like any other (their spinner marks them), always shown.
   const running = unpinned.filter((t) => t.status === 'RUNNING')
   const others = unpinned.filter((t) => t.status !== 'RUNNING')
-  const rest = [...running, ...others.slice(0, loadingMore ? shown - LIST_PAGE : shown)].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))
+  const rest = [...running, ...others.slice(0, loadingMore ? shown - LIST_PAGE : shown)].sort((a, b) =>
+    a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0,
+  )
   useStepThreads([...pinned, ...rest])
 
   // Only with nothing to show: a refresh that fails keeps the threads already there. By the count, not
@@ -168,7 +207,11 @@ function ThreadList() {
         ))}
       </ThreadSection>
       {/* Archived comes after the last thread, so it isn't pushed down as more load. */}
-      {hasMore ? <MoreThreads shown={shown} loading={loadingMore && tasks.isFetching} failed={moreFailed} onLoad={loadMore} /> : <ArchivedGroup />}
+      {hasMore ? (
+        <MoreThreads shown={shown} loading={loadingMore && tasks.isFetching} failed={moreFailed} onLoad={loadMore} />
+      ) : (
+        <ArchivedGroup />
+      )}
     </>
   )
 }
@@ -221,7 +264,11 @@ function EnvironmentThreads() {
           />
         ))}
       </ThreadSection>
-      {hasMore ? <MoreThreads shown={shown} loading={loadingMore && tasks.isFetching} failed={moreFailed} onLoad={loadMore} /> : <ArchivedGroup />}
+      {hasMore ? (
+        <MoreThreads shown={shown} loading={loadingMore && tasks.isFetching} failed={moreFailed} onLoad={loadMore} />
+      ) : (
+        <ArchivedGroup />
+      )}
     </>
   )
 }
@@ -259,7 +306,11 @@ function ThreadSection({
       {empty ? (
         <NoThreads />
       ) : (
-        <ul aria-busy={loading || undefined} aria-label={loading ? 'Loading threads' : undefined} className={cx('flex flex-col gap-0.5', loading && 'animate-pulse')}>
+        <ul
+          aria-busy={loading || undefined}
+          aria-label={loading ? 'Loading threads' : undefined}
+          className={cx('flex flex-col gap-0.5', loading && 'animate-pulse')}
+        >
           {children}
         </ul>
       )}
@@ -295,7 +346,13 @@ function ThreadsActions() {
     <span className="-my-1 -mr-1.5 ml-auto flex items-center gap-0.5">
       <SearchThreadsButton />
       {/* (Its click goes on to the list's, which shuts the phone drawer.) */}
-      <IconButton label="New task" shortcut={hint} size="xs" onClick={() => void navigate('/tasks/new')} className="size-6! rounded-[6px]! text-fg-subtle hover:text-foreground">
+      <IconButton
+        label="New task"
+        shortcut={hint}
+        size="xs"
+        onClick={() => void navigate('/tasks/new')}
+        className="size-6! rounded-[6px]! text-fg-subtle hover:text-foreground"
+      >
         <IconAdd className="size-3.5" />
       </IconButton>
     </span>
@@ -811,7 +868,8 @@ function PlanButton() {
   const data = billing.data
   if (!data?.enabled || data.licensed) return null
   const price = formatPrice(data.price)
-  const was = data.price && data.originalPrice > data.price.amount ? formatPrice({ amount: data.originalPrice, currency: data.price.currency }) : null
+  const was =
+    data.price && data.originalPrice > data.price.amount ? formatPrice({ amount: data.originalPrice, currency: data.price.currency }) : null
   return (
     <>
       <button

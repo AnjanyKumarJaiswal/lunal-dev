@@ -42,7 +42,14 @@ export const useHarnesses = () => {
   const agentOf = (credentialId: string | null | undefined): { id: string | undefined; name: string; info: AgentInfo | undefined } => {
     const key = credentials.data?.find((c) => c.id === credentialId)
     const id = key?.provider
-    return { id, name: id ? nameOf(id) : 'Agent', info: withKeyModels(agents.data?.find((a) => a.id === id), key) }
+    return {
+      id,
+      name: id ? nameOf(id) : 'Agent',
+      info: withKeyModels(
+        agents.data?.find((a) => a.id === id),
+        key,
+      ),
+    }
   }
 
   /** The slash commands the agent behind a key last listed. */
@@ -54,11 +61,15 @@ export const useHarnesses = () => {
   /** Whether the agent behind a key has its models listed yet (else "More after its first task"). */
   const modelsListed = (credentialId: string | null | undefined) => {
     const key = credentials.data?.find((c) => c.id === credentialId)
-    return hasListedModels(key, agents.data?.find((a) => a.id === key?.provider))
+    return hasListedModels(
+      key,
+      agents.data?.find((a) => a.id === key?.provider),
+    )
   }
 
   /** Whether Lunal is finding the models of the account behind a key (its agent started in a short-lived sandbox). */
-  const modelsDiscovering = (credentialId: string | null | undefined) => !!credentials.data?.find((c) => c.id === credentialId)?.modelsDiscovering
+  const modelsDiscovering = (credentialId: string | null | undefined) =>
+    !!credentials.data?.find((c) => c.id === credentialId)?.modelsDiscovering
 
   return { keys, harnesses, agentOf, commandsOf, modelsListed, modelsDiscovering }
 }

@@ -19,7 +19,7 @@ vi.mock('../src/lib/prisma.js', () => ({
   prisma: { slackTaskRequest: { updateMany: mocks.claim }, taskChat: { findFirst: mocks.findChat } },
 }))
 vi.mock('../src/lib/slack-client.js', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../src/lib/slack-client.js')>(),
+  ...(await importOriginal<typeof import('../src/lib/slack-client.js')>()),
   slackApiRequest: mocks.post,
 }))
 vi.mock('../src/services/github-service.js', () => ({ getRepoAccess: mocks.repo }))
@@ -39,16 +39,35 @@ vi.mock('../src/services/slack-task-routing.js', () => ({
   selectSlackRoute: vi.fn(() => ({ kind: 'ready', environmentId: 'env1', agentCredentialId: 'cred1', model: 'test-model' })),
 }))
 
-const versions = { installationId: 'installation', installationVersion: 1, policyVersion: 1, channelPolicyVersion: 1, identityLinkId: 'link', identityLinkVersion: 1 }
+const versions = {
+  installationId: 'installation',
+  installationVersion: 1,
+  policyVersion: 1,
+  channelPolicyVersion: 1,
+  identityLinkId: 'link',
+  identityLinkVersion: 1,
+}
 const request = { id: '730a00e9-1e7e-4448-8ca1-81ca99282c70', versions, choices: {} }
 const input: SlackTaskInput = {
-  teamId: 'T1234', userId: 'U1234', channelId: 'C1234', rootTs: '1711111111.000001',
-  sourceTs: '1711111111.000002', source: 'mention', isDm: false, text: '<@U9999> Add a test',
+  teamId: 'T1234',
+  userId: 'U1234',
+  channelId: 'C1234',
+  rootTs: '1711111111.000001',
+  sourceTs: '1711111111.000002',
+  source: 'mention',
+  isDm: false,
+  text: '<@U9999> Add a test',
 }
 
 beforeEach(() => {
   vi.resetAllMocks()
-  mocks.authorize.mockResolvedValue({ allowed: true, lunalUserId: 'owner', installation: { id: 'installation' }, versions, token: 'fixture' })
+  mocks.authorize.mockResolvedValue({
+    allowed: true,
+    lunalUserId: 'owner',
+    installation: { id: 'installation' },
+    versions,
+    token: 'fixture',
+  })
   mocks.claim.mockResolvedValue({ count: 1 })
   mocks.createTask.mockImplementation(async (_owner, data, _user, options) => {
     await options.preflight([{ fullName: 'example/test' }])
@@ -61,12 +80,25 @@ describe('Slack task dispatch', () => {
     const channelId = source === 'dm' ? 'D1234' : input.channelId
     await dispatchSlackTaskEvent({ ...input, channelId, source, isDm: source === 'dm' })
     expect(mocks.repo).toHaveBeenCalledWith('owner', 'example/test', 'pull')
-    expect(mocks.createTask).toHaveBeenCalledWith('owner', expect.objectContaining({
-      environmentId: 'env1', agentCredentialId: 'cred1', model: 'test-model', access: 'confirm',
-    }), undefined, expect.any(Object))
-    expect(mocks.createBinding).toHaveBeenCalledWith({ data: expect.objectContaining({
-      channelId, threadTs: input.rootTs, ownerId: 'owner', chatId: 'chat1',
-    }) })
+    expect(mocks.createTask).toHaveBeenCalledWith(
+      'owner',
+      expect.objectContaining({
+        environmentId: 'env1',
+        agentCredentialId: 'cred1',
+        model: 'test-model',
+        access: 'confirm',
+      }),
+      undefined,
+      expect.any(Object),
+    )
+    expect(mocks.createBinding).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        channelId,
+        threadTs: input.rootTs,
+        ownerId: 'owner',
+        chatId: 'chat1',
+      }),
+    })
     expect(mocks.post).toHaveBeenCalledWith('chat.postMessage', 'fixture', {
       body: expect.objectContaining({ channel: channelId, thread_ts: input.rootTs }),
     })
@@ -75,14 +107,25 @@ describe('Slack task dispatch', () => {
   it('starts a modal submission with the selected message as context', async () => {
     mocks.findPending.mockResolvedValue({ request, input: { ...input, source: 'shortcut', text: 'Original report' } })
     await dispatchSlackTaskInteraction({
-      type: 'view_submission', team: { id: input.teamId }, user: { id: input.userId },
-      view: { callback_id: 'lunal_start_task', private_metadata: request.id, state: {
-        values: { prompt: { value: { value: 'Fix it' } } },
-      } },
+      type: 'view_submission',
+      team: { id: input.teamId },
+      user: { id: input.userId },
+      view: {
+        callback_id: 'lunal_start_task',
+        private_metadata: request.id,
+        state: {
+          values: { prompt: { value: { value: 'Fix it' } } },
+        },
+      },
     })
-    expect(mocks.createTask).toHaveBeenCalledWith('owner', expect.objectContaining({
-      prompt: 'Fix it\n\nSelected Slack message (quoted context):\nOriginal report',
-    }), undefined, expect.any(Object))
+    expect(mocks.createTask).toHaveBeenCalledWith(
+      'owner',
+      expect.objectContaining({
+        prompt: 'Fix it\n\nSelected Slack message (quoted context):\nOriginal report',
+      }),
+      undefined,
+      expect.any(Object),
+    )
   })
 
   it('reports that a committed task started when access changes before the acknowledgement', async () => {
@@ -97,9 +140,14 @@ describe('Slack task dispatch', () => {
       expect(mocks.post).toHaveBeenCalledWith('chat.postEphemeral', 'fixture', {
         body: expect.objectContaining({ text: expect.stringContaining('Your task was started') }),
       })
-      expect(warning).toHaveBeenCalledWith('Slack task operation failed', expect.objectContaining({
-        stage: 'task acknowledgement', requestId: request.id, code: 'slack_access_changed',
-      }))
+      expect(warning).toHaveBeenCalledWith(
+        'Slack task operation failed',
+        expect.objectContaining({
+          stage: 'task acknowledgement',
+          requestId: request.id,
+          code: 'slack_access_changed',
+        }),
+      )
     } finally {
       warning.mockRestore()
     }
@@ -158,16 +206,24 @@ describe('Slack task dispatch', () => {
       await dispatchSlackTaskEvent(input)
       expect(mocks.post).toHaveBeenCalledOnce()
       expect(warning).toHaveBeenCalledOnce()
-      expect(warning).toHaveBeenCalledWith('Slack task operation failed', expect.objectContaining({
-        stage: 'denial feedback', requestId: request.id,
-      }))
+      expect(warning).toHaveBeenCalledWith(
+        'Slack task operation failed',
+        expect.objectContaining({
+          stage: 'denial feedback',
+          requestId: request.id,
+        }),
+      )
     } finally {
       warning.mockRestore()
     }
   })
 
   it('skips denial reply when authorization marks the channel unreachable', async () => {
-    mocks.authorize.mockResolvedValue({ allowed: false, canReply: false, message: 'Lunal can start tasks only in invited, active channels.' })
+    mocks.authorize.mockResolvedValue({
+      allowed: false,
+      canReply: false,
+      message: 'Lunal can start tasks only in invited, active channels.',
+    })
     await dispatchSlackTaskEvent(input)
     expect(mocks.post).not.toHaveBeenCalled()
   })
@@ -179,9 +235,13 @@ describe('Slack task dispatch', () => {
       await dispatchSlackTaskEvent({ ...input, sourceTs: input.rootTs, text: '<@U9999>' })
       expect(mocks.post).toHaveBeenCalledOnce()
       expect(warning).toHaveBeenCalledOnce()
-      expect(warning).toHaveBeenCalledWith('Slack task operation failed', expect.objectContaining({
-        stage: 'empty prompt feedback', requestId: request.id,
-      }))
+      expect(warning).toHaveBeenCalledWith(
+        'Slack task operation failed',
+        expect.objectContaining({
+          stage: 'empty prompt feedback',
+          requestId: request.id,
+        }),
+      )
     } finally {
       warning.mockRestore()
     }
