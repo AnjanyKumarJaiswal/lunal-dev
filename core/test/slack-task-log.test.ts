@@ -47,5 +47,13 @@ describe('Slack task database logs', () => {
     expect(logFields(new Error('private data'))).toEqual({
       stage: 'task request', requestId: 'request-1', kind: 'UnexpectedError',
     })
+    expect(logFields(new TypeError('cannot read private value'))).toEqual({
+      stage: 'task request', requestId: 'request-1', kind: 'TypeError',
+    })
+    const custom = new Error('private')
+    custom.name = 'secret-user-value'
+    expect(logFields(custom)).toEqual({
+      stage: 'task request', requestId: 'request-1', kind: 'UnexpectedError',
+    })
   })
 })

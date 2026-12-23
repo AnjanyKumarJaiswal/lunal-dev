@@ -139,16 +139,35 @@ export const resolveSlackDefaults = (
 ) => {
   const environmentId = [channel?.defaultEnvironmentId, personalEnvironmentId]
     .find((candidate) => choices.environments.some(({ id }) => id === candidate))
-  const preset = [channel, workspace].find((candidate) => {
-    if (!candidate) return false
-    const { defaultAgentCredentialId: credentialId, defaultModel, defaultEffort } = candidate
-    return credentialId ? choices.agents.some(({ id }) => id === credentialId) : Boolean(defaultModel || defaultEffort)
-  })
+  const usableAgent = (credentialId: string | null | undefined) =>
+    credentialId ? choices.agents.some(({ id }) => id === credentialId) : false
+  const workspaceUsable = workspace.defaultAgentCredentialId
+    ? usableAgent(workspace.defaultAgentCredentialId)
+    : Boolean(workspace.defaultModel || workspace.defaultEffort)
+
+  if (channel?.defaultAgentCredentialId && usableAgent(channel.defaultAgentCredentialId)) {
+    return {
+      environmentId: environmentId ?? undefined,
+      agentCredentialId: channel.defaultAgentCredentialId,
+      model: channel.defaultModel ?? undefined,
+      effort: channel.defaultEffort ?? undefined,
+    }
+  }
+  if (channel && !channel.defaultAgentCredentialId && (channel.defaultModel || channel.defaultEffort)) {
+    // Channel left the agent on "Use workspace default": keep a usable workspace
+    // agent and layer the channel's model/effort overrides onto it.
+    return {
+      environmentId: environmentId ?? undefined,
+      agentCredentialId: workspaceUsable ? (workspace.defaultAgentCredentialId ?? undefined) : undefined,
+      model: channel.defaultModel ?? (workspaceUsable ? (workspace.defaultModel ?? undefined) : undefined),
+      effort: channel.defaultEffort ?? (workspaceUsable ? (workspace.defaultEffort ?? undefined) : undefined),
+    }
+  }
   return {
     environmentId: environmentId ?? undefined,
-    agentCredentialId: preset?.defaultAgentCredentialId ?? undefined,
-    model: preset?.defaultModel ?? undefined,
-    effort: preset?.defaultEffort ?? undefined,
+    agentCredentialId: workspaceUsable ? (workspace.defaultAgentCredentialId ?? undefined) : undefined,
+    model: workspaceUsable ? (workspace.defaultModel ?? undefined) : undefined,
+    effort: workspaceUsable ? (workspace.defaultEffort ?? undefined) : undefined,
   }
 }
 

@@ -48,14 +48,16 @@ const privateSlackReply = async (connection: SlackTaskConnection, input: SlackTa
 
 const ackTask = (connection: SlackTaskConnection, input: SlackTaskInput, taskId: string) => {
   const url = new URL(`/tasks/${taskId}`, env.WEB_ORIGINS[0]).href
+  const attachmentNote = input.hasAttachments ? ' Attachments were not included yet.' : ''
+  const title = `Lunal task started.${attachmentNote}`
   return withSlackTaskToken(connection, (token) => slackApiRequest('chat.postMessage', token, { body: {
     channel: input.channelId,
     thread_ts: input.rootTs,
-    text: `Lunal task started. Open in Lunal: ${url}`,
+    text: `${title} Open in Lunal: ${url}`,
     unfurl_links: false,
     unfurl_media: false,
     blocks: [
-      { type: 'section', text: { type: 'plain_text', text: 'Lunal task started' } },
+      { type: 'section', text: { type: 'plain_text', text: title } },
       { type: 'actions', elements: [{ type: 'button', action_id: 'lunal_open_task', text: { type: 'plain_text', text: 'Open in Lunal' }, url }] },
     ],
   } }))
@@ -88,7 +90,7 @@ const runSlackRequest = async (
   try {
     const authorization = await authorizeSlackTaskInput(input, request.versions ? request.versions as unknown as SlackAuthorizationVersions : undefined)
     if (!authorization.allowed) {
-      await reply(authorization.message)
+      await reply(authorization.message).catch((replyError: unknown) => logSlackTaskFailure('denial feedback', request.id, replyError))
       return
     }
 
@@ -126,7 +128,10 @@ const runSlackRequest = async (
       }
       if (await claim(request)) {
         await sendMessage(lunalUserId, binding.taskId, { chatId: chat.id, prompt: taskPrompt(input, prompt), access: 'confirm', steerId: request.id })
-        await reply('Follow-up sent to your Lunal task.').catch((error: unknown) => logSlackTaskFailure('follow-up acknowledgement', request.id, error))
+        const notice = input.hasAttachments
+          ? 'Follow-up sent to your Lunal task. Attachments were not included yet.'
+          : 'Follow-up sent to your Lunal task.'
+        await reply(notice).catch((error: unknown) => logSlackTaskFailure('follow-up acknowledgement', request.id, error))
       }
       return
     }

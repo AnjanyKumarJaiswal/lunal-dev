@@ -90,7 +90,10 @@ const routeMenu = (id: string, input: SlackTaskInput, choices: SlackTaskChoices,
     blocks.push({ type: 'context', elements: [plain('This follows up in your existing Lunal task.')] })
   }
   if (input.source === 'shortcut') {
-    blocks.unshift({ type: 'section', text: plain(`Selected message\n${input.text.slice(0, 2800) || '(No text)'}`) })
+    const emptyText = input.unreadableContent
+      ? '(Message content could not be read. Describe what you need in the prompt.)'
+      : '(No text)'
+    blocks.unshift({ type: 'section', text: plain(`Selected message\n${input.text.slice(0, 2800) || emptyText}`) })
   }
   blocks.push({ type: 'context', elements: [plain('Thread history and attachments will be available in a later update.')] })
   const view: Modal = {

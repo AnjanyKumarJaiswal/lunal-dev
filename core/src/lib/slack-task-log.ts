@@ -38,6 +38,18 @@ const property = (value: unknown, key: string): unknown =>
 const postgresState = (value: unknown) =>
   typeof value === 'string' && /^[0-9]{2}[A-Z0-9]{3}$/.test(value) ? value : undefined
 
+const builtInErrorNames = new Set([
+  'TypeError',
+  'RangeError',
+  'ReferenceError',
+  'SyntaxError',
+  'URIError',
+  'EvalError',
+  'AggregateError',
+  'AbortError',
+  'TimeoutError',
+])
+
 const failureFields = (error: unknown): { kind: string; code?: string; sqlState?: string } => {
   if (error instanceof SlackError || error instanceof HttpError) {
     return {
@@ -68,7 +80,7 @@ const failureFields = (error: unknown): { kind: string; code?: string; sqlState?
     return { kind: postgresKinds.get(sqlState) ?? 'PostgresError', sqlState }
   }
 
-  return { kind: error instanceof Error && error.name === 'TimeoutError' ? 'TimeoutError' : 'UnexpectedError' }
+  return { kind: error instanceof Error && builtInErrorNames.has(error.name) ? error.name : 'UnexpectedError' }
 }
 
 /** Log correlation and failure class without payloads, tokens or database error text. */

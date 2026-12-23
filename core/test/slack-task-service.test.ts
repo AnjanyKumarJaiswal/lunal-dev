@@ -134,4 +134,35 @@ describe('Slack task dispatch', () => {
     expect(mocks.send).toHaveBeenCalledOnce()
     expect(mocks.createTask).not.toHaveBeenCalled()
   })
+
+  it('notes skipped attachments on DM starts and follow-ups with text', async () => {
+    await dispatchSlackTaskEvent({ ...input, channelId: 'D1234', source: 'dm', isDm: true, hasAttachments: true })
+    expect(mocks.post).toHaveBeenCalledWith('chat.postMessage', 'fixture', {
+      body: expect.objectContaining({ text: expect.stringContaining('Attachments were not included yet.') }),
+    })
+
+    mocks.post.mockClear()
+    mocks.findBinding.mockResolvedValue({ ownerId: 'owner', taskId: 'task1', chatId: 'chat1' })
+    mocks.findChat.mockResolvedValue({ id: 'chat1' })
+    await dispatchSlackTaskEvent({ ...input, channelId: 'D1234', source: 'dm', isDm: true, hasAttachments: true })
+    expect(mocks.post).toHaveBeenCalledWith('chat.postMessage', 'fixture', {
+      body: expect.objectContaining({ text: expect.stringContaining('Attachments were not included yet.') }),
+    })
+  })
+
+  it('logs a failed denial reply once without falling through to a second post', async () => {
+    mocks.authorize.mockResolvedValue({ allowed: false, message: 'Lunal can start tasks only in invited, active channels.' })
+    mocks.post.mockRejectedValue(new Error('channel_not_found'))
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await dispatchSlackTaskEvent(input)
+      expect(mocks.post).toHaveBeenCalledOnce()
+      expect(warning).toHaveBeenCalledOnce()
+      expect(warning).toHaveBeenCalledWith('Slack task operation failed', expect.objectContaining({
+        stage: 'denial feedback', requestId: request.id,
+      }))
+    } finally {
+      warning.mockRestore()
+    }
+  })
 })

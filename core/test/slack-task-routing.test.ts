@@ -41,6 +41,42 @@ describe('Slack task input', () => {
     })
     expect(parseSlackTaskInteraction({ ...interaction, user: { id: 'U5678', team_id: 'T9999' } })).toBeNull()
   })
+
+  it('extracts bot message text from blocks and attachments when text is empty', () => {
+    const blocksInteraction = parseSlackTaskInteraction({
+      type: 'message_action', callback_id: 'ask_lunal', team: { id: 'T1234' }, user: { id: 'U5678' },
+      trigger_id: 'trigger', channel: { id: 'C1234' },
+      message: {
+        ts: message.ts, text: '', bot_id: 'B1234', subtype: 'bot_message',
+        blocks: [
+          { type: 'header', text: { type: 'plain_text', text: 'Build failed & stopped' } },
+          { type: 'section', text: { type: 'mrkdwn', text: 'See <https://example.test/run|logs> &amp; details' },
+            fields: [{ type: 'mrkdwn', text: 'Service: api' }] },
+        ],
+        attachments: [{ title: 'Alert', text: 'Exit code 1', fallback: 'Fallback text' }],
+      },
+    })
+    expect(blocksInteraction?.type).toBe('message_action')
+    if (blocksInteraction?.type !== 'message_action') throw Error('Expected shortcut payload')
+    expect(normalizeSlackShortcut(blocksInteraction)).toMatchObject({
+      text: 'Build failed & stopped\nSee logs (https://example.test/run) & details\nService: api\nAlert\nExit code 1',
+    })
+
+    const unreadableInteraction = parseSlackTaskInteraction({
+      type: 'message_action', callback_id: 'ask_lunal', team: { id: 'T1234' }, user: { id: 'U5678' },
+      trigger_id: 'trigger', channel: { id: 'C1234' },
+      message: { ts: message.ts, text: '', bot_id: 'B1234', blocks: [{ type: 'divider' }] },
+    })
+    if (unreadableInteraction?.type !== 'message_action') throw Error('Expected shortcut payload')
+    expect(normalizeSlackShortcut(unreadableInteraction)).toMatchObject({ text: '', unreadableContent: true })
+  })
+
+  it('flags DMs with files alongside text so the reply warns they were skipped', () => {
+    expect(normalizeSlackTaskEvent({
+      ...envelope,
+      event: { ...message, type: 'message', subtype: 'file_share', channel_type: 'im', channel: 'D1234', text: 'Check this screenshot' },
+    })).toMatchObject({ isDm: true, text: 'Check this screenshot', hasAttachments: true })
+  })
 })
 
 describe('Slack task routing', () => {
@@ -59,6 +95,20 @@ describe('Slack task routing', () => {
     })
     expect(resolveSlackDefaults(choices, { ...channel, defaultAgentCredentialId: 'owned-agent', defaultModel: null, defaultEffort: null }, workspace, 'personal')).toEqual({
       environmentId: 'personal', agentCredentialId: 'owned-agent', model: undefined, effort: undefined,
+    })
+  })
+
+  it('keeps a usable workspace agent when a channel overrides only model or effort', () => {
+    const workspace = { defaultAgentCredentialId: 'owned-agent', defaultModel: 'model', defaultEffort: 'low' }
+    expect(resolveSlackDefaults(choices, {
+      defaultEnvironmentId: null, defaultAgentCredentialId: null, defaultModel: 'channel-model', defaultEffort: null,
+    }, workspace, 'personal')).toEqual({
+      environmentId: 'personal', agentCredentialId: 'owned-agent', model: 'channel-model', effort: 'low',
+    })
+    expect(resolveSlackDefaults(choices, {
+      defaultEnvironmentId: null, defaultAgentCredentialId: null, defaultModel: null, defaultEffort: 'high',
+    }, { ...workspace, defaultAgentCredentialId: 'private-agent' }, 'personal')).toEqual({
+      environmentId: 'personal', agentCredentialId: undefined, model: undefined, effort: 'high',
     })
   })
 

@@ -8,6 +8,9 @@ const message = z.object({
   text: z.string().max(40_000).default(''),
   bot_id: z.string().optional(),
   subtype: z.string().optional(),
+  files: z.array(z.unknown()).max(50).optional(),
+  blocks: z.array(z.unknown()).max(100).optional(),
+  attachments: z.array(z.unknown()).max(50).optional(),
 })
 
 export const slackTaskInput = z.object({
@@ -20,6 +23,8 @@ export const slackTaskInput = z.object({
   source: z.enum(['mention', 'dm', 'shortcut']),
   text: z.string().max(40_000),
   isDm: z.boolean(),
+  hasAttachments: z.boolean().optional(),
+  unreadableContent: z.boolean().optional(),
 })
 
 export type SlackTaskInput = z.infer<typeof slackTaskInput>
@@ -50,6 +55,117 @@ const taskEvent = z.object({
   }),
 })
 
+const MAX_EXTRACTED_CHARS = 40_000
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const pushText = (out: string[], value: string, mrkdwn: boolean) => {
+  const cleaned = (mrkdwn ? slackPlainText(value) : value).trim()
+  if (!cleaned) return
+  if (out.at(-1) === cleaned) return
+  out.push(cleaned)
+}
+
+const collectRichText = (node: unknown, out: string[], depth: number) => {
+  if (depth > 8 || !isRecord(node)) return
+  if (node.type === 'text' && typeof node.text === 'string') {
+    out.push(node.text)
+    return
+  }
+  if (node.type === 'link' && typeof node.url === 'string') {
+    const label = typeof node.text === 'string' && node.text.trim() ? node.text.trim() : ''
+    out.push(label && label !== node.url ? `${label} (${node.url})` : node.url)
+    return
+  }
+  if (Array.isArray(node.elements)) {
+    const inline = node.elements.some((el) => isRecord(el) && (el.type === 'text' || el.type === 'link'))
+    if (inline && node.type !== 'rich_text') {
+      const parts: string[] = []
+      for (const child of node.elements.slice(0, 100)) collectRichText(child, parts, depth + 1)
+      const joined = parts.join('').trim()
+      if (joined) out.push(joined)
+      return
+    }
+    for (const child of node.elements.slice(0, 100)) collectRichText(child, out, depth + 1)
+  }
+}
+
+const collectBlockText = (block: unknown, out: string[], depth: number) => {
+  if (depth > 8 || !isRecord(block)) return
+  const type = block.type
+  if (type === 'rich_text') {
+    const parts: string[] = []
+    collectRichText(block, parts, depth + 1)
+    for (const part of parts) pushText(out, part, false)
+    return
+  }
+  if (type === 'plain_text' || type === 'mrkdwn') {
+    if (typeof block.text === 'string') pushText(out, block.text, type === 'mrkdwn')
+    return
+  }
+  if (isRecord(block.text) && typeof block.text.text === 'string') {
+    pushText(out, block.text.text, block.text.type !== 'plain_text')
+  } else if (typeof block.text === 'string') {
+    pushText(out, block.text, true)
+  }
+  if (Array.isArray(block.fields)) {
+    for (const field of block.fields.slice(0, 50)) {
+      if (isRecord(field) && typeof field.text === 'string') {
+        pushText(out, field.text, field.type !== 'plain_text')
+      }
+    }
+  }
+  if (Array.isArray(block.elements) && type === 'context') {
+    for (const element of block.elements.slice(0, 50)) {
+      if (isRecord(element) && (element.type === 'plain_text' || element.type === 'mrkdwn') && typeof element.text === 'string') {
+        pushText(out, element.text, element.type === 'mrkdwn')
+      }
+    }
+  }
+}
+
+const collectAttachmentText = (attachment: unknown, out: string[]) => {
+  if (!isRecord(attachment)) return
+  const before = out.length
+  if (typeof attachment.pretext === 'string') pushText(out, attachment.pretext, true)
+  if (typeof attachment.title === 'string') pushText(out, attachment.title, true)
+  if (typeof attachment.text === 'string') pushText(out, attachment.text, true)
+  if (Array.isArray(attachment.fields)) {
+    for (const field of attachment.fields.slice(0, 50)) {
+      if (!isRecord(field)) continue
+      const title = typeof field.title === 'string' ? slackPlainText(field.title).trim() : ''
+      const value = typeof field.value === 'string' ? slackPlainText(field.value).trim() : ''
+      if (title && value) pushText(out, `${title}: ${value}`, false)
+      else if (title || value) pushText(out, title || value, false)
+    }
+  }
+  if (Array.isArray(attachment.blocks)) {
+    for (const block of attachment.blocks.slice(0, 100)) collectBlockText(block, out, 0)
+  }
+  if (out.length === before && typeof attachment.fallback === 'string') {
+    pushText(out, attachment.fallback, true)
+  }
+}
+
+const extractSlackMessageText = (msg: z.infer<typeof message>): { text: string; unreadableContent?: boolean } => {
+  const plain = slackPlainText(msg.text)
+  if (plain.trim()) return { text: plain }
+
+  const out: string[] = []
+  if (Array.isArray(msg.blocks)) {
+    for (const block of msg.blocks.slice(0, 100)) collectBlockText(block, out, 0)
+  }
+  if (Array.isArray(msg.attachments)) {
+    for (const attachment of msg.attachments.slice(0, 50)) collectAttachmentText(attachment, out)
+  }
+  const combined = out.join('\n').slice(0, MAX_EXTRACTED_CHARS)
+  if (combined) return { text: combined }
+
+  const hadRichPayload = Boolean(msg.blocks?.length || msg.attachments?.length)
+  return { text: '', ...(hadRichPayload && { unreadableContent: true }) }
+}
+
 export const normalizeSlackTaskEvent = (payload: unknown): SlackTaskInput | null => {
   const result = taskEvent.safeParse(payload)
   if (!result.success) return null
@@ -57,6 +173,7 @@ export const normalizeSlackTaskEvent = (payload: unknown): SlackTaskInput | null
   if (is_ext_shared_channel || event.bot_id || event.app_id || (event.subtype && event.subtype !== 'file_share')) return null
   const isDm = event.type === 'message' && event.channel_type === 'im' && event.channel.startsWith('D')
   if (!isDm && (event.type !== 'app_mention' || !/^[CG]/.test(event.channel))) return null
+  const hasAttachments = event.subtype === 'file_share' || Boolean(event.files?.length)
 
   return {
     teamId: team_id,
@@ -68,6 +185,7 @@ export const normalizeSlackTaskEvent = (payload: unknown): SlackTaskInput | null
     source: isDm ? 'dm' : 'mention',
     text: event.text,
     isDm,
+    ...(hasAttachments && { hasAttachments: true }),
   }
 }
 
@@ -117,6 +235,7 @@ export const normalizeSlackShortcut = (
   input: Extract<NonNullable<ReturnType<typeof parseSlackTaskInteraction>>, { type: 'message_action' }>,
 ): SlackTaskInput | null => {
   if (!/^[CGD]/.test(input.channel.id)) return null
+  const extracted = extractSlackMessageText(input.message)
   return {
     teamId: input.team.id,
     appId: input.api_app_id,
@@ -124,7 +243,8 @@ export const normalizeSlackShortcut = (
     channelId: input.channel.id,
     sourceTs: input.message.ts,
     rootTs: input.message.thread_ts ?? input.message.ts,
-    text: slackPlainText(input.message.text),
+    text: extracted.text,
+    ...(extracted.unreadableContent && { unreadableContent: true }),
     isDm: input.channel.id.startsWith('D'),
     source: 'shortcut',
   }
