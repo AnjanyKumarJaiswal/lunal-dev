@@ -1,0 +1,122 @@
+import type { SlackAuthorizationVersions } from '@lunal/shared'
+import { listAgents } from '../agents/registry.js'
+import type { SlackTaskInput } from '../lib/slack-task-input.js'
+import { prisma } from '../lib/prisma.js'
+import { slackConversationsInfo } from '../lib/slack-client.js'
+import { decryptSlackBotCredential } from '../lib/slack.js'
+import { authorizeSlackAction } from './slack-auth-service.js'
+
+export type SlackTaskSelection = { environmentId?: string; agentCredentialId?: string; model?: string }
+type AgentChoice = { id: string; label: string; models: Array<{ id: string; label: string; efforts?: string[] }>; efforts: string[] }
+export type SlackTaskChoices = { environments: Array<{ id: string; name: string }>; agents: AgentChoice[] }
+
+export type SlackRoute =
+  | { kind: 'ready'; environmentId: string; agentCredentialId: string; model?: string; effort?: string }
+  | { kind: 'choose' | 'blocked'; message: string }
+
+export const selectSlackRoute = (
+  choices: SlackTaskChoices,
+  defaults: SlackTaskSelection & { effort?: string },
+  selected: SlackTaskSelection = {},
+): SlackRoute => {
+  if (!choices.environments.length) return { kind: 'blocked', message: 'Create a Lunal environment with a repository first.' }
+  if (!choices.agents.length) return { kind: 'blocked', message: 'Connect a supported coding agent in Lunal first.' }
+
+  const environmentId = selected.environmentId ?? defaults.environmentId
+  if (!choices.environments.some((env) => env.id === environmentId) || !environmentId) {
+    return { kind: 'choose', message: 'Choose an environment you can access before starting the task.' }
+  }
+
+  const agentId = selected.agentCredentialId ?? defaults.agentCredentialId
+  const agent = agentId ? choices.agents.find(({ id }) => id === agentId) : choices.agents.length === 1 ? choices.agents[0] : undefined
+  if (!agent) return { kind: 'choose', message: 'Choose one of your connected agents before starting the task.' }
+
+  // An explicit agent choice supersedes the saved model and effort.
+  const requestedModel = selected.model ?? (selected.agentCredentialId ? undefined : defaults.model)
+  const model = requestedModel ? agent.models.find(({ id }) => id === requestedModel) : agent.models[0]
+  if (requestedModel && !model) return { kind: 'choose', message: 'Choose a model supported by the selected agent.' }
+  const effort = selected.agentCredentialId ? undefined : defaults.effort
+  if (effort && !(model?.efforts ?? agent.efforts).includes(effort)) {
+    return { kind: 'choose', message: 'The saved effort is incompatible. Choose an agent and model to use their default effort.' }
+  }
+
+  return { kind: 'ready', environmentId, agentCredentialId: agent.id, model: model?.id, effort }
+}
+
+/** Cheap lookup for opening a Slack modal before the trigger expires. */
+export const slackTaskInstallation = async (input: Pick<SlackTaskInput, 'teamId' | 'appId'>) => {
+  const installation = await prisma.slackInstallation.findUnique({ where: { slackTeamId: input.teamId } })
+  if (!installation?.secret || installation.status !== 'ACTIVE') return null
+  if (input.appId && installation.appId && input.appId !== installation.appId) return null
+  return {
+    installation,
+    token: decryptSlackBotCredential(installation.id, input.teamId, installation.secret).botToken,
+  }
+}
+
+export const authorizeSlackTaskInput = async (
+  input: SlackTaskInput,
+  expectedVersions?: SlackAuthorizationVersions,
+  requireSteering = false,
+) => {
+  const decision = await authorizeSlackAction({
+    slackTeamId: input.teamId,
+    slackUserId: input.userId,
+    channelId: input.channelId,
+    isDm: input.isDm,
+    requiredScope: input.source === 'mention' ? 'mentions' : input.source === 'shortcut' ? 'slashCommands' : 'dms',
+    requireSteering,
+    expectedVersions,
+  })
+  if (!decision.allowed) return decision
+
+  const connection = await slackTaskInstallation(input)
+  if (!connection || connection.installation.version !== decision.versions.installationVersion) {
+    return { allowed: false as const, message: 'The Slack workspace connection changed. Try again.' }
+  }
+
+  // A previously enabled channel can become shared or inaccessible later.
+  if (!input.isDm) {
+    const channel = await slackConversationsInfo(connection.token, input.channelId)
+    if (channel.id !== input.channelId || !channel.isMember || channel.isArchived || channel.isShared || channel.isExtShared || channel.isOrgShared) {
+      return { allowed: false as const, message: 'Lunal can start tasks only in invited, active channels in this workspace.' }
+    }
+  }
+
+  return { ...decision, ...connection }
+}
+
+export const loadSlackTaskRouting = async (input: SlackTaskInput, userId: string, installationId: string) => {
+  const [installation, link, rule, environments, credentials] = await Promise.all([
+    prisma.slackInstallation.findUniqueOrThrow({ where: { id: installationId } }),
+    prisma.slackIdentityLink.findUnique({ where: { slackTeamId_slackUserId: { slackTeamId: input.teamId, slackUserId: input.userId } } }),
+    input.isDm ? null : prisma.slackChannelRule.findUnique({
+      where: { installationId_slackChannelId: { installationId, slackChannelId: input.channelId } },
+    }),
+    prisma.environment.findMany({ where: { userId }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+    prisma.providerCredential.findMany({
+      where: { userId, kind: 'AGENT', status: 'VALID' },
+      select: { id: true, label: true, provider: true, models: true },
+      orderBy: [{ label: 'asc' }, { id: 'asc' }],
+    }),
+  ])
+  const catalog = new Map(listAgents().map((agent) => [agent.id, agent]))
+  const agents = credentials.flatMap((credential): AgentChoice[] => {
+    const definition = catalog.get(credential.provider)
+    if (!definition) return []
+    const models = Array.isArray(credential.models) && credential.models.length
+      ? credential.models as unknown as AgentChoice['models']
+      : definition.models
+    return [{ id: credential.id, label: credential.label, models, efforts: definition.efforts }]
+  })
+
+  return {
+    choices: { environments, agents },
+    defaults: {
+      environmentId: rule?.defaultEnvironmentId ?? link?.defaultEnvironmentId ?? undefined,
+      agentCredentialId: rule?.defaultAgentCredentialId ?? installation.defaultAgentCredentialId ?? undefined,
+      model: rule?.defaultModel ?? installation.defaultModel ?? undefined,
+      effort: rule?.defaultEffort ?? installation.defaultEffort ?? undefined,
+    },
+  }
+}
