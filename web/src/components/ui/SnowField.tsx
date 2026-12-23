@@ -54,7 +54,7 @@ const HOP = 1200
 /** Then he's off. */
 const OFF_AFTER = 1800
 
-/** Points at the chimney until someone has used it. */
+/** Points at the chimney from when he touches down until he's been in it. */
 const ARROW = ['..GGG..', '..GGG..', '..GGG..', 'GGGGGGG', '.GGGGG.', '..GGG..', '...G...']
 
 interface Flake {
@@ -90,8 +90,6 @@ const GIFTS = ['#dc2f41', '#f4bf45', '#2f8f5b', '#f4bf45', '#dc2f41', '#8fb4e8']
 
 /** The snow on the box, kept while the app is open: 0…1 of its deepest at each of these points along it. */
 const settled = new Float32Array(240)
-/** He's been down the chimney: no more pointing at it. */
-let delivered = false
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -114,8 +112,22 @@ const limits = Float32Array.from(settled, (_, i) => {
   return uneven * Math.min(1, Math.sqrt(Math.min(t, 1 - t) * 14))
 })
 
-export default function SnowField({ landing, className }: { landing: RefObject<HTMLElement | null>; className?: string }) {
+export default function SnowField({
+  landing,
+  onDelivered,
+  className,
+}: {
+  landing: RefObject<HTMLElement | null>
+  /** Santa was dropped down the chimney, and is in. */
+  onDelivered?: () => void
+  className?: string
+}) {
   const ref = useRef<HTMLCanvasElement>(null)
+  // The latest one, without starting the scene over when it changes.
+  const onDeliveredRef = useRef(onDelivered)
+  useEffect(() => {
+    onDeliveredRef.current = onDelivered
+  }, [onDelivered])
 
   useEffect(() => {
     const canvas = ref.current
@@ -341,7 +353,7 @@ export default function SnowField({ landing, className }: { landing: RefObject<H
           if (t === 1) {
             next('inside')
             cameBack = true
-            delivered = true
+            onDeliveredRef.current?.()
             // A burst of everything Christmas out of the top.
             for (let i = 0; i < 46; i++)
               sparks.push({
@@ -495,12 +507,15 @@ export default function SnowField({ landing, className }: { landing: RefObject<H
             height: 18 * size,
           }
         if (!still.matches && Math.random() < 0.035) smoke(chimney, now)
-        if (!still.matches && (rider.at === 'held' || (stage === 'parked' && rider.at === 'seat' && !delivered))) {
+        const waiting = stage === 'parked' && (rider.at === 'held' || (rider.at === 'seat' && !doneAt))
+        if (!still.matches && (stage === 'slide' || waiting)) {
+          ctx.globalAlpha = stage === 'slide' ? Math.min(1, (now - stageStart) / 300) : 1
           const lift = Math.round(Math.sin(now / 260) * 2)
           at(chimney.x + chimney.width / 2 - 3.5 * size, chimney.top + (lift - 12) * size, 0, () => {
             ctx.fillStyle = '#f4bf45'
             ARROW.forEach((row, y) => [...row].forEach((letter, x) => letter === 'G' && ctx.fillRect(x, y, 1, 1)))
           })
+          ctx.globalAlpha = 1
         }
         if (team && (stage === 'flight' || stage === 'leave') && Math.random() < 0.5)
           sparks.push({

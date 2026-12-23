@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { AnimatePresence } from 'framer-motion'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRepoBranches } from '@/hooks/useGithub'
 import { FaApple, FaLinux, FaWindows } from 'react-icons/fa'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -44,6 +45,7 @@ import SizeTag from '@/components/tasks/SizeTag'
 import { accessPicker, agentPicker } from '@/lib/commandPickers'
 import DotColorPicker from '@/components/ui/DotColorPicker'
 import DotField from '@/components/ui/DotField'
+import ChristmasGift from '@/components/ui/ChristmasGift'
 import SnowField from '@/components/ui/SnowField'
 import { cx } from '@/components/ui/cx'
 import { useBackground } from '@/lib/background'
@@ -67,6 +69,9 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
   const background = useBackground()
   /** The task box, for the Christmas background to snow on. */
   const boxRef = useRef<HTMLDivElement>(null)
+  // Christmas: which of Santa's gifts is up (one for each time he's dropped down the chimney), 0 for none.
+  const [gift, setGift] = useState(0)
+  const closeGift = useCallback(() => setGift(0), [])
   const { harnesses } = useHarnesses()
   const settings = useSettings()
   const picture = useBackgroundImage(background.style === 'image' ? settings.data?.backgroundImage : null)
@@ -269,7 +274,16 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
           <DotColorPicker color={background.color} className="absolute right-4 bottom-4" />
         </>
       )}
-      {background.style === 'christmas' && <SnowField landing={boxRef} className="absolute inset-0 z-0 size-full" />}
+      {background.style === 'christmas' && (
+        <>
+          <SnowField
+            landing={boxRef}
+            onDelivered={backdrop ? undefined : () => setGift(Date.now())}
+            className="absolute inset-0 z-0 size-full"
+          />
+          <AnimatePresence>{gift > 0 && <ChristmasGift key={gift} onClose={closeGift} />}</AnimatePresence>
+        </>
+      )}
       <ConnectProviderDialog provider={connectingProvider} kind="SANDBOX" onClose={() => setConnectingProvider(null)} />
       <PlanDialog open={planOpen} onClose={() => setPlanOpen(false)} />
       <SandboxBlockedDialog reason={sandboxBlocked} provider={provider} onClose={() => setSandboxBlocked(null)} />
