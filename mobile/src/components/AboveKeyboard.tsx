@@ -1,7 +1,13 @@
-import { type ReactNode, useLayoutEffect } from 'react'
-import { type StyleProp, StyleSheet, type ViewStyle } from 'react-native'
-import { useKeyboardHandler, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller'
-import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
+import { createContext, type ReactNode, use } from 'react'
+import { type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native'
+import { useKeyboardState, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller'
+import Animated, { type SharedValue, useAnimatedStyle, useDerivedValue } from 'react-native-reanimated'
+
+/** With `slide`: how far it's moved up now, and how far once the keyboard is up (0 once it's down). */
+const LiftContext = createContext<{ lift: SharedValue<number>; lifted: number } | null>(null)
+
+/** From inside a sliding AboveKeyboard: how much of its top is out of sight. */
+export const useLift = () => use(LiftContext)!
 
 /**
  * A screen that ends above the keyboard, moving with it frame by frame on the UI
@@ -20,44 +26,28 @@ export default function AboveKeyboard({
   rest?: number
   /** Left between its content and the keyboard. */
   gap?: number
-  /** Moves up as one piece and is laid out again once it's there: for long lists, too heavy to lay out on every frame. */
+  /**
+   * Moves up as one piece, its top going out of sight, and is never laid out again: for a long
+   * list, which would jump as it's made shorter. What has to stay in sight reads `useLift`.
+   */
   slide?: boolean
   style?: StyleProp<ViewStyle>
   children: ReactNode
 }) {
   // Negative while the keyboard is up.
   const { height } = useReanimatedKeyboardAnimation()
-  /** With `slide`: what pushes its top back down on screen, once it has moved. */
-  const top = useSharedValue(0)
+  const lift = useDerivedValue(() => Math.max(0, Math.abs(height.value) + gap - rest), [gap, rest])
+  const keyboard = useKeyboardState((state) => (state.isVisible ? state.height : 0))
+  const lifted = keyboard ? Math.max(0, keyboard + gap - rest) : 0
+  const moved = useAnimatedStyle(() => (slide ? { transform: [{ translateY: -lift.value }] } : { paddingBottom: lift.value }), [slide])
 
-  useLayoutEffect(() => {
-    // Opened with the keyboard already up.
-    top.value = Math.max(0, Math.abs(height.value) + gap - rest)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
-  }, [])
-  useKeyboardHandler(
-    {
-      onStart: (event) => {
-        'worklet'
-        if (event.height === 0) top.value = 0
-      },
-      onInteractive: () => {
-        'worklet'
-        top.value = 0
-      },
-      onEnd: (event) => {
-        'worklet'
-        top.value = event.height > 0 ? Math.max(0, event.height + gap - rest) : 0
-      },
-    },
-    [gap, rest],
+  const content = <Animated.View style={[styles.fill, style, moved]}>{children}</Animated.View>
+  if (!slide) return content
+  return (
+    <LiftContext value={{ lift, lifted }}>
+      <View style={styles.clip}>{content}</View>
+    </LiftContext>
   )
-  const moved = useAnimatedStyle(() => {
-    const lift = Math.max(0, Math.abs(height.value) + gap - rest)
-    return slide ? { paddingTop: top.value, transform: [{ translateY: -lift }] } : { paddingBottom: lift }
-  }, [gap, rest, slide])
-
-  return <Animated.View style={[styles.fill, style, moved]}>{children}</Animated.View>
 }
 
-const styles = StyleSheet.create({ fill: { flex: 1 } })
+const styles = StyleSheet.create({ fill: { flex: 1 }, clip: { flex: 1, overflow: 'hidden' } })

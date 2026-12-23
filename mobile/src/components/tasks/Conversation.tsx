@@ -2,7 +2,8 @@ import { FlashList, type FlashListRef } from '@shopify/flash-list'
 import type { RunState } from '@lunal/shared'
 import { useEffect, useRef, useState } from 'react'
 import { type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, StyleSheet, View } from 'react-native'
-import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated'
+import Animated, { FadeInDown, FadeOut, useAnimatedStyle } from 'react-native-reanimated'
+import { useLift } from '@/components/AboveKeyboard'
 import Icon from '@/components/Icon'
 import Logo from '@/components/Logo'
 import { type PendingSteer, type Row, timelineRows } from '@/components/tasks/timeline'
@@ -67,13 +68,17 @@ export default function Conversation({ taskId, chatId, messages, active, steers,
   const onScroll = ({ nativeEvent: { contentSize, contentOffset, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>) =>
     setFar(contentSize.height - contentOffset.y - layoutMeasurement.height > 320)
 
+  // The keyboard pushes the top of this out of sight: the mark stays in the middle of the rest.
+  const { lift, lifted } = useLift()
+  const centered = useAnimatedStyle(() => ({ transform: [{ translateY: lift.value / 2 }] }))
+
   if (!rows.length) {
     return (
-      <View style={styles.empty}>
+      <Animated.View style={[styles.empty, centered]}>
         <Animated.View key={emptyAgent} entering={FadeInDown.duration(240)}>
           <Logo id={emptyAgent} size={72} />
         </Animated.View>
-      </View>
+      </Animated.View>
     )
   }
   return (
@@ -90,6 +95,9 @@ export default function Conversation({ taskId, chatId, messages, active, steers,
         scrollEventThrottle={64}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        // Room to scroll the first messages down into sight, without moving any now. iOS only: on Android scrolling puts the keyboard away.
+        contentInset={{ top: lifted }}
+        scrollIndicatorInsets={{ top: lifted }}
         contentContainerStyle={styles.content}
       />
       {far && (

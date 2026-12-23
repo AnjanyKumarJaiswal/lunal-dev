@@ -273,19 +273,19 @@ function OpenTask({ task }: { task: Task }) {
           ),
         }}
       />
-      {/* Moves up as one piece with the keyboard, on the UI thread, and is laid out again once it's there. */}
+      {task.chats.length > 0 && (
+        <ChatTabs
+          chats={task.chats}
+          activeId={chat?.id}
+          agentOf={(x) => agentOf(harnessOf(x))}
+          onSelect={selectChat}
+          onNew={task.archived ? undefined : () => void onNewChat()}
+          onClose={(id) => void onCloseChat(id)}
+          canClose={(id) => task.chats.length > 1 && !isPendingChat(id) && !newChats.includes(id)}
+        />
+      )}
+      {/* Moves up under the tabs as one piece with the keyboard, on the UI thread, and is never laid out again for it. */}
       <AboveKeyboard slide rest={Math.max(insets.bottom, 10)} gap={8}>
-        {task.chats.length > 0 && (
-          <ChatTabs
-            chats={task.chats}
-            activeId={chat?.id}
-            agentOf={(x) => agentOf(harnessOf(x))}
-            onSelect={selectChat}
-            onNew={task.archived ? undefined : () => void onNewChat()}
-            onClose={(id) => void onCloseChat(id)}
-            canClose={(id) => task.chats.length > 1 && !isPendingChat(id) && !newChats.includes(id)}
-          />
-        )}
         {chat && (
           <View style={styles.fill}>
             <Conversation
