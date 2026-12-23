@@ -409,7 +409,7 @@ const styles = StyleSheet.create({
   note: { fontSize: 14 },
   small: { fontSize: 13 },
   start: { marginTop: 14 },
-  typing: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingTop: 8, paddingBottom: 2, borderTopWidth: StyleSheet.hairlineWidth },
+  typing: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth },
   input: { flex: 1, height: 40, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 0, fontSize: 16, ...noFocusRing },
   send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   floating: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 12 },
