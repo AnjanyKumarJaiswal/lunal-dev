@@ -115,19 +115,24 @@ const limits = Float32Array.from(settled, (_, i) => {
 export default function SnowField({
   landing,
   onDelivered,
+  paused = false,
   className,
 }: {
   landing: RefObject<HTMLElement | null>
   /** Santa was dropped down the chimney, and is in. */
   onDelivered?: () => void
+  /** Santa stands still, wherever he is; the snow keeps falling. */
+  paused?: boolean
   className?: string
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   // The latest one, without starting the scene over when it changes.
   const onDeliveredRef = useRef(onDelivered)
+  const pausedRef = useRef(paused)
   useEffect(() => {
     onDeliveredRef.current = onDelivered
-  }, [onDelivered])
+    pausedRef.current = paused
+  }, [onDelivered, paused])
 
   useEffect(() => {
     const canvas = ref.current
@@ -146,7 +151,10 @@ export default function SnowField({
     let last = 0
     let visible = true
     let stage: Stage = 'wait'
-    let stageStart = performance.now()
+    /** How long he's been paused in all: his clock is behind the snow's by that. */
+    let pausedFor = 0
+    const santaNow = () => performance.now() - pausedFor
+    let stageStart = santaNow()
     let wait = FIRST_WAIT
     const cursor = { x: -1e4, y: -1e4 }
     let rider: Rider = { at: 'seat', since: 0, x: 0, y: 0 }
@@ -202,14 +210,14 @@ export default function SnowField({
       }
     }
 
-    const puff = (x: number, y: number, count: number, now: number) => {
+    const puff = (x: number, y: number, count: number) => {
       for (let i = 0; i < count; i++)
         sparks.push({
           x: x + (Math.random() - 0.5) * 24,
           y,
           vx: (Math.random() - 0.35) * 110,
           vy: -Math.random() * 90 - 15,
-          born: now,
+          born: performance.now(),
           life: 450 + Math.random() * 450,
           color: colors.flake,
         })
@@ -267,7 +275,7 @@ export default function SnowField({
           t + (1 - touchdown) * (t - t * t),
         )
         if (t === 1) {
-          puff(slideFrom + long * 0.35, ground, 8, now)
+          puff(slideFrom + long * 0.35, ground, 8)
           // From when he touched down, not from this frame, or he'd stand still for a moment.
           go('slide', Math.max(stageStart + FLIGHT, now - 50))
         }
@@ -279,7 +287,7 @@ export default function SnowField({
         const t = Math.min(1, age / SLIDE)
         const x = mix(slideFrom, home, t * (2 - t))
         // Less and less snow thrown up, and slower and slower steps, as he comes to a stop.
-        if (Math.random() < 0.7 * (1 - t) ** 1.5) puff(x + long * 0.3, ground, 1, now)
+        if (Math.random() < 0.7 * (1 - t) ** 1.5) puff(x + long * 0.3, ground, 1)
         if (t === 1) {
           rider = { at: 'seat', since: now, x: 0, y: 0 }
           doneAt = 0
@@ -309,14 +317,14 @@ export default function SnowField({
       return { x: at.x, y: at.y, angle: at.angle * 0.4 * clamp((ground - at.y) / 60, 0, 1), flying: true }
     }
 
-    const smoke = (chimney: Places['chimney'], now: number) =>
+    const smoke = (chimney: Places['chimney']) =>
       sparks.push({
         x: chimney.x + chimney.width * (0.35 + Math.random() * 0.3),
         y: chimney.top - 4,
         vx: 4 + Math.random() * 10,
         // Slower and slower: it's pulled down like the rest.
         vy: -70 - Math.random() * 40,
-        born: now,
+        born: performance.now(),
         life: 700 + Math.random() * 500,
         color: colors.shade,
       })
@@ -361,7 +369,7 @@ export default function SnowField({
                 y: chimney.top,
                 vx: (Math.random() - 0.5) * 150,
                 vy: -70 - Math.random() * 130,
-                born: now,
+                born: performance.now(),
                 life: 800 + Math.random() * 800,
                 color: GIFTS[Math.floor(Math.random() * GIFTS.length)]!,
               })
@@ -369,7 +377,7 @@ export default function SnowField({
           return { x: middle, y: mix(rider.y, hidden, t * t), angle: 0, wave: false }
         }
         case 'inside':
-          if (Math.random() < 0.3) smoke(chimney, now)
+          if (Math.random() < 0.3) smoke(chimney)
           if (age > INSIDE) next('up')
           return null
         case 'up': {
@@ -385,7 +393,7 @@ export default function SnowField({
           const high = Math.max(60, Math.abs(rider.x - seat.x) * 0.22)
           if (t === 1) {
             next('seat')
-            puff(seat.x + 16, ground, 8, now)
+            puff(seat.x + 16, ground, 8)
             if (cameBack) doneAt = now
             cameBack = false
           }
@@ -506,7 +514,7 @@ export default function SnowField({
             width: SANTA_SIZE.width * size + 14,
             height: 18 * size,
           }
-        if (!still.matches && Math.random() < 0.035) smoke(chimney, now)
+        if (!still.matches && Math.random() < 0.035) smoke(chimney)
         const waiting = stage === 'parked' && (rider.at === 'held' || (rider.at === 'seat' && !doneAt))
         if (!still.matches && (stage === 'slide' || waiting)) {
           ctx.globalAlpha = stage === 'slide' ? Math.min(1, (now - stageStart) / 300) : 1
@@ -523,7 +531,7 @@ export default function SnowField({
             y: team.y - Math.random() * 16,
             vx: -20 - Math.random() * 30,
             vy: 10 + Math.random() * 25,
-            born: now,
+            born: performance.now(),
             life: 700 + Math.random() * 700,
             color: Math.random() < 0.6 ? '#f4bf45' : colors.flake,
           })
@@ -533,7 +541,7 @@ export default function SnowField({
       ctx.fillStyle = colors.flake
       for (const flake of flakes) if (flake.near >= NEAR && !covered(flake)) drawFlake(flake)
       for (const spark of sparks) {
-        ctx.globalAlpha = clamp(1 - (now - spark.born) / spark.life, 0, 1)
+        ctx.globalAlpha = clamp(1 - (performance.now() - spark.born) / spark.life, 0, 1)
         ctx.fillStyle = spark.color
         ctx.fillRect(spark.x, spark.y, PIXEL, PIXEL)
       }
@@ -585,13 +593,14 @@ export default function SnowField({
 
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick)
+      if (pausedRef.current && last) pausedFor += now - last
       if (!visible || still.matches) {
         last = now
         return
       }
       const seconds = last ? Math.min(now - last, 50) / 1000 : 0
       last = now
-      move(draw(now), seconds, now)
+      move(draw(now - pausedFor), seconds, now)
     }
 
     const resize = () => {
@@ -608,7 +617,7 @@ export default function SnowField({
       // All over the page from the start.
       while (flakes.length < count) flakes.push(newFlake(Math.random() * height))
       if (still.matches) drawStill()
-      else draw(performance.now())
+      else draw(santaNow())
     }
 
     const place = (event: PointerEvent) => {
@@ -634,7 +643,7 @@ export default function SnowField({
         place(event)
         if (!grab.moved && Math.hypot(event.clientX - grab.x, event.clientY - grab.y) > CLICK_SLOP) {
           grab.moved = true
-          rider = { at: 'held', since: performance.now(), x: 0, y: 0 }
+          rider = { at: 'held', since: santaNow(), x: 0, y: 0 }
         }
         return
       }
@@ -672,7 +681,7 @@ export default function SnowField({
     const onUp = (event: PointerEvent) => {
       if (!grab || event.pointerId !== grab.id) return
       const { moved, dx, dy } = grab
-      const now = performance.now()
+      const now = santaNow()
       grab = null
       setCursor('')
       const box = boxNow()
@@ -680,7 +689,7 @@ export default function SnowField({
         const { size, chimney, home, ground } = places(box)
         if (!moved) {
           if (event.type === 'pointerup') {
-            puff(home + 40, ground, 18, now)
+            puff(home + 40, ground, 18)
             go('leave', now)
           }
         } else {

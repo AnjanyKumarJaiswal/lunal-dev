@@ -71,6 +71,8 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
   const boxRef = useRef<HTMLDivElement>(null)
   // Christmas: which of Santa's gifts is up (one for each time he's dropped down the chimney), 0 for none.
   const [gift, setGift] = useState(0)
+  // Santa waits in the chimney until it's opened (or put away).
+  const [giftOpened, setGiftOpened] = useState(false)
   const closeGift = useCallback(() => setGift(0), [])
   const { harnesses } = useHarnesses()
   const settings = useSettings()
@@ -278,10 +280,20 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
         <>
           <SnowField
             landing={boxRef}
-            onDelivered={backdrop ? undefined : () => setGift(Date.now())}
+            onDelivered={
+              backdrop
+                ? undefined
+                : () => {
+                    setGiftOpened(false)
+                    setGift(Date.now())
+                  }
+            }
+            paused={gift > 0 && !giftOpened}
             className="absolute inset-0 z-0 size-full"
           />
-          <AnimatePresence>{gift > 0 && <ChristmasGift key={gift} onClose={closeGift} />}</AnimatePresence>
+          <AnimatePresence>
+            {gift > 0 && <ChristmasGift key={gift} onOpen={() => setGiftOpened(true)} onClose={closeGift} />}
+          </AnimatePresence>
         </>
       )}
       <ConnectProviderDialog provider={connectingProvider} kind="SANDBOX" onClose={() => setConnectingProvider(null)} />

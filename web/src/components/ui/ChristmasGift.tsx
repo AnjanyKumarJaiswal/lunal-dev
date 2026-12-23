@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { IconButton } from './Button'
 import { buttonClass } from './classes'
 import CopyButton from './CopyButton'
@@ -41,13 +42,15 @@ function Pixels({ rows }: { rows: string[] }) {
 
 /**
  * What Santa leaves once he's been down the chimney: a gift that comes up from
- * the page's bottom to its middle, and opens on a click into a coupon for
- * Furlo. Over the page without dimming it, so he's still seen climbing out;
- * Escape or a click anywhere else puts it away.
+ * the window's bottom to its middle, over the blurred and slightly darkened
+ * page, and opens on a click (`onOpen`) into a coupon for Furlo. Escape or a
+ * click anywhere else puts it away.
  */
-export default function ChristmasGift({ onClose }: { onClose: () => void }) {
+export default function ChristmasGift({ onOpen, onClose }: { onOpen: () => void; onClose: () => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const giftRef = useRef<HTMLButtonElement>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
   const [confetti] = useState(() =>
     Array.from({ length: 30 }, (_, i) => {
       const angle = -Math.PI / 2 + (Math.random() - 0.5) * 2.6
@@ -55,6 +58,16 @@ export default function ChristmasGift({ onClose }: { onClose: () => void }) {
       return { x: Math.cos(angle) * far, y: Math.sin(angle) * far, color: CONFETTI[i % CONFETTI.length], turn: (Math.random() - 0.5) * 360 }
     }),
   )
+
+  // What's typed doesn't go to the box behind it; that gets the focus back afterwards.
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null
+    giftRef.current?.focus({ preventScroll: true })
+    return () => previous?.focus?.({ preventScroll: true })
+  }, [])
+  useEffect(() => {
+    if (open) cardRef.current?.focus({ preventScroll: true })
+  }, [open])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
@@ -67,17 +80,27 @@ export default function ChristmasGift({ onClose }: { onClose: () => void }) {
     }
   }, [onClose])
 
-  return (
+  return createPortal(
     <motion.div
-      className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center overflow-clip p-4"
-      exit={{ opacity: 0, transition: { duration: 0.16 } }}
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-clip p-4 select-none"
+      exit={{ opacity: 0, transition: { duration: 0.2 } }}
     >
+      <motion.div
+        className="absolute inset-0 bg-black/20 backdrop-blur-md dark:bg-black/35"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.6, delay: 0.2, ease: 'easeOut' }}
+      />
       <div ref={ref} className="relative flex w-full max-w-[340px] items-center justify-center">
         <motion.button
+          ref={giftRef}
           type="button"
           aria-label="Open the gift from Santa"
           disabled={open}
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            setOpen(true)
+            onOpen()
+          }}
           className="group pointer-events-auto flex cursor-pointer flex-col items-center outline-none disabled:pointer-events-none"
           initial={{ y: '70vh' }}
           animate={{ y: 0 }}
@@ -127,9 +150,12 @@ export default function ChristmasGift({ onClose }: { onClose: () => void }) {
             ))}
             <div className="absolute inset-0 flex items-center justify-center">
               <motion.div
+                ref={cardRef}
+                tabIndex={-1}
                 role="dialog"
+                aria-modal="true"
                 aria-label="A coupon for Furlo"
-                className="pointer-events-auto w-full shrink-0 rounded-[16px] bg-tray p-1 shadow-popover"
+                className="pointer-events-auto w-full shrink-0 rounded-[16px] bg-tray p-1 shadow-popover outline-none"
                 initial={{ opacity: 0, y: 40, scale: 0.6 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 transition={{ duration: 0.5, delay: 0.25, ease: EASE }}
@@ -162,6 +188,7 @@ export default function ChristmasGift({ onClose }: { onClose: () => void }) {
           </>
         )}
       </div>
-    </motion.div>
+    </motion.div>,
+    document.body,
   )
 }
