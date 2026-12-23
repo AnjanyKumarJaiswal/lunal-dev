@@ -299,15 +299,18 @@ function Keys({ ctrl, onCtrl, tell }: { ctrl: boolean; onCtrl: (on: boolean) => 
         <Key label="Paste" ios="doc.on.clipboard" md="content_paste" onPress={() => void paste()} />
         <Key label="Copy what's on screen" ios="doc.on.doc" md="content_copy" onPress={() => tell({ type: 'copy' })} />
       </ScrollView>
-      <Key
-        label={typing ? 'Hide keyboard' : 'Show keyboard'}
-        ios={typing ? 'keyboard.chevron.compact.down' : 'keyboard'}
-        md={typing ? 'keyboard_hide' : 'keyboard'}
-        onPress={() => {
-          tell({ type: 'keyboard', open: !typing })
-          if (typing) void KeyboardController.dismiss()
-        }}
-      />
+      {/* Stays put while the others scroll under its edge. */}
+      <View style={[styles.pinned, { borderLeftColor: c.border }]}>
+        <Key
+          label={typing ? 'Hide keyboard' : 'Show keyboard'}
+          ios={typing ? 'keyboard.chevron.compact.down' : 'keyboard'}
+          md={typing ? 'keyboard_hide' : 'keyboard'}
+          onPress={() => {
+            tell({ type: 'keyboard', open: !typing })
+            if (typing) void KeyboardController.dismiss()
+          }}
+        />
+      </View>
     </View>
   )
 }
@@ -380,8 +383,9 @@ const styles = StyleSheet.create({
   over: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', padding: 24 },
   note: { alignItems: 'center', gap: 12, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, padding: 16, maxWidth: 320 },
   noteText: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
-  keys: { flexDirection: 'row', alignItems: 'flex-start', borderTopWidth: StyleSheet.hairlineWidth, paddingRight: 8 },
+  keys: { flexDirection: 'row', alignItems: 'flex-start', borderTopWidth: StyleSheet.hairlineWidth },
   keyList: { gap: 6, paddingHorizontal: 8, paddingVertical: 6 },
-  key: { minWidth: 40, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 9, marginVertical: 0 },
+  pinned: { paddingHorizontal: 8, paddingVertical: 6, borderLeftWidth: StyleSheet.hairlineWidth },
+  key: { minWidth: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   keyText: { fontFamily: monoFont, fontSize: 13 },
 })

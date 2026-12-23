@@ -592,7 +592,7 @@ Tokens live in `mobile/src/lib/theme.ts` (`useColors()`). Shared pieces live in 
   - **A diff** is one column: removed lines on `dangerSoft`, added ones on `successSoft`, wrapped, with three lines around each change; a tap on "N unchanged lines" shows the whole file.
   - **Files:** one folder a screen, so back is a swipe, with one search for names and contents. Changed files take their git color; a folder with changes in it has a `warning` dot. New is the + in the header; Rename, Delete and Copy path are on a long press.
   - **A file:** its code with numbers and light coloring (comments `fgSubtle`, strings `success`, numbers `warning`, keywords `info`), **Edit** in the header; Preview / Code for Markdown and SVG; pictures zoom.
-  - **Terminal:** xterm.js in a web view, one shell at a time, tabs over it, and a row of the keys a phone lacks over the keyboard (esc, tab, ctrl for the next key, arrows that repeat while held).
+  - **Terminal:** xterm.js in a web view, one shell at a time, tabs over it, and a row of the keys a phone lacks over the keyboard (esc, tab, ctrl for the next key, arrows that repeat while held). They scroll sideways; the key that hides or shows the keyboard stays at the right, behind a hairline.
   - **Browser:** an address field, the page, and Back, Forward and Open outside at the bottom.
   - **Desktop:** scaled to the phone, with **Type** and the usual keys under it and a button that turns it sideways.
   - Everything that changes files waits while the agent works (`isLocked`), and says so.
