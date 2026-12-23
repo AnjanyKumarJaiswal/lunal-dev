@@ -6,8 +6,8 @@ import { buttonClass } from './classes'
 import CopyButton from './CopyButton'
 import { IconClose } from '@/icons'
 
-/** What's in it. The code has to exist as a discount in Furlo's Dodo Payments account. */
-const COUPON = { code: 'LUNALXMAS', url: 'https://furlo.fun/pricing' }
+/** What's in it. The code has to exist, with this much off, as a discount in Furlo's Dodo Payments account. */
+const COUPON = { code: 'LUNALXMAS', off: '99%', url: 'https://furlo.fun/pricing' }
 
 const EASE = [0.22, 1, 0.36, 1] as const
 /** One pixel of the drawing, in CSS pixels. */
@@ -154,7 +154,7 @@ export default function ChristmasGift({ onOpen, onClose }: { onOpen: () => void;
                 tabIndex={-1}
                 role="dialog"
                 aria-modal="true"
-                aria-label="A coupon for Furlo"
+                aria-label={`Get ${COUPON.off} off Furlo`}
                 className="pointer-events-auto w-full shrink-0 rounded-[16px] bg-tray p-1 shadow-popover outline-none"
                 initial={{ opacity: 0, y: 40, scale: 0.6 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -165,7 +165,7 @@ export default function ChristmasGift({ onOpen, onClose }: { onOpen: () => void;
                     <IconClose />
                   </IconButton>
                   <img src="/furlo.png" alt="" className="size-14" />
-                  <h2 className="mt-3 text-base leading-[22px] font-semibold tracking-[-0.01em]">Santa left you a Furlo coupon</h2>
+                  <h2 className="mt-3 text-base leading-[22px] font-semibold tracking-[-0.01em]">Get {COUPON.off} off Furlo</h2>
                   <p className="mt-1 text-[13px] leading-5 text-balance text-fg-muted">
                     Furlo turns a photo of your pet, or you, into a pixel pet that lives on your desktop.
                   </p>
