@@ -204,6 +204,19 @@ try {
   // thread can start with their personal environment and credential.
   await prisma.taskChat.delete({ where: { id: task.chats[0].id } })
   assert.equal(await prisma.slackTaskBinding.count({ where: { installationId, threadTs: rootTs } }), 0)
+  const otherTask = await prisma.task.create({ data: {
+    userId: owner.user.id, repoFullName: 'example/test', title: 'Mismatch check', archivedAt: new Date(),
+    sandboxCredentialId: owner.sandbox.id, agentCredentialId: owner.agent.id,
+    chats: { create: { number: 0 } },
+  }, include: { chats: true } })
+  await assert.rejects(
+    prisma.slackTaskBinding.create({ data: {
+      installationId, channelId, threadTs: '1771111111.009999', ownerId: owner.user.id,
+      taskId: task.id, chatId: otherTask.chats[0].id,
+    } }),
+    (error) => error?.code === 'P2003',
+  )
+  await prisma.task.delete({ where: { id: otherTask.id } })
   const override = await prisma.environment.create({
     data: { userId: owner.user.id, name: 'R&D', repos: [{ fullName: 'example/test', baseBranch: 'main' }] },
   })

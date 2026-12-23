@@ -333,6 +333,7 @@ model TaskChat {
   slackBinding SlackTaskBinding?
 
   @@unique([taskId, number])
+  @@unique([id, taskId])
 }
 
 model TaskMessage {
@@ -739,8 +740,9 @@ model SlackTaskBinding {
   taskId           String            @unique
   task             Task              @relation(fields: [taskId], references: [id], onDelete: Cascade)
   chatId           String            @unique
-  chat             TaskChat          @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  chat             TaskChat          @relation(fields: [chatId, taskId], references: [id, taskId], onDelete: Cascade)
   createdAt        DateTime          @default(now())
 
   @@unique([installationId, channelId, threadTs])
+  @@unique([chatId, taskId])
 }
