@@ -67,6 +67,9 @@ const pushText = (out: string[], value: string, mrkdwn: boolean) => {
   out.push(cleaned)
 }
 
+const isRichInline = (el: unknown) =>
+  isRecord(el) && (el.type === 'text' || el.type === 'link' || el.type === 'user' || el.type === 'channel' || el.type === 'emoji')
+
 const collectRichText = (node: unknown, out: string[], depth: number) => {
   if (depth > 8 || !isRecord(node)) return
   if (node.type === 'text' && typeof node.text === 'string') {
@@ -78,8 +81,20 @@ const collectRichText = (node: unknown, out: string[], depth: number) => {
     out.push(label && label !== node.url ? `${label} (${node.url})` : node.url)
     return
   }
+  if (node.type === 'user' && typeof node.user_id === 'string') {
+    out.push(`<@${node.user_id}>`)
+    return
+  }
+  if (node.type === 'channel' && typeof node.channel_id === 'string') {
+    out.push(typeof node.name === 'string' && node.name.trim() ? `#${node.name.trim()}` : `<#${node.channel_id}>`)
+    return
+  }
+  if (node.type === 'emoji' && typeof node.name === 'string') {
+    out.push(`:${node.name}:`)
+    return
+  }
   if (Array.isArray(node.elements)) {
-    const inline = node.elements.some((el) => isRecord(el) && (el.type === 'text' || el.type === 'link'))
+    const inline = node.elements.some(isRichInline)
     if (inline && node.type !== 'rich_text') {
       const parts: string[] = []
       for (const child of node.elements.slice(0, 100)) collectRichText(child, parts, depth + 1)

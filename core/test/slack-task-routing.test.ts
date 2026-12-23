@@ -70,6 +70,32 @@ describe('Slack task input', () => {
     })
     if (unreadableInteraction?.type !== 'message_action') throw Error('Expected shortcut payload')
     expect(normalizeSlackShortcut(unreadableInteraction)).toMatchObject({ text: '', unreadableContent: true })
+
+    const richInteraction = parseSlackTaskInteraction({
+      type: 'message_action', callback_id: 'ask_lunal', team: { id: 'T1234' }, user: { id: 'U5678' },
+      trigger_id: 'trigger', channel: { id: 'C1234' },
+      message: {
+        ts: message.ts, text: '',
+        blocks: [{
+          type: 'rich_text',
+          elements: [{
+            type: 'rich_text_section',
+            elements: [
+              { type: 'text', text: 'Notify ' },
+              { type: 'user', user_id: 'U1234' },
+              { type: 'text', text: ' in ' },
+              { type: 'channel', channel_id: 'C1234' },
+              { type: 'text', text: ' ' },
+              { type: 'emoji', name: 'rotating_light' },
+            ],
+          }],
+        }],
+      },
+    })
+    if (richInteraction?.type !== 'message_action') throw Error('Expected shortcut payload')
+    expect(normalizeSlackShortcut(richInteraction)).toMatchObject({
+      text: 'Notify <@U1234> in <#C1234> :rotating_light:',
+    })
   })
 
   it('flags DMs with files alongside text so the reply warns they were skipped', () => {
