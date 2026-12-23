@@ -28,7 +28,8 @@ export const registerPreviewLinks = (rpc: Rpc) => {
 export const previewLink = async (port: number): Promise<string> => {
   const rpc = core
   if (!rpc?.linked) throw new MethodError('not_connected', 'The sandbox isn’t connected to Lunal right now. Try again in a moment.')
-  if (!rpc.previewLinks) throw new MethodError('unsupported', 'This Lunal server can’t give out links yet. The user can open the port in the Browser view.')
+  if (!rpc.previewLinks)
+    throw new MethodError('unsupported', 'This Lunal server can’t give out links yet. The user can open the port in the Browser view.')
   const id = crypto.randomUUID()
   const { url, error } = await new Promise<{ url?: string; error?: string }>((resolve) => {
     const timer = setTimeout(() => done({ error: 'Lunal didn’t answer in time. Try again.' }), TIMEOUT_MS)

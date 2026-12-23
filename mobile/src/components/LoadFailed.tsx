@@ -4,7 +4,17 @@ import EmptyState from '@/components/EmptyState'
 import { apiErrorMessage } from '@/lib/api'
 
 /** What a screen couldn't load, why, and Try again. */
-export default function LoadFailed({ title, error, retrying, onRetry }: { title: string; error: unknown; retrying: boolean; onRetry: () => void }) {
+export default function LoadFailed({
+  title,
+  error,
+  retrying,
+  onRetry,
+}: {
+  title: string
+  error: unknown
+  retrying: boolean
+  onRetry: () => void
+}) {
   return (
     <EmptyState ios="exclamationmark.circle" md="error" title={title} line={apiErrorMessage(error)}>
       <View style={styles.retry}>

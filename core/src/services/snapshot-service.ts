@@ -52,23 +52,110 @@ const STATE_ROOTS = ['.[!.]*', '.config/*', '.local/share/*', '.local/state/*', 
 /** Never saved, from $HOME (shell patterns). */
 const NOT_STATE = [
   // Holders whose contents are looked at one by one, and Lunal's own (but its logins' homes are kept).
-  '.config', '.local', '.lunal', '.scp',
+  '.config',
+  '.local',
+  '.lunal',
+  '.scp',
   // Package stores, toolchains, caches.
-  '.cache', '.npm', '.yarn', '.pnpm-store', '.bun', '.deno', '.cargo', '.rustup', '.nvm', '.volta', '.fnm', '.pyenv', '.rbenv',
-  '.gem', '.gradle', '.m2', '.ivy2', '.sbt', '.android', '.dotnet', '.nuget', '.conda', '.mamba', '.julia', '.ghcup', '.stack',
-  '.opam', '.elan', '.sdkman', '.jdks', '.ollama', '.vscode-server', '.vscode-remote', '.cursor-server', '.windsurf-server',
-  '.java', '.mozilla', '.pki', '.dbus',
-  '.config/pnpm', '.config/yarn', '.config/npm', '.config/git', '.config/fish', '.config/htop',
-  '.local/share/pnpm', '.local/share/uv', '.local/share/virtualenvs', '.local/share/Trash', '.local/share/containers',
-  '.local/share/flatpak', '.local/share/fonts', '.local/share/mise', '.local/share/fnm', '.local/share/pipx', '.local/share/ollama',
-  '.local/share/nvim', '.local/share/code-server', '.local/share/pdm', '.local/share/hatch', '.local/state/pnpm',
-  '.local/state/nvim', '.local/state/mise',
+  '.cache',
+  '.npm',
+  '.yarn',
+  '.pnpm-store',
+  '.bun',
+  '.deno',
+  '.cargo',
+  '.rustup',
+  '.nvm',
+  '.volta',
+  '.fnm',
+  '.pyenv',
+  '.rbenv',
+  '.gem',
+  '.gradle',
+  '.m2',
+  '.ivy2',
+  '.sbt',
+  '.android',
+  '.dotnet',
+  '.nuget',
+  '.conda',
+  '.mamba',
+  '.julia',
+  '.ghcup',
+  '.stack',
+  '.opam',
+  '.elan',
+  '.sdkman',
+  '.jdks',
+  '.ollama',
+  '.vscode-server',
+  '.vscode-remote',
+  '.cursor-server',
+  '.windsurf-server',
+  '.java',
+  '.mozilla',
+  '.pki',
+  '.dbus',
+  '.config/pnpm',
+  '.config/yarn',
+  '.config/npm',
+  '.config/git',
+  '.config/fish',
+  '.config/htop',
+  '.local/share/pnpm',
+  '.local/share/uv',
+  '.local/share/virtualenvs',
+  '.local/share/Trash',
+  '.local/share/containers',
+  '.local/share/flatpak',
+  '.local/share/fonts',
+  '.local/share/mise',
+  '.local/share/fnm',
+  '.local/share/pipx',
+  '.local/share/ollama',
+  '.local/share/nvim',
+  '.local/share/code-server',
+  '.local/share/pdm',
+  '.local/share/hatch',
+  '.local/state/pnpm',
+  '.local/state/nvim',
+  '.local/state/mise',
   // Secrets: sign-ins that aren't the agents'.
-  '.ssh', '.gnupg', '.aws', '.azure', '.kube', '.gcloud', '.docker', '.netrc', '.git-credentials', '.npmrc', '.pypirc', '.vnc',
-  '.Xauthority', '.ICEauthority', '.config/gh', '.config/glab-cli', '.config/gcloud',
+  '.ssh',
+  '.gnupg',
+  '.aws',
+  '.azure',
+  '.kube',
+  '.gcloud',
+  '.docker',
+  '.netrc',
+  '.git-credentials',
+  '.npmrc',
+  '.pypirc',
+  '.vnc',
+  '.Xauthority',
+  '.ICEauthority',
+  '.config/gh',
+  '.config/glab-cli',
+  '.config/gcloud',
   // Shell and editor leftovers, which the image has its own of.
-  '.bash*', '.profile', '.zsh*', '.zprofile', '.zlogin', '.zcompdump*', '.gitconfig', '.python_history', '.node_repl_history',
-  '.lesshst', '.wget-hsts', '.viminfo', '.sudo_as_admin_successful', '.hushlogin', '.selected_editor', '.yarnrc', '.yarnrc.yml',
+  '.bash*',
+  '.profile',
+  '.zsh*',
+  '.zprofile',
+  '.zlogin',
+  '.zcompdump*',
+  '.gitconfig',
+  '.python_history',
+  '.node_repl_history',
+  '.lesshst',
+  '.wget-hsts',
+  '.viminfo',
+  '.sudo_as_admin_successful',
+  '.hushlogin',
+  '.selected_editor',
+  '.yarnrc',
+  '.yarnrc.yml',
 ]
 
 /** Left out of the agents' folders: sign-ins (they're written again at each start), installs and caches. */
@@ -90,10 +177,40 @@ const AGENT_EXCLUDES = [
 
 /** Git-ignored folders that are rebuilt, not saved. */
 const REBUILT = [
-  'node_modules', '.venv', 'venv', '__pycache__', '.next', '.nuxt', '.svelte-kit', '.turbo', '.cache', 'dist', 'build', 'target',
-  'out', 'coverage', '.gradle', '.parcel-cache', 'vendor', '.terraform', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.tox',
-  '.eggs', '.angular', '.expo', '.vercel', '.output', '.astro', 'storybook-static', '.dart_tool', 'Pods', 'DerivedData',
-  '.serverless', '.git',
+  'node_modules',
+  '.venv',
+  'venv',
+  '__pycache__',
+  '.next',
+  '.nuxt',
+  '.svelte-kit',
+  '.turbo',
+  '.cache',
+  'dist',
+  'build',
+  'target',
+  'out',
+  'coverage',
+  '.gradle',
+  '.parcel-cache',
+  'vendor',
+  '.terraform',
+  '.pytest_cache',
+  '.mypy_cache',
+  '.ruff_cache',
+  '.tox',
+  '.eggs',
+  '.angular',
+  '.expo',
+  '.vercel',
+  '.output',
+  '.astro',
+  'storybook-static',
+  '.dart_tool',
+  'Pods',
+  'DerivedData',
+  '.serverless',
+  '.git',
 ]
 /** Files outside git larger than this aren't saved. */
 const EXTRA_MAX_KB = 50 * 1024
@@ -167,8 +284,15 @@ const upload = async (userId: string, sandboxId: string, dir: string, prefix: st
   if (result.exitCode === 0) return
   if (result.exitCode !== 127) throw fail('snapshot_upload_failed', 'Couldn’t upload the snapshot', result)
   for (const file of files) {
-    const read = await callSandbox(userId, sandboxId, 'fs.read', { path: `${dir}/${file}`, maxBytes: DAEMON_TRANSFER_BYTES }, { timeoutMs: 120_000 })
-    if (read.type !== 'file' || read.tooLarge) throw new HttpError(422, 'snapshot_too_large', `The snapshot’s ${file} is too large to move without curl.`)
+    const read = await callSandbox(
+      userId,
+      sandboxId,
+      'fs.read',
+      { path: `${dir}/${file}`, maxBytes: DAEMON_TRANSFER_BYTES },
+      { timeoutMs: 120_000 },
+    )
+    if (read.type !== 'file' || read.tooLarge)
+      throw new HttpError(422, 'snapshot_too_large', `The snapshot’s ${file} is too large to move without curl.`)
     await putObject(`${prefix}${file}`, Buffer.from(read.base64, 'base64'), 'application/octet-stream')
   }
 }
@@ -371,7 +495,12 @@ export const restoreSnapshot = async (userId: string, task: Task, sandboxId: str
   const manifest = JSON.parse(await object.text()) as Manifest
   if (manifest.version !== 2) throw new HttpError(422, 'snapshot_unsupported', 'The task’s saved work is from an older version.')
 
-  const prepared = await exec(userId, sandboxId, `command -v git >/dev/null 2>&1 || { echo "git not found." >&2; exit 127; }\necho "${MARKER}$(mktemp -d)"`, 30_000)
+  const prepared = await exec(
+    userId,
+    sandboxId,
+    `command -v git >/dev/null 2>&1 || { echo "git not found." >&2; exit 127; }\necho "${MARKER}$(mktemp -d)"`,
+    30_000,
+  )
   const dir = resultLine(prepared.stdout)
   if (prepared.exitCode !== 0 || !dir) throw fail('restore_failed', 'Couldn’t prepare the sandbox', prepared)
 
@@ -394,7 +523,8 @@ export const restoreSnapshot = async (userId: string, task: Task, sandboxId: str
         `echo "${MARKER}ok"`,
       ].join('\n')
       const result = await exec(userId, sandboxId, script, SCRIPT_TIMEOUT_MS, authEnv(access))
-      if (result.exitCode !== 0 || resultLine(result.stdout) !== 'ok') throw fail('restore_failed', `Couldn’t restore ${repo.fullName}`, result)
+      if (result.exitCode !== 0 || resultLine(result.stdout) !== 'ok')
+        throw fail('restore_failed', `Couldn’t restore ${repo.fullName}`, result)
     }
 
     const unpack = [
@@ -404,7 +534,8 @@ export const restoreSnapshot = async (userId: string, task: Task, sandboxId: str
       `echo "${MARKER}ok"`,
     ].join('\n')
     const unpacked = await exec(userId, sandboxId, unpack, 120_000)
-    if (unpacked.exitCode !== 0 || resultLine(unpacked.stdout) !== 'ok') throw fail('restore_failed', 'Couldn’t restore the agent’s sessions', unpacked)
+    if (unpacked.exitCode !== 0 || resultLine(unpacked.stdout) !== 'ok')
+      throw fail('restore_failed', 'Couldn’t restore the agent’s sessions', unpacked)
   } catch (error) {
     // Leave room for plain clones if the caller falls back to them.
     await exec(userId, sandboxId, `rm -rf ${manifest.repos.map((repo) => quote(repo.path)).join(' ')}`, 30_000).catch(() => {})

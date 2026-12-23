@@ -153,8 +153,7 @@ const sgrOf = (cell: IBufferCell) => {
 const isBlank = (cell: Cell | undefined) => !cell || cell.ch === ' '
 /** Readline's idea of a word character: letters and digits. */
 const isWordChar = (cell: Cell | undefined) => !!cell && (/^[A-Za-z0-9]$/.test(cell.ch) || cell.ch > '\x7f')
-const sameCell = (a: Cell | undefined, b: Cell | undefined) =>
-  (a ?? BLANK).ch === (b ?? BLANK).ch && (a ?? BLANK).sgr === (b ?? BLANK).sgr
+const sameCell = (a: Cell | undefined, b: Cell | undefined) => (a ?? BLANK).ch === (b ?? BLANK).ch && (a ?? BLANK).sgr === (b ?? BLANK).sgr
 const columnOf = (cells: Cell[], index: number) => {
   let column = 0
   for (let i = 0; i < index; i++) column += cells[i]?.width ?? 1
@@ -167,13 +166,11 @@ const textOf = (cells: Cell[], from = 0, to = cells.length) =>
     .join('')
 
 /** Same line text (trailing blanks aside) and cursor. */
-const sameLine = (a: LineState, b: LineState) =>
-  a.cursor === b.cursor && textOf(a.cells).trimEnd() === textOf(b.cells).trimEnd()
+const sameLine = (a: LineState, b: LineState) => a.cursor === b.cursor && textOf(a.cells).trimEnd() === textOf(b.cells).trimEnd()
 const sameState = (a: LineState, b: LineState) =>
   a.cursor === b.cursor && a.cells.length === b.cells.length && a.cells.every((cell, i) => sameCell(cell, b.cells[i]))
 /** Same text left of the cursor: enough when the right side is noise (an autosuggestion). */
-const sameInput = (a: LineState, b: LineState) =>
-  a.cursor === b.cursor && textOf(a.cells, 0, a.cursor) === textOf(b.cells, 0, b.cursor)
+const sameInput = (a: LineState, b: LineState) => a.cursor === b.cursor && textOf(a.cells, 0, a.cursor) === textOf(b.cells, 0, b.cursor)
 
 // ---- Line editing ----------------------------------------------------------
 
@@ -241,8 +238,7 @@ const applyKey = (state: LineState, data: string, start: number, cols: number, s
   let cursor = state.cursor
   while (cells.length < cursor) cells.push(BLANK)
 
-  const pasted =
-    data.startsWith(PASTE_START) && data.endsWith(PASTE_END) ? data.slice(PASTE_START.length, -PASTE_END.length) : null
+  const pasted = data.startsWith(PASTE_START) && data.endsWith(PASTE_END) ? data.slice(PASTE_START.length, -PASTE_END.length) : null
   const text = pasted ?? data
   const key = KEYS[data]
 
@@ -753,14 +749,17 @@ export class LocalEcho {
   }
 
   private armTimer() {
-    this.timer ??= setTimeout(() => {
-      this.timer = undefined
-      const key = this.pending[0]
-      this.reset()
-      // A shell-specific key we got wrong; otherwise no answer at all (hidden
-      // input, an app drawing its own screen): stop guessing until Enter.
-      if (!this.distrust(key)) this.suspended = true
-    }, Math.min(MAX_CONFIRM_TIMEOUT_MS, Math.max(CONFIRM_TIMEOUT_MS, this.rtt * CONFIRM_RTTS)))
+    this.timer ??= setTimeout(
+      () => {
+        this.timer = undefined
+        const key = this.pending[0]
+        this.reset()
+        // A shell-specific key we got wrong; otherwise no answer at all (hidden
+        // input, an app drawing its own screen): stop guessing until Enter.
+        if (!this.distrust(key)) this.suspended = true
+      },
+      Math.min(MAX_CONFIRM_TIMEOUT_MS, Math.max(CONFIRM_TIMEOUT_MS, this.rtt * CONFIRM_RTTS)),
+    )
   }
 
   private clearTimer() {

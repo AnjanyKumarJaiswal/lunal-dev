@@ -35,9 +35,18 @@ export default function IconButton({
       disabled={disabled || loading}
       hitSlop={4}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, disabled && { opacity: 0.4 }, on && { backgroundColor: c.washStrong }, pressed && { backgroundColor: c.washStrong }]}
+      style={({ pressed }) => [
+        styles.button,
+        disabled && { opacity: 0.4 },
+        on && { backgroundColor: c.washStrong },
+        pressed && { backgroundColor: c.washStrong },
+      ]}
     >
-      {loading ? <ActivityIndicator size="small" color={c.fgSubtle} /> : <Icon ios={ios} md={md} size={size} color={color ?? (on ? c.foreground : c.fgMuted)} />}
+      {loading ? (
+        <ActivityIndicator size="small" color={c.fgSubtle} />
+      ) : (
+        <Icon ios={ios} md={md} size={size} color={color ?? (on ? c.foreground : c.fgMuted)} />
+      )}
     </Pressable>
   )
 }

@@ -26,7 +26,15 @@ const marks = MARKS as Record<string, Mark>
 export const hasLogo = (id: string) => id in marks
 
 /** An agent's or a sandbox provider's mark, by id. One without a mark gets the robot. */
-const Logo = memo(function Logo({ id, size = 18, faded }: { id: string | undefined; size?: number; /** Not connected yet. */ faded?: boolean }) {
+const Logo = memo(function Logo({
+  id,
+  size = 18,
+  faded,
+}: {
+  id: string | undefined
+  size?: number
+  /** Not connected yet. */ faded?: boolean
+}) {
   const c = useColors()
   const dark = useIsDark()
   const gradientId = useId()
@@ -51,7 +59,9 @@ const Logo = memo(function Logo({ id, size = 18, faded }: { id: string | undefin
           transform={path.transform}
           opacity={path.opacity}
           fillRule={path.evenOdd ? 'evenodd' : undefined}
-          {...(mark.stroke ? { fill: 'none', stroke: paint, strokeWidth: mark.stroke, strokeLinecap: 'round' as const } : { fill: path.fill ?? paint })}
+          {...(mark.stroke
+            ? { fill: 'none', stroke: paint, strokeWidth: mark.stroke, strokeLinecap: 'round' as const }
+            : { fill: path.fill ?? paint })}
         />
       ))}
     </Svg>

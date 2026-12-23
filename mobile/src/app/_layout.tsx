@@ -51,23 +51,23 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-    {/* Keyboard position on every frame, on the UI thread: inputs move with it (5.1). */}
-    <KeyboardProvider>
-    <ThemeProvider value={theme}>
-      {clerkPublishableKey ? (
-        <ClerkProvider publishableKey={clerkPublishableKey} tokenCache={tokenCache}>
-          <QueryClientProvider client={queryClient}>
-            <AccountCache />
-            <RootStack />
-          </QueryClientProvider>
-        </ClerkProvider>
-      ) : (
-        <ClerkSetupRequired />
-      )}
-      <SheetHost />
-      <StatusBar style="auto" />
-    </ThemeProvider>
-    </KeyboardProvider>
+      {/* Keyboard position on every frame, on the UI thread: inputs move with it (5.1). */}
+      <KeyboardProvider>
+        <ThemeProvider value={theme}>
+          {clerkPublishableKey ? (
+            <ClerkProvider publishableKey={clerkPublishableKey} tokenCache={tokenCache}>
+              <QueryClientProvider client={queryClient}>
+                <AccountCache />
+                <RootStack />
+              </QueryClientProvider>
+            </ClerkProvider>
+          ) : (
+            <ClerkSetupRequired />
+          )}
+          <SheetHost />
+          <StatusBar style="auto" />
+        </ThemeProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   )
 }

@@ -48,7 +48,8 @@ const AGENTS: Record<string, Agent> = {
           throw new Error('Codex didn’t save a login. Sign in with ChatGPT when it asks.')
         })
         const parsed = JSON.parse(auth) as { tokens?: { refresh_token?: string; account_id?: string } }
-        if (!parsed.tokens?.refresh_token || !parsed.tokens.account_id) throw new Error('That isn’t a ChatGPT login (an API key, maybe). Sign in with ChatGPT.')
+        if (!parsed.tokens?.refresh_token || !parsed.tokens.account_id)
+          throw new Error('That isn’t a ChatGPT login (an API key, maybe). Sign in with ChatGPT.')
         return JSON.stringify(parsed)
       }),
   },
@@ -60,7 +61,10 @@ const AGENTS: Record<string, Agent> = {
         // Gemini signs in on its first prompt; it's stopped as soon as the login is saved, before the prompt runs.
         const file = join(home, '.gemini', 'oauth_creds.json')
         const env = { GEMINI_CLI_HOME: home, GOOGLE_GENAI_USE_GCA: 'true', GEMINI_CLI_TRUST_WORKSPACE: 'true' }
-        await run(tool('gemini', '@google/gemini-cli'), ['--skip-trust', '-p', 'Reply with OK.'], env, { cwd: home, until: () => hasLogin(file, 'refresh_token') })
+        await run(tool('gemini', '@google/gemini-cli'), ['--skip-trust', '-p', 'Reply with OK.'], env, {
+          cwd: home,
+          until: () => hasLogin(file, 'refresh_token'),
+        })
         const creds = await readJson(file, 'Gemini didn’t save a login. Sign in with Google when it asks.')
         if (typeof creds.refresh_token !== 'string') throw new Error('Gemini’s login has no refresh token. Try again.')
         return JSON.stringify(creds)
@@ -93,10 +97,17 @@ const AGENTS: Record<string, Agent> = {
         const plans = ['openai-codex', 'github-copilot']
         const planLogin = async () => {
           const auth = await readJson(file, '').catch(() => ({}) as Record<string, unknown>)
-          return Object.entries(auth).filter(([provider, entry]) => plans.includes(provider) && (entry as { type?: string } | null)?.type === 'oauth')
+          return Object.entries(auth).filter(
+            ([provider, entry]) => plans.includes(provider) && (entry as { type?: string } | null)?.type === 'oauth',
+          )
         }
         say('Pi opens next. Type /login and pick ChatGPT Plus/Pro (Codex) or GitHub Copilot; it closes once you’re signed in.\n')
-        await run(tool('pi', '@mariozechner/pi-coding-agent'), [], { PI_CODING_AGENT_DIR: home }, { cwd: home, until: async () => (await planLogin()).length > 0 })
+        await run(
+          tool('pi', '@mariozechner/pi-coding-agent'),
+          [],
+          { PI_CODING_AGENT_DIR: home },
+          { cwd: home, until: async () => (await planLogin()).length > 0 },
+        )
         const signedIn = await planLogin()
         if (!signedIn.length) throw new Error('Pi didn’t save a ChatGPT or GitHub Copilot login. Type /login in Pi and pick one.')
         return JSON.stringify(Object.fromEntries(signedIn))
@@ -110,7 +121,10 @@ const AGENTS: Record<string, Agent> = {
         // Its sign-in keeps the token, the device id it's bound to and its config in its home: all three go.
         const env = { KIMI_CODE_HOME: home }
         await run(kimiCode(), ['login'], env)
-        const token = await readJson(join(home, 'credentials', 'kimi-code.json'), 'Kimi didn’t save a login. Sign in with your Kimi account when it asks.')
+        const token = await readJson(
+          join(home, 'credentials', 'kimi-code.json'),
+          'Kimi didn’t save a login. Sign in with your Kimi account when it asks.',
+        )
         if (typeof token.refresh_token !== 'string') throw new Error('Kimi’s login has no refresh token. Try again.')
         const deviceId = (await readFile(join(home, 'device_id'), 'utf8').catch(() => '')).trim()
         const config = await readFile(join(home, 'config.toml'), 'utf8').catch(() => '')
@@ -128,8 +142,15 @@ const AGENTS: Record<string, Agent> = {
           throw new Error('This needs the GitHub CLI: install it from https://cli.github.com and run this again.')
         }
         const env = { GH_CONFIG_DIR: home }
-        await run(['gh'], ['auth', 'login', '--hostname', 'github.com', '--web', '--git-protocol', 'ssh', '--skip-ssh-key', '--insecure-storage'], env)
-        const token = spawnSync('gh', ['auth', 'token', '--hostname', 'github.com'], { env: { ...process.env, ...env }, encoding: 'utf8' }).stdout.trim()
+        await run(
+          ['gh'],
+          ['auth', 'login', '--hostname', 'github.com', '--web', '--git-protocol', 'ssh', '--skip-ssh-key', '--insecure-storage'],
+          env,
+        )
+        const token = spawnSync('gh', ['auth', 'token', '--hostname', 'github.com'], {
+          env: { ...process.env, ...env },
+          encoding: 'utf8',
+        }).stdout.trim()
         if (!token.startsWith('gho_')) throw new Error('GitHub didn’t give a sign-in token. Try again.')
         return token
       }),
@@ -215,7 +236,12 @@ let running: ChildProcess | null = null
  * Runs it in this terminal (its sign-in talks to you), failing on a non-zero
  * exit. With `until`, it's stopped as soon as that holds: the login is saved.
  */
-const run = ([command, ...pre]: string[], args: string[], env: Record<string, string>, options: { cwd?: string; until?: () => Promise<boolean> } = {}) =>
+const run = (
+  [command, ...pre]: string[],
+  args: string[],
+  env: Record<string, string>,
+  options: { cwd?: string; until?: () => Promise<boolean> } = {},
+) =>
   new Promise<void>((resolve, reject) => {
     const child = crossSpawn(command!, [...pre, ...args], {
       stdio: 'inherit',
@@ -240,8 +266,7 @@ const run = ([command, ...pre]: string[], args: string[], env: Record<string, st
       watch = setInterval(() => {
         if (checkingUntil || stopping || settled) return
         checkingUntil = true
-        void options
-          .until!()
+        void options.until!()
           .then(async (ready) => {
             if (!ready || stopping || settled) return
             stopping = true
@@ -286,7 +311,8 @@ const runInTerminal = ([command, ...pre]: string[], args: string[]) =>
     }
     const full = [command!, ...pre, ...args]
     const quoted = full.map((part) => `'${part.replace(/'/g, `'\\''`)}'`).join(' ')
-    const [bin, scriptArgs] = process.platform === 'darwin' ? ['script', ['-q', '/dev/null', ...full]] : ['script', ['-q', '-e', '-c', quoted, '/dev/null']]
+    const [bin, scriptArgs] =
+      process.platform === 'darwin' ? ['script', ['-q', '/dev/null', ...full]] : ['script', ['-q', '-e', '-c', quoted, '/dev/null']]
     const child = spawn(bin, scriptArgs as string[], { stdio: ['inherit', 'pipe', 'inherit'] })
     running = child
     let output = ''
@@ -403,7 +429,11 @@ const copy = (text: string) => {
 const main = async () => {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { device: { type: 'boolean', default: false }, 'no-copy': { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h' } },
+    options: {
+      device: { type: 'boolean', default: false },
+      'no-copy': { type: 'boolean', default: false },
+      help: { type: 'boolean', short: 'h' },
+    },
   })
   const [command, agentId] = positionals
   if (values.help || command !== 'login' || !agentId) {
@@ -416,12 +446,16 @@ const main = async () => {
     process.exit(1)
   }
 
-  say(`Signing ${agent.name} in with your ${agent.plan}. This makes a new login just for Lunal: ${agent.name} on this machine stays as it is.\n`)
+  say(
+    `Signing ${agent.name} in with your ${agent.plan}. This makes a new login just for Lunal: ${agent.name} on this machine stays as it is.\n`,
+  )
   const login = await agent.login({ device: values.device })
   const copied = !values['no-copy'] && copy(login)
   // Piped (lunal-cli login claude | …): just the login on stdout, nothing around it.
   if (!process.stdout.isTTY) {
-    say(`\nYour ${agent.name} login${copied ? ' (copied to your clipboard)' : ''}. Paste it into Lunal, and keep it private: it signs in to your plan.`)
+    say(
+      `\nYour ${agent.name} login${copied ? ' (copied to your clipboard)' : ''}. Paste it into Lunal, and keep it private: it signs in to your plan.`,
+    )
     process.stdout.write(`${login}\n`)
     return
   }

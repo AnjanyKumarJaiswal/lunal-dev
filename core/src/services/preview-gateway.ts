@@ -304,7 +304,14 @@ const serveDevtoolsProxy = (preview: Preview, req: IncomingMessage, res: ServerR
   let head: HttpResponseHead | null = null
   requestLocal(
     preview,
-    { method: 'GET', path, headers: [['host', `localhost:${preview.port}`], ['accept-encoding', 'identity']] },
+    {
+      method: 'GET',
+      path,
+      headers: [
+        ['host', `localhost:${preview.port}`],
+        ['accept-encoding', 'identity'],
+      ],
+    },
     {
       head: (value) => void (head = value),
       data: (chunk) => void chunks.push(chunk),
@@ -388,7 +395,10 @@ export const handlePreviewRequest = (req: IncomingMessage, res: ServerResponse) 
           const type = String(outHeaders['content-type'] ?? '').toLowerCase()
           const encoding = String(outHeaders['content-encoding'] ?? 'identity').toLowerCase()
           inject =
-            document && type.startsWith('text/html') && encoding === 'identity' && Number(outHeaders['content-length'] ?? 0) <= MAX_INJECT_BYTES
+            document &&
+            type.startsWith('text/html') &&
+            encoding === 'identity' &&
+            Number(outHeaders['content-length'] ?? 0) <= MAX_INJECT_BYTES
           if (!inject) res.writeHead(head.status, head.statusText || undefined, outHeaders)
         },
         data: (chunk) => {

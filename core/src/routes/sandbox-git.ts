@@ -23,7 +23,7 @@ sandboxGitRouter.get('/credential', async (req, res) => {
     ? await verifyGitHelperToken(header.slice(7).trim(), (id) => prisma.sandbox.findUnique({ where: { id } }))
     : null
   if (!sandbox) return void res.status(401).type('text/plain').send('')
-  if ( sandbox.status === 'TERMINATED' || sandbox.status === 'ERROR') return void res.status(404).type('text/plain').send('')
+  if (sandbox.status === 'TERMINATED' || sandbox.status === 'ERROR') return void res.status(404).type('text/plain').send('')
 
   const path = String(req.query.path ?? '')
     .replace(/^\/+/, '')
@@ -34,7 +34,9 @@ sandboxGitRouter.get('/credential', async (req, res) => {
 
   try {
     // Push access where the user has it; else reading still works.
-    const access = await getRepoAccess(sandbox.userId, repo.fullName, 'push').catch(() => getRepoAccess(sandbox.userId, repo.fullName, 'pull'))
+    const access = await getRepoAccess(sandbox.userId, repo.fullName, 'push').catch(() =>
+      getRepoAccess(sandbox.userId, repo.fullName, 'pull'),
+    )
     res.set('Cache-Control', 'no-store').type('text/plain').send(`username=x-access-token\npassword=${access.token}\n`)
   } catch {
     res.status(403).type('text/plain').send('')

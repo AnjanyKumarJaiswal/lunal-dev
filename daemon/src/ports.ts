@@ -40,7 +40,10 @@ const pathOf = (params: Record<string, unknown>) => {
  * each address in case it resolves to the one that isn't listening.
  */
 const HOSTS = ['localhost', '127.0.0.1', '[::1]']
-const refused = (error: unknown) => /ECONNREFUSED|ConnectionRefused|Unable to connect/i.test(String((error as Error)?.message ?? error) + String((error as { code?: string })?.code ?? ''))
+const refused = (error: unknown) =>
+  /ECONNREFUSED|ConnectionRefused|Unable to connect/i.test(
+    String((error as Error)?.message ?? error) + String((error as { code?: string })?.code ?? ''),
+  )
 
 const fetchLocal = async (port: number, path: string, init: RequestInit) => {
   for (const host of HOSTS) {
@@ -121,7 +124,9 @@ export const registerPorts = (rpc: Rpc) => {
     const port = p.int(params, 'port', 1, 65535)
     const path = pathOf(params)
     const headers = Object.fromEntries(headerList(params).filter(([name]) => !name.toLowerCase().startsWith('sec-websocket')))
-    const protocols = Array.isArray(params.protocols) ? params.protocols.filter((item): item is string => typeof item === 'string').slice(0, 10) : []
+    const protocols = Array.isArray(params.protocols)
+      ? params.protocols.filter((item): item is string => typeof item === 'string').slice(0, 10)
+      : []
     if (sockets.has(id)) throw new MethodError('exists', 'A socket with that id is already open.')
     if (sockets.size >= MAX_SOCKETS) throw new MethodError('too_many', 'Too many sockets at once.')
 
@@ -171,7 +176,10 @@ export const registerPorts = (rpc: Rpc) => {
     const id = p.string(params, 'id', 64)
     const socket = sockets.get(id)
     sockets.delete(id)
-    const code = typeof params.code === 'number' && params.code >= 1000 && params.code < 5000 && params.code !== 1005 && params.code !== 1006 ? params.code : 1000
+    const code =
+      typeof params.code === 'number' && params.code >= 1000 && params.code < 5000 && params.code !== 1005 && params.code !== 1006
+        ? params.code
+        : 1000
     socket?.close(code, typeof params.reason === 'string' ? params.reason.slice(0, 120) : undefined)
   })
 

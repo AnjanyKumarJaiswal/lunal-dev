@@ -95,9 +95,7 @@ describe('Slack API client', () => {
     const secretToken = ['xoxb', 'test', '99999999', 'notarealtoken'].join('-')
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ ok: false, error: 'token_revoked' }), { status: 200 }),
-      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: false, error: 'token_revoked' }), { status: 200 }))
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ ok: false, error: 'ratelimited' }), {
           status: 429,

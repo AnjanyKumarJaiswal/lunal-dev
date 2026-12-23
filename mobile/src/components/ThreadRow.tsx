@@ -17,7 +17,17 @@ import { useColors } from '@/lib/theme'
  * it runs) with its age on the right, then where it runs (its environment, else its
  * repo) and, at the right, its sandbox provider's and its agents' logos. A long press opens web's ⋯ menu: Rename, Pin, Archive, then Delete.
  */
-export default function ThreadRow({ task, active, ring, onOpen }: { task: TaskSummary; active: boolean; /** The color it sits on, if not the drawer's: overlapping agents are ringed with it. */ ring?: string; onOpen?: () => void }) {
+export default function ThreadRow({
+  task,
+  active,
+  ring,
+  onOpen,
+}: {
+  task: TaskSummary
+  active: boolean
+  /** The color it sits on, if not the drawer's: overlapping agents are ringed with it. */ ring?: string
+  onOpen?: () => void
+}) {
   const c = useColors()
   const router = useRouter()
   const environments = useEnvironments()
@@ -30,7 +40,15 @@ export default function ThreadRow({ task, active, ring, onOpen }: { task: TaskSu
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[task.title, place, sandbox?.name, ...agents.map((a) => a.name), running ? 'Working now' : `Updated ${shortAge(task.updatedAt)} ago`].filter(Boolean).join(', ')}
+      accessibilityLabel={[
+        task.title,
+        place,
+        sandbox?.name,
+        ...agents.map((a) => a.name),
+        running ? 'Working now' : `Updated ${shortAge(task.updatedAt)} ago`,
+      ]
+        .filter(Boolean)
+        .join(', ')}
       accessibilityHint="Long press for options"
       accessibilityState={{ selected: active }}
       onPress={() => {
@@ -57,18 +75,37 @@ export default function ThreadRow({ task, active, ring, onOpen }: { task: TaskSu
       </View>
       {place || sandbox || agents.length ? (
         <View style={styles.placeLine}>
-          {place ? environment ? <Icon ios="square.3.layers.3d" md="layers" size={14} color={c.fgSubtle} /> : <GitHubIcon size={13} color={c.fgSubtle} /> : null}
+          {place ? (
+            environment ? (
+              <Icon ios="square.3.layers.3d" md="layers" size={14} color={c.fgSubtle} />
+            ) : (
+              <GitHubIcon size={13} color={c.fgSubtle} />
+            )
+          ) : null}
           <Text numberOfLines={1} style={[styles.place, { color: c.fgSubtle }]}>
             {place}
           </Text>
           <View style={styles.logos}>
-            {sandbox ? hasLogo(sandbox.id) ? <Logo id={sandbox.id} size={14} /> : <Icon ios="shippingbox" md="deployed_code" size={14} color={c.fgFaint} /> : null}
+            {sandbox ? (
+              hasLogo(sandbox.id) ? (
+                <Logo id={sandbox.id} size={14} />
+              ) : (
+                <Icon ios="shippingbox" md="deployed_code" size={14} color={c.fgFaint} />
+              )
+            ) : null}
             {agents.length === 1 ? (
               <Logo id={agents[0]!.id} size={14} />
             ) : agents.length ? (
               <View style={styles.agents}>
                 {agents.map((agent, i) => (
-                  <View key={agent.id} style={[styles.agent, { backgroundColor: c.surface, borderColor: ring ?? c.sidebar, zIndex: agents.length - i }, i > 0 && styles.overlap]}>
+                  <View
+                    key={agent.id}
+                    style={[
+                      styles.agent,
+                      { backgroundColor: c.surface, borderColor: ring ?? c.sidebar, zIndex: agents.length - i },
+                      i > 0 && styles.overlap,
+                    ]}
+                  >
                     <Logo id={agent.id} size={12} />
                   </View>
                 ))}
@@ -139,7 +176,9 @@ function useThreadActions(task: TaskSummary, active: boolean) {
       },
       {
         label: task.archived ? 'Unarchive' : 'Archive',
-        icon: <Icon ios={task.archived ? 'tray.and.arrow.up' : 'archivebox'} md={task.archived ? 'unarchive' : 'archive'} color={c.fgMuted} />,
+        icon: (
+          <Icon ios={task.archived ? 'tray.and.arrow.up' : 'archivebox'} md={task.archived ? 'unarchive' : 'archive'} color={c.fgMuted} />
+        ),
         onPress: () => change({ archived: !task.archived }),
       },
       {

@@ -22,7 +22,8 @@ const str = (value: unknown) => (typeof value === 'string' ? value : '')
 const DEFAULT_MODEL = 'composer-2'
 
 /** The SDK, from the sandbox's global npm packages, or its newest update. */
-const load = (env: Record<string, string | undefined>) => loadSdk<CursorSdk>(env, '@cursor/sdk/dist/esm/index.js', 'Cursor’s SDK isn’t installed in the sandbox.')
+const load = (env: Record<string, string | undefined>) =>
+  loadSdk<CursorSdk>(env, '@cursor/sdk/dist/esm/index.js', 'Cursor’s SDK isn’t installed in the sandbox.')
 
 const todos = (raw: unknown): TodoItem[] =>
   (Array.isArray(raw) ? (raw as Json[]) : []).map((todo) => ({
@@ -88,7 +89,12 @@ export const cursorDriver: DriverFactory = (setup) => {
   const customTools = Object.fromEntries(
     lunalTools(() => access).map(({ name, description, schema, looks, run }): [string, SDKCustomTool] => [
       name,
-      { description, inputSchema: schema as SDKCustomTool['inputSchema'], annotations: { readOnlyHint: looks }, execute: (args) => run(args) },
+      {
+        description,
+        inputSchema: schema as SDKCustomTool['inputSchema'],
+        annotations: { readOnlyHint: looks },
+        execute: (args) => run(args),
+      },
     ]),
   )
 
@@ -129,8 +135,13 @@ export const cursorDriver: DriverFactory = (setup) => {
         const kind = steps.get(id)!
         if (message.status === 'running') return
         const output = resultText(message.result)
-        if (output && (kind === 'shell' || kind === 'tool' || kind === 'delegate')) emit({ type: 'step.update', stepId: id, body: { kind, output } })
-        closeStep(id, message.status === 'completed' ? 'ok' : 'failed', message.status === 'error' ? output.slice(0, 500) || undefined : undefined)
+        if (output && (kind === 'shell' || kind === 'tool' || kind === 'delegate'))
+          emit({ type: 'step.update', stepId: id, body: { kind, output } })
+        closeStep(
+          id,
+          message.status === 'completed' ? 'ok' : 'failed',
+          message.status === 'error' ? output.slice(0, 500) || undefined : undefined,
+        )
         return
       }
       case 'usage': {
@@ -154,8 +165,15 @@ export const cursorDriver: DriverFactory = (setup) => {
     if (modelsRead) return
     modelsRead = true
     const { Cursor } = await load({ ...process.env, ...setup.env })
-    const listed = await Promise.race([Cursor.models.list({ apiKey: setup.env.CURSOR_API_KEY }).catch(() => null), Bun.sleep(5_000).then(() => null)])
-    const models: AgentModel[] = (listed ?? []).map((model) => ({ id: model.id, label: model.displayName || model.id, description: model.description || undefined }))
+    const listed = await Promise.race([
+      Cursor.models.list({ apiKey: setup.env.CURSOR_API_KEY }).catch(() => null),
+      Bun.sleep(5_000).then(() => null),
+    ])
+    const models: AgentModel[] = (listed ?? []).map((model) => ({
+      id: model.id,
+      label: model.displayName || model.id,
+      description: model.description || undefined,
+    }))
     if (models.length) emit({ type: 'models', models })
   }
 

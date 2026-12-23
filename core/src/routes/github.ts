@@ -1,13 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { requireAuth } from '../middleware/auth.js'
-import {
-  completeGitHubConnection,
-  disconnectGitHub,
-  getGitHubStatus,
-  listBranches,
-  listRepos,
-} from '../services/github-service.js'
+import { completeGitHubConnection, disconnectGitHub, getGitHubStatus, listBranches, listRepos } from '../services/github-service.js'
 
 export const githubRouter = Router()
 githubRouter.use(requireAuth)
@@ -22,9 +16,7 @@ githubRouter.get('/', async (req, res) => {
  * back with (after OAuth, or after installing the app).
  */
 githubRouter.post('/callback', async (req, res) => {
-  const { code, state } = z
-    .object({ code: z.string().min(1).max(512), state: z.string().min(1).max(1024) })
-    .parse(req.body)
+  const { code, state } = z.object({ code: z.string().min(1).max(512), state: z.string().min(1).max(1024) }).parse(req.body)
   await completeGitHubConnection(req.user!.id, code, state)
   res.json({ data: await getGitHubStatus(req.user!.id) })
 })

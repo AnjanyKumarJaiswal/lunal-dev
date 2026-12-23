@@ -1,14 +1,14 @@
-import AppLoader from "@/components/shared/AppLoader"
-import Button from "@/components/ui/Button"
-import { EmptyState } from "@/components/ui/Card"
-import { useGetMe } from "@/hooks/useMe"
-import { isOnboardingDismissed } from "@/hooks/useOnboarding"
-import { toast } from "@/lib/toast"
-import { confirmSignIn } from "@/lib/lastSignIn"
-import { useAuth, useClerk } from "@clerk/react"
-import { useEffect } from "react"
-import { IconOffline } from "@/icons"
-import { Navigate, useLocation, useNavigate } from "react-router-dom"
+import AppLoader from '@/components/shared/AppLoader'
+import Button from '@/components/ui/Button'
+import { EmptyState } from '@/components/ui/Card'
+import { useGetMe } from '@/hooks/useMe'
+import { isOnboardingDismissed } from '@/hooks/useOnboarding'
+import { toast } from '@/lib/toast'
+import { confirmSignIn } from '@/lib/lastSignIn'
+import { useAuth, useClerk } from '@clerk/react'
+import { useEffect } from 'react'
+import { IconOffline } from '@/icons'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 
 export default function ProtectedRoute({
   children,
@@ -28,8 +28,7 @@ export default function ProtectedRoute({
   // but the React auth state (isSignedIn) can lag a render or two behind.
   // Treat that window as still loading - redirecting on it is what bounced
   // freshly signed-in users back to the auth page.
-  const isSessionSettling =
-    isLoaded && !isSignedIn && clerk.session?.status === "active"
+  const isSessionSettling = isLoaded && !isSignedIn && clerk.session?.status === 'active'
 
   // The backend definitively rejected a signed-in Clerk session (blocked or
   // unverified account). End the session so /auth doesn't bounce straight
@@ -46,11 +45,11 @@ export default function ProtectedRoute({
 
     if (isRejected) {
       toast.error("Your account can't access this app.")
-      void clerk.signOut(() => navigate("/auth", { replace: true }))
+      void clerk.signOut(() => navigate('/auth', { replace: true }))
       return
     }
 
-    if (!user) navigate("/auth", { replace: true })
+    if (!user) navigate('/auth', { replace: true })
   }, [user, isLoading, isSessionSettling, isError, isRejected, clerk, navigate])
 
   if (isLoading || isSessionSettling) {
@@ -79,8 +78,8 @@ export default function ProtectedRoute({
 
   // New accounts are sent to onboarding (a page in the app) until they finish it or close it.
   // Pages onboarding sends you to (the environment form) are let through, and come back to it.
-  const fromOnboarding = new URLSearchParams(location.search).get("from") === "onboarding"
-  if (!user.onboardedAt && !skipOnboarding && !fromOnboarding && location.pathname !== "/onboarding" && !isOnboardingDismissed(user.id)) {
+  const fromOnboarding = new URLSearchParams(location.search).get('from') === 'onboarding'
+  if (!user.onboardedAt && !skipOnboarding && !fromOnboarding && location.pathname !== '/onboarding' && !isOnboardingDismissed(user.id)) {
     return <Navigate to="/onboarding" replace />
   }
 

@@ -75,7 +75,10 @@ export const claudeCode: AgentDefinition = {
   models: (credentials) =>
     isClaudeOAuthToken(credentials.apiKey!)
       ? Promise.resolve(null)
-      : modelsForKey('claude-code', 'https://api.anthropic.com/v1/models?limit=1000', { 'x-api-key': credentials.apiKey!, 'anthropic-version': '2023-06-01' }),
+      : modelsForKey('claude-code', 'https://api.anthropic.com/v1/models?limit=1000', {
+          'x-api-key': credentials.apiKey!,
+          'anthropic-version': '2023-06-01',
+        }),
   limits: (credentials) => claudeLimits(credentials.apiKey!),
   verify: (credentials) =>
     isClaudeOAuthToken(credentials.apiKey!)

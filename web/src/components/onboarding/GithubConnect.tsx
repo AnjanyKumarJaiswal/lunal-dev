@@ -46,15 +46,13 @@ export default function GithubConnect({ status, returnTo }: { status: GithubStat
                 : 'Connect GitHub'
           }
           description={
-            installed ? (
-              `Repos from ${installations.map((installation) => installation.account).join(', ')}`
-            ) : signedIn ? (
-              'Now pick the repos agents can use.'
-            ) : status.connected ? (
-              'Your GitHub access expired.'
-            ) : (
-              'So agents can work on your repos as you.'
-            )
+            installed
+              ? `Repos from ${installations.map((installation) => installation.account).join(', ')}`
+              : signedIn
+                ? 'Now pick the repos agents can use.'
+                : status.connected
+                  ? 'Your GitHub access expired.'
+                  : 'So agents can work on your repos as you.'
           }
           action={
             installed ? (

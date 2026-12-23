@@ -33,14 +33,7 @@ export default function Dialog({
   return createPortal(
     <AnimatePresence>
       {open && (
-        <DialogPanel
-          onClose={onClose}
-          title={title}
-          description={description}
-          locked={locked}
-          width={width}
-          footer={footer}
-        >
+        <DialogPanel onClose={onClose} title={title} description={description} locked={locked} width={width} footer={footer}>
           {children}
         </DialogPanel>
       )}
@@ -118,14 +111,8 @@ function DialogPanel({
               <IconClose />
             </IconButton>
           </header>
-          {children ? (
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-3 pb-5">{children}</div>
-          ) : (
-            <div className="h-4" />
-          )}
-          {footer && (
-            <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-5 py-3">{footer}</footer>
-          )}
+          {children ? <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-3 pb-5">{children}</div> : <div className="h-4" />}
+          {footer && <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-5 py-3">{footer}</footer>}
         </div>
       </motion.div>
     </motion.div>

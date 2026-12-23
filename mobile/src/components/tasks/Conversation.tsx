@@ -23,7 +23,14 @@ export const steersIn = (runs: (RunState | null | undefined)[]) =>
  * unless you scrolled up to read. It holds the live run itself, so a streaming
  * reply draws this list and not the screen around it.
  */
-export default function Conversation({ taskId, chatId, messages, active, steers, emptyAgent }: {
+export default function Conversation({
+  taskId,
+  chatId,
+  messages,
+  active,
+  steers,
+  emptyAgent,
+}: {
   taskId: string
   chatId: string
   messages: TaskMessage[]
@@ -126,5 +133,13 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingBottom: 20 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   jump: { position: 'absolute', bottom: 10, left: 0, right: 0, alignItems: 'center' },
-  jumpButton: { width: 38, height: 38, borderRadius: 19, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 16px rgba(0,0,0,0.10)' },
+  jumpButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0 4px 16px rgba(0,0,0,0.10)',
+  },
 })

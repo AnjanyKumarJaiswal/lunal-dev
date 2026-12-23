@@ -9,7 +9,13 @@ import { type Colors, monoFont, useColors } from '@/lib/theme'
  * Lists of them are virtual, so only the lines in view are split and drawn.
  */
 
-const TONES: Record<Tone, keyof Colors> = { plain: 'foreground', comment: 'fgSubtle', string: 'success', number: 'warning', keyword: 'info' }
+const TONES: Record<Tone, keyof Colors> = {
+  plain: 'foreground',
+  comment: 'fgSubtle',
+  string: 'success',
+  number: 'warning',
+  keyword: 'info',
+}
 
 /** Past this a line is a bundle or data: its start says enough, and laying it all out would stall the list. */
 const MAX_LINE = 2000
@@ -48,7 +54,13 @@ export const CodeLine = memo(function CodeLine({
     ),
   )
   return (
-    <View style={[styles.line, tone && { backgroundColor: tone === 'add' ? c.successSoft : c.dangerSoft }, marked && { backgroundColor: c.warningSoft }]}>
+    <View
+      style={[
+        styles.line,
+        tone && { backgroundColor: tone === 'add' ? c.successSoft : c.dangerSoft },
+        marked && { backgroundColor: c.warningSoft },
+      ]}
+    >
       <Text style={[styles.number, { width: gutter, color: tone ? (tone === 'add' ? c.success : c.danger) : c.fgFaint }]}>{number}</Text>
       {tone && <Text style={[styles.sign, { color: tone === 'add' ? c.success : c.danger }]}>{tone === 'add' ? '+' : '−'}</Text>}
       <Text selectable style={[styles.text, { color: c.foreground }]}>

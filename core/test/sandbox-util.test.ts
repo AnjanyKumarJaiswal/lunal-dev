@@ -11,9 +11,7 @@ describe('truncateOutput', () => {
 
   test('cuts output over the limit, counting bytes rather than characters', () => {
     const output = 'é'.repeat(MAX_OUTPUT_BYTES) // 2 bytes each
-    expect(truncateOutput(output)).toBe(
-      `${'é'.repeat(MAX_OUTPUT_BYTES / 2)}\n[output truncated at ${MAX_OUTPUT_BYTES} bytes]`,
-    )
+    expect(truncateOutput(output)).toBe(`${'é'.repeat(MAX_OUTPUT_BYTES / 2)}\n[output truncated at ${MAX_OUTPUT_BYTES} bytes]`)
   })
 
   test('cuts one byte over the limit', () => {
@@ -55,7 +53,13 @@ describe('withProviderErrors', () => {
   }
 
   test('returns what the call returns', async () => {
-    await expect(withProviderErrors('test', () => undefined, async () => 42)).resolves.toBe(42)
+    await expect(
+      withProviderErrors(
+        'test',
+        () => undefined,
+        async () => 42,
+      ),
+    ).resolves.toBe(42)
   })
 
   test('passes a ProviderError through untouched', async () => {

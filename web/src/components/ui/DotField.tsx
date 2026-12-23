@@ -118,7 +118,8 @@ export default function DotField({
     const cursor = { x: 0, y: 0, lensX: 0, lensY: 0, inside: false, strength: 0 }
     let rings: { x: number; y: number; start: number }[] = []
     // A color sweeping in: from the old one to the new, out from (x, y), across `reach` cells.
-    let sweep: { from: [number, number, number]; to: [number, number, number]; x: number; y: number; reach: number; start: number } | null = null
+    let sweep: { from: [number, number, number]; to: [number, number, number]; x: number; y: number; reach: number; start: number } | null =
+      null
 
     const resize = () => {
       const { width, height } = canvas.getBoundingClientRect()
@@ -152,7 +153,8 @@ export default function DotField({
       const [r, g, b] = sweep ? sweep.from : color
       const [nr, ng, nb] = sweep ? sweep.to : color
       const rows = samples.length / columns
-      for (let row = 0; row < rows; row++) for (let col = 0; col < columns; col++) samples[row * columns + col] = fieldAt(col * STEP, row * STEP, t)
+      for (let row = 0; row < rows; row++)
+        for (let col = 0; col < columns; col++) samples[row * columns + col] = fieldAt(col * STEP, row * STEP, t)
       // The field at any point, blended from the samples (clamped to the edges).
       const fieldNear = (x: number, y: number) => {
         const fx = Math.min(Math.max(x, 0), (columns - 2) * STEP) / STEP
@@ -228,7 +230,8 @@ export default function DotField({
       }
       const target = cursor.inside ? 1 : 0
       const lensMoving = Math.abs(cursor.lensX - cursor.x) + Math.abs(cursor.lensY - cursor.y) > 0.05
-      const active = rings.length > 0 || sweep !== null || Math.abs(cursor.strength - target) > 0.01 || (cursor.strength > 0.01 && lensMoving)
+      const active =
+        rings.length > 0 || sweep !== null || Math.abs(cursor.strength - target) > 0.01 || (cursor.strength > 0.01 && lensMoving)
       // Full frame rate while it's being played with; a calm rate at rest.
       if (!active && now - last < 1000 / FPS) return
       const elapsed = last ? Math.min(now - last, 100) : 0
@@ -261,7 +264,10 @@ export default function DotField({
       if (event.target instanceof Element && event.target.closest(CONTROLS)) return
       const box = canvas.getBoundingClientRect()
       if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) return
-      rings = [...rings.slice(1 - MAX_RINGS), { x: (event.clientX - box.left) / CELL, y: (event.clientY - box.top) / CELL, start: performance.now() }]
+      rings = [
+        ...rings.slice(1 - MAX_RINGS),
+        { x: (event.clientX - box.left) / CELL, y: (event.clientY - box.top) / CELL, start: performance.now() },
+      ]
     }
 
     const sized = new ResizeObserver(resize)

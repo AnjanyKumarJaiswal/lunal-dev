@@ -192,8 +192,7 @@ export const findModel = (models: AgentModel[] | undefined, id: string) =>
 
 /** The listed id for a saved choice; an unset, Default or unlisted one gets the agent's default. */
 export const resolveModel = (agent: AgentInfo | undefined, id: string) =>
-  !agent ? id
-    : (findModel(agent.models, id)?.id ?? agent.modelAliases?.replacement ?? agent.models[0]?.id ?? '')
+  !agent ? id : (findModel(agent.models, id)?.id ?? agent.modelAliases?.replacement ?? agent.models[0]?.id ?? '')
 
 /** Whether a key has a model list of its own yet (from its provider or the agent), not just the agent's built-in few. */
 export const hasListedModels = (key: Credential | undefined, agent?: AgentInfo) =>
@@ -283,12 +282,8 @@ const useInvalidate = () => {
 export const useConnectProvider = () => {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: (input: {
-      kind: CredentialKind
-      provider: string
-      label?: string
-      fields: Record<string, string>
-    }) => api.post<Credential>('/credentials', input, SLOW),
+    mutationFn: (input: { kind: CredentialKind; provider: string; label?: string; fields: Record<string, string> }) =>
+      api.post<Credential>('/credentials', input, SLOW),
     onSuccess: invalidate,
   })
 }
@@ -315,8 +310,7 @@ export const useUpdateCredential = () => {
 export const useVerifyCredential = () => {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: (id: string) =>
-      api.post<Credential>(`/credentials/${id}/verify`, undefined, SLOW),
+    mutationFn: (id: string) => api.post<Credential>(`/credentials/${id}/verify`, undefined, SLOW),
     onSuccess: invalidate,
   })
 }

@@ -121,10 +121,11 @@ export default function Composer({
   )
   const pickerFor = (text: string) => ownCommands.find((command) => `/${command.name}` === text)?.name
   const offered = useMemo(
-    () => offeredCommands([
-      ...(commands ?? []).filter((command) => !ownCommands.some((own) => own.name === command.name.toLowerCase())),
-      ...ownCommands,
-    ]),
+    () =>
+      offeredCommands([
+        ...(commands ?? []).filter((command) => !ownCommands.some((own) => own.name === command.name.toLowerCase())),
+        ...ownCommands,
+      ]),
     [commands, ownCommands],
   )
   const [limit, setLimit] = useState(PAGE)
@@ -198,184 +199,192 @@ export default function Composer({
 
   return (
     <>
-    <form
-      ref={formRef}
-      onSubmit={(event) => {
-        event.preventDefault()
-        submit()
-      }}
-      data-composer
-      className="relative rounded-[16px] bg-tray p-1"
-      onDragOver={(event) => {
-        if (!attachments || disabled || !event.dataTransfer.types.includes('Files')) return
-        event.preventDefault()
-        setDragging(true)
-      }}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
-      }}
-      onDrop={(event) => {
-        if (!attachments || disabled) return
-        const files = [...event.dataTransfer.files]
-        setDragging(false)
-        if (!files.length) return
-        event.preventDefault()
-        attachments.add(files)
-        ref.current?.focus()
-      }}
-    >
-      {showList && (
-        <ComposerSuggest items={items} active={current} kind={trigger.kind} more={more} onMore={showMore} onPick={pick} onHover={setActive} />
-      )}
-      <div
-        className={cx(
-          'rounded-2xl bg-surface shadow-card transition-shadow duration-150 hover:shadow-card-hover focus-within:shadow-control-focus focus-within:hover:shadow-control-focus',
-          dragging && 'shadow-control-focus',
-        )}
-      >
-      {attachments && <AttachmentTray items={attachments.items} onRemove={attachments.remove} />}
-      <textarea
-        ref={ref}
-        rows={minRows}
-        value={value}
-        disabled={disabled}
-        placeholder={shownPlaceholder}
-        aria-label="Message"
-        onChange={(event) => {
-          onChange(event.target.value)
-          setCaret(event.target.selectionStart)
-          setActive(0)
-          setDismissed(null)
+      <form
+        ref={formRef}
+        onSubmit={(event) => {
+          event.preventDefault()
+          submit()
         }}
-        onSelect={syncCaret}
-        onPaste={(event) => {
-          if (!attachments) return
-          const files = [...event.clipboardData.files]
-          // Copied text that also comes as a picture (a spreadsheet's cells) pastes as text.
-          if (!files.length || event.clipboardData.getData('text/plain')) return
+        data-composer
+        className="relative rounded-[16px] bg-tray p-1"
+        onDragOver={(event) => {
+          if (!attachments || disabled || !event.dataTransfer.types.includes('Files')) return
+          event.preventDefault()
+          setDragging(true)
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+        }}
+        onDrop={(event) => {
+          if (!attachments || disabled) return
+          const files = [...event.dataTransfer.files]
+          setDragging(false)
+          if (!files.length) return
           event.preventDefault()
           attachments.add(files)
+          ref.current?.focus()
         }}
-        onBlur={() => setDismissed(trigger?.start ?? null)}
-        onFocus={() => setDismissed(null)}
-        onKeyDown={(event) => {
-          if (typedPicker && !event.shiftKey && !event.nativeEvent.isComposing && ['Enter', 'Tab'].includes(event.key)) {
-            event.preventDefault()
-            submit()
-            return
-          }
-          if (showList && !event.nativeEvent.isComposing) {
-            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      >
+        {showList && (
+          <ComposerSuggest
+            items={items}
+            active={current}
+            kind={trigger.kind}
+            more={more}
+            onMore={showMore}
+            onPick={pick}
+            onHover={setActive}
+          />
+        )}
+        <div
+          className={cx(
+            'rounded-2xl bg-surface shadow-card transition-shadow duration-150 hover:shadow-card-hover focus-within:shadow-control-focus focus-within:hover:shadow-control-focus',
+            dragging && 'shadow-control-focus',
+          )}
+        >
+          {attachments && <AttachmentTray items={attachments.items} onRemove={attachments.remove} />}
+          <textarea
+            ref={ref}
+            rows={minRows}
+            value={value}
+            disabled={disabled}
+            placeholder={shownPlaceholder}
+            aria-label="Message"
+            onChange={(event) => {
+              onChange(event.target.value)
+              setCaret(event.target.selectionStart)
+              setActive(0)
+              setDismissed(null)
+            }}
+            onSelect={syncCaret}
+            onPaste={(event) => {
+              if (!attachments) return
+              const files = [...event.clipboardData.files]
+              // Copied text that also comes as a picture (a spreadsheet's cells) pastes as text.
+              if (!files.length || event.clipboardData.getData('text/plain')) return
               event.preventDefault()
-              if (!items.length) return
-              const down = event.key === 'ArrowDown'
-              // Past the last row shown: the next page, when there is one.
-              if (down && current === items.length - 1 && more) {
-                showMore()
-                setActive(current + 1)
-              } else setActive((current + (down ? 1 : -1) + items.length) % items.length)
-              return
-            }
-            if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && items[current]) {
-              event.preventDefault()
-              pick(items[current]!)
-              return
-            }
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              setDismissed(trigger.start)
-              return
-            }
-          }
-          // On a touch screen Enter adds a line (its keyboard has no Shift+Enter): the send button sends.
-          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !matches(TOUCH)) {
-            event.preventDefault()
-            submit()
-          }
-          // Escape leaves the box, so single-key shortcuts ("c", "g c") work; while the agent works it stops it (lib/shortcuts).
-          if (event.key === 'Escape' && !event.shiftKey && !onStop && !event.nativeEvent.isComposing) event.currentTarget.blur()
-        }}
-        className="block w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-[15px] leading-6 outline-none placeholder:text-fg-faint focus-visible:outline-none disabled:opacity-55"
-      />
-      <div className="flex items-center gap-1 px-2 pb-2">
-        {attachments && (
-          <>
-            <Menu
-              side="top"
-              align="start"
-              width="w-56"
-              trigger={(props) => (
-                <button
-                  type="button"
-                  {...props}
-                  aria-label="Upload from device"
-                  title="Upload from device"
-                  disabled={disabled}
-                  className="flex size-7 shrink-0 items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-wash hover:text-foreground aria-expanded:bg-wash aria-expanded:text-foreground disabled:opacity-50 touch:size-8"
+              attachments.add(files)
+            }}
+            onBlur={() => setDismissed(trigger?.start ?? null)}
+            onFocus={() => setDismissed(null)}
+            onKeyDown={(event) => {
+              if (typedPicker && !event.shiftKey && !event.nativeEvent.isComposing && ['Enter', 'Tab'].includes(event.key)) {
+                event.preventDefault()
+                submit()
+                return
+              }
+              if (showList && !event.nativeEvent.isComposing) {
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                  event.preventDefault()
+                  if (!items.length) return
+                  const down = event.key === 'ArrowDown'
+                  // Past the last row shown: the next page, when there is one.
+                  if (down && current === items.length - 1 && more) {
+                    showMore()
+                    setActive(current + 1)
+                  } else setActive((current + (down ? 1 : -1) + items.length) % items.length)
+                  return
+                }
+                if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && items[current]) {
+                  event.preventDefault()
+                  pick(items[current]!)
+                  return
+                }
+                if (event.key === 'Escape') {
+                  event.preventDefault()
+                  setDismissed(trigger.start)
+                  return
+                }
+              }
+              // On a touch screen Enter adds a line (its keyboard has no Shift+Enter): the send button sends.
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !matches(TOUCH)) {
+                event.preventDefault()
+                submit()
+              }
+              // Escape leaves the box, so single-key shortcuts ("c", "g c") work; while the agent works it stops it (lib/shortcuts).
+              if (event.key === 'Escape' && !event.shiftKey && !onStop && !event.nativeEvent.isComposing) event.currentTarget.blur()
+            }}
+            className="block w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-[15px] leading-6 outline-none placeholder:text-fg-faint focus-visible:outline-none disabled:opacity-55"
+          />
+          <div className="flex items-center gap-1 px-2 pb-2">
+            {attachments && (
+              <>
+                <Menu
+                  side="top"
+                  align="start"
+                  width="w-56"
+                  trigger={(props) => (
+                    <button
+                      type="button"
+                      {...props}
+                      aria-label="Upload from device"
+                      title="Upload from device"
+                      disabled={disabled}
+                      className="flex size-7 shrink-0 items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-wash hover:text-foreground aria-expanded:bg-wash aria-expanded:text-foreground disabled:opacity-50 touch:size-8"
+                    >
+                      <IconAdd className="size-4" />
+                    </button>
+                  )}
                 >
-                  <IconAdd className="size-4" />
-                </button>
-              )}
-            >
-              <MenuItem icon={<IconUpload />} hint={attachHint} onSelect={() => fileInput.current?.click()}>
-                Upload from device
-              </MenuItem>
-            </Menu>
-            <input ref={fileInput} type="file" multiple hidden onChange={(event) => pickFiles(event.currentTarget)} />
-          </>
-        )}
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5">{footer}</div>
-        {onStop && !value.trim() ? (
-          <IconButton
-            type="button"
-            label="Stop the agent"
-            variant="primary"
-            size="sm"
-            loading={stopping}
-            onClick={onStop}
-            className="btn-round shrink-0 [--h:28px] touch:[--h:32px]"
-          >
-            <IconStop className="size-3.5" />
-          </IconButton>
-        ) : (
-          <IconButton
-            type="submit"
-            label="Send (Enter)"
-            variant="primary"
-            size="sm"
-            loading={pending}
-            disabled={!canSend && !pending}
-            className="btn-round shrink-0 [--h:28px] disabled:opacity-30 touch:[--h:32px]"
-          >
-            <IconChevronUp className="size-4 [&_*]:stroke-2" />
-          </IconButton>
-        )}
-      </div>
-      </div>
-      {/* One line: a long branch name gives way (truncated) to what's beside it. */}
-      {tray && <div className="flex min-w-0 items-center gap-0.5 px-1.5 pt-1.5 pb-1">{tray}</div>}
-    </form>
-    {pickerMode && pickers?.some((picker) => picker.name === pickerMode) && (
-      <ChoicePicker
-        picker={pickers.find((picker) => picker.name === pickerMode)!}
-        anchorRef={formRef}
-        onClose={(restoreFocus) => {
-          setPickerMode(null)
-          if (restoreFocus && !matches(TOUCH)) ref.current?.focus({ preventScroll: true })
-        }}
-      />
-    )}
-    {modelPicker && (pickerMode === 'model' || pickerMode === 'effort') && (
-      <ModelPicker
-        options={modelPicker}
-        mode={pickerMode}
-        anchorRef={formRef}
-        onClose={(restoreFocus) => {
-          setPickerMode(null)
-          if (restoreFocus && !matches(TOUCH)) ref.current?.focus({ preventScroll: true })
-        }}
-      />
-    )}
+                  <MenuItem icon={<IconUpload />} hint={attachHint} onSelect={() => fileInput.current?.click()}>
+                    Upload from device
+                  </MenuItem>
+                </Menu>
+                <input ref={fileInput} type="file" multiple hidden onChange={(event) => pickFiles(event.currentTarget)} />
+              </>
+            )}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5">{footer}</div>
+            {onStop && !value.trim() ? (
+              <IconButton
+                type="button"
+                label="Stop the agent"
+                variant="primary"
+                size="sm"
+                loading={stopping}
+                onClick={onStop}
+                className="btn-round shrink-0 [--h:28px] touch:[--h:32px]"
+              >
+                <IconStop className="size-3.5" />
+              </IconButton>
+            ) : (
+              <IconButton
+                type="submit"
+                label="Send (Enter)"
+                variant="primary"
+                size="sm"
+                loading={pending}
+                disabled={!canSend && !pending}
+                className="btn-round shrink-0 [--h:28px] disabled:opacity-30 touch:[--h:32px]"
+              >
+                <IconChevronUp className="size-4 [&_*]:stroke-2" />
+              </IconButton>
+            )}
+          </div>
+        </div>
+        {/* One line: a long branch name gives way (truncated) to what's beside it. */}
+        {tray && <div className="flex min-w-0 items-center gap-0.5 px-1.5 pt-1.5 pb-1">{tray}</div>}
+      </form>
+      {pickerMode && pickers?.some((picker) => picker.name === pickerMode) && (
+        <ChoicePicker
+          picker={pickers.find((picker) => picker.name === pickerMode)!}
+          anchorRef={formRef}
+          onClose={(restoreFocus) => {
+            setPickerMode(null)
+            if (restoreFocus && !matches(TOUCH)) ref.current?.focus({ preventScroll: true })
+          }}
+        />
+      )}
+      {modelPicker && (pickerMode === 'model' || pickerMode === 'effort') && (
+        <ModelPicker
+          options={modelPicker}
+          mode={pickerMode}
+          anchorRef={formRef}
+          onClose={(restoreFocus) => {
+            setPickerMode(null)
+            if (restoreFocus && !matches(TOUCH)) ref.current?.focus({ preventScroll: true })
+          }}
+        />
+      )}
     </>
   )
 }

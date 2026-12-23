@@ -16,7 +16,10 @@ const USUAL = [3000, 5173, 8080, 8000, 4321].map((port) => `localhost:${port}`)
 
 /** What to offer under the address: all of it until something's typed, then what has it in it. */
 export const addressesFor = (recent: string[], typed: string) => {
-  const text = typed.trim().toLowerCase().replace(/^https?:\/\//, '')
+  const text = typed
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
   const has = (address: string) => address.toLowerCase().includes(text)
   return { recent: recent.filter(has), usual: USUAL.filter((address) => !recent.includes(address) && has(address)) }
 }

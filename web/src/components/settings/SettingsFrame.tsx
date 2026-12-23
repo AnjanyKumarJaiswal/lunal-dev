@@ -69,7 +69,17 @@ export const rowClass = 'flex flex-wrap items-center gap-x-4 gap-y-3 py-4'
 export const rowTextClass = 'min-w-48 flex-1'
 
 /** One setting: its name and what it does on the left, the control on the right. `top` keeps the text at the top beside a tall control. */
-export function SettingRow({ title, description, top = false, children }: { title: ReactNode; description?: ReactNode; top?: boolean; children?: ReactNode }) {
+export function SettingRow({
+  title,
+  description,
+  top = false,
+  children,
+}: {
+  title: ReactNode
+  description?: ReactNode
+  top?: boolean
+  children?: ReactNode
+}) {
   return (
     <div className={rowClass}>
       <div className={cx(rowTextClass, top && 'self-start')}>

@@ -35,10 +35,7 @@ export const verifySlackRequestSignature = (input: SlackSignatureInput): boolean
   const givenHex = input.signature.slice(SIGNATURE_PREFIX.length)
   if (!HEX_SHA256_PATTERN.test(givenHex)) return false
 
-  const expectedHex = createHmac('sha256', secret)
-    .update(`v0:${input.timestamp}:`)
-    .update(input.rawBody)
-    .digest('hex')
+  const expectedHex = createHmac('sha256', secret).update(`v0:${input.timestamp}:`).update(input.rawBody).digest('hex')
 
   const given = Buffer.from(givenHex, 'hex')
   const expected = Buffer.from(expectedHex, 'hex')

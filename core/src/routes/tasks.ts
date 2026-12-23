@@ -51,7 +51,10 @@ const attachments = z
     }),
   )
   .max(10, 'Up to 10 files at a time.')
-  .refine((files) => files.reduce((sum, file) => sum + Math.floor((file.base64.length * 3) / 4), 0) <= MAX_ATTACHMENTS_BYTES, 'Files can be up to 10 MB together.')
+  .refine(
+    (files) => files.reduce((sum, file) => sum + Math.floor((file.base64.length * 3) / 4), 0) <= MAX_ATTACHMENTS_BYTES,
+    'Files can be up to 10 MB together.',
+  )
 const chatParams = idParam.extend({ chatId: z.string().min(1).max(64) })
 
 tasksRouter.get('/', async (req, res) => {
@@ -133,7 +136,10 @@ tasksRouter.post('/:id/messages', async (req, res) => {
       attachments: attachments.optional(),
       reuseAttachments: z.array(z.string().min(1).max(64)).max(10).optional(),
       /** For a message that steers a running chat: how the app finds it in the run. */
-      steerId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/).optional(),
+      steerId: z
+        .string()
+        .regex(/^[A-Za-z0-9-]{8,64}$/)
+        .optional(),
     })
     .parse(req.body)
   const { task, steered } = await sendMessage(req.user!.id, id, body)
@@ -209,7 +215,14 @@ tasksRouter.get('/:id/chats/:chatId/live', async (req, res) => {
 tasksRouter.post('/:id/chats', async (req, res) => {
   const { id } = idParam.parse(req.params)
   // The id the app made for it, like a new task's.
-  const body = z.object({ id: z.string().regex(/^c[a-z0-9]{20,31}$/).optional() }).parse(req.body ?? {})
+  const body = z
+    .object({
+      id: z
+        .string()
+        .regex(/^c[a-z0-9]{20,31}$/)
+        .optional(),
+    })
+    .parse(req.body ?? {})
   res.status(201).json({ data: toTaskDto(await createChat(req.user!.id, id, body.id)) })
 })
 

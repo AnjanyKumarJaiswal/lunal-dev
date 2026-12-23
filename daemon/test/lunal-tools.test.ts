@@ -26,7 +26,11 @@ vi.mock('../src/desktop.ts', () => ({
 }))
 const previewLink = vi.hoisted(() => vi.fn(async (port: number) => `https://box-${port}.preview.example.com`))
 vi.mock('../src/preview-links.ts', () => ({ previewLink }))
-vi.mock('../src/terminal.ts', () => ({ listShells: () => terminal.shells, readShell: terminal.readShell, typeInShell: terminal.typeInShell }))
+vi.mock('../src/terminal.ts', () => ({
+  listShells: () => terminal.shells,
+  readShell: terminal.readShell,
+  typeInShell: terminal.typeInShell,
+}))
 
 const { describeLunalTool, goesAhead, LOOKING_TOOLS, lunalStep, lunalToolName, lunalTools } = await import('../src/agents/lunal-tools.ts')
 const { ToolBridge } = await import('../src/agents/tool-bridge.ts')
@@ -99,7 +103,13 @@ describe('desktop tools', () => {
 
   test('are only on Linux', () => {
     const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
-    expect(lunalTools(() => access).map((tool) => tool.name)).toEqual(['terminal_list', 'terminal_read', 'terminal_type', 'terminal_press_key', 'preview_link'])
+    expect(lunalTools(() => access).map((tool) => tool.name)).toEqual([
+      'terminal_list',
+      'terminal_read',
+      'terminal_type',
+      'terminal_press_key',
+      'preview_link',
+    ])
     platform.mockRestore()
   })
 })
@@ -180,7 +190,13 @@ test('a tool is known however an agent spells it, and only when its name comes f
     ['{}', null],
   ]
   for (const [spelled, name] of spellings) expect(lunalToolName(spelled), spelled).toBe(name)
-  expect(lunalStep('mcp__lunal__desktop_click', { x: 1, y: 2 })).toEqual({ kind: 'tool', source: 'desktop', name: 'click', input: { x: 1, y: 2 }, output: '' })
+  expect(lunalStep('mcp__lunal__desktop_click', { x: 1, y: 2 })).toEqual({
+    kind: 'tool',
+    source: 'desktop',
+    name: 'click',
+    input: { x: 1, y: 2 },
+    output: '',
+  })
   expect(lunalStep('Read', {})).toBeNull()
 })
 

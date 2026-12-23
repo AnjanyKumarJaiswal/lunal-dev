@@ -130,7 +130,8 @@ export const normalizeShortcut = (value: string, mac = isMac): string | null => 
 }
 
 /** Whether a key types something ("c", "/", Shift+A): while typing, it's text. */
-export const typesText = (shortcut: Shortcut) => !shortcut.meta && !shortcut.ctrl && !shortcut.alt && (shortcut.key.length === 1 || shortcut.key === 'space')
+export const typesText = (shortcut: Shortcut) =>
+  !shortcut.meta && !shortcut.ctrl && !shortcut.alt && (shortcut.key.length === 1 || shortcut.key === 'space')
 
 const KEY_LABELS: Record<string, string> = {
   escape: 'Esc',
@@ -152,7 +153,29 @@ const KEY_LABELS: Record<string, string> = {
 const keyLabel = (key: string) => KEY_LABELS[key] ?? (key.length === 1 ? key.toUpperCase() : key.charAt(0).toUpperCase() + key.slice(1))
 
 /** Symbols typed with Shift, shown as typed: Shift+/ is "?". */
-const SHIFTED: Record<string, string> = { '/': '?', '1': '!', '2': '@', '3': '#', '4': '$', '5': '%', '6': '^', '7': '&', '8': '*', '9': '(', '0': ')', '-': '_', '=': '+', '[': '{', ']': '}', ';': ':', "'": '"', ',': '<', '.': '>', '`': '~', '\\': '|' }
+const SHIFTED: Record<string, string> = {
+  '/': '?',
+  '1': '!',
+  '2': '@',
+  '3': '#',
+  '4': '$',
+  '5': '%',
+  '6': '^',
+  '7': '&',
+  '8': '*',
+  '9': '(',
+  '0': ')',
+  '-': '_',
+  '=': '+',
+  '[': '{',
+  ']': '}',
+  ';': ':',
+  "'": '"',
+  ',': '<',
+  '.': '>',
+  '`': '~',
+  '\\': '|',
+}
 
 /** Which key a cap stands for: a modifier, or the key itself. */
 export type CapPart = 'ctrl' | 'alt' | 'shift' | 'meta' | 'key'
@@ -163,7 +186,8 @@ export interface Cap {
 
 /** One key's caps: ⌘ ⇧ K on a Mac, Ctrl Shift K elsewhere. */
 const chordCaps = (shortcut: Shortcut, mac: boolean): Cap[] => {
-  if (shortcut.shift && !shortcut.meta && !shortcut.ctrl && !shortcut.alt && SHIFTED[shortcut.key]) return [{ label: SHIFTED[shortcut.key]!, part: 'key' }]
+  if (shortcut.shift && !shortcut.meta && !shortcut.ctrl && !shortcut.alt && SHIFTED[shortcut.key])
+    return [{ label: SHIFTED[shortcut.key]!, part: 'key' }]
   const caps: Cap[] = []
   const add = (on: boolean, label: string, part: CapPart) => on && caps.push({ label, part })
   // Each platform's own order.

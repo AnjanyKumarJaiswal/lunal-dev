@@ -52,7 +52,10 @@ export default function ConnectorSelect({
               <span className="grid size-10 place-items-center rounded-xl bg-wash">{logo(item.id, 'size-5')}</span>
               <span className="text-[13px] font-medium">{item.name}</span>
               {done && (
-                <span className="absolute top-2 right-2 grid size-4 place-items-center rounded-full bg-success-soft text-success" title="Connected">
+                <span
+                  className="absolute top-2 right-2 grid size-4 place-items-center rounded-full bg-success-soft text-success"
+                  title="Connected"
+                >
                   <IconCheck className="size-2.5" />
                 </span>
               )}

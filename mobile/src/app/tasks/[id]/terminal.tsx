@@ -59,7 +59,15 @@ const freeNumber = (tabs: Tab[]) => {
 /** Shells in the task's sandbox. They keep running when this is left, and are the same ones web shows. */
 export default function TerminalScreen() {
   // xterm runs in a web view, which the web build doesn't have.
-  if (Platform.OS === 'web') return <EmptyState ios="terminal" md="terminal" title="Terminals are in the app" line="Open this task on your phone, or in Lunal on the web." />
+  if (Platform.OS === 'web')
+    return (
+      <EmptyState
+        ios="terminal"
+        md="terminal"
+        title="Terminals are in the app"
+        line="Open this task on your phone, or in Lunal on the web."
+      />
+    )
   return <WithSandbox>{(task) => <Terminals key={task.id} task={task} />}</WithSandbox>
 }
 
@@ -90,7 +98,10 @@ function Terminals({ task }: { task: Task }) {
     baseUrl: new URL(apiUrl).origin,
   }))
 
-  const tell = useCallback((message: object) => view.current?.injectJavaScript(`window.lunal && window.lunal(${JSON.stringify(message)}); true`), [])
+  const tell = useCallback(
+    (message: object) => view.current?.injectJavaScript(`window.lunal && window.lunal(${JSON.stringify(message)}); true`),
+    [],
+  )
 
   // The shells the sandbox has that aren't here (web's, a start script's): a tab each. None at all: a new one.
   useEffect(() => {
@@ -102,7 +113,8 @@ function Terminals({ task }: { task: Task }) {
         if (left) return
         setTabs((current) => {
           const next = [...current.tabs]
-          for (const shell of running) if (next.length < MAX_TABS && !next.some((tab) => tab.sid === shell.id)) next.push({ sid: shell.id, number: freeNumber(next) })
+          for (const shell of running)
+            if (next.length < MAX_TABS && !next.some((tab) => tab.sid === shell.id)) next.push({ sid: shell.id, number: freeNumber(next) })
           if (!next.length) next.push({ sid: randomUUID(), number: 1 })
           return next.length === current.tabs.length ? current : { tabs: next, active: current.active || next[0]!.sid }
         })
@@ -148,7 +160,10 @@ function Terminals({ task }: { task: Task }) {
         if (message.sid === active) setStatus({ state: message.state, message: message.message })
         return
       case 'title':
-        return setTabs((current) => ({ ...current, tabs: current.tabs.map((tab) => (tab.sid === message.sid ? { ...tab, title: message.title || undefined } : tab)) }))
+        return setTabs((current) => ({
+          ...current,
+          tabs: current.tabs.map((tab) => (tab.sid === message.sid ? { ...tab, title: message.title || undefined } : tab)),
+        }))
       case 'token':
         return void getToken()
           .catch(() => null)
@@ -187,7 +202,12 @@ function Terminals({ task }: { task: Task }) {
   return (
     <AboveKeyboard rest={insets.bottom} style={{ backgroundColor: c.background }}>
       <View style={[styles.tabs, { borderBottomColor: c.border }]}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={styles.tabList}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="always"
+          contentContainerStyle={styles.tabList}
+        >
           {tabs.map((tab) => {
             const on = tab.sid === active
             return (
@@ -208,7 +228,13 @@ function Terminals({ task }: { task: Task }) {
                   </Text>
                 </Pressable>
                 {on && (
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Close terminal ${tab.number}`} hitSlop={8} onPress={() => void close(tab)} style={styles.tabClose}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Close terminal ${tab.number}`}
+                    hitSlop={8}
+                    onPress={() => void close(tab)}
+                    style={styles.tabClose}
+                  >
                     <Icon ios="xmark" md="close" size={11} color={c.fgSubtle} />
                   </Pressable>
                 )}
@@ -216,7 +242,13 @@ function Terminals({ task }: { task: Task }) {
             )
           })}
           {tabs.length > 0 && tabs.length < MAX_TABS && (
-            <Pressable accessibilityRole="button" accessibilityLabel="New terminal" hitSlop={6} onPress={add} style={({ pressed }) => [styles.add, pressed && { backgroundColor: c.wash }]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="New terminal"
+              hitSlop={6}
+              onPress={add}
+              style={({ pressed }) => [styles.add, pressed && { backgroundColor: c.wash }]}
+            >
               <Icon ios="plus" md="add" size={16} color={c.fgMuted} />
             </Pressable>
           )}
@@ -254,8 +286,15 @@ function Terminals({ task }: { task: Task }) {
               <ActivityIndicator accessibilityLabel="Connecting to the sandbox" color={c.fgSubtle} />
             ) : (
               <View style={[styles.note, { backgroundColor: c.surface, borderColor: c.border }]}>
-                <Text style={[styles.noteText, { color: c.fgMuted }]}>{status.state === 'elsewhere' ? 'This terminal is open in another window.' : status.message}</Text>
-                <Button small variant="secondary" label={status.state === 'elsewhere' ? 'Use it here' : 'Try again'} onPress={() => tell({ type: 'retry', force: true })} />
+                <Text style={[styles.noteText, { color: c.fgMuted }]}>
+                  {status.state === 'elsewhere' ? 'This terminal is open in another window.' : status.message}
+                </Text>
+                <Button
+                  small
+                  variant="secondary"
+                  label={status.state === 'elsewhere' ? 'Use it here' : 'Try again'}
+                  onPress={() => tell({ type: 'retry', force: true })}
+                />
               </View>
             )}
           </View>

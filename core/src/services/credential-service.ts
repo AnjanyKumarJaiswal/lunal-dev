@@ -27,8 +27,7 @@ import {
 const MAX_CREDENTIALS_PER_USER = 20
 const ACTIVE_STATUSES = ['STARTING', 'RUNNING', 'STOPPED'] as const
 
-const isUniqueViolation = (error: unknown) =>
-  typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002'
+const isUniqueViolation = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002'
 
 /** AAD for the encrypted secret: a row's ciphertext only decrypts for its own user + provider. */
 const secretContext = (userId: string, provider: string) => `provider-credential:${userId}:${provider}`
@@ -45,8 +44,7 @@ export const requireAgent = (id: string): AgentDefinition => {
   return agent
 }
 
-const requireConnector = (kind: CredentialKind, id: string): Connector =>
-  kind === 'AGENT' ? requireAgent(id) : requireProvider(id)
+const requireConnector = (kind: CredentialKind, id: string): Connector => (kind === 'AGENT' ? requireAgent(id) : requireProvider(id))
 
 /**
  * The form the fields were filled in: an agent's plan sign-in is its login
@@ -80,11 +78,13 @@ export const cleanSecret = (value: string) => {
       .trim()
       .replace(/['"`;]+$/, '')
   }
-  return trimmed
-    // Only names that look like environment variables (ANTHROPIC_API_KEY=), so a key with `=` in it stays whole.
-    .replace(/^(?:export\s+)?[A-Z][A-Z0-9]*_[A-Z0-9_]*\s*=\s*(?=\S)/, '')
-    .replace(/^(['"`])([\s\S]*)\1$/, '$2')
-    .replace(/[\s\u00a0\u200b-\u200d\u2060\ufeff]+/g, '')
+  return (
+    trimmed
+      // Only names that look like environment variables (ANTHROPIC_API_KEY=), so a key with `=` in it stays whole.
+      .replace(/^(?:export\s+)?[A-Z][A-Z0-9]*_[A-Z0-9_]*\s*=\s*(?=\S)/, '')
+      .replace(/^(['"`])([\s\S]*)\1$/, '$2')
+      .replace(/[\s\u00a0\u200b-\u200d\u2060\ufeff]+/g, '')
+  )
 }
 
 const parseFields = (provider: Connector, fields: unknown): Credentials => {
@@ -94,7 +94,10 @@ const parseFields = (provider: Connector, fields: unknown): Credentials => {
         ? z.enum(field.options.map((option) => option.value) as [string, ...string[]], {
             error: `Choose a ${field.label.toLowerCase()}.`,
           })
-        : z.string().trim().max(field.long ? 32_768 : 4096)
+        : z
+            .string()
+            .trim()
+            .max(field.long ? 32_768 : 4096)
       if (field.required) {
         return [field.key, field.options ? value : (value as z.ZodString).min(1, `${field.label} is required.`)]
       }
@@ -208,7 +211,8 @@ const MODELS_RETRY_MS = 60 * 60_000
 /** How often a key that has models is checked for ones that came out since. */
 const MODELS_FRESH_MS = 24 * 60 * 60_000
 
-const modelsOf = (credential: ProviderCredential) => (Array.isArray(credential.models) ? (credential.models as unknown as AgentModel[]) : [])
+const modelsOf = (credential: ProviderCredential) =>
+  Array.isArray(credential.models) ? (credential.models as unknown as AgentModel[]) : []
 
 /**
  * Reads the models an agent key can use from its provider, before the agent
@@ -233,7 +237,10 @@ const refreshModels = (credential: ProviderCredential, force = false) => {
     await prisma.providerCredential
       .updateMany({
         // Not over a list the agent reported in the meantime.
-        where: { id: credential.id, ...(!force && { models: previous.length ? { equals: previous as unknown as Prisma.InputJsonValue } : { equals: Prisma.DbNull } }) },
+        where: {
+          id: credential.id,
+          ...(!force && { models: previous.length ? { equals: previous as unknown as Prisma.InputJsonValue } : { equals: Prisma.DbNull } }),
+        },
         data: { models: models as unknown as Prisma.InputJsonValue },
       })
       .catch(() => {})
@@ -262,7 +269,9 @@ const addNewModels = (credential: ProviderCredential) => {
       where: { id: credential.id, models: { equals: saved as unknown as Prisma.InputJsonValue } },
       data: { models: models as unknown as Prisma.InputJsonValue },
     })
-  })().catch((error: unknown) => console.warn('[models] new ones not read', { credentialId: credential.id, error: error instanceof Error ? error.message : error }))
+  })().catch((error: unknown) =>
+    console.warn('[models] new ones not read', { credentialId: credential.id, error: error instanceof Error ? error.message : error }),
+  )
 }
 
 /** Reads models in the background: for agent keys with none listed yet, and once a day the new ones for the rest. */
@@ -322,15 +331,10 @@ export const createCredential = async (
 }
 
 /** Waits for `work`, but no longer than `ms`: it carries on in the background past that. */
-const withinMs = (work: Promise<unknown>, ms: number) =>
-  Promise.race([work, new Promise((resolve) => setTimeout(resolve, ms))])
+const withinMs = (work: Promise<unknown>, ms: number) => Promise.race([work, new Promise((resolve) => setTimeout(resolve, ms))])
 
 /** Renames and/or replaces the keys. New keys are verified before they're saved. */
-export const updateCredential = async (
-  userId: string,
-  id: string,
-  input: { label?: string; fields?: unknown },
-) => {
+export const updateCredential = async (userId: string, id: string, input: { label?: string; fields?: unknown }) => {
   const existing = await getCredential(userId, id)
   const provider = requireConnector(existing.kind, existing.provider)
 
@@ -516,7 +520,9 @@ export const noteSizeRejected = async (credentialId: string, size: SizeOption, e
   if (current && current.cpus <= size.cpus && current.memoryGB <= size.memoryGB) return
   const cap: SizeCap = { cpus: size.cpus, memoryGB: size.memoryGB, reason, at: new Date().toISOString() }
   await prisma.providerCredential.update({ where: { id: credentialId }, data: { sizeCap: cap as unknown as Prisma.InputJsonValue } })
-  console.warn(`[sandbox:${credential.provider}] ${size.cpus} CPU / ${size.memoryGB} GB is too big for credential ${credentialId}: ${reason}`)
+  console.warn(
+    `[sandbox:${credential.provider}] ${size.cpus} CPU / ${size.memoryGB} GB is too big for credential ${credentialId}: ${reason}`,
+  )
 }
 
 /**

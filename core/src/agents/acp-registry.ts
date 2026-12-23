@@ -184,7 +184,10 @@ export const acpRegistry: AgentDefinition = {
     models: [],
     efforts: [],
   },
-  runtime: registryRuntime((c) => c.agent, (c) => parseEnv(c.env)),
+  runtime: registryRuntime(
+    (c) => c.agent,
+    (c) => parseEnv(c.env),
+  ),
   verify: async (c) => {
     await refreshAcpRegistry()
     if (!c.agent || !findRegistryAgent(c.agent)) throw new ProviderError('auth', 'Pick an agent from the ACP registry.', 'acp-registry')
@@ -214,5 +217,9 @@ export const antigravity: AgentDefinition = {
       run: `mkdir -p "$HOME/.gemini/antigravity-acp" && printf '%s' '{"auth":{"type":"gemini-api-key"}}' > "$HOME/.gemini/antigravity-acp/settings.json"`,
     },
   ),
-  verify: (c) => verifyByRequest('antigravity', `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=${encodeURIComponent(c.apiKey!)}`),
+  verify: (c) =>
+    verifyByRequest(
+      'antigravity',
+      `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=${encodeURIComponent(c.apiKey!)}`,
+    ),
 }

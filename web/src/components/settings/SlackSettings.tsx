@@ -159,44 +159,74 @@ function ChannelPolicyFields({
             fileImportEnabled: override('fileImportEnabled'),
             outputMode: output === 'SUMMARY' || output === 'STATUS_AND_LINK' ? output : null,
           } satisfies SlackChannelRuleInput
-          const patch = Object.fromEntries(
-            Object.entries(values).filter(([key, value]) => rule[key as keyof typeof values] !== value),
-          )
+          const patch = Object.fromEntries(Object.entries(values).filter(([key, value]) => rule[key as keyof typeof values] !== value))
           if (Object.keys(patch).length) void onSave(patch)
         }}
       >
         <label className="grid gap-1 text-[12.5px]">
           Default environment
-          <select name="defaultEnvironmentId" defaultValue={rule.defaultEnvironmentId ?? ''} className={channelFieldClass} disabled={disabled}>
+          <select
+            name="defaultEnvironmentId"
+            defaultValue={rule.defaultEnvironmentId ?? ''}
+            className={channelFieldClass}
+            disabled={disabled}
+          >
             <option value="">Use requester default</option>
             {rule.defaultEnvironmentId && !environments.some(({ id }) => id === rule.defaultEnvironmentId) && (
               <option value={rule.defaultEnvironmentId}>Current environment (unavailable)</option>
             )}
-            {environments.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            {environments.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
           </select>
         </label>
         <label className="grid gap-1 text-[12.5px]">
           Default agent credential
-          <select name="defaultAgentCredentialId" defaultValue={rule.defaultAgentCredentialId ?? ''} className={channelFieldClass} disabled={disabled}>
+          <select
+            name="defaultAgentCredentialId"
+            defaultValue={rule.defaultAgentCredentialId ?? ''}
+            className={channelFieldClass}
+            disabled={disabled}
+          >
             <option value="">Use workspace default</option>
             {rule.defaultAgentCredentialId && !agents.some(({ id }) => id === rule.defaultAgentCredentialId) && (
               <option value={rule.defaultAgentCredentialId}>Current credential (unavailable)</option>
             )}
-            {agents.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+            {agents.map(({ id, label }) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
           </select>
         </label>
         <label className="grid gap-1 text-[12.5px]">
           Default model ID
-          <input name="defaultModel" defaultValue={rule.defaultModel ?? ''} maxLength={200} className={channelFieldClass} disabled={disabled} />
+          <input
+            name="defaultModel"
+            defaultValue={rule.defaultModel ?? ''}
+            maxLength={200}
+            className={channelFieldClass}
+            disabled={disabled}
+          />
         </label>
         <label className="grid gap-1 text-[12.5px]">
           Default effort
-          <input name="defaultEffort" defaultValue={rule.defaultEffort ?? ''} maxLength={64} className={channelFieldClass} disabled={disabled} />
+          <input
+            name="defaultEffort"
+            defaultValue={rule.defaultEffort ?? ''}
+            maxLength={64}
+            className={channelFieldClass}
+            disabled={disabled}
+          />
         </label>
-        {([
-          ['threadContextEnabled', 'Thread context', rule.threadContextEnabled],
-          ['fileImportEnabled', 'File import', rule.fileImportEnabled],
-        ] as const).map(([name, label, enabled]) => (
+        {(
+          [
+            ['threadContextEnabled', 'Thread context', rule.threadContextEnabled],
+            ['fileImportEnabled', 'File import', rule.fileImportEnabled],
+          ] as const
+        ).map(([name, label, enabled]) => (
           <label key={name} className="grid gap-1 text-[12.5px]">
             {label}
             <select name={name} defaultValue={enabled === null ? '' : String(enabled)} className={channelFieldClass} disabled={disabled}>
@@ -215,20 +245,16 @@ function ChannelPolicyFields({
           </select>
         </label>
         <div className="flex items-end">
-          <Button size="sm" type="submit" disabled={disabled}>Save channel settings</Button>
+          <Button size="sm" type="submit" disabled={disabled}>
+            Save channel settings
+          </Button>
         </div>
       </form>
     </details>
   )
 }
 
-function WorkspaceCard({
-  summary,
-  enabled,
-}: {
-  summary: SlackWorkspaceSummary
-  enabled: boolean
-}) {
+function WorkspaceCard({ summary, enabled }: { summary: SlackWorkspaceSummary; enabled: boolean }) {
   const { installation, link, channelRules, scopeWarnings } = summary
   const isAdmin = installation.isAdmin
   const isActive = installation.status === 'ACTIVE'
@@ -254,8 +280,7 @@ function WorkspaceCard({
   const [newChannelId, setNewChannelId] = useState('')
   const [newAdminUserId, setNewAdminUserId] = useState('')
 
-  const hasHistoryScope =
-    installation.capabilities.publicChannelHistory || installation.capabilities.privateChannelHistory
+  const hasHistoryScope = installation.capabilities.publicChannelHistory || installation.capabilities.privateChannelHistory
   const hasFileScope = installation.capabilities.fileImport
 
   const onReauthorize = async (extraScopes?: string[]) => {
@@ -338,11 +363,7 @@ function WorkspaceCard({
     }
   }
 
-  const onToggleChannel = async (
-    rule: SlackChannelRuleView,
-    patch: SlackChannelRuleInput,
-    successMessage?: string,
-  ) => {
+  const onToggleChannel = async (rule: SlackChannelRuleView, patch: SlackChannelRuleInput, successMessage?: string) => {
     try {
       await upsertChannel.mutateAsync({
         installationId: installation.id,
@@ -412,9 +433,7 @@ function WorkspaceCard({
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="truncate text-[15px] font-semibold tracking-[-0.015em]">
-                {installation.teamName ?? 'Slack workspace'}
-              </h2>
+              <h2 className="truncate text-[15px] font-semibold tracking-[-0.015em]">{installation.teamName ?? 'Slack workspace'}</h2>
               {statusBadge(installation.status, installation.missingRequiredScopes.length > 0)}
               {isAdmin && <Badge tone="info">Admin</Badge>}
             </div>
@@ -445,11 +464,7 @@ function WorkspaceCard({
             {isAdmin && enabled && (
               <div className="flex items-center gap-2">
                 {installation.status !== 'DISCONNECTED' && (
-                  <Button
-                    variant="ghost"
-                    onClick={() => void onDisconnect()}
-                    loading={disconnect.isPending}
-                  >
+                  <Button variant="ghost" onClick={() => void onDisconnect()} loading={disconnect.isPending}>
                     Disconnect
                   </Button>
                 )}
@@ -477,9 +492,7 @@ function WorkspaceCard({
                         disabled={granted}
                         onChange={(event) => {
                           setSelectedScopes((prev) =>
-                            event.target.checked
-                              ? [...new Set([...prev, scope.id])]
-                              : prev.filter((item) => item !== scope.id),
+                            event.target.checked ? [...new Set([...prev, scope.id])] : prev.filter((item) => item !== scope.id),
                           )
                         }}
                       />
@@ -523,12 +536,7 @@ function WorkspaceCard({
             }
           >
             {link && enabled && (
-              <Button
-                variant="ghost"
-                icon={<IconUnlink />}
-                onClick={() => void onUnlink()}
-                loading={unlink.isPending}
-              >
+              <Button variant="ghost" icon={<IconUnlink />} onClick={() => void onUnlink()} loading={unlink.isPending}>
                 Unlink
               </Button>
             )}
@@ -548,9 +556,7 @@ function WorkspaceCard({
                   void updateDefaults
                     .mutateAsync({ installationId: installation.id, defaultEnvironmentId })
                     .then(() => toast.success('Default environment updated'))
-                    .catch((error) =>
-                      toast.error("Couldn't update default environment", { description: apiErrorMessage(error) }),
-                    )
+                    .catch((error) => toast.error("Couldn't update default environment", { description: apiErrorMessage(error) }))
                 }}
                 className="h-9 max-w-[240px] rounded-[8px] bg-wash px-3 text-[13px] text-foreground shadow-[inset_0_0_0_var(--hairline)_var(--border)] outline-none"
               >
@@ -574,10 +580,7 @@ function WorkspaceCard({
           className="mt-6!"
         >
           <div className={rowsClass}>
-            <SettingRow
-              title="Direct messages"
-              description="Allow linked members to start and track tasks in private DMs with Lunal."
-            >
+            <SettingRow title="Direct messages" description="Allow linked members to start and track tasks in private DMs with Lunal.">
               <Toggle
                 label="Allow direct messages"
                 checked={installation.dmEnabled}
@@ -622,9 +625,7 @@ function WorkspaceCard({
                 {!hasHistoryScope && enabled && (
                   <Button
                     size="sm"
-                    onClick={() =>
-                      void onReauthorize([...new Set([...selectedScopes, 'channels:history', 'groups:history'])])
-                    }
+                    onClick={() => void onReauthorize([...new Set([...selectedScopes, 'channels:history', 'groups:history'])])}
                   >
                     Grant scope
                   </Button>
@@ -632,11 +633,7 @@ function WorkspaceCard({
                 <Toggle
                   label="Allow thread context import"
                   checked={installation.threadContextEnabled}
-                  disabled={
-                    !enabled ||
-                    updatePolicy.isPending ||
-                    (!hasHistoryScope && !installation.threadContextEnabled)
-                  }
+                  disabled={!enabled || updatePolicy.isPending || (!hasHistoryScope && !installation.threadContextEnabled)}
                   onChange={(threadContextEnabled) => void onPolicyPatch({ threadContextEnabled })}
                 />
               </div>
@@ -657,21 +654,14 @@ function WorkspaceCard({
             >
               <div className="flex items-center gap-2">
                 {!hasFileScope && enabled && (
-                  <Button
-                    size="sm"
-                    onClick={() => void onReauthorize([...new Set([...selectedScopes, 'files:read'])])}
-                  >
+                  <Button size="sm" onClick={() => void onReauthorize([...new Set([...selectedScopes, 'files:read'])])}>
                     Grant scope
                   </Button>
                 )}
                 <Toggle
                   label="Allow file import"
                   checked={installation.fileImportEnabled}
-                  disabled={
-                    !enabled ||
-                    updatePolicy.isPending ||
-                    (!hasFileScope && !installation.fileImportEnabled)
-                  }
+                  disabled={!enabled || updatePolicy.isPending || (!hasFileScope && !installation.fileImportEnabled)}
                   onChange={(fileImportEnabled) => void onPolicyPatch({ fileImportEnabled })}
                 />
               </div>
@@ -713,9 +703,7 @@ function WorkspaceCard({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-medium tracking-[-0.01em]">Channels</h3>
-                  <p className="text-[12.5px] text-fg-muted">
-                    Only invited, non-Slack-Connect channels enabled here may trigger Lunal.
-                  </p>
+                  <p className="text-[12.5px] text-fg-muted">Only invited, non-Slack-Connect channels enabled here may trigger Lunal.</p>
                 </div>
                 {enabled && isActive && (
                   <div className="flex flex-wrap items-center gap-2">
@@ -760,9 +748,7 @@ function WorkspaceCard({
               channelRules.map((rule) => (
                 <div key={rule.id} className="flex flex-wrap items-center gap-3 py-3">
                   <div className="min-w-44 flex-1">
-                    <p className="truncate text-[13.5px] font-medium">
-                      #{rule.channelName ?? rule.slackChannelId}
-                    </p>
+                    <p className="truncate text-[13.5px] font-medium">#{rule.channelName ?? rule.slackChannelId}</p>
                     <p className="font-mono text-[11.5px] text-fg-subtle">{rule.slackChannelId}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
@@ -784,11 +770,7 @@ function WorkspaceCard({
                         onChange={(next) => void onToggleChannel(rule, { allowSteering: next })}
                       />
                     </label>
-                    <IconButton
-                      label="Remove channel rule"
-                      onClick={() => void onDeleteChannel(rule)}
-                      disabled={!enabled}
-                    >
+                    <IconButton label="Remove channel rule" onClick={() => void onDeleteChannel(rule)} disabled={!enabled}>
                       <IconDelete />
                     </IconButton>
                   </div>
@@ -810,9 +792,7 @@ function WorkspaceCard({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-medium tracking-[-0.01em]">Integration admins</h3>
-                  <p className="text-[12.5px] text-fg-muted">
-                    Only actively linked members can be granted admin ownership.
-                  </p>
+                  <p className="text-[12.5px] text-fg-muted">Only actively linked members can be granted admin ownership.</p>
                 </div>
                 {enabled && (
                   <div className="flex items-center gap-2">
@@ -839,9 +819,7 @@ function WorkspaceCard({
             {(admins.data ?? []).map((admin) => (
               <div key={admin.userId} className="flex items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
-                  <p className="truncate text-[13px] font-medium">
-                    {admin.slackDisplayName ?? admin.slackUsername ?? admin.userId}
-                  </p>
+                  <p className="truncate text-[13px] font-medium">{admin.slackDisplayName ?? admin.slackUsername ?? admin.userId}</p>
                   <p className="font-mono text-[11.5px] text-fg-subtle">
                     {admin.userId}
                     {admin.slackUserId ? ` · ${admin.slackUserId}` : ''}
@@ -895,9 +873,7 @@ export default function SlackSettings() {
         <Loading className="py-12" />
       ) : overview.isError || !data ? (
         <div className={cx(rowsClass, 'mt-8')}>
-          <p className="py-4 text-[13px] text-danger">
-            {apiErrorMessage(overview.error, "Couldn't load Slack settings.")}
-          </p>
+          <p className="py-4 text-[13px] text-danger">{apiErrorMessage(overview.error, "Couldn't load Slack settings.")}</p>
         </div>
       ) : (
         <>

@@ -1,4 +1,15 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
 import { IconBranch, IconChevronRight, IconCopy, IconDelete, IconError, IconFolder, IconReload, IconRename } from '@/icons'
 import PanelNote from '@/components/tasks/PanelNote'
 import UiSpinner from '@/components/ui/Spinner'
@@ -72,11 +83,10 @@ export function FileTree({
     )
   }
   if (root.isLoading) return <TreeSkeleton />
-  if (root.isError) return <PanelNote icon={<IconError />} title="Couldn't load files" hint={apiErrorMessage(root.error, 'Try again in a moment')} />
+  if (root.isError)
+    return <PanelNote icon={<IconError />} title="Couldn't load files" hint={apiErrorMessage(root.error, 'Try again in a moment')} />
   if (mode === 'changes') return <SourceControl task={task} changes={changes} selected={selected} onOpen={onOpen} />
-  return (
-    <Explorer task={task} listing={root.data!} changes={changes} selected={selected} onOpen={onOpen} onRemoved={onRemoved} />
-  )
+  return <Explorer task={task} listing={root.data!} changes={changes} selected={selected} onOpen={onOpen} onRemoved={onRemoved} />
 }
 
 /** The explorer: the tree, a toolbar, a right-click menu, and names typed in place. */
@@ -389,7 +399,11 @@ function DirChildren({
 
   const adding = editing?.kind === 'new' && editing.parent === folder ? editing : null
   if (listing.entries.length === 0 && !adding) {
-    return <li className="py-1 text-xs text-fg-faint" style={{ paddingLeft: 12 + depth * 14 }}>Empty</li>
+    return (
+      <li className="py-1 text-xs text-fg-faint" style={{ paddingLeft: 12 + depth * 14 }}>
+        Empty
+      </li>
+    )
   }
   return (
     <>
@@ -546,4 +560,3 @@ function FileRow({
     </li>
   )
 }
-

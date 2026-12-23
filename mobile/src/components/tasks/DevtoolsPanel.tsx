@@ -123,7 +123,13 @@ export default function DevtoolsPanel({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  grip: { height: 20, alignItems: 'center', justifyContent: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
+  grip: {
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   handle: { width: 36, height: 4, borderRadius: 2 },
   waiting: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 16 },
   note: { fontSize: 14, textAlign: 'center' },

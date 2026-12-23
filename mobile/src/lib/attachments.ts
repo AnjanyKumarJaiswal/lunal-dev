@@ -109,7 +109,12 @@ export function useAttachments() {
 
   /** Photos come back as JPEG, a little compressed: a camera shot is otherwise over the limit by itself. */
   const photos = useCallback(async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: MAX_ATTACHMENTS, quality: 0.8 })
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      selectionLimit: MAX_ATTACHMENTS,
+      quality: 0.8,
+    })
     if (!result.canceled) add(result.assets.map((a) => ({ uri: a.uri, name: a.fileName, mime: a.mimeType, size: a.fileSize })))
   }, [add])
 
@@ -134,7 +139,13 @@ export function useAttachments() {
       taken.map(async (item) => ({ name: item.name, mime: item.mime, base64: await toBase64(item.uri) })),
     )
     update([])
-    const info: AttachmentInfo[] = taken.map((item) => ({ id: item.id, name: item.name, mime: item.mime, size: item.size, preview: isImage(item.mime) ? item.uri : undefined }))
+    const info: AttachmentInfo[] = taken.map((item) => ({
+      id: item.id,
+      name: item.name,
+      mime: item.mime,
+      size: item.size,
+      preview: isImage(item.mime) ? item.uri : undefined,
+    }))
     return { payload, info, restore: () => update([...taken, ...itemsRef.current]) }
   }, [update])
 

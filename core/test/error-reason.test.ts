@@ -24,9 +24,7 @@ describe('errorReason', () => {
 
   test("prefers gRPC's details and drops the method path from its message", () => {
     expect(errorReason({ details: '  sandbox not found ', message: 'ignored' })).toBe('sandbox not found')
-    expect(errorReason(new Error('/modal.client.ModalClient/SandboxCreate UNAVAILABLE: try later'))).toBe(
-      'UNAVAILABLE: try later',
-    )
+    expect(errorReason(new Error('/modal.client.ModalClient/SandboxCreate UNAVAILABLE: try later'))).toBe('UNAVAILABLE: try later')
   })
 
   test('stops after four causes', () => {

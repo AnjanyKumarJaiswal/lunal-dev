@@ -19,7 +19,10 @@ function Preview({ palette }: { palette: Palette }) {
         className="my-1.5 mr-1.5 flex flex-1 flex-col gap-1 rounded-[4px] p-2"
         style={{ background: palette.background, boxShadow: `0 0 0 0.5px ${mix(palette.foreground, 14, palette.background)}` }}
       >
-        <span className="mb-1 ml-auto block h-1.5 w-1/3 rounded-full" style={{ background: mix(palette.foreground, 14, palette.background) }} />
+        <span
+          className="mb-1 ml-auto block h-1.5 w-1/3 rounded-full"
+          style={{ background: mix(palette.foreground, 14, palette.background) }}
+        />
         {line(45, '70%')}
         {line(30, '45%')}
         <span
@@ -36,7 +39,9 @@ function Preview({ palette }: { palette: Palette }) {
 const tileClass = (chosen: boolean) =>
   cx(
     'relative block aspect-[3/2] w-full overflow-hidden rounded-lg transition-shadow duration-150',
-    chosen ? 'shadow-[0_0_0_1.5px_var(--brand)]' : 'shadow-[0_0_0_var(--hairline)_var(--border)] hover:shadow-[0_0_0_1px_var(--border-strong)]',
+    chosen
+      ? 'shadow-[0_0_0_1.5px_var(--brand)]'
+      : 'shadow-[0_0_0_var(--hairline)_var(--border)] hover:shadow-[0_0_0_1px_var(--border-strong)]',
   )
 
 type Mode = 'system' | 'light' | 'dark'
@@ -54,7 +59,14 @@ export function ModePicker() {
   return (
     <div role="radiogroup" aria-label="Mode" className="grid w-full grid-cols-3 gap-2.5 sm:w-[300px] sm:shrink-0">
       {options.map((option) => (
-        <button key={option.value} type="button" role="radio" aria-checked={mode === option.value} onClick={() => setTheme(option.value)} className="group text-center">
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={mode === option.value}
+          onClick={() => setTheme(option.value)}
+          className="group text-center"
+        >
           <span className={tileClass(mode === option.value)}>
             {option.value === 'system' ? (
               <>
@@ -83,7 +95,9 @@ export function ModePicker() {
 
 /** The app's sidebar in miniature, in the current theme: threads in one list, or under their environments. */
 function SidebarPreview({ threads }: { threads: SidebarThreads }) {
-  const bar = (width: string, strength: string) => <span className={cx('block h-[3px] rounded-full bg-foreground', strength)} style={{ width }} />
+  const bar = (width: string, strength: string) => (
+    <span className={cx('block h-[3px] rounded-full bg-foreground', strength)} style={{ width }} />
+  )
   // The sandbox's and the agent's logos.
   const logos = (
     <span className="ml-auto flex shrink-0 gap-[3px]">
@@ -109,7 +123,10 @@ function SidebarPreview({ threads }: { threads: SidebarThreads }) {
           </span>
         ) : (
           <span className="flex flex-col gap-2.5">
-            {[['58%', '40%', '66%'], ['50%', '62%']].map((group, index) => (
+            {[
+              ['58%', '40%', '66%'],
+              ['50%', '62%'],
+            ].map((group, index) => (
               <span key={index} className="flex flex-col gap-[7px]">
                 <span className="flex items-center gap-1">
                   <span className="size-1.5 shrink-0 rounded-[2px] bg-foreground/45" />
@@ -142,7 +159,14 @@ export function SidebarThreadsPicker() {
   return (
     <div role="radiogroup" aria-label="Threads" className="grid w-full grid-cols-2 gap-2.5 sm:w-[300px] sm:shrink-0">
       {options.map((option) => (
-        <button key={option.value} type="button" role="radio" aria-checked={chosen === option.value} onClick={() => setSidebarThreads(option.value)} className="group text-center">
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={chosen === option.value}
+          onClick={() => setSidebarThreads(option.value)}
+          className="group text-center"
+        >
           <span className={tileClass(chosen === option.value)}>
             <SidebarPreview threads={option.value} />
           </span>

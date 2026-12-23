@@ -93,9 +93,7 @@ export default function SlackLinkPage() {
 
             {data.viewerAlreadyLinkedInWorkspace && (
               <div className="flex items-start gap-2 rounded-[10px] bg-danger-soft px-3.5 py-2.5 text-[12.5px] text-danger">
-                <span>
-                  Your Lunal account is already linked to a different Slack user in this workspace. Unlink it in settings first.
-                </span>
+                <span>Your Lunal account is already linked to a different Slack user in this workspace. Unlink it in settings first.</span>
               </div>
             )}
 

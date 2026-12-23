@@ -74,7 +74,16 @@ export default function TextScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingHorizontal: 16, paddingTop: 8, gap: 10 },
   line: { fontSize: 13.5, lineHeight: 19 },
-  box: { flex: 1, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, padding: 14, fontSize: 16, lineHeight: 22, textAlignVertical: 'top', ...noFocusRing },
+  box: {
+    flex: 1,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 14,
+    fontSize: 16,
+    lineHeight: 22,
+    textAlignVertical: 'top',
+    ...noFocusRing,
+  },
   mono: { fontFamily: monoFont, fontSize: 13.5, lineHeight: 20 },
   bottom: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   count: { flex: 1, fontSize: 13, fontVariant: ['tabular-nums'] },

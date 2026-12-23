@@ -26,7 +26,14 @@ export function useBranchMenu(task: Task) {
     const before = queryClient.getQueryData<{ repos: GitRepoState[] }>(key)
     queryClient.setQueryData<{ repos: GitRepoState[] }>(
       key,
-      (data) => data && { repos: data.repos.map((r) => (r.fullName === repo.fullName ? { ...r, branch, branches: r.branches.includes(branch) ? r.branches : [...r.branches, branch] } : r)) },
+      (data) =>
+        data && {
+          repos: data.repos.map((r) =>
+            r.fullName === repo.fullName
+              ? { ...r, branch, branches: r.branches.includes(branch) ? r.branches : [...r.branches, branch] }
+              : r,
+          ),
+        },
     )
     try {
       await run.mutateAsync({ repo: repo.fullName, operation })
@@ -40,14 +47,19 @@ export function useBranchMenu(task: Task) {
 
   const pages = repos.map((repo): PickerPage => {
     const local = new Set(repo.branches)
-    const remote = [...new Set(repo.remoteBranches.map((name) => name.replace(/^[^/]+\//, '')).filter((name) => name !== 'HEAD' && !local.has(name)))]
+    const remote = [
+      ...new Set(repo.remoteBranches.map((name) => name.replace(/^[^/]+\//, '')).filter((name) => name !== 'HEAD' && !local.has(name))),
+    ]
     return {
       key: repo.fullName,
       label: repos.length > 1 ? repo.fullName.split('/')[1]! : 'Branch',
       value: repo.branch,
       mono: true,
       selected: repo.branch,
-      choices: [...repo.branches.map((name) => ({ id: name, label: name })), ...remote.map((name) => ({ id: name, label: name, hint: 'on GitHub' }))],
+      choices: [
+        ...repo.branches.map((name) => ({ id: name, label: name })),
+        ...remote.map((name) => ({ id: name, label: name, hint: 'on GitHub' })),
+      ],
       onPick: (ref) => void (ref !== repo.branch && switchTo(repo, { op: 'checkout', ref }, ref)),
       actions: [
         {

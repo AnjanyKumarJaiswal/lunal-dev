@@ -1,10 +1,5 @@
 import { createHash } from 'node:crypto'
-import type {
-  SlackCapabilityFlags,
-  SlackChannelRuleView,
-  SlackIdentityLinkView,
-  SlackInstallationView,
-} from '@lunal/shared'
+import type { SlackCapabilityFlags, SlackChannelRuleView, SlackIdentityLinkView, SlackInstallationView } from '@lunal/shared'
 import { env, slackConfigured, slackEnabled } from '../config/env.js'
 import type { SlackChannelRule, SlackIdentityLink, SlackInstallation } from '../generated/prisma/client.js'
 import { decrypt, encrypt } from './crypto.js'
@@ -62,21 +57,14 @@ export interface SlackBotCredential {
 export const slackInstallationSecretContext = (installationId: string, slackTeamId: string) =>
   `slack-installation:${installationId}:${slackTeamId}`
 
-export const encryptSlackBotCredential = (
-  installationId: string,
-  slackTeamId: string,
-  credential: SlackBotCredential,
-): string => encrypt(JSON.stringify(credential), slackInstallationSecretContext(installationId, slackTeamId))
+export const encryptSlackBotCredential = (installationId: string, slackTeamId: string, credential: SlackBotCredential): string =>
+  encrypt(JSON.stringify(credential), slackInstallationSecretContext(installationId, slackTeamId))
 
-export const decryptSlackBotCredential = (
-  installationId: string,
-  slackTeamId: string,
-  envelope: string,
-): SlackBotCredential => JSON.parse(decrypt(envelope, slackInstallationSecretContext(installationId, slackTeamId))) as SlackBotCredential
+export const decryptSlackBotCredential = (installationId: string, slackTeamId: string, envelope: string): SlackBotCredential =>
+  JSON.parse(decrypt(envelope, slackInstallationSecretContext(installationId, slackTeamId))) as SlackBotCredential
 
 /** SHA-256 hex digest used to store opaque OAuth/link challenge tokens without keeping raw secrets. */
-export const hashSlackChallengeToken = (token: string): string =>
-  createHash('sha256').update(token).digest('hex')
+export const hashSlackChallengeToken = (token: string): string => createHash('sha256').update(token).digest('hex')
 
 /** Normalizes a Slack OAuth scope list (comma- or space-separated, or array) into sorted unique entries. */
 export const normalizeSlackScopes = (scopes: string | readonly string[]): string[] => {
@@ -105,10 +93,7 @@ export const missingRequiredSlackScopes = (grantedScopes: readonly string[]): st
  * Serializes a Slack installation for web responses. Explicitly picks safe
  * metadata and computed capability flags so `secret` / bot tokens can never leak.
  */
-export const toSlackInstallationView = (
-  installation: SlackInstallation,
-  options: { isAdmin: boolean },
-): SlackInstallationView => {
+export const toSlackInstallationView = (installation: SlackInstallation, options: { isAdmin: boolean }): SlackInstallationView => {
   const grantedScopes = normalizeSlackScopes(installation.grantedScopes)
   return {
     id: installation.id,

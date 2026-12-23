@@ -217,7 +217,11 @@ export const writeRepoEnvFiles = async (
       { timeoutMs: 40_000 },
     )
     if (result.exitCode !== 0) {
-      throw new HttpError(422, 'env_file_failed', `Couldn't write ${repo.fullName}'s ${split.path}: ${tail(result.stderr || result.stdout)}`)
+      throw new HttpError(
+        422,
+        'env_file_failed',
+        `Couldn't write ${repo.fullName}'s ${split.path}: ${tail(result.stderr || result.stdout)}`,
+      )
     }
   }
 }

@@ -14,7 +14,10 @@ const PERMISSION_TITLE = { shell: 'Run this command?', edit: 'Make this change?'
 /** Keys typed into a field are the field's. */
 const typing = (event: KeyboardEvent) => {
   const target = event.target as HTMLElement | null
-  return !!target && (target.isContentEditable || ((target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') && !(target as HTMLInputElement).disabled))
+  return (
+    !!target &&
+    (target.isContentEditable || ((target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') && !(target as HTMLInputElement).disabled))
+  )
 }
 
 // No keys to press on a touch screen.
@@ -67,21 +70,42 @@ export default function RequestCard({
   }, [request.id])
 
   return (
-    <div className="mb-2 animate-fade-up rounded-2xl bg-surface p-3 shadow-card" role="alertdialog" aria-label="The agent is waiting for you">
+    <div
+      className="mb-2 animate-fade-up rounded-2xl bg-surface p-3 shadow-card"
+      role="alertdialog"
+      aria-label="The agent is waiting for you"
+    >
       {request.kind === 'permission' ? (
         <>
           <p className="text-[13.5px] font-medium">{PERMISSION_TITLE[request.action]}</p>
-          <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-tray px-3 py-2 font-mono text-[12px] leading-[18px] whitespace-pre-wrap break-words">{request.summary}</pre>
+          <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-tray px-3 py-2 font-mono text-[12px] leading-[18px] whitespace-pre-wrap break-words">
+            {request.summary}
+          </pre>
           {request.detail && <p className="mt-2 text-[12.5px] text-fg-subtle">{request.detail}</p>}
           <div className="mt-3 flex flex-wrap items-center justify-end gap-1.5">
             {more > 0 && <span className="mr-auto text-[12px] text-fg-faint">{more} more waiting</span>}
-            <Button variant="ghost" size="sm" loading={sending === 'deny'} onClick={() => send('deny', { kind: 'permission', decision: 'deny' })}>
+            <Button
+              variant="ghost"
+              size="sm"
+              loading={sending === 'deny'}
+              onClick={() => send('deny', { kind: 'permission', decision: 'deny' })}
+            >
               Deny<Kbd>Esc</Kbd>
             </Button>
-            <Button variant="secondary" size="sm" loading={sending === 'always'} onClick={() => send('always', { kind: 'permission', decision: 'allow-always' })}>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={sending === 'always'}
+              onClick={() => send('always', { kind: 'permission', decision: 'allow-always' })}
+            >
               Always allow
             </Button>
-            <Button variant="primary" size="sm" loading={sending === 'allow'} onClick={() => send('allow', { kind: 'permission', decision: 'allow' })}>
+            <Button
+              variant="primary"
+              size="sm"
+              loading={sending === 'allow'}
+              onClick={() => send('allow', { kind: 'permission', decision: 'allow' })}
+            >
               Allow<Kbd>↵</Kbd>
             </Button>
           </div>
@@ -108,7 +132,9 @@ export default function RequestCard({
                       sending === option.id && 'opacity-60',
                     )}
                   >
-                    <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded-md bg-tray text-[11px] font-medium text-fg-subtle tabular-nums">{index + 1}</span>
+                    <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded-md bg-tray text-[11px] font-medium text-fg-subtle tabular-nums">
+                      {index + 1}
+                    </span>
                     <span className="min-w-0">
                       <span className="block text-[13.5px] leading-5">{option.label}</span>
                       {option.hint && <span className="block text-[12.5px] leading-[18px] text-fg-subtle">{option.hint}</span>}
@@ -120,7 +146,13 @@ export default function RequestCard({
           </ol>
           {request.multiple && (
             <div className="mt-2 flex justify-end">
-              <Button variant="primary" size="sm" disabled={!chosen.length} loading={sending === 'many'} onClick={() => send('many', { kind: 'choice', chosen })}>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={!chosen.length}
+                loading={sending === 'many'}
+                onClick={() => send('many', { kind: 'choice', chosen })}
+              >
                 Send
               </Button>
             </div>

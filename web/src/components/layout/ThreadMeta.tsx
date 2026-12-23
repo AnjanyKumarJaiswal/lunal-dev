@@ -41,7 +41,9 @@ export function useThreadMeta(task: TaskSummary) {
   const tooltip = [
     task.title,
     environment ? `Environment: ${environment.name}` : task.repoFullName && `Repo: ${task.repoFullName}`,
-    agentList.length > 1 ? `Agents: ${agentList.map((a) => a.name).join(', ')}` : agentName && `Agent: ${[agentName, model].filter(Boolean).join(' · ')}`,
+    agentList.length > 1
+      ? `Agents: ${agentList.map((a) => a.name).join(', ')}`
+      : agentName && `Agent: ${[agentName, model].filter(Boolean).join(' · ')}`,
     sandboxName && `Sandbox: ${sandboxName}`,
   ]
     .filter(Boolean)
@@ -63,7 +65,15 @@ export function useThreadMeta(task: TaskSummary) {
 export type ThreadMeta = ReturnType<typeof useThreadMeta>
 
 /** Its sandbox provider's logo, then its agents'. `ringColor` is what the agent tiles sit on (they overlap with a ring of it). */
-export function ThreadLogos({ meta, className, ringColor = 'var(--sidebar)' }: { meta: ThreadMeta; className?: string; ringColor?: string }) {
+export function ThreadLogos({
+  meta,
+  className,
+  ringColor = 'var(--sidebar)',
+}: {
+  meta: ThreadMeta
+  className?: string
+  ringColor?: string
+}) {
   if (!meta.sandboxName && !meta.agents.length) return null
   return (
     <span style={{ '--ring-bg': ringColor } as CSSProperties} className={cx('flex shrink-0 items-center gap-2.5', className)}>
@@ -102,7 +112,15 @@ export function ThreadLogos({ meta, className, ringColor = 'var(--sidebar)' }: {
 }
 
 /** The line under a thread's title: where it runs, then its logos. */
-export function ThreadMetaLine({ meta, className, ringColor = 'var(--sidebar)' }: { meta: ThreadMeta; className?: string; ringColor?: string }) {
+export function ThreadMetaLine({
+  meta,
+  className,
+  ringColor = 'var(--sidebar)',
+}: {
+  meta: ThreadMeta
+  className?: string
+  ringColor?: string
+}) {
   if (!meta.place && !meta.sandboxName && !meta.agents.length) return null
   return (
     <span className={cx('flex h-4 min-w-0 items-center gap-2', className)}>
@@ -139,16 +157,25 @@ export function ThreadHoverCard({ task, meta, anchor }: { task: TaskSummary; met
   // Only what tells threads apart: where it runs, its branch, and what it runs on and with. A model only when one was picked.
   const model = meta.model && !/^default\b/i.test(meta.model) ? meta.model.replace(/\s*\(recommended\)$/i, '') : undefined
   const lines = [
-    meta.place && line('place', meta.placeIsEnvironment ? <IconLayers className="size-3.5" /> : <FaGithub className="size-3.5" />, meta.place),
+    meta.place &&
+      line('place', meta.placeIsEnvironment ? <IconLayers className="size-3.5" /> : <FaGithub className="size-3.5" />, meta.place),
     task.branch && line('branch', <IconBranch className="size-3.5" />, task.branch, true),
     meta.sandboxName &&
       line(
         'sandbox',
-        meta.sandboxId && hasSandboxLogo(meta.sandboxId) ? <SandboxLogo provider={meta.sandboxId} className="size-3.5" /> : <IconCube className="size-3.5" />,
+        meta.sandboxId && hasSandboxLogo(meta.sandboxId) ? (
+          <SandboxLogo provider={meta.sandboxId} className="size-3.5" />
+        ) : (
+          <IconCube className="size-3.5" />
+        ),
         meta.sandboxName,
       ),
     ...meta.agents.map((agent, index) =>
-      line(`agent:${agent.id}`, <AgentLogo agent={agent.id} name={agent.name} className="size-3.5" />, index === 0 && model ? `${agent.name} · ${model}` : agent.name),
+      line(
+        `agent:${agent.id}`,
+        <AgentLogo agent={agent.id} name={agent.name} className="size-3.5" />,
+        index === 0 && model ? `${agent.name} · ${model}` : agent.name,
+      ),
     ),
   ].filter(Boolean)
   return createPortal(
@@ -160,7 +187,11 @@ export function ThreadHoverCard({ task, meta, anchor }: { task: TaskSummary; met
     >
       <p className="line-clamp-2 text-[13.5px] leading-5 font-medium text-foreground">{task.title}</p>
       <p className="mt-0.5 text-[12px] text-fg-faint">
-        {task.status === 'RUNNING' ? 'Working now' : task.status === 'FAILED' ? 'Last run failed' : `Updated ${shortAge(task.updatedAt)} ago`}
+        {task.status === 'RUNNING'
+          ? 'Working now'
+          : task.status === 'FAILED'
+            ? 'Last run failed'
+            : `Updated ${shortAge(task.updatedAt)} ago`}
       </p>
       {lines.length > 0 && <div className="mt-2.5 flex flex-col gap-1.5 border-t border-border pt-2.5">{lines}</div>}
     </div>,

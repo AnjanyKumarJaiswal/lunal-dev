@@ -20,7 +20,8 @@ type PiSdk = typeof import('@mariozechner/pi-coding-agent')
 const str = (value: unknown) => (typeof value === 'string' ? value : '')
 
 /** The SDK, from the sandbox's global npm packages, or its newest update. */
-const load = (env: Record<string, string | undefined>) => loadSdk<PiSdk>(env, '@mariozechner/pi-coding-agent/dist/index.js', 'Pi isn’t installed in the sandbox.')
+const load = (env: Record<string, string | undefined>) =>
+  loadSdk<PiSdk>(env, '@mariozechner/pi-coding-agent/dist/index.js', 'Pi isn’t installed in the sandbox.')
 
 const TOOLS = ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls']
 const READS = new Set(['read', 'grep', 'find', 'ls'])
@@ -119,22 +120,20 @@ export const piDriver: DriverFactory = (setup) => {
   }
 
   /** The user's terminals and the desktop: Pi takes no MCP servers, so they go in as its own tools. */
-  const ours = lunalTools(() => access).map(
-    ({ name, description, schema, run }): ToolDefinition => ({
-      name,
-      label: name.replace(/_/g, ' '),
-      description,
-      promptSnippet: description,
-      // Pi's TypeBox schemas are JSON Schema, and it checks plain ones too.
-      parameters: schema as unknown as ToolDefinition['parameters'],
-      execute: async (_id, params) => {
-        const { content, isError } = await run(params)
-        // A tool of Pi's fails by throwing.
-        if (isError) throw new Error(content.map((part) => (part.type === 'text' ? part.text : '')).join('\n'))
-        return { content, details: undefined }
-      },
-    }),
-  )
+  const ours = lunalTools(() => access).map(({ name, description, schema, run }): ToolDefinition => ({
+    name,
+    label: name.replace(/_/g, ' '),
+    description,
+    promptSnippet: description,
+    // Pi's TypeBox schemas are JSON Schema, and it checks plain ones too.
+    parameters: schema as unknown as ToolDefinition['parameters'],
+    execute: async (_id, params) => {
+      const { content, isError } = await run(params)
+      // A tool of Pi's fails by throwing.
+      if (isError) throw new Error(content.map((part) => (part.type === 'text' ? part.text : '')).join('\n'))
+      return { content, details: undefined }
+    },
+  }))
 
   const onEvent = (event: AgentSessionEvent) => {
     switch (event.type) {
@@ -175,7 +174,11 @@ export const piDriver: DriverFactory = (setup) => {
         return
       }
       case 'auto_retry_start':
-        emit({ type: 'notice', level: 'warning', text: `The model failed (${event.errorMessage.slice(0, 200)}); retrying, attempt ${event.attempt} of ${event.maxAttempts}.` })
+        emit({
+          type: 'notice',
+          level: 'warning',
+          text: `The model failed (${event.errorMessage.slice(0, 200)}); retrying, attempt ${event.attempt} of ${event.maxAttempts}.`,
+        })
         return
       case 'compaction_start':
         emit({ type: 'notice', level: 'info', text: 'Compacting the conversation to free up context.' })
@@ -221,7 +224,9 @@ export const piDriver: DriverFactory = (setup) => {
     if (modelsRead || !session) return
     modelsRead = true
     try {
-      const models: AgentModel[] = session.modelRegistry.getAvailable().map((model) => ({ id: `${model.provider}/${model.id}`, label: model.name || model.id, efforts: model.reasoning ? undefined : [] }))
+      const models: AgentModel[] = session.modelRegistry
+        .getAvailable()
+        .map((model) => ({ id: `${model.provider}/${model.id}`, label: model.name || model.id, efforts: model.reasoning ? undefined : [] }))
       if (models.length) emit({ type: 'models', models })
     } catch {
       // No list: the picker keeps its own.
@@ -235,8 +240,14 @@ export const piDriver: DriverFactory = (setup) => {
     commandsRead = true
     try {
       const commands: AgentCommand[] = [
-        ...session.promptTemplates.map((template) => ({ name: template.name, description: template.description || undefined, hint: template.argumentHint || undefined })),
-        ...session.resourceLoader.getSkills().skills.map((skill) => ({ name: `skill:${skill.name}`, description: skill.description || undefined })),
+        ...session.promptTemplates.map((template) => ({
+          name: template.name,
+          description: template.description || undefined,
+          hint: template.argumentHint || undefined,
+        })),
+        ...session.resourceLoader
+          .getSkills()
+          .skills.map((skill) => ({ name: `skill:${skill.name}`, description: skill.description || undefined })),
       ]
       if (commands.length) emit({ type: 'commands', commands })
     } catch {
@@ -248,12 +259,14 @@ export const piDriver: DriverFactory = (setup) => {
   const findModel = (registry: ModelRegistry, name: string) => {
     const slash = name.indexOf('/')
     const found =
-      (slash > 0 ? registry.find(name.slice(0, slash), name.slice(slash + 1)) : undefined) ?? registry.getAll().find((model) => model.id === name)
+      (slash > 0 ? registry.find(name.slice(0, slash), name.slice(slash + 1)) : undefined) ??
+      registry.getAll().find((model) => model.id === name)
     if (!found) throw new Error(`Pi doesn’t know the model “${name}”. Use provider/model, like anthropic/claude-sonnet-4-5.`)
     return found
   }
 
-  const imagesOf = (parts: PromptPart[]) => parts.flatMap((part) => (part.kind === 'image' ? [{ type: 'image' as const, data: part.base64, mimeType: part.mime }] : []))
+  const imagesOf = (parts: PromptPart[]) =>
+    parts.flatMap((part) => (part.kind === 'image' ? [{ type: 'image' as const, data: part.base64, mimeType: part.mime }] : []))
 
   const driver: Driver = {
     async run(request) {
@@ -272,7 +285,8 @@ export const piDriver: DriverFactory = (setup) => {
         if (request.model && `${current.model?.provider}/${current.model?.id}` !== request.model && current.model?.id !== request.model) {
           await current.setModel(findModel(current.modelRegistry, request.model))
         }
-        if (request.effort && EFFORTS.has(request.effort)) current.setThinkingLevel(request.effort as Parameters<AgentSession['setThinkingLevel']>[0])
+        if (request.effort && EFFORTS.has(request.effort))
+          current.setThinkingLevel(request.effort as Parameters<AgentSession['setThinkingLevel']>[0])
         if (!current.model) throw new Error('No model is available: check the provider key.')
         const images = imagesOf(request.parts)
         await current.prompt(promptText(request.parts), images.length ? { images } : {})

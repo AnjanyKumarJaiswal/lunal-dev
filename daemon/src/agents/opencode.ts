@@ -1,7 +1,17 @@
 import type { Subprocess } from 'bun'
 import { createOpencodeClient, type OpencodeClient } from '@opencode-ai/sdk/v2/client'
 import type { AccessMode, AgentCommand, AgentModel, PromptPart, RequestReply, StepBody, StepKind, TodoItem } from '@lunal/shared'
-import { promptText, reason, Requests, StderrTail, type Driver, type DriverFactory, type Emit, type RunOutcome, type RunRequest } from './driver.ts'
+import {
+  promptText,
+  reason,
+  Requests,
+  StderrTail,
+  type Driver,
+  type DriverFactory,
+  type Emit,
+  type RunOutcome,
+  type RunRequest,
+} from './driver.ts'
 import { describeLunalTool, goesAhead, LOOKING_TOOLS, lunalStep, lunalToolName, SERVER } from './lunal-tools.ts'
 import { ToolBridge, type BridgeCommand } from './tool-bridge.ts'
 
@@ -49,13 +59,17 @@ const stepOf = (tool: string, input: Json): StepBody => {
     case 'todowrite':
       return { kind: 'todo', items: todos(input.todos) }
     case 'task':
-      return { kind: 'delegate', task: str(input.description) || str(input.prompt), helper: str(input.subagent_type) || undefined, output: '' }
+      return {
+        kind: 'delegate',
+        task: str(input.description) || str(input.prompt),
+        helper: str(input.subagent_type) || undefined,
+        output: '',
+      }
     default:
       if (EDIT_TOOLS.has(tool)) return { kind: 'edit', changes: path ? [{ path, op: 'modify' }] : [] }
       return lunalStep(tool, input) ?? { kind: 'tool', name: tool, input, output: '' }
   }
 }
-
 
 /**
  * An OpenAI-compatible endpoint the user gave (its base URL in the env), as an
@@ -160,7 +174,8 @@ export const opencodeDriver: DriverFactory = (setup) => {
         } else if (state.status === 'running') emit({ type: 'step.update', stepId: id, body: { ...body } })
         if (state.status === 'completed') {
           const kind = steps.get(id)!
-          if (kind === 'shell' || kind === 'tool' || kind === 'delegate') emit({ type: 'step.update', stepId: id, body: { kind, output: str(state.output) } })
+          if (kind === 'shell' || kind === 'tool' || kind === 'delegate')
+            emit({ type: 'step.update', stepId: id, body: { kind, output: str(state.output) } })
           closeStep(id, 'ok')
         } else if (state.status === 'error') {
           const error = str(state.error)
@@ -177,7 +192,15 @@ export const opencodeDriver: DriverFactory = (setup) => {
           cached: spent.cached + (Number(cache.read) || 0),
           cost: spent.cost + (Number(part.cost) || 0),
         }
-        emit({ type: 'usage', usage: { inputTokens: spent.input, outputTokens: spent.output, cachedTokens: spent.cached || undefined, costUsd: spent.cost || undefined } })
+        emit({
+          type: 'usage',
+          usage: {
+            inputTokens: spent.input,
+            outputTokens: spent.output,
+            cachedTokens: spent.cached || undefined,
+            costUsd: spent.cost || undefined,
+          },
+        })
         return
       }
     }
@@ -226,9 +249,15 @@ export const opencodeDriver: DriverFactory = (setup) => {
 
   const permission = async (request: Json) => {
     const id = str(request.id)
-    if (access === 'full') return sdk().permission.reply({ requestID: id, reply: 'always' }).catch(() => {})
+    if (access === 'full')
+      return sdk()
+        .permission.reply({ requestID: id, reply: 'always' })
+        .catch(() => {})
     const kind = str(request.permission)
-    if (goesAhead(kind, access)) return sdk().permission.reply({ requestID: id, reply: 'once' }).catch(() => {})
+    if (goesAhead(kind, access))
+      return sdk()
+        .permission.reply({ requestID: id, reply: 'once' })
+        .catch(() => {})
     const callId = str((request.tool as Json | undefined)?.callID)
     const patterns = Array.isArray(request.patterns) ? (request.patterns as string[]) : []
     // The call itself, with what it was given, comes a moment after the ask.
@@ -259,14 +288,23 @@ export const opencodeDriver: DriverFactory = (setup) => {
               kind: 'choice',
               question: text,
               multiple: item.multiple === true,
-              options: options.map((option) => ({ id: str(option.label), label: str(option.label), hint: str(option.description) || undefined })),
+              options: options.map((option) => ({
+                id: str(option.label),
+                label: str(option.label),
+                hint: str(option.description) || undefined,
+              })),
             }
           : { id: `${id}:${index}`, kind: 'text', question: text },
       )
-      if (!reply) return void sdk().question.reject({ requestID: id }).catch(() => {})
+      if (!reply)
+        return void sdk()
+          .question.reject({ requestID: id })
+          .catch(() => {})
       answers.push(reply.kind === 'choice' ? reply.chosen : reply.kind === 'text' ? [reply.text] : [])
     }
-    await sdk().question.reply({ requestID: id, answers }).catch(() => {})
+    await sdk()
+      .question.reply({ requestID: id, answers })
+      .catch(() => {})
   }
 
   /** Reads the server's event stream until it ends or the conversation closes. */
@@ -299,7 +337,9 @@ export const opencodeDriver: DriverFactory = (setup) => {
             [`${SERVER}_*`]: 'ask',
             ...Object.fromEntries(LOOKING_TOOLS.map((name) => [`${SERVER}_${name}`, 'allow'])),
           },
-          ...(bridge && { mcp: { [SERVER]: { type: 'local', command: [bridge.command, ...bridge.args], environment: bridge.env, timeout: 120_000 } } }),
+          ...(bridge && {
+            mcp: { [SERVER]: { type: 'local', command: [bridge.command, ...bridge.args], environment: bridge.env, timeout: 120_000 } },
+          }),
           ...(provider && { provider: { custom: provider } }),
         }),
       },
@@ -352,11 +392,20 @@ export const opencodeDriver: DriverFactory = (setup) => {
   const readCommands = async () => {
     if (commandsRead || !client) return
     commandsRead = true
-    const answer = await Promise.race([sdk().command.list().catch(() => null), Bun.sleep(5_000).then(() => null)])
+    const answer = await Promise.race([
+      sdk()
+        .command.list()
+        .catch(() => null),
+      Bun.sleep(5_000).then(() => null),
+    ])
     const listed = ((answer as { data?: unknown[] } | null)?.data ?? []) as { name: string; description?: string; hints?: string[] }[]
     const commands: AgentCommand[] = listed
       .filter((command) => command.name)
-      .map((command) => ({ name: command.name, description: command.description || undefined, hint: command.hints?.join(' ') || undefined }))
+      .map((command) => ({
+        name: command.name,
+        description: command.description || undefined,
+        hint: command.hints?.join(' ') || undefined,
+      }))
     for (const command of commands) commandNames.add(command.name)
     if (commands.length) emit({ type: 'commands', commands })
   }
@@ -371,9 +420,18 @@ export const opencodeDriver: DriverFactory = (setup) => {
   const readModels = async () => {
     if (modelsRead || !client) return
     modelsRead = true
-    const answer = await Promise.race([sdk().config.providers().catch(() => null), Bun.sleep(5_000).then(() => null)])
+    const answer = await Promise.race([
+      sdk()
+        .config.providers()
+        .catch(() => null),
+      Bun.sleep(5_000).then(() => null),
+    ])
     type Model = { id: string; name?: string; variants?: Record<string, unknown>; options?: { serviceTier?: string } }
-    const listed = ((answer as { data?: { providers?: unknown[] } } | null)?.data?.providers ?? []) as { id: string; name?: string; models?: Record<string, Model> }[]
+    const listed = ((answer as { data?: { providers?: unknown[] } } | null)?.data?.providers ?? []) as {
+      id: string
+      name?: string
+      models?: Record<string, Model>
+    }[]
     // On a key, just its provider's models (OpenCode also lists its free ones, and an
     // OpenCode key lists both Go's and Zen's); all of them if that leaves none.
     const only = setup.env.LUNAL_OPENCODE_PROVIDER
@@ -382,7 +440,12 @@ export const opencodeDriver: DriverFactory = (setup) => {
       Object.values(provider.models ?? {})
         // A plan can't use the flex tier (only API keys can): those fail with "Unsupported service_tier".
         .filter((model) => !(onPlan && model.options?.serviceTier === 'flex'))
-        .map((model) => ({ id: `${provider.id}/${model.id}`, label: model.name || model.id, description: provider.name || provider.id, efforts: Object.keys(model.variants ?? {}) })),
+        .map((model) => ({
+          id: `${provider.id}/${model.id}`,
+          label: model.name || model.id,
+          description: provider.name || provider.id,
+          efforts: Object.keys(model.variants ?? {}),
+        })),
     )
     firstModel = models[0]?.id
     if (models.length) emit({ type: 'models', models })
@@ -414,9 +477,9 @@ export const opencodeDriver: DriverFactory = (setup) => {
           const found = await sdk()
             .session.get({ sessionID: sessionId })
             .then(
-            () => true,
-            () => false,
-          )
+              () => true,
+              () => false,
+            )
           if (!found) sessionId = null
         }
         if (!sessionId) {
@@ -453,13 +516,14 @@ export const opencodeDriver: DriverFactory = (setup) => {
               ...(request.effort ? { variant: request.effort } : {}),
             })
             .catch((error: unknown) => finish?.({ result: 'failed', error: reason(error) }))
-        } else await sdk().session.promptAsync({
-          sessionID: sessionId,
-          parts,
-          agent: AGENT[request.access],
-          ...(model ? { model } : {}),
-          ...(request.effort ? { variant: request.effort } : {}),
-        })
+        } else
+          await sdk().session.promptAsync({
+            sessionID: sessionId,
+            parts,
+            agent: AGENT[request.access],
+            ...(model ? { model } : {}),
+            ...(request.effort ? { variant: request.effort } : {}),
+          })
       } catch (error) {
         finish?.({ result: 'failed', error: reason(error) })
       }
@@ -471,7 +535,9 @@ export const opencodeDriver: DriverFactory = (setup) => {
     },
     async steer(parts: PromptPart[]) {
       if (!running || stopping || !client || !sessionId) return false
-      const files = parts.flatMap((part) => (part.kind === 'image' ? [{ uri: `data:${part.mime};base64,${part.base64}`, name: 'image' }] : []))
+      const files = parts.flatMap((part) =>
+        part.kind === 'image' ? [{ uri: `data:${part.mime};base64,${part.base64}`, name: 'image' }] : [],
+      )
       try {
         // Into the agent loop that's running, at its next step (its newer session API).
         await client.v2.session.prompt({

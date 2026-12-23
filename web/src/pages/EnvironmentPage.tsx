@@ -3,7 +3,21 @@ import { FaGithub } from 'react-icons/fa'
 import { LuBraces } from 'react-icons/lu'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useEnvironmentsBase } from '@/hooks/useEnvironmentsBase'
-import { IconAdd, IconBranch, IconChevronRight, IconClose, IconLayers, IconDelete, IconEye, IconEyeOff, IconFile, IconFolder, IconGlobe, IconMore, IconSearch } from '@/icons'
+import {
+  IconAdd,
+  IconBranch,
+  IconChevronRight,
+  IconClose,
+  IconLayers,
+  IconDelete,
+  IconEye,
+  IconEyeOff,
+  IconFile,
+  IconFolder,
+  IconGlobe,
+  IconMore,
+  IconSearch,
+} from '@/icons'
 import ChipSelect from '@/components/tasks/ChipSelect'
 import Segmented from '@/components/ui/Segmented'
 import Button, { IconButton } from '@/components/ui/Button'
@@ -152,11 +166,7 @@ function EnvironmentForm({ environment, onDiscard }: { environment?: Environment
     '',
     ...repoNames.flatMap((repo) => [
       ...(repoNames.length > 1 ? [repo] : []),
-      ...[
-        ...new Set(
-          [...Object.keys(repoScripts), ...newFolders].filter((key) => key.startsWith(`${repo}#`)),
-        ),
-      ].sort(),
+      ...[...new Set([...Object.keys(repoScripts), ...newFolders].filter((key) => key.startsWith(`${repo}#`)))].sort(),
     ]),
   ]
   const scriptTarget = scriptPlaces.includes(scriptFor) ? scriptFor : ''
@@ -219,7 +229,9 @@ function EnvironmentForm({ environment, onDiscard }: { environment?: Environment
   const countIn = (key: string) => vars.filter((row) => row.repo === key && row.key.trim()).length
   const visible = vars
     .map((row, index) => ({ row, index }))
-    .filter(({ row }) => (filter === 'all' || row.repo === filter) && (!query || row.key.toLowerCase().includes(query.trim().toLowerCase())))
+    .filter(
+      ({ row }) => (filter === 'all' || row.repo === filter) && (!query || row.key.toLowerCase().includes(query.trim().toLowerCase())),
+    )
   const placeOptions = places.map((key) => ({ value: key, label: placeLabel(key), hint: key ? undefined : 'every repo' }))
   const newFileAction = { label: 'New env file…', icon: <IconAdd />, onSelect: () => setNewFileOpen(true) }
   const setVar = (index: number, change: Partial<VarRow>) => setVars((rows) => rows.map((r, i) => (i === index ? { ...r, ...change } : r)))
@@ -277,9 +289,7 @@ function EnvironmentForm({ environment, onDiscard }: { environment?: Environment
       startScript,
       newBranchPerTask,
       // Only repos still in the environment (their roots and folders).
-      repoScripts: Object.fromEntries(
-        Object.entries(repoScripts).filter(([key]) => repoNames.includes(key.split('#')[0]!)),
-      ),
+      repoScripts: Object.fromEntries(Object.entries(repoScripts).filter(([key]) => repoNames.includes(key.split('#')[0]!))),
       envVars,
       repoEnvVars,
     }
@@ -327,9 +337,7 @@ function EnvironmentForm({ environment, onDiscard }: { environment?: Environment
         </span>
         <div className="min-w-0">
           <h1 className="truncate text-[20px] font-semibold tracking-[-0.02em]">{environment ? environment.name : 'New environment'}</h1>
-          <p className="text-[13px] text-fg-muted">
-            Where tasks run: the repos they clone, and the variables they need.
-          </p>
+          <p className="text-[13px] text-fg-muted">Where tasks run: the repos they clone, and the variables they need.</p>
         </div>
       </header>
 
@@ -450,7 +458,9 @@ function EnvironmentForm({ environment, onDiscard }: { environment?: Environment
                   !key && repoNames.length > 1
                     ? 'all repos'
                     : key.includes('#')
-                      ? hasScripts(key) ? 'folder · has scripts' : 'folder'
+                      ? hasScripts(key)
+                        ? 'folder · has scripts'
+                        : 'folder'
                       : hasScripts(key) || (!key && (setupScript.trim() || updateScript.trim() || startScript.trim()))
                         ? 'whole repo · has scripts'
                         : 'whole repo',
@@ -625,7 +635,11 @@ function EnvironmentForm({ environment, onDiscard }: { environment?: Environment
                           {places
                             .filter((place) => place !== row.repo)
                             .map((place) => (
-                              <MenuItem key={place || 'shared'} icon={place ? <IconFile /> : <IconGlobe />} onSelect={() => setVar(index, { repo: place, saved: false })}>
+                              <MenuItem
+                                key={place || 'shared'}
+                                icon={place ? <IconFile /> : <IconGlobe />}
+                                onSelect={() => setVar(index, { repo: place, saved: false })}
+                              >
                                 <span className={place ? 'font-mono text-[12.5px]' : undefined}>{placeLabel(place)}</span>
                               </MenuItem>
                             ))}
@@ -678,9 +692,7 @@ function EnvironmentForm({ environment, onDiscard }: { environment?: Environment
         )}
       </div>
 
-      {environment && (
-        <SaveBar open={changed} saving={saving} disabled={!picked.length} onSave={save} onDiscard={onDiscard} />
-      )}
+      {environment && <SaveBar open={changed} saving={saving} disabled={!picked.length} onSave={save} onDiscard={onDiscard} />}
 
       <Dialog
         open={confirmDelete}
@@ -732,7 +744,15 @@ function RawEnvEditor({
   const [wasOpen, setWasOpen] = useState(false)
   if (open !== wasOpen) {
     setWasOpen(open)
-    if (open) setText(all ? toSections(rows) : rows.filter((row) => row.key.trim()).map(dotenvLine).join('\n'))
+    if (open)
+      setText(
+        all
+          ? toSections(rows)
+          : rows
+              .filter((row) => row.key.trim())
+              .map(dotenvLine)
+              .join('\n'),
+      )
   }
   const parsed = all ? fromSections(text, repos) : parseDotenv(text).map(([key, value]) => ({ key, value, repo: scope }))
   // Keeps each kept row's identity (and so its eye) and whether it's saved.
@@ -813,7 +833,10 @@ const toSections = (rows: VarRow[]) => {
   const keys = [...new Set(named.map((row) => row.repo))].sort()
   return keys
     .map((key) => {
-      const lines = named.filter((row) => row.repo === key).map(dotenvLine).join('\n')
+      const lines = named
+        .filter((row) => row.repo === key)
+        .map(dotenvLine)
+        .join('\n')
       return key ? `# ${sectionName(key)}\n${lines}` : lines
     })
     .join('\n\n')
@@ -871,7 +894,7 @@ function BranchSelect({ repo, value, onChange }: { repo: string | null; value: s
       // '' is the default branch, which follows the repo if its default ever changes.
       value={value || defaultBranch}
       onChange={(branch) => onChange(branch === defaultBranch ? '' : branch)}
-      placeholder={!repo ? 'Branch' : branches.isLoading ? 'Loading…' : branches.isError ? (value || 'Default') : 'Branch'}
+      placeholder={!repo ? 'Branch' : branches.isLoading ? 'Loading…' : branches.isError ? value || 'Default' : 'Branch'}
       searchable={(branches.data?.branches.length ?? 0) > 6}
       menuWidth="w-72"
       options={(branches.data?.branches ?? (value ? [value] : [])).map((name) => ({
@@ -917,8 +940,7 @@ function FolderDialog({
   const root = clean === '' || clean === '.'
   const valid =
     !!repo &&
-    (root ||
-      (/^[\w./-]+$/.test(clean) && segments[0] !== '.git' && !segments.some((part) => !part || part === '.' || part === '..')))
+    (root || (/^[\w./-]+$/.test(clean) && segments[0] !== '.git' && !segments.some((part) => !part || part === '.' || part === '..')))
   const create = () => valid && onCreate(root ? repo : `${repo}#${clean}`)
 
   return (
@@ -973,7 +995,9 @@ function FolderDialog({
           {folder.trim() && !valid ? (
             <p className="mt-1.5 text-[12px] text-danger">A path inside the repo, like core or apps/web.</p>
           ) : (
-            <p className="mt-1.5 text-[12px] text-fg-subtle">From the repo’s root, like core or apps/web. Leave empty for the whole repo.</p>
+            <p className="mt-1.5 text-[12px] text-fg-subtle">
+              From the repo’s root, like core or apps/web. Leave empty for the whole repo.
+            </p>
           )}
         </div>
       </form>
@@ -1006,7 +1030,11 @@ function NewEnvFileDialog({
   const clean = path.trim().replace(/^\.\//, '')
   const segments = clean.split('/')
   const valid =
-    !!repo && !!clean && /^[\w./-]+$/.test(clean) && segments[0] !== '.git' && !segments.some((part) => !part || part === '.' || part === '..')
+    !!repo &&
+    !!clean &&
+    /^[\w./-]+$/.test(clean) &&
+    segments[0] !== '.git' &&
+    !segments.some((part) => !part || part === '.' || part === '..')
   const create = () => valid && onCreate(clean === '.env' ? repo : `${repo}#${clean}`)
 
   return (
@@ -1098,4 +1126,3 @@ function ScriptRow({
     </div>
   )
 }
-

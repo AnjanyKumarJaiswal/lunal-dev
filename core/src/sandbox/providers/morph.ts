@@ -111,11 +111,10 @@ export const morphProvider: SandboxProvider = {
 
   exec: (credentials, externalId, input) =>
     call(async () => {
-      const result = await api(credentials)<{ exit_code: number; stdout: string; stderr: string }>(
-        'POST',
-        `/instance/${externalId}/exec`,
-        { body: { command: ['/bin/sh', '-c', shellScript(input)] }, timeoutMs: input.timeoutMs + 30_000 },
-      )
+      const result = await api(credentials)<{ exit_code: number; stdout: string; stderr: string }>('POST', `/instance/${externalId}/exec`, {
+        body: { command: ['/bin/sh', '-c', shellScript(input)] },
+        timeoutMs: input.timeoutMs + 30_000,
+      })
       return { exitCode: result.exit_code, stdout: truncateOutput(result.stdout ?? ''), stderr: truncateOutput(result.stderr ?? '') }
     }),
 
@@ -131,7 +130,15 @@ export const morphProvider: SandboxProvider = {
     }),
 
   snapshot: (credentials, externalId) =>
-    call(async () => (await api(credentials)<{ id: string }>('POST', `/instance/${externalId}/snapshot`, { body: { metadata: {} }, timeoutMs: 10 * 60_000 })).id),
+    call(
+      async () =>
+        (
+          await api(credentials)<{ id: string }>('POST', `/instance/${externalId}/snapshot`, {
+            body: { metadata: {} },
+            timeoutMs: 10 * 60_000,
+          })
+        ).id,
+    ),
 
   deleteSnapshot: (credentials, snapshotId) =>
     call(async () => {

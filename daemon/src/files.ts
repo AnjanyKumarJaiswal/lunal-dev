@@ -41,7 +41,13 @@ export const registerFiles = (rpc: Rpc) => {
       }
       const type = typeOf(entry)
       // Sizes only matter for files; a vanished entry is skipped.
-      const size = type === 'file' ? await lstat(join(path, entry.name)).then((s) => s.size, () => -1) : 0
+      const size =
+        type === 'file'
+          ? await lstat(join(path, entry.name)).then(
+              (s) => s.size,
+              () => -1,
+            )
+          : 0
       if (size >= 0) entries.push({ name: entry.name, type, size })
     }
     if (truncated) await dir.close().catch(() => {})

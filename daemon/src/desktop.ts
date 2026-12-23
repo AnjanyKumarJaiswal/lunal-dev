@@ -79,9 +79,19 @@ export const shownSize = ({ width, height }: Size): Size => {
 
 /** Starts the desktop, unless it's on already. */
 export const startDesktop = async () => {
-  if (await screenSize().then(() => true, () => false)) return
+  if (
+    await screenSize().then(
+      () => true,
+      () => false,
+    )
+  )
+    return
   if (!core?.linked) throw new MethodError('not_connected', 'The sandbox isn’t connected to Lunal right now. Try again in a moment.')
-  if (!core.desktopStart) throw new MethodError('unsupported', 'This Lunal server can’t start the desktop for an agent yet. Ask the user to open the Desktop view, then go on.')
+  if (!core.desktopStart)
+    throw new MethodError(
+      'unsupported',
+      'This Lunal server can’t start the desktop for an agent yet. Ask the user to open the Desktop view, then go on.',
+    )
   const id = crypto.randomUUID()
   const error = await new Promise<string | null>((resolve) => {
     const timer = setTimeout(() => {

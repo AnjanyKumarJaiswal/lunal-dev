@@ -106,8 +106,16 @@ export function PickerSheet() {
 
   const page = at === null ? undefined : menu.pages.find((p) => p.key === at)
   return (
-    <BottomSheet title={page?.label ?? menu.title} height={menu.height} onBack={page && menu.start === null ? () => setAt(null) : undefined}>
-      {page ? <Choices key={page.key} page={page} onNext={menu.pages.some((p) => p.key === page.next) ? () => setAt(page.next!) : undefined} /> : <Contents menu={menu} onOpen={setAt} />}
+    <BottomSheet
+      title={page?.label ?? menu.title}
+      height={menu.height}
+      onBack={page && menu.start === null ? () => setAt(null) : undefined}
+    >
+      {page ? (
+        <Choices key={page.key} page={page} onNext={menu.pages.some((p) => p.key === page.next) ? () => setAt(page.next!) : undefined} />
+      ) : (
+        <Contents menu={menu} onOpen={setAt} />
+      )}
     </BottomSheet>
   )
 }
@@ -147,7 +155,9 @@ function Choices({ page, onNext }: { page: PickerPage; onNext?: () => void }) {
   /** How tall all of them are: the sheet stays that tall while a search leaves fewer. */
   const [all, setAll] = useState(0)
   const query = search.trim().toLowerCase()
-  const shown = query ? page.choices.filter((choice) => `${choice.label} ${choice.detail ?? ''} ${choice.id}`.toLowerCase().includes(query)) : page.choices
+  const shown = query
+    ? page.choices.filter((choice) => `${choice.label} ${choice.detail ?? ''} ${choice.id}`.toLowerCase().includes(query))
+    : page.choices
   const pick = (id: string) => {
     if (id !== page.selected) haptics.select()
     const after = page.onPick(id)
@@ -182,8 +192,18 @@ function Choices({ page, onNext }: { page: PickerPage; onNext?: () => void }) {
         onContentSizeChange={(_, height) => {
           if (!query) setAll(height)
         }}
-        renderItem={({ item }) => <ChoiceRow choice={item} checked={item.id === page.selected} mono={page.mono} heading={query ? undefined : item.section} onPress={() => pick(item.id)} />}
-        ListEmptyComponent={query ? <Text style={[styles.note, { color: c.fgSubtle }]}>Nothing matches “{search.trim()}”.</Text> : undefined}
+        renderItem={({ item }) => (
+          <ChoiceRow
+            choice={item}
+            checked={item.id === page.selected}
+            mono={page.mono}
+            heading={query ? undefined : item.section}
+            onPress={() => pick(item.id)}
+          />
+        )}
+        ListEmptyComponent={
+          query ? <Text style={[styles.note, { color: c.fgSubtle }]}>Nothing matches “{search.trim()}”.</Text> : undefined
+        }
         ListFooterComponent={
           <>
             {page.note ? <Text style={[styles.note, { color: c.fgSubtle }]}>{page.note}</Text> : null}
@@ -212,7 +232,19 @@ function Choices({ page, onNext }: { page: PickerPage; onNext?: () => void }) {
 
 const Gap = () => <View style={styles.gap} />
 
-function ChoiceRow({ choice, checked, mono, heading, onPress }: { choice: Choice; checked: boolean; mono?: boolean; heading?: string; onPress: () => void }) {
+function ChoiceRow({
+  choice,
+  checked,
+  mono,
+  heading,
+  onPress,
+}: {
+  choice: Choice
+  checked: boolean
+  mono?: boolean
+  heading?: string
+  onPress: () => void
+}) {
   const c = useColors()
   return (
     <>
@@ -243,14 +275,26 @@ function ChoiceRow({ choice, checked, mono, heading, onPress }: { choice: Choice
           ) : null}
         </View>
         {/* A row with a hint keeps the check's room, so the hints line up. */}
-        {checked || choice.hint ? <View style={styles.check}>{checked && <Icon ios="checkmark" md="check" size={16} color={c.foreground} />}</View> : null}
+        {checked || choice.hint ? (
+          <View style={styles.check}>{checked && <Icon ios="checkmark" md="check" size={16} color={c.foreground} />}</View>
+        ) : null}
       </Pressable>
     </>
   )
 }
 
 const styles = StyleSheet.create({
-  search: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, marginHorizontal: 8, marginBottom: 8 },
+  search: {
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    marginHorizontal: 8,
+    marginBottom: 8,
+  },
   searchInput: { flex: 1, height: 44, fontSize: 16, padding: 0, ...noFocusRing },
   heading: { fontSize: 12.5, fontWeight: '600', paddingHorizontal: 12, paddingTop: 10, paddingBottom: 6 },
   rows: { gap: SHEET_GAP },

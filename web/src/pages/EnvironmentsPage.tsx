@@ -28,7 +28,9 @@ export default function EnvironmentsPage() {
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
   const matches = (environments.data ?? []).filter((environment) =>
-    [environment.name, ...environment.repos.flatMap((repo) => [repo.fullName, repo.baseBranch ?? ''])].some((text) => text.toLowerCase().includes(q)),
+    [environment.name, ...environment.repos.flatMap((repo) => [repo.fullName, repo.baseBranch ?? ''])].some((text) =>
+      text.toLowerCase().includes(q),
+    ),
   )
 
   return (

@@ -29,7 +29,9 @@ export const useUpdateSettings = () => {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (
-      input: Partial<Pick<Settings, 'sandboxIdleMinutes' | 'sandboxDeleteDays' | 'branchPrefix'>> & { defaults?: Partial<Settings['defaults']> },
+      input: Partial<Pick<Settings, 'sandboxIdleMinutes' | 'sandboxDeleteDays' | 'branchPrefix'>> & {
+        defaults?: Partial<Settings['defaults']>
+      },
     ) => api.patch<Settings>('/settings', input),
     // Shown at once, put back if the server refuses.
     onMutate: async (input) => {

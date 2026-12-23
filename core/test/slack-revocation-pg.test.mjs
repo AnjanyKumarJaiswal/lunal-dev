@@ -20,10 +20,7 @@ const { app } = await import('../src/app.js')
 const { prisma } = await import('../src/lib/prisma.js')
 const { encryptSlackBotCredential, hashSlackChallengeToken } = await import('../src/lib/slack.js')
 const { authorizeSlackAction } = await import('../src/services/slack-auth-service.js')
-const {
-  disconnectSlackInstallation,
-  markSlackInstallationReconnectRequired,
-} = await import('../src/services/slack-revocation-service.js')
+const { disconnectSlackInstallation, markSlackInstallationReconnectRequired } = await import('../src/services/slack-revocation-service.js')
 const { unlinkSlackIdentity } = await import('../src/services/slack-link-service.js')
 
 const runTag = randomUUID().slice(0, 8)
@@ -50,16 +47,7 @@ const createUser = async (label) => {
 
 const createActiveInstallation = async (teamId, adminUserId, opts = {}) => {
   const id = randomUUID()
-  const scopes = [
-    'app_mentions:read',
-    'channels:read',
-    'chat:write',
-    'commands',
-    'groups:read',
-    'im:history',
-    'im:read',
-    'im:write',
-  ]
+  const scopes = ['app_mentions:read', 'channels:read', 'chat:write', 'commands', 'groups:read', 'im:history', 'im:read', 'im:write']
   const inst = await prisma.slackInstallation.create({
     data: {
       id,
@@ -130,10 +118,7 @@ try {
   const member = await createUser('member')
 
   // 1. url_verification requires valid signature BEFORE responding.
-  const badChallenge = await postEvent(
-    { type: 'url_verification', challenge: 'secret-challenge' },
-    { signature: 'v0=' + 'f'.repeat(64) },
-  )
+  const badChallenge = await postEvent({ type: 'url_verification', challenge: 'secret-challenge' }, { signature: 'v0=' + 'f'.repeat(64) })
   assert.equal(badChallenge.status, 401)
 
   const okChallenge = await postEvent({ type: 'url_verification', challenge: 'hello-slack' })

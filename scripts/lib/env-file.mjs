@@ -69,7 +69,10 @@ export const isPlaceholder = (value) => !value || /^(sk|pk)_test_x+$/.test(value
  * pk_test_ or pk_live_ comes base64 of the Clerk frontend host and a `$`.
  */
 export const isPublishableKey = (value) =>
-  /^pk_(test|live)_\S+$/.test(value ?? '') && Buffer.from(value.split('_')[2] ?? '', 'base64').toString().endsWith('$')
+  /^pk_(test|live)_\S+$/.test(value ?? '') &&
+  Buffer.from(value.split('_')[2] ?? '', 'base64')
+    .toString()
+    .endsWith('$')
 export const isSecretKey = (value) => /^sk_(test|live)_\S+$/.test(value ?? '') && !isPlaceholder(value)
 
 /** A URL with its password hidden, for printing. */

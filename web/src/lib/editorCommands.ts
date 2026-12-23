@@ -72,7 +72,6 @@ export const useViewOptions = () => {
   }
 }
 
-
 /** An editor no longer showing: the status bar stops describing it. */
 export const letGo = (editor: monaco.editor.ICodeEditor | null) => {
   if (!editor || getActiveEditor() !== editor) return

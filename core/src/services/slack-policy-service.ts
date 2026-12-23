@@ -1,9 +1,4 @@
-import type {
-  SlackChannelRuleView,
-  SlackIdentityLinkView,
-  SlackInstallationView,
-  SlackOutputMode,
-} from '@lunal/shared'
+import type { SlackChannelRuleView, SlackIdentityLinkView, SlackInstallationView, SlackOutputMode } from '@lunal/shared'
 import { slackConfigured, slackEnabled } from '../config/env.js'
 import { badRequest, notFoundError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
@@ -53,9 +48,7 @@ export const computeScopeWarnings = (installation: {
     )
   }
   if (installation.fileImportEnabled && !caps.fileImport) {
-    warnings.push(
-      'File import is enabled, but files:read is not granted. Reauthorize Slack with files:read to resume file import.',
-    )
+    warnings.push('File import is enabled, but files:read is not granted. Reauthorize Slack with files:read to resume file import.')
   }
   return warnings
 }
@@ -81,22 +74,14 @@ const assertOwnedAgentCredential = async (userId: string, credentialId: string |
   if (!cred) throw notFoundError('Agent credential not found.')
 }
 
-const loadActiveBotToken = (installation: {
-  id: string
-  slackTeamId: string
-  status: string
-  secret: string | null
-}): string => {
+const loadActiveBotToken = (installation: { id: string; slackTeamId: string; status: string; secret: string | null }): string => {
   if (installation.status !== 'ACTIVE' || !installation.secret) {
     throw badRequest('installation_inactive', 'This Slack workspace must be active before querying channels.')
   }
   return decryptSlackBotCredential(installation.id, installation.slackTeamId, installation.secret).botToken
 }
 
-const mapChannelLookupError = async (
-  error: unknown,
-  installation: { id: string; version: number },
-): Promise<never> => {
+const mapChannelLookupError = async (error: unknown, installation: { id: string; version: number }): Promise<never> => {
   if (error instanceof SlackError) {
     if (error.isRevokedToken) {
       await markSlackInstallationReconnectRequired({
@@ -123,10 +108,7 @@ const mapChannelLookupError = async (
 export const getSlackOverview = async (userId: string): Promise<SlackOverviewView> => {
   const installations = await prisma.slackInstallation.findMany({
     where: {
-      OR: [
-        { admins: { some: { userId } } },
-        { identityLinks: { some: { userId, status: 'ACTIVE' } } },
-      ],
+      OR: [{ admins: { some: { userId } } }, { identityLinks: { some: { userId, status: 'ACTIVE' } } }],
     },
     orderBy: { createdAt: 'asc' },
     include: {
@@ -157,10 +139,7 @@ export const getSlackOverview = async (userId: string): Promise<SlackOverviewVie
  * Returns one installation's details to an integration admin or an actively
  * linked member. Non-members receive 404 to prevent workspace ID probing.
  */
-export const getSlackInstallationDetail = async (
-  installationId: string,
-  userId: string,
-): Promise<SlackWorkspaceSummaryView> => {
+export const getSlackInstallationDetail = async (installationId: string, userId: string): Promise<SlackWorkspaceSummaryView> => {
   const installation = await prisma.slackInstallation.findUnique({
     where: { id: installationId },
     include: {
@@ -212,9 +191,7 @@ export const updateSlackWorkspacePolicy = async (
   }
 
   const normalizedAllowed =
-    patch.allowedSlackUserIds === undefined
-      ? undefined
-      : [...new Set(patch.allowedSlackUserIds.map((id) => id.trim()).filter(Boolean))]
+    patch.allowedSlackUserIds === undefined ? undefined : [...new Set(patch.allowedSlackUserIds.map((id) => id.trim()).filter(Boolean))]
 
   const updated = await prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<{ id: string }[]>`
@@ -292,10 +269,7 @@ export const updateSlackWorkspacePolicy = async (
  * Lists non-Slack-Connect, non-archived channels the bot is a member of
  * (admin-only). Returns IDs, names, and privacy flags only.
  */
-export const listAvailableSlackChannels = async (
-  installationId: string,
-  actorUserId: string,
-): Promise<SlackAvailableChannelView[]> => {
+export const listAvailableSlackChannels = async (installationId: string, actorUserId: string): Promise<SlackAvailableChannelView[]> => {
   const { installation } = await requireSlackIntegrationAdmin(installationId, actorUserId)
   const botToken = loadActiveBotToken(installation)
 
@@ -349,10 +323,7 @@ export const upsertSlackChannelRule = async (
   // Allow admins to immediately disable an existing rule even if the channel was
   // archived or the bot was removed from it.
   const disableOnly =
-    input.enabled === false &&
-    input.allowSteering !== true &&
-    input.threadContextEnabled !== true &&
-    input.fileImportEnabled !== true
+    input.enabled === false && input.allowSteering !== true && input.threadContextEnabled !== true && input.fileImportEnabled !== true
 
   if (disableOnly) {
     const existingRule = await prisma.slackChannelRule.findUnique({
@@ -429,10 +400,7 @@ export const upsertSlackChannelRule = async (
   }
 
   if (isSlackConnect(info)) {
-    throw badRequest(
-      'slack_connect_not_supported',
-      'Slack Connect and externally shared channels cannot be enabled for Lunal.',
-    )
+    throw badRequest('slack_connect_not_supported', 'Slack Connect and externally shared channels cannot be enabled for Lunal.')
   }
   if (info.isArchived) {
     throw badRequest('channel_archived', 'Archived channels cannot be configured for Lunal.')
@@ -481,8 +449,7 @@ export const upsertSlackChannelRule = async (
       }
     }
 
-    const nextFileImportOverride =
-      input.fileImportEnabled !== undefined ? input.fileImportEnabled : (existing?.fileImportEnabled ?? null)
+    const nextFileImportOverride = input.fileImportEnabled !== undefined ? input.fileImportEnabled : (existing?.fileImportEnabled ?? null)
     const effectiveFileImport = nextFileImportOverride ?? currentInst.fileImportEnabled
 
     if ((input.fileImportEnabled === true || (nextEnabled && effectiveFileImport)) && !caps.fileImport) {
@@ -556,11 +523,7 @@ export const upsertSlackChannelRule = async (
 }
 
 /** Deletes a channel rule by immutable Slack channel ID (admin-only) and bumps workspace policyVersion. */
-export const deleteSlackChannelRule = async (
-  installationId: string,
-  actorUserId: string,
-  slackChannelId: string,
-): Promise<void> => {
+export const deleteSlackChannelRule = async (installationId: string, actorUserId: string, slackChannelId: string): Promise<void> => {
   await requireSlackIntegrationAdmin(installationId, actorUserId)
 
   await prisma.$transaction(async (tx) => {

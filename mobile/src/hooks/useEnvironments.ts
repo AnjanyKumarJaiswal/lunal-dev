@@ -118,8 +118,7 @@ export const useCreateEnvironment = () => {
 export const useUpdateEnvironment = (id: string) => {
   const store = useStore()
   return useMutation({
-    mutationFn: (input: EnvironmentInput) =>
-      api.patch<Environment>(`/environments/${id}`, input, { timeout: 60_000 }),
+    mutationFn: (input: EnvironmentInput) => api.patch<Environment>(`/environments/${id}`, input, { timeout: 60_000 }),
     onSuccess: store,
   })
 }

@@ -15,8 +15,7 @@ import { ACTIVE_STATUSES, deleteProviderSnapshot, destroyOnProvider } from '../s
 const isStatus = (error: unknown, status: number) =>
   typeof error === 'object' && error !== null && 'status' in error && error.status === status
 
-const warn = (what: string) => (error: unknown) =>
-  console.warn('[admin] couldn’t', what, error instanceof Error ? error.message : error)
+const warn = (what: string) => (error: unknown) => console.warn('[admin] couldn’t', what, error instanceof Error ? error.message : error)
 
 const findUser = async (id: string) => {
   const user = await prisma.user.findUnique({ where: { id }, select: { id: true, clerkId: true } })

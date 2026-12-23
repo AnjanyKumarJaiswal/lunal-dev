@@ -72,7 +72,9 @@ export const superserveProvider: SandboxProvider = {
         ...(input.snapshot ? { fromSnapshot: input.snapshot } : { fromTemplate: input.template || TEMPLATE }),
         envVars: input.env,
         metadata: input.labels,
-        ...(input.pauseWhenIdle ? { idleTimeoutSeconds: Math.ceil(input.timeoutMs / 1000) } : { timeoutSeconds: Math.ceil(input.timeoutMs / 1000) }),
+        ...(input.pauseWhenIdle
+          ? { idleTimeoutSeconds: Math.ceil(input.timeoutMs / 1000) }
+          : { timeoutSeconds: Math.ceil(input.timeoutMs / 1000) }),
       })
       return { externalId: sandbox.id, state: 'RUNNING' as const }
     }),

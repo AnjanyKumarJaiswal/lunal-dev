@@ -148,7 +148,10 @@ export class Connection {
     })
   }
 
-  private onWelcome(socket: WebSocket, { sandboxId, heartbeatMs, binaryTerminal = false, desktopStart = false, previewLinks = false }: WelcomeMessage) {
+  private onWelcome(
+    socket: WebSocket,
+    { sandboxId, heartbeatMs, binaryTerminal = false, desktopStart = false, previewLinks = false }: WelcomeMessage,
+  ) {
     this.state = 'ready'
     this.sandboxId = sandboxId
     this.lastPongAt = Date.now()
@@ -181,7 +184,11 @@ export class Connection {
     const outcome = await this.rpc.call(request.method, request.params)
     // The link may have dropped while the method ran: core has given up on this request.
     if (this.socket !== socket) return
-    this.send(outcome.ok ? { type: 'response', id: request.id, ok: true, result: outcome.result } : { type: 'response', id: request.id, ok: false, error: outcome.error })
+    this.send(
+      outcome.ok
+        ? { type: 'response', id: request.id, ok: true, result: outcome.result }
+        : { type: 'response', id: request.id, ok: false, error: outcome.error },
+    )
   }
 
   private send(message: DaemonMessage) {

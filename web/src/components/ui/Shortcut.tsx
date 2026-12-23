@@ -7,5 +7,9 @@ import { formatShortcut } from '@/lib/shortcuts/keys'
  */
 export default function Shortcut({ keys, className }: { keys: string; className?: string }) {
   // Not on a touch screen: there are no keys to press.
-  return <kbd className={cx('shrink-0 font-sans text-[12px] font-normal tracking-[0.02em] text-fg-faint touch:hidden', className)}>{formatShortcut(keys)}</kbd>
+  return (
+    <kbd className={cx('shrink-0 font-sans text-[12px] font-normal tracking-[0.02em] text-fg-faint touch:hidden', className)}>
+      {formatShortcut(keys)}
+    </kbd>
+  )
 }

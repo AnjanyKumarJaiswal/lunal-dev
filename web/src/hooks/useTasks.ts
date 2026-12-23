@@ -1,4 +1,12 @@
-import { keepPreviousData, useMutation, useMutationState, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  useMutation,
+  useMutationState,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey,
+} from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import type { AccessMode, RequestReply, RunState } from '@lunal/shared'
 import { retryWhileWaking, wakingRetryDelay } from '@/lib/waking'
@@ -33,7 +41,8 @@ export interface TaskSummary {
 }
 
 export type AgentStep =
-  { type: 'text'; text: string } | { type: 'tool'; id: string; name: string; summary: string; status: 'running' | 'done' | 'error' }
+  | { type: 'text'; text: string }
+  | { type: 'tool'; id: string; name: string; summary: string; status: 'running' | 'done' | 'error' }
 
 export interface TaskMessage {
   id: string
@@ -174,9 +183,17 @@ export const useRefreshTask = (taskId: string) => {
           const chats = task.chats.map((c) => (c.id === reply.chatId ? { ...c, status: (failed ? 'FAILED' : 'IDLE') as TaskStatus } : c))
           return {
             ...task,
-            status: chats.some((c) => c.status === 'RUNNING') ? 'RUNNING' : task.status === 'RUNNING' ? (failed ? 'FAILED' : 'IDLE') : task.status,
+            status: chats.some((c) => c.status === 'RUNNING')
+              ? 'RUNNING'
+              : task.status === 'RUNNING'
+                ? failed
+                  ? 'FAILED'
+                  : 'IDLE'
+                : task.status,
             chats,
-            messages: task.messages.map((m) => (m.id === reply.id ? { ...m, status: failed ? 'FAILED' : 'DONE', phase: null, run: finished.run } : m)),
+            messages: task.messages.map((m) =>
+              m.id === reply.id ? { ...m, status: failed ? 'FAILED' : 'DONE', phase: null, run: finished.run } : m,
+            ),
           }
         })
       }
@@ -270,8 +287,33 @@ const withCreating = (queryClient: QueryClient, list: TaskSummary[]) => {
     const id = (mutation.state.variables as { id?: string } | undefined)?.id
     const task = id && !out.some((t) => t.id === id) ? queryClient.getQueryData<Task>(taskKey(id)) : undefined
     if (!task) continue
-    const { title, status, repoFullName, environmentId, agentCredentialId, sandboxCredentialId, model, archived, pinned, createdAt, updatedAt } = task
-    out = placeTask(out, { id: task.id, title, status, repoFullName, environmentId, agentCredentialId, sandboxCredentialId, model, archived, pinned, createdAt, updatedAt })
+    const {
+      title,
+      status,
+      repoFullName,
+      environmentId,
+      agentCredentialId,
+      sandboxCredentialId,
+      model,
+      archived,
+      pinned,
+      createdAt,
+      updatedAt,
+    } = task
+    out = placeTask(out, {
+      id: task.id,
+      title,
+      status,
+      repoFullName,
+      environmentId,
+      agentCredentialId,
+      sandboxCredentialId,
+      model,
+      archived,
+      pinned,
+      createdAt,
+      updatedAt,
+    })
   }
   return out
 }
@@ -352,7 +394,14 @@ export const useCreateTask = () => {
           },
         ],
         messages: [
-          { ...message, id: `pending-prompt-${input.id}`, role: 'USER', status: 'DONE', content: input.prompt, attachments: input.attachmentInfo },
+          {
+            ...message,
+            id: `pending-prompt-${input.id}`,
+            role: 'USER',
+            status: 'DONE',
+            content: input.prompt,
+            attachments: input.attachmentInfo,
+          },
           { ...message, id: `pending-reply-${input.id}`, role: 'AGENT', status: 'RUNNING', content: '', phase: 'Starting' },
         ],
       })
@@ -412,8 +461,23 @@ export const useSendMessage = (taskId: string) => {
           chats: task.chats.map((c) => (c.id === chatId ? { ...c, status: 'RUNNING' } : c)),
           messages: [
             ...task.messages,
-            { ...message, id: `pending-prompt-${now}`, role: 'USER', status: 'DONE', content: input.prompt, phase: null, attachments: input.attachmentInfo },
-            { ...message, id: `pending-reply-${now}`, role: 'AGENT', status: 'RUNNING', content: '', phase: followUp ? 'Thinking' : 'Starting' },
+            {
+              ...message,
+              id: `pending-prompt-${now}`,
+              role: 'USER',
+              status: 'DONE',
+              content: input.prompt,
+              phase: null,
+              attachments: input.attachmentInfo,
+            },
+            {
+              ...message,
+              id: `pending-reply-${now}`,
+              role: 'AGENT',
+              status: 'RUNNING',
+              content: '',
+              phase: followUp ? 'Thinking' : 'Starting',
+            },
           ],
         }
       })
@@ -437,7 +501,10 @@ const opening = new Map<string, Promise<unknown>>()
 
 /** Tabs opened in the task that the server hasn't made yet: they can't take messages or close yet. */
 export const useNewChats = (taskId: string) =>
-  useMutationState({ filters: { mutationKey: newChatKey(taskId), status: 'pending' }, select: (mutation) => mutation.state.variables as string })
+  useMutationState({
+    filters: { mutationKey: newChatKey(taskId), status: 'pending' },
+    select: (mutation) => mutation.state.variables as string,
+  })
 
 /**
  * Opens a new chat (tab) in the task, under an id from newChatId: the tab

@@ -45,21 +45,15 @@ const push = (variant: ToastVariant, message: string, options: ToastOptions = {}
   const duration = options.duration ?? DEFAULT_DURATION
 
   // Re-firing the same toast refreshes it instead of stacking duplicates.
-  const existing = items.find(
-    (item) => item.variant === variant && item.message === message && item.description === options.description,
-  )
+  const existing = items.find((item) => item.variant === variant && item.message === message && item.description === options.description)
   if (existing) {
-    items = items.map((item) =>
-      item.id === existing.id ? { ...item, duration, version: item.version + 1 } : item,
-    )
+    items = items.map((item) => (item.id === existing.id ? { ...item, duration, version: item.version + 1 } : item))
     emit()
     return existing.id
   }
 
   const id = nextId++
-  items = [...items, { id, variant, message, description: options.description, duration, version: 0 }].slice(
-    -MAX_VISIBLE,
-  )
+  items = [...items, { id, variant, message, description: options.description, duration, version: 0 }].slice(-MAX_VISIBLE)
   emit()
   return id
 }

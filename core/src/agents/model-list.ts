@@ -51,7 +51,12 @@ const parse = (value: unknown): ModelList | null => {
     if (!Array.isArray(models)) return null
     const valid = models.filter(
       (m): m is AgentModel =>
-        !!m && typeof m === 'object' && typeof m.id === 'string' && typeof m.label === 'string' && !!m.label && (m.aliases === undefined || Array.isArray(m.aliases)),
+        !!m &&
+        typeof m === 'object' &&
+        typeof m.id === 'string' &&
+        typeof m.label === 'string' &&
+        !!m.label &&
+        (m.aliases === undefined || Array.isArray(m.aliases)),
     )
     if (valid.length) clean[agent] = valid
   }
@@ -164,11 +169,9 @@ export const asListed = (agentId: string, models: AgentModel[]): AgentModel[] =>
     const group = families.indexOf(family(model))
     return listed.length + (group >= 0 ? group : families.length)
   }
-  return caughtUp(listed, models).map(withListedId).toSorted(
-    (a, b) =>
-      place(a) - place(b) ||
-      (families.includes(family(a)) ? b.label.localeCompare(a.label, 'en', { numeric: true }) : 0),
-  )
+  return caughtUp(listed, models)
+    .map(withListedId)
+    .toSorted((a, b) => place(a) - place(b) || (families.includes(family(a)) ? b.label.localeCompare(a.label, 'en', { numeric: true }) : 0))
 }
 
 /**
