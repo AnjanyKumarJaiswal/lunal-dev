@@ -47,7 +47,7 @@ const WAVE_FOR = 2100
 // Out of the sleigh, in ms: over the chimney, down it, in there, up again, and hopping back.
 const OVER = 200
 const DOWN = 420
-const INSIDE = 2400
+const INSIDE = 400
 const RISE = 900
 const UP = 2300
 const HOP = 1200

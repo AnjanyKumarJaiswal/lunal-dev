@@ -43,10 +43,10 @@ function Pixels({ rows }: { rows: string[] }) {
 /**
  * What Santa leaves once he's been down the chimney: a gift that comes up from
  * the window's bottom to its middle, over the blurred and slightly darkened
- * page, and opens on a click (`onOpen`) into a coupon for Furlo. Escape or a
+ * page, and opens on a click into a coupon for Furlo. Escape or a
  * click anywhere else puts it away.
  */
-export default function ChristmasGift({ onOpen, onClose }: { onOpen: () => void; onClose: () => void }) {
+export default function ChristmasGift({ onClose }: { onClose: () => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const giftRef = useRef<HTMLButtonElement>(null)
@@ -97,10 +97,7 @@ export default function ChristmasGift({ onOpen, onClose }: { onOpen: () => void;
           type="button"
           aria-label="Open the gift from Santa"
           disabled={open}
-          onClick={() => {
-            setOpen(true)
-            onOpen()
-          }}
+          onClick={() => setOpen(true)}
           className="group pointer-events-auto flex cursor-pointer flex-col items-center outline-none disabled:pointer-events-none"
           initial={{ y: '70vh' }}
           animate={{ y: 0 }}
