@@ -19,7 +19,21 @@ const ICON: Record<keyof typeof TITLE, Glyph> = {
 const QUESTION: Glyph = { ios: 'questionmark.bubble', md: 'help' }
 
 /** What the agent is waiting on, above the prompt box: a permission, a choice or a question. */
-export default function RequestCard({ request, more, onReply }: { request: UserRequest; /** How many more wait after it. */ more: number; onReply: (reply: RequestReply) => Promise<unknown> }) {
+export default function RequestCard({
+  request,
+  more,
+  folded,
+  onUnfold,
+  onReply,
+}: {
+  request: UserRequest
+  /** How many more wait after it. */
+  more: number
+  /** One row, while a message is typed under it: with the keyboard up there's no room for both. */
+  folded?: boolean
+  onUnfold?: () => void
+  onReply: (reply: RequestReply) => Promise<unknown>
+}) {
   const c = useColors()
   const [sending, setSending] = useState<string | null>(null)
   const [chosen, setChosen] = useState<string[]>([])
@@ -39,12 +53,43 @@ export default function RequestCard({ request, more, onReply }: { request: UserR
   /** The rest wait while one is on its way. */
   const button = (key: string) => ({ loading: sending === key, disabled: !!sending && sending !== key })
 
+  const tile = (
+    <View style={[styles.tile, { backgroundColor: c.warningSoft }]}>
+      <Icon {...(permission ? ICON[permission.action] : QUESTION)} size={17} color={c.warning} />
+    </View>
+  )
+
+  // Nothing to allow from here: it's answered with all of it in sight.
+  if (folded) {
+    const title = request.kind === 'permission' ? TITLE[request.action] : request.question
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`The agent is waiting: ${title}`}
+        accessibilityHint="Hides the keyboard and shows all of it"
+        onPress={onUnfold}
+        style={({ pressed }) => [styles.card, styles.folded, { backgroundColor: c.surface, borderColor: c.border }, pressed && { opacity: 0.8 }]}
+      >
+        {tile}
+        <View style={styles.titles}>
+          <Text numberOfLines={1} style={[styles.title, { color: c.foreground }]}>
+            {title}
+          </Text>
+          {permission ? (
+            <Text numberOfLines={1} style={[styles.code, { color: c.fgMuted }]}>
+              {permission.summary}
+            </Text>
+          ) : null}
+        </View>
+        <Text style={[styles.review, { color: c.foreground, backgroundColor: c.washStrong }]}>{permission ? 'Review' : 'Answer'}</Text>
+      </Pressable>
+    )
+  }
+
   return (
     <Animated.View entering={FadeIn.duration(200)} accessibilityRole="alert" style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
       <View style={styles.head}>
-        <View style={[styles.tile, { backgroundColor: c.warningSoft }]}>
-          <Icon {...(permission ? ICON[permission.action] : QUESTION)} size={17} color={c.warning} />
-        </View>
+        {tile}
         <View style={styles.titles}>
           <Text style={[styles.title, { color: c.foreground }]}>{request.kind === 'permission' ? TITLE[request.action] : request.question}</Text>
           {permission?.detail ? <Text style={[styles.detail, { color: c.fgMuted }]}>{permission.detail}</Text> : null}
@@ -131,6 +176,8 @@ export default function RequestCard({ request, more, onReply }: { request: UserR
 const styles = StyleSheet.create({
   // The task box's corners, right above it.
   card: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, padding: 12, gap: 12, marginBottom: 8 },
+  folded: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
+  review: { fontSize: 14, fontWeight: '500', lineHeight: 34, paddingHorizontal: 12, borderRadius: 9, overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   tile: { width: 34, height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   titles: { flex: 1, minHeight: 34, justifyContent: 'center', gap: 1 },

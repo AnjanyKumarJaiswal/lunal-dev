@@ -27,6 +27,7 @@ export interface ComposerCommand {
 export default function Composer({
   draftKey,
   onSubmit,
+  onFocusChange,
   placeholder,
   disabled,
   pending,
@@ -41,6 +42,8 @@ export default function Composer({
 }: {
   draftKey: string
   onSubmit: (text: string) => void
+  /** As it's tapped and left, before the keyboard moves. */
+  onFocusChange?: (focused: boolean) => void
   placeholder: string
   disabled?: boolean
   pending?: boolean
@@ -61,6 +64,10 @@ export default function Composer({
   const [value, onChange] = usePref(draftKey)
   const input = useRef<ComponentRef<typeof TextInput>>(null)
   const [focused, setFocused] = useState(false)
+  const focus = (on: boolean) => {
+    setFocused(on)
+    onFocusChange?.(on)
+  }
   const [caret, setCaret] = useState(0)
 
   // "/" and "@": what's typed at the caret, matched a page at a time without holding up the typing.
@@ -167,8 +174,8 @@ export default function Composer({
           value={value}
           onChangeText={onChange}
           onSelectionChange={(event) => setCaret(event.nativeEvent.selection.end)}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onFocus={() => focus(true)}
+          onBlur={() => focus(false)}
           editable={!disabled}
           placeholder={placeholder}
           placeholderTextColor={c.fgFaint}

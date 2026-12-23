@@ -5,7 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { Drawer } from 'expo-router/drawer'
 import * as WebBrowser from 'expo-web-browser'
 import { useCallback, useEffect, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { Keyboard, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import AboveKeyboard from '@/components/AboveKeyboard'
 import AppHeader, { HeaderButton } from '@/components/AppHeader'
@@ -106,8 +106,12 @@ function OpenTask({ task }: { task: Task }) {
   const active = running && lastReply?.status === 'RUNNING' && !lastReply.id.startsWith('pending-')
   const waiting = useLivePart(task.id, chat?.id, active, waitingIn) ?? (lastReply?.status === 'RUNNING' ? lastReply.run?.waiting : null) ?? NO_REQUESTS
 
+  /** A message is being typed: what the agent asks folds up, to leave room over the keyboard. */
+  const [typing, setTyping] = useState(false)
   const selectChat = (id: string) => {
     setChatId(id)
+    // The box of the chat that's left goes away without a word.
+    if (id !== chat?.id) setTyping(false)
     if (!isPendingChat(id)) rememberChat(task.id, id)
   }
 
@@ -315,6 +319,11 @@ function OpenTask({ task }: { task: Task }) {
                   key={request.id}
                   request={request}
                   more={waiting.length - 1}
+                  folded={typing}
+                  onUnfold={() => {
+                    setTyping(false)
+                    Keyboard.dismiss()
+                  }}
                   onReply={(answer) =>
                     reply.mutateAsync({ chatId: chat.id, requestId: request.id, reply: answer }).catch((error: unknown) => {
                       notify("Couldn't answer the agent", apiErrorMessage(error))
@@ -328,6 +337,7 @@ function OpenTask({ task }: { task: Task }) {
                   key={chat.id}
                   draftKey={draftKey(chat.id)}
                   onSubmit={(text) => void submit(text)}
+                  onFocusChange={setTyping}
                   pending={send.isPending}
                   onStop={running ? () => stop.mutate(chat.id, { onError: (error) => notify("Couldn't stop the agent", apiErrorMessage(error)) }) : undefined}
                   stopping={stop.isPending}
