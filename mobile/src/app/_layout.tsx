@@ -14,7 +14,7 @@ import { bottomSheet } from '@/components/BottomSheet'
 import { SheetHost } from '@/components/Sheet'
 import { Text } from '@/components/Text'
 import { clerkPublishableKey } from '@/lib/config'
-import { clearPrefs } from '@/lib/prefs'
+import { applyAppearance, clearPrefs } from '@/lib/prefs'
 import { forgetQueries, keepQueries, restoreQueries } from '@/lib/queryCache'
 import { sansFont, useColors } from '@/lib/theme'
 
@@ -25,6 +25,7 @@ export const unstable_settings = { anchor: '(app)' }
 // hands its result back to the app and closes it.
 WebBrowser.maybeCompleteAuthSession()
 void SplashScreen.preventAutoHideAsync()
+applyAppearance()
 
 /** One family, so `fontWeight` and `fontStyle` pick the face as they do with the system font. */
 const FONTS = [

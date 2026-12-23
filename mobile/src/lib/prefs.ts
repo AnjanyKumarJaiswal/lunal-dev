@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { AppState } from 'react-native'
+import { Appearance, AppState, Platform } from 'react-native'
 import type { AccessMode } from '@lunal/shared'
 import { storage } from '@/lib/storage'
 
@@ -57,7 +57,7 @@ export const getPref = read
 
 /** Signed out: nothing of this account stays (its drafts and picks), also what wasn't read since the app opened. */
 export const clearPrefs = () => {
-  for (const key of values.keys()) if (key !== ACCESS_KEY) setPref(key, '')
+  for (const key of values.keys()) if (key !== ACCESS_KEY && key !== APPEARANCE_KEY) setPref(key, '')
   save()
   for (const key of storage.keys()) if (/^lunal\.(draft|chat|new-task|terminals|address|desktop)\b/.test(key)) storage.set(key, null)
 }
@@ -74,4 +74,38 @@ export const ACCESS_OPTIONS: { value: AccessMode; label: string; hint: string }[
 export const useAccessMode = (): [AccessMode, (next: AccessMode) => void] => {
   const [saved, setSaved] = usePref(ACCESS_KEY)
   return [ACCESS_OPTIONS.find((option) => option.value === saved)?.value ?? 'full', setSaved]
+}
+
+/** Light or dark, or whichever the phone is in. The phone's own choice, not the account's: it stays after signing out. */
+const APPEARANCE_KEY = 'lunal.appearance'
+export type AppearanceMode = 'system' | 'light' | 'dark'
+
+export const APPEARANCE_OPTIONS: { value: AppearanceMode; label: string; hint?: string }[] = [
+  { value: 'system', label: 'System', hint: 'same as your phone' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+]
+
+const toMode = (saved: string) => APPEARANCE_OPTIONS.find((option) => option.value === saved)?.value ?? 'system'
+
+/** Everything follows this: `useColorScheme`, and what the system draws (alerts, the keyboard, bars). The web build has no such switch. */
+const wear = (mode: AppearanceMode) => {
+  if (Platform.OS !== 'web') Appearance.setColorScheme(mode === 'system' ? 'auto' : mode)
+}
+
+/** At launch, before the first screen. */
+export const applyAppearance = () => {
+  const mode = toMode(read(APPEARANCE_KEY))
+  if (mode !== 'system') wear(mode)
+}
+
+export const useAppearance = (): [AppearanceMode, (next: AppearanceMode) => void] => {
+  const [saved, setSaved] = usePref(APPEARANCE_KEY)
+  return [
+    toMode(saved),
+    (next) => {
+      setSaved(next)
+      wear(next)
+    },
+  ]
 }

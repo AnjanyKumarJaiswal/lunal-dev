@@ -31,6 +31,7 @@ export function Row({
   lines = 2,
   lineColor,
   value,
+  valueColor,
   tile,
   first,
   danger,
@@ -47,6 +48,7 @@ export function Row({
   lines?: number
   lineColor?: string
   value?: string
+  valueColor?: string
   tile?: ReactNode
   first?: boolean
   danger?: boolean
@@ -75,7 +77,7 @@ export function Row({
         ) : null}
       </View>
       {value ? (
-        <Text numberOfLines={1} style={[styles.value, { color: c.fgSubtle }]}>
+        <Text numberOfLines={1} style={[styles.value, { color: valueColor ?? c.fgMuted }]}>
           {value}
         </Text>
       ) : null}
@@ -125,6 +127,6 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 15, fontWeight: '500' },
   rowLine: { fontSize: 13, lineHeight: 18 },
   mono: { fontFamily: monoFont, fontSize: 13.5, fontWeight: '400' },
-  value: { fontSize: 14, maxWidth: 190 },
+  value: { fontSize: 14.5, maxWidth: 190 },
   tile: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
 })
