@@ -1,13 +1,15 @@
 import { useSyncExternalStore } from 'react'
 
 /*
- * The new task page's background: the field of dots (the default) or plain,
- * and the dots' color. Kept in this browser, like the theme, and shared live
+ * The new task page's background: the field of dots (the default), Christmas
+ * or plain, and the dots' color. Kept in this browser, like the theme, and shared live
  * so a change in Settings shows everywhere at once.
  */
 
-/** Dots, nothing, or your own picture (stored on the server, see useBackgroundImage). */
-export type BackgroundStyle = 'dots' | 'plain' | 'image'
+/** Dots, snow with Santa, nothing, or your own picture (stored on the server, see useBackgroundImage). */
+export type BackgroundStyle = 'dots' | 'christmas' | 'plain' | 'image'
+
+const STYLES: readonly string[] = ['dots', 'christmas', 'plain', 'image'] satisfies BackgroundStyle[]
 
 export interface Background {
   style: BackgroundStyle
@@ -35,7 +37,7 @@ const read = (): Background => {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Background> | null
     current = {
-      style: saved?.style === 'plain' || saved?.style === 'image' ? saved.style : 'dots',
+      style: saved?.style && STYLES.includes(saved.style) ? saved.style : DEFAULT_BACKGROUND.style,
       color: typeof saved?.color === 'string' && /^#[0-9a-f]{6}$/i.test(saved.color) ? saved.color : DEFAULT_BACKGROUND.color,
     }
   } catch {
