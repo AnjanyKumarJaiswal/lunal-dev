@@ -154,7 +154,7 @@ slackWebhooksRouter.post(
 
 slackWebhooksRouter.post(
   '/interactions',
-  express.raw({ type: 'application/x-www-form-urlencoded', limit: '256kb' }),
+  express.raw({ type: 'application/x-www-form-urlencoded', limit: '1mb' }),
   async (req, res) => {
     if (!slackEnabled) {
       res.sendStatus(503)
