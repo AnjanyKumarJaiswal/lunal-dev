@@ -293,7 +293,6 @@ export default function NewTask() {
         <Composer
           draftKey={DRAFT}
           onSubmit={(text) => void submit(text)}
-          hideKeyboard={false}
           placeholder="Describe a change, a bug or a question…"
           commands={chosenAgent?.commands?.length ? chosenAgent.commands : agent?.commands}
           own={own}

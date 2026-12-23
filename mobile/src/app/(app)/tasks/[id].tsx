@@ -12,6 +12,7 @@ import AppHeader, { HeaderButton } from '@/components/AppHeader'
 import Button from '@/components/Button'
 import Chip from '@/components/Chip'
 import EmptyState from '@/components/EmptyState'
+import HideKeyboard from '@/components/HideKeyboard'
 import Icon from '@/components/Icon'
 import Loader from '@/components/Loader'
 import Logo from '@/components/Logo'
@@ -286,15 +287,18 @@ function OpenTask({ task }: { task: Task }) {
           />
         )}
         {chat && (
-          <Conversation
-            key={chat.id}
-            taskId={task.id}
-            chatId={chat.id}
-            messages={messages}
-            active={active}
-            steers={steering[chat.id] ?? NO_STEERS}
-            emptyAgent={agent.id}
-          />
+          <View style={styles.fill}>
+            <Conversation
+              key={chat.id}
+              taskId={task.id}
+              chatId={chat.id}
+              messages={messages}
+              active={active}
+              steers={steering[chat.id] ?? NO_STEERS}
+              emptyAgent={agent.id}
+            />
+            <HideKeyboard floating />
+          </View>
         )}
         <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 10) }]}>
           {task.archived ? (

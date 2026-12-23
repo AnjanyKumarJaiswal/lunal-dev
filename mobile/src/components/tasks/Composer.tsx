@@ -1,7 +1,6 @@
 import type { AgentCommand } from '@lunal/shared'
 import { type ComponentRef, type ReactNode, useDeferredValue, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native'
-import HideKeyboard from '@/components/HideKeyboard'
 import Icon from '@/components/Icon'
 import { showActions } from '@/components/Sheet'
 import { AttachmentTray } from '@/components/tasks/Attachments'
@@ -38,7 +37,6 @@ export default function Composer({
   own = NO_OWN,
   loadFiles,
   attachments,
-  hideKeyboard = true,
 }: {
   draftKey: string
   onSubmit: (text: string) => void
@@ -57,8 +55,6 @@ export default function Composer({
   /** The task's file paths, for "@"; left out where there are no files yet. */
   loadFiles?: () => Promise<string[]>
   attachments: AttachmentsState
-  /** The button that puts the keyboard away, beside Send; off where the screen has it elsewhere. */
-  hideKeyboard?: boolean
 }) {
   const c = useColors()
   const [value, onChange] = usePref(draftKey)
@@ -195,7 +191,6 @@ export default function Composer({
             <Icon ios="plus" md="add" size={18} color={c.fgMuted} />
           </Pressable>
           <View style={styles.chips}>{footer}</View>
-          {hideKeyboard && <HideKeyboard />}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={stop ? 'Stop the agent' : 'Send'}
