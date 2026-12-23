@@ -96,6 +96,20 @@ describe('Slack task input', () => {
     expect(normalizeSlackShortcut(richInteraction)).toMatchObject({
       text: 'Notify <@U1234> in <#C1234> :rotating_light:',
     })
+
+    const summaryBotInteraction = parseSlackTaskInteraction({
+      type: 'message_action', callback_id: 'ask_lunal', team: { id: 'T1234' }, user: { id: 'U5678' },
+      trigger_id: 'trigger', channel: { id: 'C1234' },
+      message: {
+        ts: message.ts, text: 'Alert triggered', bot_id: 'B1234',
+        blocks: [{ type: 'section', text: { type: 'mrkdwn', text: 'Alert triggered' } }],
+        attachments: [{ text: 'api-prod CPU at 99%' }],
+      },
+    })
+    if (summaryBotInteraction?.type !== 'message_action') throw Error('Expected shortcut payload')
+    expect(normalizeSlackShortcut(summaryBotInteraction)).toMatchObject({
+      text: 'Alert triggered\napi-prod CPU at 99%',
+    })
   })
 
   it('flags DMs with files alongside text so the reply warns they were skipped', () => {

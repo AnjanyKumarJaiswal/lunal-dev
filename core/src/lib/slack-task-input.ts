@@ -164,8 +164,9 @@ const collectAttachmentText = (attachment: unknown, out: string[]) => {
 }
 
 const extractSlackMessageText = (msg: z.infer<typeof message>): { text: string; unreadableContent?: boolean } => {
-  const plain = slackPlainText(msg.text)
-  if (plain.trim()) return { text: plain }
+  const plain = slackPlainText(msg.text).trim()
+  const hadRichPayload = Boolean(msg.blocks?.length || msg.attachments?.length)
+  if (plain && (!msg.bot_id || !hadRichPayload)) return { text: plain }
 
   const out: string[] = []
   if (Array.isArray(msg.blocks)) {
@@ -174,10 +175,13 @@ const extractSlackMessageText = (msg: z.infer<typeof message>): { text: string; 
   if (Array.isArray(msg.attachments)) {
     for (const attachment of msg.attachments.slice(0, 50)) collectAttachmentText(attachment, out)
   }
+  if (plain) {
+    const extra = out.filter((line) => !plain.includes(line))
+    return { text: (extra.length ? [plain, ...extra].join('\n') : plain).slice(0, MAX_EXTRACTED_CHARS) }
+  }
   const combined = out.join('\n').slice(0, MAX_EXTRACTED_CHARS)
   if (combined) return { text: combined }
 
-  const hadRichPayload = Boolean(msg.blocks?.length || msg.attachments?.length)
   return { text: '', ...(hadRichPayload && { unreadableContent: true }) }
 }
 
