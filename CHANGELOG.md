@@ -6,6 +6,12 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.30 - 2026-12-23
+
+- It's Christmas on the new task page. Snow falls and settles on the task box, and Santa lands on it with his sleigh.
+- Pick Santa up and drop him down the chimney: he leaves you a gift to open.
+- It's the background for the season unless you've picked your own. Change it in Settings → Appearance → Background, where it's called Christmas.
+
 ## web 0.1.0-beta.29 - 2026-12-23
 
 - New Claude Code models show in the picker right away. Before, an account that had used an older Claude Code kept seeing its old list. Open chats move to the new version with your next message.
