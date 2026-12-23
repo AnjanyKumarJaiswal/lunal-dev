@@ -6,6 +6,10 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.31 - 2026-12-23
+
+- Christmas now shows on everyone's new task page, also if you had picked another background. Pick yours again in Settings → Appearance → Background and it stays.
+
 ## web 0.1.0-beta.30 - 2026-12-23
 
 - It's Christmas on the new task page. Snow falls and settles on the task box, and Santa lands on it with his sleigh.
