@@ -85,8 +85,11 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
           onClick={onNavigate}
           className="flex h-8 items-center gap-2 rounded-lg px-0.5 text-[15px] font-semibold tracking-[-0.015em]"
         >
-          <LunalLogo size={26} />
-          Lunal
+          {/* The logo stands on the word's baseline; the negative margin keeps the word centered in the row. */}
+          <span className="flex items-baseline gap-2">
+            <LunalLogo size={26} className="-mt-[26px]" />
+            Lunal
+          </span>
           <BetaTag />
         </Link>
         <span className="flex-1" />
