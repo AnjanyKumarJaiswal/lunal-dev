@@ -36,6 +36,9 @@ export const useGetMe = () => {
   })
 }
 
+/** Deletes the account and everything it has. Its sandboxes go first, which can take a while. */
+export const useDeleteAccount = () => useMutation({ mutationFn: () => api.delete('/auth/me', { timeout: 180_000 }) })
+
 /** Saves onboarding's answers; `complete` finishes it (the server checks everything's connected). */
 export const useSaveOnboarding = () => {
   const queryClient = useQueryClient()

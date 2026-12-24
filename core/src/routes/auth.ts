@@ -5,6 +5,7 @@ import { githubConfigured } from '../lib/github.js'
 import { badRequest } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
 import { requireAuth } from '../middleware/auth.js'
+import { deleteUserCompletely } from '../services/account-service.js'
 
 export const authRouter = Router()
 
@@ -23,6 +24,12 @@ const toMeDto = (user: User) => ({
 
 authRouter.get('/me', requireAuth, (req, res) => {
   res.json({ data: toMeDto(req.user!) })
+})
+
+/** Deletes their own account and everything it has, its sign-in included. The apps ask first. */
+authRouter.delete('/me', requireAuth, async (req, res) => {
+  await deleteUserCompletely(req.user!.id)
+  res.json({ data: { deleted: true } })
 })
 
 const onboardingSchema = z.object({

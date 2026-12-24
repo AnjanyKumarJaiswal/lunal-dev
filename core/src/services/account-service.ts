@@ -1,0 +1,59 @@
+import { clerk } from '../lib/clerk.js'
+import { HttpError } from '../lib/http-error.js'
+import { prisma } from '../lib/prisma.js'
+import { deletePrefix, r2Enabled } from '../lib/r2.js'
+import { disconnectGitHub } from './github-service.js'
+import { ACTIVE_STATUSES, deleteProviderSnapshot, destroyOnProvider } from './sandbox-service.js'
+import { deleteUserWithSlackCleanup } from './slack-install-service.js'
+
+const isStatus = (error: unknown, status: number) =>
+  typeof error === 'object' && error !== null && 'status' in error && error.status === status
+
+const warn = (what: string) => (error: unknown) => console.warn('[account] couldn’t', what, error instanceof Error ? error.message : error)
+
+/**
+ * Deletes the account and everything it has: its sandboxes and environment
+ * snapshots on the providers (with its own keys), its saved work, pictures
+ * and student documents in R2, the GitHub grant, its Clerk sign-in, then every row (they cascade).
+ * Cleanup on the providers is best effort: a key that no longer works leaves
+ * that provider's things behind.
+ */
+export const deleteUserCompletely = async (id: string) => {
+  const user = await prisma.user.findUnique({ where: { id }, select: { clerkId: true, blocked: true } })
+  if (!user) throw new HttpError(404, 'not_found', 'User not found')
+  // Nothing new starts while it's taken apart.
+  await prisma.user.update({ where: { id }, data: { blocked: true } })
+
+  const [sandboxes, snapshots] = await Promise.all([
+    prisma.sandbox.findMany({ where: { userId: id, status: { in: [...ACTIVE_STATUSES] } } }),
+    prisma.environmentSnapshot.findMany({
+      where: { environment: { userId: id }, externalId: { not: null } },
+      select: { credentialId: true, externalId: true },
+    }),
+  ])
+  await Promise.all([
+    ...sandboxes.map((sandbox) => destroyOnProvider(id, sandbox).catch(warn(`destroy sandbox ${sandbox.id}`))),
+    ...snapshots.map((snapshot) =>
+      deleteProviderSnapshot(id, snapshot.credentialId, snapshot.externalId!).catch(warn('delete an environment snapshot')),
+    ),
+  ])
+
+  await disconnectGitHub(id).catch(warn('revoke GitHub'))
+  if (r2Enabled) {
+    await Promise.all([deletePrefix(`users/${id}/`), deletePrefix(`backgrounds/${id}/`), deletePrefix(`students/${id}/`)]).catch(
+      warn('delete files in R2'),
+    )
+  }
+
+  try {
+    await clerk.users.deleteUser(user.clerkId)
+  } catch (error) {
+    if (!isStatus(error, 404)) {
+      // Still theirs, so they can sign in and try again.
+      await prisma.user.update({ where: { id }, data: { blocked: user.blocked } })
+      throw error
+    }
+  }
+  await deleteUserWithSlackCleanup({ id })
+  return { sandboxes: sandboxes.length, snapshots: snapshots.length }
+}

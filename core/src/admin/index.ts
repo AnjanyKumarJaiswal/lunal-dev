@@ -7,7 +7,8 @@ import { prisma } from '../lib/prisma.js'
 import { pricing, setPrices } from '../services/billing-service.js'
 import { reviewStudent, studentDocument } from '../services/student-service.js'
 import { auditLog, requireAdminKey } from './auth.js'
-import { changeUser, deleteUserCompletely, disconnectUserGitHub, type UserChange } from './users.js'
+import { deleteUserCompletely } from '../services/account-service.js'
+import { changeUser, disconnectUserGitHub, type UserChange } from './users.js'
 
 /**
  * Admin API, mounted at /admin/v1 and consumed only by the admin dashboard's

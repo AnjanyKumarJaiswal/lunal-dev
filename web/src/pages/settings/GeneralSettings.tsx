@@ -1,3 +1,4 @@
+import AccountSection from '@/components/settings/AccountSection'
 import { SettingsFrame } from '@/components/settings/SettingsFrame'
 import { BranchSettings, TaskDefaults } from '@/components/settings/settingsParts'
 import { EmptyState } from '@/components/ui/Card'
@@ -21,6 +22,7 @@ export default function GeneralSettings() {
           <BranchSettings settings={draft.settings} onChange={draft.change} />
         </>
       )}
+      <AccountSection />
     </SettingsFrame>
   )
 }
