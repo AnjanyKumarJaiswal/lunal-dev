@@ -55,7 +55,7 @@ What the app actually does. Where these differ from the general notes below, **t
 - While the app is in beta, a small **Beta** pill (`components/shared/BetaTag.tsx`: `bg-wash-strong`, 11px, muted, like Last used) sits right after the Lunal name wherever it's shown: the sidebar and the sign-in page.
 
 **Sign-in**
-- The sign-in page tags the method this browser used last time (Google, GitHub or email) with a small **Last used** pill: `bg-wash-strong`, 11px, muted, perched on the button's top-right corner like a badge (opaque: the wash over `bg-surface`), or beside the Email label. Only on Sign in, not Sign up. A method counts once its sign-in succeeds (kept in the browser).
+- The sign-in page tags the method this browser used last time (Apple, Google, GitHub or email) with a small **Last used** pill: `bg-wash-strong`, 11px, muted, perched on the button's top-right corner like a badge (opaque: the wash over `bg-surface`), or beside the Email label. Only on Sign in, not Sign up. A method counts once its sign-in succeeds (kept in the browser).
 
 **Onboarding** (`components/onboarding/OnboardingScreen.tsx`)
 - Onboarding lives at `/onboarding`, a page of the app: behind it is the new task page as it is (its background, dots or picture, and the task box), inert. On top, it looks and behaves like the app's dialogs: the light scrim (`--scrim`, no blur) over the **whole page** (sidebar included), the card centered in the window, fading and rising in (`opacity 0, y 8, scale .97`, 260ms), under any dialog a step opens. No own header or Sign out (the sidebar has those). A ghost × (Close) sits alone at the card's top right (12px in); nothing else on that line. The ×, Escape (unless a step's dialog is open) or a press anywhere outside the card closes onboarding to the new task page, and the app stops sending that account there (in that browser); the sidebar's Finish onboarding card reopens it where it was left. Until then new accounts are sent there before anything else (every signed-in page except GitHub's callback).
@@ -214,6 +214,7 @@ What the app actually does. Where these differ from the general notes below, **t
 
 **Sign-in page**
 - Above the card, outside it and left-aligned with the card's edge: the logo (40px, rounded 10px, hairline border) with **Lunal** (22px semibold) to its right, sitting on the logo's bottom edge, and below them the tagline "Run your coding agents in the cloud." in `--fg-muted`. The card has no header of its own.
+- Under the Sign in / Sign up switch: **Continue with Apple**, **Continue with Google**, **Continue with GitHub** (secondary buttons, 18px marks; Apple's and GitHub's in the text color), then "or" and the email form.
 - No theme switch on this page: it follows the system or the saved choice.
 - Top right: GitHub Sponsors, Discord and the GitHub repo as 32px icon links (16px glyph, `--fg-muted`, hover `--surface-hover` and `--foreground`), opening in a new tab.
 
@@ -561,11 +562,11 @@ Tokens live in `mobile/src/lib/theme.ts` (`useColors()`). Shared pieces live in 
   - **The brand:** the logo (40px, 10px corners, hairline edge) with **Lunal** (22px semibold, −0.4 letter spacing) beside it on the logo's bottom edge, a **Beta** pill (`washStrong`, 11px medium, `fgMuted`), and under them the tagline "Run your coding agents in the cloud." in `fgMuted`, 14px.
   - **The step's title**, 17px semibold: Sign in, Create your account, Check your email, Reset your password, Choose a new password. A muted 14px line under it when there's something to say ("We sent a 6-digit code…").
   - Email, Password and the primary button (**Sign in** / **Create account**), then **Forgot password?** (sign-in only).
-  - A hairline divider with "or" (12.5px `fgSubtle`), then **Continue with Google** and **Continue with GitHub**: secondary buttons with their 18px marks before the label (Google in its four colors, GitHub in the text color).
+  - A hairline divider with "or" (12.5px `fgSubtle`), then **Continue with Apple**, **Continue with Google** and **Continue with GitHub**: secondary buttons with their 18px marks before the label (Google in its four colors, Apple and GitHub in the text color).
   - Last, "Don't have an account? Sign up" / "Already have an account? Sign in". Links are centered, 13.5px in `fgMuted` (`foreground` while pressed).
   - The code step: one Code field (number pad, 6 digits, autofill from the email), **Verify**, then **Send a new code** and **Back**.
 - No theme switch and no links bar (web's top-right Sponsors, Discord and GitHub icons): a phone has no room for them on this screen. They belong in Settings → About.
-- Google and GitHub open the system browser (an auth session) and come back to `lunal://sso-callback`.
+- Google and GitHub open the system browser (an auth session) and come back to `lunal://sso-callback`. Apple is iOS's own sheet (Face ID); on Android, web and in Expo Go it opens the browser like the others.
 
 **Signed in, waiting for core** (`mobile/src/app/(app)/_layout.tsx`)
 - The loader with "Signing you in…" while the profile loads. If core refuses the account (blocked or unverified), the app signs out and sign-in shows "Your account can't access this app." in red. If core can't be reached: the centered error with **Try again** (primary) and **Sign out** (ghost).
@@ -718,7 +719,7 @@ Nested corners stay concentric (outer = inner + padding), as on web. Avatars are
 - **`Page`**: a scrolling page of cards and fields, 16px from the edges, that keeps the field being typed in above the keyboard. **`SaveBar`**: "Unsaved changes" with Discard and Save, floating at its end.
 - **`Picker`** (`usePicker`), **`PickField`**, **`Segmented`**, **`Chip`** (32px, 13.5px text; `small` inside the task box: 28px, 12.5px, a 13px mark), **`IconButton`** (36px, 44 to touch), **`LoadFailed`** (what couldn't load, why, Try again), **`Limits`** and **`UsageGauge`** (an agent's usage), **`Motion`** (skeletons, the dots).
 - **`tasks/`**: `Conversation`, `TimelineRow` (a run's steps), `Markdown`, `Composer`, `RequestCard`, `Code` (a line of code), `WithSandbox` (a task's screens that need its sandbox).
-- **`BrandIcons`**: `GoogleIcon` (four colors) and `GitHubIcon` (the text color, passed as `color`), web's `FcGoogle` and `FaGithub` paths, 18px by default. Agent and sandbox marks are `Logo`, drawn from `marks.json`, with web's per-mode shade rules.
+- **`BrandIcons`**: `GoogleIcon` (four colors), `AppleIcon` and `GitHubIcon` (the text color, passed as `color`), web's `FcGoogle`, `FaApple` and `FaGithub` paths, 18px by default. Agent and sandbox marks are `Logo`, drawn from `marks.json`, with web's per-mode shade rules.
 
 
 ### 5.6 Speed

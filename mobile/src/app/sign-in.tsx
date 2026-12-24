@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { GitHubIcon, GoogleIcon } from '@/components/BrandIcons'
+import { AppleIcon, GitHubIcon, GoogleIcon } from '@/components/BrandIcons'
 import Button from '@/components/Button'
 import { Text } from '@/components/Text'
 import TextField from '@/components/TextField'
@@ -13,7 +13,7 @@ import { takeAuthNotice } from '@/lib/authNotice'
 import { useColors } from '@/lib/theme'
 
 /**
- * signin / signup: email and password, then Google and GitHub.
+ * signin / signup: email and password, then Apple, Google and GitHub.
  * verify: a 6-digit code, for a new account's email or a sign-in's second factor.
  * forgot / reset: a code by email, then a new password.
  */
@@ -165,6 +165,14 @@ export default function SignIn() {
               </View>
 
               <View style={styles.stack}>
+                <Button
+                  label="Continue with Apple"
+                  icon={<AppleIcon color={c.foreground} />}
+                  variant="secondary"
+                  loading={oauthPending === 'oauth_apple'}
+                  disabled={busy || !!oauthPending}
+                  onPress={() => void oauth('oauth_apple')}
+                />
                 <Button
                   label="Continue with Google"
                   icon={<GoogleIcon />}
