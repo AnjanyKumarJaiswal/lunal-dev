@@ -4,7 +4,7 @@
 // pricing page.
 import Button from './Button.astro'
 import JiggIcon from './JiggIcon.astro'
-import { api, appUrl, clerkKey, selfHostPerks, selfHostPrice } from '../data/site'
+import { api, appUrl, clerkKey, selfHostPerks, selfHostPrice, students } from '../data/site'
 
 const { class: className } = Astro.props
 const off = selfHostPrice.original > selfHostPrice.amount ? Math.round((1 - selfHostPrice.amount / selfHostPrice.original) * 100) : 0
@@ -40,6 +40,14 @@ const money = (cents: number) =>
       <p class="mt-2.5 text-center text-[13px] text-[#c4320a]" data-buy-error role="alert" hidden></p>
     </div>
   </article>
+  <!-- Students have the same plan free, a year at a time. -->
+  <a href={students} class="group mt-3 flex items-center justify-between gap-4 rounded-xl px-6 py-4 shadow-[inset_0_0_0_1px_var(--border)] transition-shadow duration-150 hover:shadow-[inset_0_0_0_1px_var(--border-strong)] max-mobile:px-5">
+    <span>
+      <span class="block text-[15px] font-semibold tracking-[-0.01em] text-ink">Student?</span>
+      <span class="mt-0.5 block text-[14px] leading-5 text-muted">Get it free for a year.</span>
+    </span>
+    <JiggIcon name="arrowRight" class="size-4 shrink-0 text-muted transition-[color,transform] duration-200 group-hover:translate-x-0.5 group-hover:text-ink" />
+  </a>
 </div>
 
 <script define:vars={{ api, appUrl, clerkKey }}>

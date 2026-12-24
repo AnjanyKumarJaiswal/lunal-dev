@@ -1,8 +1,9 @@
-import { AuthenticateWithRedirectCallback } from '@clerk/react'
+import { AuthenticateWithRedirectCallback, useAuth } from '@clerk/react'
 import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
 import AppShell from '@/components/layout/AppShell'
 import ProtectedRoute from '@/components/shared/ProtectedRoute'
 import ReturnToApp from '@/components/auth/ReturnToApp'
+import AppLoader from '@/components/shared/AppLoader'
 import RootRedirect from '@/components/shared/RootRedirect'
 import AuthPage from '@/pages/AuthPage'
 import DashboardPage from '@/pages/DashboardPage'
@@ -30,6 +31,14 @@ function OldConnections() {
   return <Navigate to={params.get('tab') === 'sandboxes' ? '/settings/sandboxes' : '/settings/agents'} replace />
 }
 
+/** The website's student page links here: Settings → Plan's student part, through sign-in when needed. */
+function Students() {
+  const { isLoaded, isSignedIn } = useAuth()
+  if (!isLoaded) return <AppLoader />
+  if (isSignedIn) return <Navigate to="/settings/plan#student" replace />
+  return <Navigate to={`/auth?mode=signup&redirect_url=${encodeURIComponent(`${window.location.origin}/students`)}`} replace />
+}
+
 export default function App() {
   return (
     <Routes>
@@ -50,6 +59,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/students" element={<Students />} />
       {/* The old setup page's links. */}
       <Route path="/setup" element={<Navigate to="/onboarding" replace />} />
       <Route

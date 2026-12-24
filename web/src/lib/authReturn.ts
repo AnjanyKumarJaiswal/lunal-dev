@@ -1,12 +1,14 @@
 // The landing page sends signed-out visitors to /auth?redirect_url=<its pricing
 // section>, and expects them back there once they're signed in. Sign-in can
 // leave this page (Google, GitHub), so the address is kept in sessionStorage.
+// The app's own /students link does the same.
 const KEY = 'auth-return-to'
 
-// Only Lunal's own website, never an address someone put in a link.
-const isLandingUrl = (url: string) => {
+// Only Lunal's own website or /students here, never another address someone put in a link.
+const isReturnUrl = (url: string) => {
   try {
-    const { origin } = new URL(url)
+    const { origin, pathname } = new URL(url)
+    if (origin === window.location.origin) return pathname === '/students'
     return origin === 'https://lunal.cloud' || (import.meta.env.DEV && origin === 'http://localhost:4321')
   } catch {
     return false
@@ -14,7 +16,7 @@ const isLandingUrl = (url: string) => {
 }
 
 export function rememberAuthReturnTo(url: string | null) {
-  if (!url || !isLandingUrl(url)) return
+  if (!url || !isReturnUrl(url)) return
   try {
     sessionStorage.setItem(KEY, url)
   } catch {
@@ -26,7 +28,7 @@ export function rememberAuthReturnTo(url: string | null) {
 export function peekAuthReturnTo(): string | null {
   try {
     const url = sessionStorage.getItem(KEY)
-    return url && isLandingUrl(url) ? url : null
+    return url && isReturnUrl(url) ? url : null
   } catch {
     return null
   }
