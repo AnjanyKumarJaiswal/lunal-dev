@@ -15,6 +15,7 @@ import { cx } from '@/components/ui/cx'
 import { IconAdd, IconCheck, IconClose, IconLayers } from '@/icons'
 import { useEnvironments } from '@/hooks/useEnvironments'
 import Button, { IconButton } from '@/components/ui/Button'
+import LunalLogo from '@/components/shared/LunalLogo'
 import { useGithubStatus } from '@/hooks/useGithub'
 import { useSaveOnboarding, type MeUser } from '@/hooks/useMe'
 import { useAgentCatalog, useCredentials, useProviderCatalog } from '@/hooks/useProviders'
@@ -315,7 +316,7 @@ function StarRepo() {
   return (
     <div className="flex flex-col items-center pt-1 text-center">
       <span className="relative grid size-20 place-items-center rounded-2xl bg-surface shadow-card">
-        <img src="/logo-120.webp" alt="" width={72} height={72} className="size-[72px] rounded-xl" />
+        <LunalLogo size={60} />
         <span className="absolute -right-1.5 -bottom-1.5 grid size-6 place-items-center rounded-full bg-surface shadow-card">
           <FaStar className="size-3.5 text-[#e3b341]" />
         </span>

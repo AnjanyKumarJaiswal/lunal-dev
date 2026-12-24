@@ -54,6 +54,9 @@ What the app actually does. Where these differ from the general notes below, **t
 **Beta**
 - While the app is in beta, a small **Beta** pill (`components/shared/BetaTag.tsx`: `bg-wash-strong`, 11px, muted, like Last used) sits right after the Lunal name wherever it's shown: the sidebar and the sign-in page. Not in the phone app: the App Store doesn't take betas.
 
+**Logo**
+- In the app the logo is the statue **cut out, with an outline all the way round** like a sticker (`components/shared/LunalLogo.tsx`): black in light mode, white in dark, never on a white tile of its own. 26px in the sidebar, 44px on sign-in, 36px and 60px on onboarding's GitHub and star steps. Up to 28px the outline is drawn thicker, so it still reads.
+
 **Sign-in**
 - The sign-in page tags the method this browser used last time (Apple, Google, GitHub or email) with a small **Last used** pill: `bg-wash-strong`, 11px, muted, perched on the button's top-right corner like a badge (opaque: the wash over `bg-surface`), or beside the Email label. Only on Sign in, not Sign up. A method counts once its sign-in succeeds (kept in the browser).
 
@@ -215,7 +218,7 @@ What the app actually does. Where these differ from the general notes below, **t
   - Go to file and other pickers keep the compact quick-input look under the top bar.
 
 **Sign-in page**
-- Above the card, outside it and left-aligned with the card's edge: the logo (40px, rounded 10px, hairline border) with **Lunal** (22px semibold) to its right, sitting on the logo's bottom edge, and below them the tagline "Run your coding agents in the cloud." in `--fg-muted`. The card has no header of its own.
+- Above the card, outside it and left-aligned with the card's edge: the logo (44px) with **Lunal** (22px semibold) to its right, sitting on the logo's bottom edge, and below them the tagline "Run your coding agents in the cloud." in `--fg-muted`. The card has no header of its own.
 - Under the Sign in / Sign up switch: **Continue with Apple**, **Continue with Google**, **Continue with GitHub** (secondary buttons, 18px marks; Apple's and GitHub's in the text color), then "or" and the email form.
 - No theme switch on this page: it follows the system or the saved choice.
 - Top right: GitHub Sponsors, Discord and the GitHub repo as 32px icon links (16px glyph, `--fg-muted`, hover `--surface-hover` and `--foreground`), opening in a new tab.

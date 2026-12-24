@@ -2,6 +2,7 @@ import { FaGithub } from 'react-icons/fa'
 import { Notice } from '@/components/ui/Card'
 import { buttonClass } from '@/components/ui/classes'
 import { cx } from '@/components/ui/cx'
+import LunalLogo from '@/components/shared/LunalLogo'
 import { IconCheck, IconError, IconLock } from '@/icons'
 import type { GithubStatus } from '@/hooks/useGithub'
 import { setGithubReturnTo } from '@/lib/githubReturn'
@@ -90,7 +91,7 @@ function Bridge({ connected }: { connected: boolean }) {
   return (
     <div className="flex items-center justify-center pt-1 pb-3" aria-hidden>
       <span className={tile}>
-        <img src="/logo-80.webp" srcSet="/logo-80.webp 2x, /logo-120.webp 3x" alt="" width={32} height={32} className="size-8 rounded-md" />
+        <LunalLogo size={36} />
       </span>
       <span className="relative mx-3 flex h-6 w-28 items-center">
         {connected ? (
