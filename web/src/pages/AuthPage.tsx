@@ -6,6 +6,7 @@ import { SiGithubsponsors } from 'react-icons/si'
 import AuthCard, { type AuthMode } from '@/components/auth/AuthCard'
 import AppLoader from '@/components/shared/AppLoader'
 import BetaTag from '@/components/shared/BetaTag'
+import LunalLogo from '@/components/shared/LunalLogo'
 import { peekAuthReturnTo, rememberAuthReturnTo, takeAuthReturnTo } from '@/lib/authReturn'
 
 const LINKS = [
@@ -51,14 +52,7 @@ export default function AuthPage() {
       </nav>
       <div className="flex w-full max-w-[380px] flex-col items-start gap-1.5 px-1.5">
         <div className="flex items-end gap-2">
-          <img
-            src="/logo-80.webp"
-            srcSet="/logo-80.webp 2x, /logo-120.webp 3x"
-            alt=""
-            width={40}
-            height={40}
-            className="size-10 rounded-[10px] border border-border"
-          />
+          <LunalLogo size={44} />
           <h1 className="text-[22px] leading-none font-semibold tracking-[-0.02em] text-foreground">Lunal</h1>
           <BetaTag className="mb-px" />
         </div>

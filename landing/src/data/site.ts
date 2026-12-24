@@ -24,6 +24,8 @@ export const linkedin = 'https://www.linkedin.com/company/uselunal/'
 // sign-in and dashboard hand-off for "Buy lifetime".
 export const appUrl = import.meta.env.PUBLIC_APP_URL || 'https://app.lunal.cloud'
 export const tryUrl = appUrl
+// Where the app checks who's a student: signs them in first, then Settings → Plan.
+export const studentUrl = `${appUrl}/students`
 
 // The landing page is at the site root. Section links include it so they also
 // work from other pages (the changelog).
@@ -31,6 +33,7 @@ export const home = '/'
 // With the trailing slash: that is where each page lives, so no redirect.
 export const changelog = '/changelog/'
 export const pricing = '/pricing/'
+export const students = '/students/'
 export const terms = '/terms/'
 export const privacy = '/privacy/'
 export const refund = '/refund/'
@@ -79,6 +82,10 @@ export const faq = [
   {
     q: 'Do I pay Lunal for my agents and sandboxes?',
     a: 'No. Lunal charges nothing extra for them. Log in with the subscriptions you already have, even several at once, and your agents run on those. Your API keys are stored encrypted.',
+  },
+  {
+    q: 'Is Lunal free for students?',
+    a: 'Yes. Students get the Self-host plan free for a year, with a school email or a student ID, and can renew it while they study. See lunal.cloud/students.',
   },
   {
     q: 'What happens to my work when a sandbox stops?',

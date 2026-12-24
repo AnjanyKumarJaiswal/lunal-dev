@@ -1,4 +1,5 @@
 import { useAuth } from '@clerk/expo'
+import { reloadAppAsync } from 'expo'
 import Constants from 'expo-constants'
 import { Image } from 'expo-image'
 import { router } from 'expo-router'
@@ -16,7 +17,7 @@ import { Text } from '@/components/Text'
 import { useBilling } from '@/hooks/useBilling'
 import { useEnvironments } from '@/hooks/useEnvironments'
 import { useGithubStatus } from '@/hooks/useGithub'
-import { useGetMe } from '@/hooks/useMe'
+import { useDeleteAccount, useGetMe } from '@/hooks/useMe'
 import {
   type ConnectorInfo,
   type CredentialKind,
@@ -32,6 +33,7 @@ import { useSettings } from '@/hooks/useSettings'
 import { apiErrorMessage } from '@/lib/api'
 import { themeById } from '@/lib/colorThemes'
 import { confirmDestructive, notify } from '@/lib/feedback'
+import { openPage, PRIVACY_URL, TERMS_URL } from '@/lib/legal'
 import { ACCESS_OPTIONS, APPEARANCE_OPTIONS, useAccessMode, useAppearance, useColorTheme } from '@/lib/prefs'
 import { useColors } from '@/lib/theme'
 
@@ -131,7 +133,11 @@ export default function Settings() {
         />
         {/* A server without payments has no plans. */}
         {billing.data?.enabled ? (
-          <Row title="Plan" value={billing.data.licensed ? 'Self-host' : 'None yet'} tile={<IconTile ios="key" md="key" />} />
+          <Row
+            title="Plan"
+            value={billing.data.studentUntil ? 'Self-host · Student' : billing.data.licensed ? 'Self-host' : 'None yet'}
+            tile={<IconTile ios="key" md="key" />}
+          />
         ) : null}
       </Section>
 
@@ -148,6 +154,8 @@ export default function Settings() {
             tile={<IconTile ios="ladybug" md="bug_report" />}
             onPress={() => router.push({ pathname: '/feedback', params: { kind: 'BUG' } })}
           />
+          <Row title="Privacy Policy" tile={<IconTile ios="lock" md="lock" />} onPress={() => openPage(PRIVACY_URL)} />
+          <Row title="Terms of Service" tile={<IconTile ios="doc.text" md="description" />} onPress={() => openPage(TERMS_URL)} />
         </Section>
         <View style={styles.links}>
           <LinkBox
@@ -172,6 +180,7 @@ export default function Settings() {
 
       <View style={styles.end}>
         <SignOut />
+        <DeleteAccount />
         <Text style={[styles.version, { color: c.fgFaint }]}>Lunal {Constants.expoConfig?.version ?? ''}</Text>
       </View>
     </Page>
@@ -307,6 +316,32 @@ function SignOut() {
     }
   }
   return <Button label="Sign out" variant="danger" loading={busy} onPress={() => void leave()} />
+}
+
+function DeleteAccount() {
+  const { signOut } = useAuth()
+  const remove = useDeleteAccount()
+  const [busy, setBusy] = useState(false)
+  const leave = async () => {
+    if (
+      !(await confirmDestructive(
+        'Delete your account?',
+        'Your tasks, environments, keys, saved work and running sandboxes are deleted for good, along with your plan. This can’t be undone.',
+        'Delete account',
+      ))
+    )
+      return
+    setBusy(true)
+    try {
+      await remove.mutateAsync()
+    } catch (error) {
+      setBusy(false)
+      return notify("Couldn't delete your account", apiErrorMessage(error))
+    }
+    // The session went with the account: if Clerk can't end it, starting over finds it gone.
+    await signOut().catch(() => reloadAppAsync())
+  }
+  return <Button label="Delete account" variant="ghost" loading={busy} onPress={() => void leave()} />
 }
 
 const styles = StyleSheet.create({

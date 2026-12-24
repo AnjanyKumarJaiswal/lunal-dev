@@ -11,6 +11,8 @@ import { prisma } from '../lib/prisma.js'
  *   order.paid      the license's order: grant it
  *   order.refunded  a full refund of that order: take it back
  *
+ * Verified students have it free for a year at a time (student-service.ts).
+ *
  * Without Polar configured, or with BILLING_ENABLED=false, billing is off and
  * nobody needs a license.
  */
@@ -101,14 +103,21 @@ export const setPrices = async (input: { licenseCents: number; originalCents: nu
 
 // --- The license ---
 
+/** What decides whether someone has the plan: bought (or granted), or a student's free year. */
+export type LicenseFields = { selfHostLicensedAt: Date | null; studentUntil: Date | null }
+
+/** Whether a student's free year is running. */
+export const isStudent = (user: { studentUntil: Date | null }, now = new Date()) => user.studentUntil !== null && user.studentUntil > now
+
 /** Whether the user may start tasks. */
-export const hasLicense = (user: { selfHostLicensedAt: Date | null }) => !billingEnabled || user.selfHostLicensedAt !== null
+export const hasLicense = (user: LicenseFields) => !billingEnabled || user.selfHostLicensedAt !== null || isStudent(user)
 
 /** Throws 402 unless the user may start tasks. Pass the user already loaded to skip reading it. */
-export const requireLicense = async (userId: string, known?: { selfHostLicensedAt: Date | null }) => {
+export const requireLicense = async (userId: string, known?: LicenseFields) => {
   if (!billingEnabled) return
   // The signed-in user, when the caller has it, saves a read.
-  const user = known ?? (await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { selfHostLicensedAt: true } }))
+  const user =
+    known ?? (await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { selfHostLicensedAt: true, studentUntil: true } }))
   if (!hasLicense(user)) {
     throw new HttpError(402, 'license_required', 'Get the Self-host plan to start tasks.')
   }
@@ -124,13 +133,15 @@ export const publicPrice = async () => ({
 })
 
 export const billingStatus = async (userId: string) => {
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { selfHostLicensedAt: true } })
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { selfHostLicensedAt: true, studentUntil: true } })
   return {
     /** Payments are set up on this server. When false, everything is free. */
     enabled: billingEnabled,
     plan: 'selfhost' as const,
     licensed: hasLicense(user),
     licensedAt: user.selfHostLicensedAt,
+    /** They have it free as a student, until then. Null when not, or when they also bought it. */
+    studentUntil: isStudent(user) && !user.selfHostLicensedAt ? user.studentUntil : null,
     /** In the currency's smallest unit (cents). */
     price: billingEnabled ? await licensePrice() : null,
     /** The crossed-out price, in cents; 0 for none. */

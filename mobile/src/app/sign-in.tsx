@@ -3,17 +3,18 @@ import { useEffect, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { GitHubIcon, GoogleIcon } from '@/components/BrandIcons'
+import { AppleIcon, GitHubIcon, GoogleIcon } from '@/components/BrandIcons'
 import Button from '@/components/Button'
 import { Text } from '@/components/Text'
 import TextField from '@/components/TextField'
 import { type AuthResult, useEmailAuth } from '@/hooks/useEmailAuth'
 import { type OAuthProvider, useOAuth } from '@/hooks/useOAuth'
 import { takeAuthNotice } from '@/lib/authNotice'
+import { openPage, PRIVACY_URL, TERMS_URL } from '@/lib/legal'
 import { useColors } from '@/lib/theme'
 
 /**
- * signin / signup: email and password, then Google and GitHub.
+ * signin / signup: email and password, then Apple, Google and GitHub.
  * verify: a 6-digit code, for a new account's email or a sign-in's second factor.
  * forgot / reset: a code by email, then a new password.
  */
@@ -115,9 +116,6 @@ export default function SignIn() {
             <View style={styles.brandRow}>
               <Image source={require('@/assets/images/logo.webp')} style={[styles.logo, { borderColor: c.border }]} />
               <Text style={[styles.wordmark, { color: c.foreground }]}>Lunal</Text>
-              <View style={[styles.beta, { backgroundColor: c.washStrong }]}>
-                <Text style={[styles.betaText, { color: c.fgMuted }]}>Beta</Text>
-              </View>
             </View>
             <Text style={[styles.tagline, { color: c.fgMuted }]}>Run your coding agents in the cloud.</Text>
           </View>
@@ -166,6 +164,14 @@ export default function SignIn() {
 
               <View style={styles.stack}>
                 <Button
+                  label="Continue with Apple"
+                  icon={<AppleIcon color={c.foreground} />}
+                  variant="secondary"
+                  loading={oauthPending === 'oauth_apple'}
+                  disabled={busy || !!oauthPending}
+                  onPress={() => void oauth('oauth_apple')}
+                />
+                <Button
                   label="Continue with Google"
                   icon={<GoogleIcon />}
                   variant="secondary"
@@ -187,6 +193,17 @@ export default function SignIn() {
                 label={step === 'signin' ? "Don't have an account? Sign up" : 'Already have an account? Sign in'}
                 onPress={() => go(step === 'signin' ? 'signup' : 'signin')}
               />
+              <Text style={[styles.legal, { color: c.fgSubtle }]}>
+                By continuing you agree to the{' '}
+                <Text accessibilityRole="link" onPress={() => openPage(TERMS_URL)} style={styles.legalLink}>
+                  Terms
+                </Text>{' '}
+                and{' '}
+                <Text accessibilityRole="link" onPress={() => openPage(PRIVACY_URL)} style={styles.legalLink}>
+                  Privacy Policy
+                </Text>
+                .
+              </Text>
             </>
           )}
 
@@ -308,8 +325,8 @@ const styles = StyleSheet.create({
   brandRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   logo: { width: 40, height: 40, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
   wordmark: { fontSize: 22, lineHeight: 24, fontWeight: '600', letterSpacing: -0.4 },
-  beta: { borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1, marginBottom: 2 },
-  betaText: { fontSize: 11, fontWeight: '500' },
+  legal: { fontSize: 12.5, lineHeight: 18, textAlign: 'center' },
+  legalLink: { textDecorationLine: 'underline' },
   tagline: { fontSize: 14 },
   title: { fontSize: 17, fontWeight: '600' },
   message: { fontSize: 14, lineHeight: 20, marginTop: -8 },

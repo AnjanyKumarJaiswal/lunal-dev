@@ -55,7 +55,7 @@ export function useEmailAuth() {
     const supported = signIn?.supportedSecondFactors ?? []
     const strategy = SECOND_FACTOR_ORDER.find((s) => supported.some((f) => f.strategy === s))
     if (!signIn || !strategy) {
-      return { ok: false, message: "This sign-in needs a verification method Lunal doesn't support yet. Try Google or GitHub." }
+      return { ok: false, message: "This sign-in needs a verification method Lunal doesn't support yet. Try Apple, Google or GitHub." }
     }
     secondFactor.current = strategy
     // An authenticator app has nothing to send.

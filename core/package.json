@@ -1,7 +1,7 @@
 {
   "name": "core",
   "private": true,
-  "version": "0.1.0-beta.29",
+  "version": "0.1.0-beta.33",
   "description": "Backend API (Express + Prisma + Postgres)",
   "type": "module",
   "main": "dist/index.js",
@@ -23,6 +23,7 @@
     "postinstall": "PRISMA_GENERATE_ONLY=1 prisma generate",
     "template:e2b": "tsx src/scripts/build-e2b-template.ts",
     "registry:snapshot": "tsx src/scripts/acp-registry-snapshot.ts",
+    "schools:update": "tsx src/scripts/school-domains.ts",
     "daemon:run": "tsx src/scripts/run-daemon.ts"
   },
   "dependencies": {

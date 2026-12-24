@@ -13,7 +13,7 @@ import { THREADS_MAX, THREADS_PAGE, type TaskSummary, useTasks } from '@/hooks/u
 import { ROW_HEIGHT, useColors } from '@/lib/theme'
 
 /*
- * The drawer: web's sidebar on a phone (design.md 5.1). Lunal with its Beta pill,
+ * The drawer: web's sidebar on a phone (design.md 5.1). Lunal's mark and name,
  * Search, the pages (New task, Environments, Agents, Sandboxes), the threads
  * (Pinned, then Threads by recency, more as it scrolls, Archived at the end), and
  * the account row, which opens Settings.
@@ -156,9 +156,6 @@ export default function Sidebar({ navigation }: { navigation: { closeDrawer: () 
       <View style={styles.brand}>
         <Image source={require('@/assets/images/logo.webp')} style={styles.logo} />
         <Text style={[styles.wordmark, { color: c.foreground }]}>Lunal</Text>
-        <View style={[styles.beta, { backgroundColor: c.washStrong }]}>
-          <Text style={[styles.betaText, { color: c.fgMuted }]}>Beta</Text>
-        </View>
       </View>
 
       <View style={styles.nav}>
@@ -321,8 +318,6 @@ const styles = StyleSheet.create({
   brand: { height: 52, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18 },
   logo: { width: 26, height: 26, borderRadius: 6 },
   wordmark: { fontSize: 17, fontWeight: '600', letterSpacing: -0.3 },
-  beta: { borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 },
-  betaText: { fontSize: 11, fontWeight: '500' },
   nav: { paddingHorizontal: 8, gap: 2 },
   search: {
     height: 44,

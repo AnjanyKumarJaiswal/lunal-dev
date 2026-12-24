@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { AnimatePresence } from 'framer-motion'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRepoBranches } from '@/hooks/useGithub'
 import { FaApple, FaLinux, FaWindows } from 'react-icons/fa'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -44,6 +45,9 @@ import SizeTag from '@/components/tasks/SizeTag'
 import { accessPicker, agentPicker } from '@/lib/commandPickers'
 import DotColorPicker from '@/components/ui/DotColorPicker'
 import DotField from '@/components/ui/DotField'
+import ChristmasGift from '@/components/ui/ChristmasGift'
+import SnowField from '@/components/ui/SnowField'
+import { cx } from '@/components/ui/cx'
 import { useBackground } from '@/lib/background'
 import { useAccessMode } from '@/lib/accessMode'
 import { useHarnesses } from '@/hooks/useHarnesses'
@@ -63,6 +67,11 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
   const create = useCreateTask()
   const [access, setAccess] = useAccessMode()
   const background = useBackground()
+  /** The task box, for the Christmas background to snow on. */
+  const boxRef = useRef<HTMLDivElement>(null)
+  // Christmas: which of Santa's gifts is up (one for each time he's dropped down the chimney), 0 for none.
+  const [gift, setGift] = useState(0)
+  const closeGift = useCallback(() => setGift(0), [])
   const { harnesses } = useHarnesses()
   const settings = useSettings()
   const picture = useBackgroundImage(background.style === 'image' ? settings.data?.backgroundImage : null)
@@ -265,6 +274,18 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
           <DotColorPicker color={background.color} className="absolute right-4 bottom-4" />
         </>
       )}
+      {background.style === 'christmas' && (
+        <>
+          <SnowField
+            landing={boxRef}
+            onDelivered={backdrop ? undefined : () => setGift(Date.now())}
+            // He waits in the chimney until it's put away, then climbs out and flies off.
+            paused={gift > 0}
+            className="absolute inset-0 z-0 size-full"
+          />
+          <AnimatePresence>{gift > 0 && <ChristmasGift key={gift} onClose={closeGift} />}</AnimatePresence>
+        </>
+      )}
       <ConnectProviderDialog provider={connectingProvider} kind="SANDBOX" onClose={() => setConnectingProvider(null)} />
       <PlanDialog open={planOpen} onClose={() => setPlanOpen(false)} />
       <SandboxBlockedDialog reason={sandboxBlocked} provider={provider} onClose={() => setSandboxBlocked(null)} />
@@ -274,7 +295,7 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
             the box: with setup missing, sending from it opens onboarding. */}
         <>
           {/* Above the box, on the page (not on its tray), at the left: which environment (repos) the task runs in. */}
-          <div className="mb-1.5 flex items-center gap-1 px-1">
+          <div className={cx('flex items-center gap-1 px-1', background.style === 'christmas' ? 'mb-4.5' : 'mb-1.5')}>
             {/* Blurred behind it, so it reads over the dots or a picture. */}
             <span className="rounded-lg bg-background/40 backdrop-blur-md">
               <ChipSelect
@@ -318,155 +339,157 @@ export default function NewTaskPage({ backdrop = false }: { backdrop?: boolean }
               />
             </span>
           </div>
-          <Composer
-            value={prompt}
-            onChange={setPrompt}
-            onSubmit={submit}
-            autoFocus={!backdrop}
-            minRows={3}
-            attachments={attachments}
-            placeholder="Describe a change, a bug to fix, or a question about the code…"
-            commands={chosenKey?.commands?.length ? chosenKey.commands : agent?.commands}
-            modelPicker={{
-              agent,
-              model: chosenModel,
-              effort: chosenEffort,
-              modelsListed: hasListedModels(chosenKey, agent),
-              modelsDiscovering: !!chosenKey?.modelsDiscovering,
-              onSelect: ({ model, effort }) => {
-                if (model !== undefined) setModel(model)
-                if (effort !== undefined) setEffort(effort)
-              },
-            }}
-            pickers={[
-              agentPicker(harnesses, chosenAgentKey, setAgentKey),
-              {
-                name: 'sandbox',
-                description: 'Choose the sandbox provider',
-                title: 'Sandbox',
-                choices: sandboxChoices,
-                selected: chosenSandboxKey,
-                onPick: pickSandbox,
-              },
-              accessPicker(access, setAccess),
-            ]}
-            footer={
-              <>
-                <NestedMenu
-                  title="Sandbox and machine size"
-                  icon={provider && <SandboxLogo provider={provider.id} className="size-3.5 shrink-0" />}
-                  summary={
-                    <>
-                      <span className="truncate">{provider?.name ?? 'Sandbox'}</span>
-                      {/* Phones: just the provider, so the box's chips fit on one line. */}
-                      {sizeLabel && <span className="hidden text-fg-subtle sm:inline">{sizeLabel}</span>}
-                    </>
-                  }
-                  rows={[
-                    {
-                      key: 'sandbox',
-                      label: 'Sandbox',
-                      value: provider?.name,
-                      valueIcon: provider && <SandboxLogo provider={provider.id} className="size-3.5" />,
-                      width: 'w-64',
-                      searchable: true,
-                      // Like the agent menu: your keys, then every other provider to connect.
-                      choices: sandboxChoices,
-                      selected: chosenSandboxKey,
-                      onPick: pickSandbox,
-                    },
-                    ...(sizes.length || fixedSize || fixedLabel
-                      ? [
-                          {
-                            key: 'size',
-                            label: 'Size',
-                            value: sizeLabel,
-                            width: sizes.length ? 'w-80' : fixedLabel ? 'w-64' : 'w-[26rem]',
-                            hintWhenSelected: true,
-                            choices: sizes.length
-                              ? sizes.map((s) => ({
-                                  id: s.id,
-                                  label: machineLabel(s),
-                                  icon: <SizeTag size={s.id} />,
-                                  disabled: !!s.unavailable,
-                                  hint: s.unavailable ? <LockHint reason={s.unavailable} /> : undefined,
-                                }))
-                              : fixedLabel
-                                ? // This OS comes in one machine.
-                                  [{ id: 'fixed', label: fixedLabel }]
-                                : // The provider's template fixes the size: that one machine, then every other size, locked.
-                                  [
-                                    {
-                                      id: 'fixed',
-                                      label: machineLabel(fixedSize!),
-                                      icon: (
-                                        <SizeTag
-                                          size={
-                                            ALL_SIZES.find((s) => s.cpus === fixedSize!.cpus && s.memoryGB === fixedSize!.memoryGB)?.id ??
-                                            ''
-                                          }
-                                        />
+          <div ref={boxRef}>
+            <Composer
+              value={prompt}
+              onChange={setPrompt}
+              onSubmit={submit}
+              autoFocus={!backdrop}
+              minRows={3}
+              attachments={attachments}
+              placeholder="Describe a change, a bug to fix, or a question about the code…"
+              commands={chosenKey?.commands?.length ? chosenKey.commands : agent?.commands}
+              modelPicker={{
+                agent,
+                model: chosenModel,
+                effort: chosenEffort,
+                modelsListed: hasListedModels(chosenKey, agent),
+                modelsDiscovering: !!chosenKey?.modelsDiscovering,
+                onSelect: ({ model, effort }) => {
+                  if (model !== undefined) setModel(model)
+                  if (effort !== undefined) setEffort(effort)
+                },
+              }}
+              pickers={[
+                agentPicker(harnesses, chosenAgentKey, setAgentKey),
+                {
+                  name: 'sandbox',
+                  description: 'Choose the sandbox provider',
+                  title: 'Sandbox',
+                  choices: sandboxChoices,
+                  selected: chosenSandboxKey,
+                  onPick: pickSandbox,
+                },
+                accessPicker(access, setAccess),
+              ]}
+              footer={
+                <>
+                  <NestedMenu
+                    title="Sandbox and machine size"
+                    icon={provider && <SandboxLogo provider={provider.id} className="size-3.5 shrink-0" />}
+                    summary={
+                      <>
+                        <span className="truncate">{provider?.name ?? 'Sandbox'}</span>
+                        {/* Phones: just the provider, so the box's chips fit on one line. */}
+                        {sizeLabel && <span className="hidden text-fg-subtle sm:inline">{sizeLabel}</span>}
+                      </>
+                    }
+                    rows={[
+                      {
+                        key: 'sandbox',
+                        label: 'Sandbox',
+                        value: provider?.name,
+                        valueIcon: provider && <SandboxLogo provider={provider.id} className="size-3.5" />,
+                        width: 'w-64',
+                        searchable: true,
+                        // Like the agent menu: your keys, then every other provider to connect.
+                        choices: sandboxChoices,
+                        selected: chosenSandboxKey,
+                        onPick: pickSandbox,
+                      },
+                      ...(sizes.length || fixedSize || fixedLabel
+                        ? [
+                            {
+                              key: 'size',
+                              label: 'Size',
+                              value: sizeLabel,
+                              width: sizes.length ? 'w-80' : fixedLabel ? 'w-64' : 'w-[26rem]',
+                              hintWhenSelected: true,
+                              choices: sizes.length
+                                ? sizes.map((s) => ({
+                                    id: s.id,
+                                    label: machineLabel(s),
+                                    icon: <SizeTag size={s.id} />,
+                                    disabled: !!s.unavailable,
+                                    hint: s.unavailable ? <LockHint reason={s.unavailable} /> : undefined,
+                                  }))
+                                : fixedLabel
+                                  ? // This OS comes in one machine.
+                                    [{ id: 'fixed', label: fixedLabel }]
+                                  : // The provider's template fixes the size: that one machine, then every other size, locked.
+                                    [
+                                      {
+                                        id: 'fixed',
+                                        label: machineLabel(fixedSize!),
+                                        icon: (
+                                          <SizeTag
+                                            size={
+                                              ALL_SIZES.find((s) => s.cpus === fixedSize!.cpus && s.memoryGB === fixedSize!.memoryGB)?.id ??
+                                              ''
+                                            }
+                                          />
+                                        ),
+                                      },
+                                      ...ALL_SIZES.filter((s) => s.cpus !== fixedSize!.cpus || s.memoryGB !== fixedSize!.memoryGB).map(
+                                        (s) => ({
+                                          id: `locked:${s.cpus}-${s.memoryGB}`,
+                                          label: machineLabel(s),
+                                          icon: <SizeTag size={s.id} />,
+                                          disabled: true,
+                                          hint: <LockHint reason={`${provider?.name ?? 'It'}: needs a template at this size`} />,
+                                        }),
                                       ),
-                                    },
-                                    ...ALL_SIZES.filter((s) => s.cpus !== fixedSize!.cpus || s.memoryGB !== fixedSize!.memoryGB).map(
-                                      (s) => ({
-                                        id: `locked:${s.cpus}-${s.memoryGB}`,
-                                        label: machineLabel(s),
-                                        icon: <SizeTag size={s.id} />,
-                                        disabled: true,
-                                        hint: <LockHint reason={`${provider?.name ?? 'It'}: needs a template at this size`} />,
-                                      }),
-                                    ),
-                                  ],
-                            selected: sizes.length ? chosenSize : 'fixed',
-                            onPick: (id: string) => sizes.length && setSize(id),
-                          },
-                        ]
-                      : []),
-                  ]}
-                />
-                <AgentMenu
-                  agent={agent}
-                  harnesses={harnesses}
-                  harness={chosenAgentKey}
-                  onHarnessChange={setAgentKey}
-                  model={chosenModel}
-                  onModelChange={setModel}
-                  effort={chosenEffort}
-                  onEffortChange={setEffort}
-                  modelsListed={hasListedModels(chosenKey, agent)}
-                  modelsDiscovering={!!chosenKey?.modelsDiscovering}
-                />
-              </>
-            }
-            tray={
-              <>
-                {/* The branch the task starts from (its first repo's): the environment's, unless another is picked. */}
-                {environment?.repos[0] && (
-                  <ChipSelect
-                    label="Branch"
-                    icon={<IconBranch />}
-                    mono
-                    value={shownBranch}
-                    placeholder="Branch"
-                    onChange={setBranch}
-                    searchable={(repoBranches.data?.branches.length ?? 0) > 8}
-                    menuWidth="w-72"
-                    options={(repoBranches.data?.branches ?? (shownBranch ? [shownBranch] : [])).map((name) => ({
-                      value: name,
-                      label: name,
-                      hint: name === repoBranches.data?.defaultBranch ? 'default' : undefined,
-                    }))}
+                                    ],
+                              selected: sizes.length ? chosenSize : 'fixed',
+                              onPick: (id: string) => sizes.length && setSize(id),
+                            },
+                          ]
+                        : []),
+                    ]}
                   />
-                )}
-                {/* At the right, as in a task: what the agent may do, then each agent account's limits. */}
-                <div className="ml-auto flex shrink-0 items-center gap-1">
-                  <AccessChip value={access} onChange={setAccess} />
-                  <UsageButton iconOnly above className="relative mr-1.5 flex h-7 items-center" />
-                </div>
-              </>
-            }
-          />
+                  <AgentMenu
+                    agent={agent}
+                    harnesses={harnesses}
+                    harness={chosenAgentKey}
+                    onHarnessChange={setAgentKey}
+                    model={chosenModel}
+                    onModelChange={setModel}
+                    effort={chosenEffort}
+                    onEffortChange={setEffort}
+                    modelsListed={hasListedModels(chosenKey, agent)}
+                    modelsDiscovering={!!chosenKey?.modelsDiscovering}
+                  />
+                </>
+              }
+              tray={
+                <>
+                  {/* The branch the task starts from (its first repo's): the environment's, unless another is picked. */}
+                  {environment?.repos[0] && (
+                    <ChipSelect
+                      label="Branch"
+                      icon={<IconBranch />}
+                      mono
+                      value={shownBranch}
+                      placeholder="Branch"
+                      onChange={setBranch}
+                      searchable={(repoBranches.data?.branches.length ?? 0) > 8}
+                      menuWidth="w-72"
+                      options={(repoBranches.data?.branches ?? (shownBranch ? [shownBranch] : [])).map((name) => ({
+                        value: name,
+                        label: name,
+                        hint: name === repoBranches.data?.defaultBranch ? 'default' : undefined,
+                      }))}
+                    />
+                  )}
+                  {/* At the right, as in a task: what the agent may do, then each agent account's limits. */}
+                  <div className="ml-auto flex shrink-0 items-center gap-1">
+                    <AccessChip value={access} onChange={setAccess} />
+                    <UsageButton iconOnly above className="relative mr-1.5 flex h-7 items-center" />
+                  </div>
+                </>
+              }
+            />
+          </div>
         </>
       </div>
     </div>

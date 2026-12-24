@@ -1,0 +1,92 @@
+---
+// Lunal for students: the Self-host plan free for a year. The app checks who's
+// a student (Settings → Plan), so the button goes there, through sign-in.
+import Base from '../layouts/Base.astro'
+import Button from '../components/Button.astro'
+import JiggIcon from '../components/JiggIcon.astro'
+import Faq from '../components/sections/Faq.astro'
+import { pricing, privacy, selfHostPerks, studentUrl } from '../data/site'
+
+const steps = [
+  { title: 'Sign in to Lunal', body: 'Make a free account, or use the one you have.' },
+  { title: 'Show you’re a student', body: 'Enter the code we send to your school email. No school email? Upload a student ID or enrollment letter.' },
+  { title: 'Start your first task', body: 'A school email works right away. We check documents by hand, and the answer shows up in Settings → Plan.' },
+]
+// What paying adds over a free year.
+const paidOnly = new Set(['Pay once', 'Free lifetime updates'])
+const perks = selfHostPerks.filter((perk) => !paidOnly.has(perk))
+
+const faq = [
+  {
+    q: 'Who can get it?',
+    a: 'Anyone aged 16 or over who is studying at a school, college or university.',
+  },
+  {
+    q: 'What if my school email isn’t recognized?',
+    a: 'Upload a student ID or enrollment letter instead. Your name, the school and a current date must be readable. PNG, JPEG, WebP and PDF work, up to 10 MB.',
+  },
+  {
+    q: 'What happens after a year?',
+    a: 'Still studying? Send a current student ID or enrollment letter for another free year, from 30 days before yours ends. If not, you can buy the plan once and keep it.',
+  },
+  {
+    q: 'Do I still pay for my agent and sandbox?',
+    a: 'Yes, directly to them. Lunal runs your agents on your own subscriptions and API keys, in your own sandbox accounts.',
+  },
+]
+---
+
+<Base title="Lunal for students: free for a year · Lunal" description="Students get Lunal's Self-host plan free for a year. Verify with your school email or a student ID, and renew while you're still studying.">
+  <section class="px-6 pt-24 pb-8 max-mobile:px-4 max-mobile:pt-14" data-reveal-group="load">
+    <div class="mx-auto max-w-[72rem]">
+      <h1 class="text-[clamp(2rem,4.2vw,2.75rem)] leading-[1.1] font-semibold tracking-[-0.03em] text-balance" data-reveal style="--rise: 16px; --blur: 6px; --dur: 900ms">
+        Free for students
+      </h1>
+      <p class="mt-4 max-w-[36rem] text-[16px] text-pretty text-body" data-reveal style="--rise: 10px; --blur: 4px; --dur: 900ms; --delay: 100ms">
+        Get the Self-host plan free for a year, and renew it while you’re still studying.
+      </p>
+      <div class="mt-7" data-reveal style="--rise: 10px; --dur: 900ms; --delay: 160ms">
+        <Button href={studentUrl} variant="primary" arrow>Get it free</Button>
+      </div>
+
+      <div class="mt-16 grid grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] items-start gap-x-16 gap-y-12 max-tablet:grid-cols-[minmax(0,1fr)] max-mobile:mt-12" data-reveal style="--rise: 24px; --blur: 6px; --dur: 1000ms; --delay: 200ms">
+        <div>
+          <h2 class="text-[17px] font-semibold tracking-[-0.01em]">How it works</h2>
+          <ol class="mt-4 border-b border-border">
+            {
+              steps.map((step, i) => (
+                <li class="flex gap-5 border-t border-border py-6">
+                  <span class="w-4 shrink-0 text-[15px] leading-6 font-medium text-brand tabular-nums">{i + 1}</span>
+                  <div>
+                    <h3 class="text-[15px] leading-6 font-medium text-ink">{step.title}</h3>
+                    <p class="mt-1 text-[15px] leading-6 text-pretty text-body">{step.body}</p>
+                  </div>
+                </li>
+              ))
+            }
+          </ol>
+          <p class="mt-4 text-[14px] leading-6 text-muted">
+            We use what you send only to check that you’re a student. See the <a class="text-ink underline decoration-border-strong underline-offset-[3px] hover:decoration-ink" href={privacy}>Privacy Policy</a>.
+          </p>
+        </div>
+        <div>
+          <h2 class="text-[17px] font-semibold tracking-[-0.01em]">What you get</h2>
+          <ul class="mt-6 grid gap-y-3">
+            {
+              perks.map((perk) => (
+                <li class="flex items-start gap-2.5 text-[14px] leading-5 text-body">
+                  <JiggIcon name="checkmark" class="mt-px size-4 shrink-0 text-brand" />
+                  {perk}
+                </li>
+              ))
+            }
+          </ul>
+          <p class="mt-6 text-[14px] text-muted">
+            Not a student? <a class="text-ink underline decoration-border-strong underline-offset-[3px] hover:decoration-ink" href={pricing}>See pricing</a>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <Faq id="questions" items={faq} title="Student questions" sub="Who gets it, and how it works." class="pt-24 pb-8 scroll-mt-8 max-mobile:pt-16" />
+</Base>

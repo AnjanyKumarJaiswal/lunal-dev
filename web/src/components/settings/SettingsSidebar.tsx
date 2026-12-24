@@ -21,7 +21,7 @@ import { useShortcutHint } from '@/lib/shortcuts/store'
 
 /** The settings pages, in groups, with words a search finds each by. */
 export const SETTINGS_PAGES = [
-  { group: null, to: '/settings', label: 'General', icon: IconSettings, keywords: 'defaults new task harness model effort' },
+  { group: null, to: '/settings', label: 'General', icon: IconSettings, keywords: 'defaults new task harness model effort delete account' },
   {
     group: null,
     to: '/settings/appearance',
@@ -41,7 +41,7 @@ export const SETTINGS_PAGES = [
     to: '/settings/plan',
     label: 'Plan',
     icon: IconKey,
-    keywords: 'billing payment license self-host price receipt invoice polar',
+    keywords: 'billing payment license self-host price receipt invoice polar student school free',
   },
   {
     group: null,

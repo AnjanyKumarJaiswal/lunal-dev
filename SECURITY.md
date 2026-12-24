@@ -43,7 +43,7 @@ Test against your own account and your own install. Don't access other users' da
 
 - What an agent does inside your own sandbox. Running arbitrary code there is the product; it becomes a vulnerability only if it reaches outside that sandbox or your account.
 - Vulnerabilities in a sandbox provider (E2B, Modal, Daytona, Vercel and others), in Clerk, GitHub or Polar, or in the agent CLIs themselves. Report those to the vendor. Tell us too if Lunal's use of them makes it worse.
-- Self-hosted installs that are misconfigured, out of date, or exposed differently from the [self-hosting guide](README.md#self-hosting).
+- Self-hosted installs that are misconfigured, out of date, or exposed differently from the [self-hosting guide](SELF_HOSTING.md).
 - Attacks that need physical access, a compromised device or browser extension, or a stolen session.
 - Volumetric denial of service, rate limiting without a demonstrated impact, and social engineering.
 - Automated scanner output, missing headers, or version disclosure without a demonstrated impact.

@@ -21,6 +21,7 @@ import { tasksRouter } from './routes/tasks.js'
 import { webhooksRouter } from './routes/webhooks.js'
 import { slackWebhooksRouter } from './routes/slack-webhooks.js'
 import { billingRouter } from './routes/billing.js'
+import { studentRouter } from './routes/student.js'
 import { devtoolsRouter } from './services/devtools-service.js'
 import { daemonBinaryRouter } from './services/daemon-binary.js'
 import { sandboxGitRouter } from './routes/sandbox-git.js'
@@ -105,6 +106,7 @@ app.use('/api/tasks', tasksRouter)
 app.use('/api/environments', environmentsRouter)
 app.use('/api/feedback', feedbackRouter)
 app.use('/api/billing', billingRouter)
+app.use('/api/student', studentRouter)
 
 app.use(notFound)
 app.use(errorHandler)

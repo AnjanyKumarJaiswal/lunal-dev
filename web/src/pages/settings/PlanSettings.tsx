@@ -1,4 +1,5 @@
 import { SelfHostPlan, SELF_HOST_PERKS } from '@/components/billing/PlanDialog'
+import StudentPlan, { shortDate } from '@/components/billing/StudentPlan'
 import { rowsClass, SettingRow, SettingsFrame, SettingsSection } from '@/components/settings/SettingsFrame'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
@@ -8,11 +9,15 @@ import { formatPrice, useBilling, usePortal } from '@/hooks/useBilling'
 import { apiErrorMessage } from '@/lib/apiError'
 import { toast } from '@/lib/toast'
 
-/** The user's plan: Self-host, bought once through Polar. */
+/** Perks of paying for it, not of a student's free year. */
+const BOUGHT_PERKS = new Set(['Pay once', 'Free lifetime updates'])
+
+/** The user's plan: Self-host, bought once through Polar or free for a year at a time as a student. */
 export default function PlanSettings() {
   const billing = useBilling()
   const portal = usePortal()
   const data = billing.data
+  const studentUntil = data?.studentUntil
 
   return (
     <SettingsFrame title="Plan" description="Lunal runs on your own agent subscriptions and sandbox keys.">
@@ -32,16 +37,19 @@ export default function PlanSettings() {
             <SettingRow
               title="Self-host"
               description={
-                data.licensedAt
-                  ? `Yours since ${new Date(data.licensedAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}. Paid once.`
-                  : 'Paid once.'
+                studentUntil
+                  ? `Free for students, until ${shortDate(studentUntil)}.`
+                  : data.licensedAt
+                    ? `Yours since ${shortDate(data.licensedAt)}. Paid once.`
+                    : 'Paid once.'
               }
             >
+              {studentUntil && <Badge tone="info">Student</Badge>}
               <Badge tone="success">Active</Badge>
             </SettingRow>
             <div className="py-4">
               <ul className="space-y-2">
-                {SELF_HOST_PERKS.map((perk) => (
+                {SELF_HOST_PERKS.filter((perk) => !studentUntil || !BOUGHT_PERKS.has(perk)).map((perk) => (
                   <li key={perk} className="flex gap-2 text-[13px] leading-5 text-fg-muted">
                     <IconCheck className="mt-0.5 size-4 shrink-0 text-success" />
                     {perk}
@@ -49,31 +57,39 @@ export default function PlanSettings() {
                 ))}
               </ul>
             </div>
-            <SettingRow title="Receipts" description="Your order and invoice, on Polar.">
-              <Button
-                size="sm"
-                loading={portal.isPending}
-                onClick={() =>
-                  portal.mutate(undefined, {
-                    onError: (error) => toast.error("Couldn't open receipts", { description: apiErrorMessage(error) }),
-                  })
-                }
-              >
-                Open
-              </Button>
-            </SettingRow>
+            {!studentUntil && (
+              <SettingRow title="Receipts" description="Your order and invoice, on Polar.">
+                <Button
+                  size="sm"
+                  loading={portal.isPending}
+                  onClick={() =>
+                    portal.mutate(undefined, {
+                      onError: (error) => toast.error("Couldn't open receipts", { description: apiErrorMessage(error) }),
+                    })
+                  }
+                >
+                  Open
+                </Button>
+              </SettingRow>
+            )}
           </div>
         </SettingsSection>
       ) : (
-        <SettingsSection
-          title="No plan yet"
-          description={`Add keys and set everything up for free. Starting tasks needs the Self-host plan${
-            formatPrice(data.price) ? `, ${formatPrice(data.price)} once` : ''
-          }.`}
-        >
-          <SelfHostPlan className="max-w-sm" />
-        </SettingsSection>
+        // Side by side where there's room, so students see theirs without scrolling.
+        <div className="grid items-start gap-x-6 lg:grid-cols-2 lg:[&>section]:mt-8">
+          <SettingsSection
+            title="No plan yet"
+            description={`Set everything up for free. Starting tasks needs the Self-host plan${
+              formatPrice(data.price) ? `, ${formatPrice(data.price)} once` : ''
+            }.`}
+          >
+            <SelfHostPlan className="max-w-sm" />
+          </SettingsSection>
+          <StudentPlan />
+        </div>
       )}
+      {/* A free year about to end can be renewed. */}
+      {data?.enabled && data.licensed && <StudentPlan />}
     </SettingsFrame>
   )
 }

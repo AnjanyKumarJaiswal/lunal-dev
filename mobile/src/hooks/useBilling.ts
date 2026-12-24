@@ -6,6 +6,8 @@ export interface Billing {
   enabled: boolean
   /** May start tasks. */
   licensed: boolean
+  /** They have it free as a student, until then. Null when not. */
+  studentUntil: string | null
 }
 
 export const useBilling = () => useQuery({ queryKey: ['billing'], queryFn: () => api.get<Billing>('/billing') })

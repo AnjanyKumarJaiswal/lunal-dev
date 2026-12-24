@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, animate, motion, useMotionValue } from 'framer-motion'
-import { FaGithub } from 'react-icons/fa'
+import { FaApple, FaGithub } from 'react-icons/fa'
 import { FcGoogle } from 'react-icons/fc'
 import { IconEye, IconEyeOff, IconLock } from '@/icons'
 import Spinner from '@/components/ui/Spinner'
 
 import { useAuth } from '@/hooks/useAuth'
 import { toast } from '@/lib/toast'
-import { lastSignInMethod, noteSignInAttempt } from '@/lib/lastSignIn'
+import { lastSignInMethod, noteSignInAttempt, type SignInMethod } from '@/lib/lastSignIn'
 
 export type AuthMode = 'signin' | 'signup'
 
@@ -22,6 +22,7 @@ const submitClass = 'btn btn-primary mt-1 w-full'
 
 const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
   const {
+    loginWithApple,
     loginWithGoogle,
     loginWithGithub,
     signInWithEmail,
@@ -37,7 +38,7 @@ const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
   // Read once: how this browser signed in last time.
   const [lastUsed] = useState(lastSignInMethod)
   // Only on Sign in: on Sign up it would read as a suggestion to make a second account.
-  const tag = (method: 'google' | 'github' | 'email') => (mode === 'signin' && lastUsed === method ? <LastUsed /> : null)
+  const tag = (method: SignInMethod) => (mode === 'signin' && lastUsed === method ? <LastUsed /> : null)
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -105,6 +106,15 @@ const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
     if (next === mode) return
     resetState()
     onModeChange(next)
+  }
+
+  const handleApple = async () => {
+    noteSignInAttempt('apple')
+    try {
+      await loginWithApple()
+    } catch {
+      // Authentication errors are handled by the auth provider.
+    }
   }
 
   const handleGoogle = async () => {
@@ -384,6 +394,12 @@ const AuthCard = ({ mode, onModeChange }: AuthCardProps) => {
               </div>
 
               <div className="mt-4 flex flex-col gap-3">
+                <button type="button" onClick={handleApple} className="btn btn-secondary relative w-full">
+                  <FaApple size={18} />
+                  <span>Continue with Apple</span>
+                  {tag('apple')}
+                </button>
+
                 <button type="button" onClick={handleGoogle} className="btn btn-secondary relative w-full">
                   <FcGoogle size={18} />
                   <span>Continue with Google</span>

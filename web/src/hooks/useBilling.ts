@@ -8,6 +8,8 @@ export interface Billing {
   /** May start tasks. */
   licensed: boolean
   licensedAt: string | null
+  /** They have it free as a student, until then. Null when not. */
+  studentUntil: string | null
   /** In the currency's smallest unit (cents), or null if it couldn't be read. */
   price: { amount: number; currency: string } | null
   /** The crossed-out price, in cents; 0 for none. */

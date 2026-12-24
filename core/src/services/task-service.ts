@@ -14,7 +14,7 @@ import { errorReason } from '../lib/error-reason.js'
 import { badRequest, conflict, HttpError, notFoundError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
 import { timeEnd, timeMark, timeStart } from '../lib/timing.js'
-import { requireLicense } from './billing-service.js'
+import { requireLicense, type LicenseFields } from './billing-service.js'
 import type { MachineSize, SandboxOs } from '../sandbox/types.js'
 import {
   chatHistory,
@@ -279,7 +279,7 @@ export interface CreateTaskRequest {
 export const createTask = async (
   userId: string,
   input: CreateTaskRequest,
-  user?: { selfHostLicensedAt: Date | null },
+  user?: LicenseFields,
   options?: {
     preflight?: (repos: RepoRef[]) => Promise<void>
     bind?: (tx: Prisma.TransactionClient, taskId: string, chatId: string) => Promise<void>

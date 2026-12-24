@@ -3,12 +3,12 @@
  * sign-in page. A method is noted when you pick it and only kept once the
  * sign-in succeeds, so a Google popup you closed doesn't count.
  */
-export type SignInMethod = 'google' | 'github' | 'email'
+export type SignInMethod = 'apple' | 'google' | 'github' | 'email'
 
 const LAST_KEY = 'lunal.signin.last'
 /** Survives the OAuth round trip (same tab), not a closed tab. */
 const PENDING_KEY = 'lunal.signin.pending'
-const METHODS: readonly string[] = ['google', 'github', 'email']
+const METHODS: readonly string[] = ['apple', 'google', 'github', 'email']
 
 const read = (storage: Storage, key: string) => {
   try {

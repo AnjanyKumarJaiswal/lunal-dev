@@ -52,7 +52,8 @@ export function BackgroundSettings() {
         <div className={rowTextClass}>
           <h3 className="text-sm font-medium tracking-[-0.01em]">Background</h3>
           <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">
-            Behind the new task box: a field of dots that answers your cursor, {uploads ? 'a picture of your own, ' : ''}or nothing.
+            Behind the new task box: a field of dots that answers your cursor, snow with a Santa to drop down the chimney,{' '}
+            {uploads ? 'a picture of your own, ' : ''}or nothing.
           </p>
         </div>
         <Segmented<BackgroundStyle>
@@ -61,6 +62,7 @@ export function BackgroundSettings() {
           onChange={(style) => setBackground({ style })}
           options={[
             { value: 'dots', label: 'Dots' },
+            { value: 'christmas', label: 'Christmas' },
             ...(uploads ? [{ value: 'image' as const, label: 'Picture' }] : []),
             { value: 'plain', label: 'Plain' },
           ]}

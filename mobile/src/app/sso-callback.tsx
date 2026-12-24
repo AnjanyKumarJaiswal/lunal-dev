@@ -3,7 +3,7 @@ import { Redirect } from 'expo-router'
 import Loader from '@/components/Loader'
 
 /**
- * Where Google and GitHub send people back (lunal://sso-callback, or the web
+ * Where Apple, Google and GitHub send people back (lunal://sso-callback, or the web
  * popup). useOAuth finishes the sign-in; this only moves on once it has.
  */
 export default function SsoCallback() {

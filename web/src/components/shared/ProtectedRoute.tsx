@@ -1,3 +1,4 @@
+import { isFromStudents } from '@/components/billing/StudentDialog'
 import AppLoader from '@/components/shared/AppLoader'
 import Button from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/Card'
@@ -79,7 +80,16 @@ export default function ProtectedRoute({
   // New accounts are sent to onboarding (a page in the app) until they finish it or close it.
   // Pages onboarding sends you to (the environment form) are let through, and come back to it.
   const fromOnboarding = new URLSearchParams(location.search).get('from') === 'onboarding'
-  if (!user.onboardedAt && !skipOnboarding && !fromOnboarding && location.pathname !== '/onboarding' && !isOnboardingDismissed(user.id)) {
+  // Someone who came for the student year gets it first; onboarding comes with the next page.
+  const forStudents = isFromStudents(location.state) || (location.pathname === '/settings/plan' && location.hash === '#student')
+  if (
+    !user.onboardedAt &&
+    !skipOnboarding &&
+    !fromOnboarding &&
+    !forStudents &&
+    location.pathname !== '/onboarding' &&
+    !isOnboardingDismissed(user.id)
+  ) {
     return <Navigate to="/onboarding" replace />
   }
 

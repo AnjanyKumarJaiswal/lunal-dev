@@ -39,15 +39,16 @@ import { apiErrorCode, apiErrorMessage } from '@/lib/api'
 import { useAttachments } from '@/lib/attachments'
 import { haptics, notify } from '@/lib/feedback'
 import { getPref, setPref, useAccessMode, usePref } from '@/lib/prefs'
-import { useColors } from '@/lib/theme'
+import { useColors, useIsDark } from '@/lib/theme'
 
 const DRAFT = 'lunal.new-task.draft'
 
-const needsPlan = () => notify('Your account needs a plan', 'Starting tasks takes the Self-host plan. See Settings → Plan in the web app.')
+const needsPlan = () => notify('Your account needs a plan', 'Starting tasks takes the Self-host plan, and this account doesn’t have it.')
 
 /** New task: what to do, where (environment, branch, sandbox) and with what (agent, model), as on web. */
 export default function NewTask() {
   const c = useColors()
+  const isDark = useIsDark()
   const insets = useSafeAreaInsets()
   const greeting = useGreeting()
   const environments = useEnvironments()
@@ -310,7 +311,11 @@ export default function NewTask() {
   return (
     <AboveKeyboard rest={bottom} gap={8} style={{ backgroundColor: c.background }}>
       <View style={styles.middle}>
-        <Image source={require('@/assets/images/logo-sticker.webp')} style={styles.logo} accessibilityIgnoresInvertColors />
+        <Image
+          source={isDark ? require('@/assets/images/logo-sticker-dark.webp') : require('@/assets/images/logo-sticker.webp')}
+          style={styles.logo}
+          accessibilityIgnoresInvertColors
+        />
         <Text maxFontSizeMultiplier={1.3} style={[styles.greeting, { color: c.fgMuted }]}>
           {greeting}
         </Text>
@@ -382,7 +387,7 @@ export default function NewTask() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   middle: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  logo: { width: 104, aspectRatio: 336 / 341 },
+  logo: { width: 104, aspectRatio: 336 / 340 },
   greeting: {
     fontSize: 17,
     lineHeight: 23,

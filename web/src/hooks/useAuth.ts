@@ -77,7 +77,7 @@ export function useAuth() {
     navigate('/dashboard', { replace: true })
   }
 
-  const loginWithOAuth = async (strategy: 'oauth_google' | 'oauth_github') => {
+  const loginWithOAuth = async (strategy: 'oauth_apple' | 'oauth_google' | 'oauth_github') => {
     if (!isLoaded || !signIn) return
 
     if (isSignedIn) {
@@ -94,6 +94,7 @@ export function useAuth() {
     })
   }
 
+  const loginWithApple = () => loginWithOAuth('oauth_apple')
   const loginWithGoogle = () => loginWithOAuth('oauth_google')
   const loginWithGithub = () => loginWithOAuth('oauth_github')
 
@@ -151,7 +152,7 @@ export function useAuth() {
     if (!strategy) {
       return {
         ok: false,
-        message: "This sign-in needs a verification method Lunal doesn't support yet. Try Google or GitHub.",
+        message: "This sign-in needs a verification method Lunal doesn't support yet. Try Apple, Google or GitHub.",
       }
     }
 
@@ -534,6 +535,7 @@ export function useAuth() {
   }
 
   return {
+    loginWithApple,
     loginWithGoogle,
     loginWithGithub,
     signInWithEmail,
