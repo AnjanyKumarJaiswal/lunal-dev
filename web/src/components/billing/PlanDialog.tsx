@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { IconCheck, IconCrown } from '@/icons'
 import Dialog from '@/components/ui/Dialog'
 import { cx } from '@/components/ui/cx'
@@ -154,6 +155,12 @@ export default function PlanDialog({ open, onClose }: { open: boolean; onClose: 
       description="Everything is set up for free. Starting tasks needs the plan."
     >
       <SelfHostPlan />
+      <p className="mt-3 text-center text-[13px] text-fg-muted">
+        Student?{' '}
+        <Link to="/settings/plan#student" onClick={onClose} className="font-medium text-foreground underline-offset-2 hover:underline">
+          Get it free for a year
+        </Link>
+      </p>
     </Dialog>
   )
 }

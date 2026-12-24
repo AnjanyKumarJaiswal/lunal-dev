@@ -131,7 +131,11 @@ export default function Settings() {
         />
         {/* A server without payments has no plans. */}
         {billing.data?.enabled ? (
-          <Row title="Plan" value={billing.data.licensed ? 'Self-host' : 'None yet'} tile={<IconTile ios="key" md="key" />} />
+          <Row
+            title="Plan"
+            value={billing.data.studentUntil ? 'Self-host · Student' : billing.data.licensed ? 'Self-host' : 'None yet'}
+            tile={<IconTile ios="key" md="key" />}
+          />
         ) : null}
       </Section>
 
