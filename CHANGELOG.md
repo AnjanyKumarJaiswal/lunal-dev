@@ -6,6 +6,12 @@ Each product has its own version and tag: `web-vX.Y.Z` (web app + core) and `cli
 
 The landing page's changelog (`/changelog`) is built from this file: each release is a `## web 0.1.0 - YYYY-MM-DD` (or `cli`) heading, an optional paragraph, then `- ` bullets.
 
+## web 0.1.0-beta.33 - 2026-12-24
+
+- Students have their own page at lunal.cloud/students. Its button takes you through sign-in and on to verifying.
+- The student form sits beside the Self-host plan in Settings → Plan, with a link to it in the sidebar.
+- Santa's gift is now 75% off Furlo.
+
 ## web 0.1.0-beta.32 - 2026-12-24
 
 - Sign in with Apple, next to Google and GitHub.
