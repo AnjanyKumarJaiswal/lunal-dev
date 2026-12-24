@@ -27,7 +27,8 @@ const fakeSandbox = ({ delays = [] as number[], listFails = false } = {}) => {
       const delay = delays.shift()
       if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
       const body = JSON.parse(String(init.body)) as { name: string; command: string; keepAlive?: boolean; timeout?: number }
-      if (processes.some((process) => process.name === body.name && running(process))) return Response.json({ error: 'already exists' }, { status: 400 })
+      if (processes.some((process) => process.name === body.name && running(process)))
+        return Response.json({ error: 'already exists' }, { status: 400 })
       const seconds = Number(/^sleep (\d+)$/.exec(body.command)?.[1] ?? 0)
       const { name, command, keepAlive = false } = body
       processes.push({ name, command, keepAlive, endsAt: Date.now() + Math.min(seconds, body.timeout || Infinity) * 1000, killed: false })
@@ -35,7 +36,12 @@ const fakeSandbox = ({ delays = [] as number[], listFails = false } = {}) => {
     }
     if (init.method === 'GET' && url.pathname === '/process') {
       if (listFails) return Response.json({ error: 'no' }, { status: 500 })
-      return Response.json(processes.map((process) => ({ name: process.name, status: process.killed ? 'killed' : running(process) ? 'running' : 'completed' })))
+      return Response.json(
+        processes.map((process) => ({
+          name: process.name,
+          status: process.killed ? 'killed' : running(process) ? 'running' : 'completed',
+        })),
+      )
     }
     const kill = /^\/process\/([^/]+)\/kill$/.exec(url.pathname)
     const target = init.method === 'DELETE' && kill ? processes.find((process) => process.name === kill[1]) : undefined
@@ -47,7 +53,8 @@ const fakeSandbox = ({ delays = [] as number[], listFails = false } = {}) => {
     add: (name: string) => processes.push({ name, command: 'agent', keepAlive: false, endsAt: Infinity, killed: false }),
     isRunning: (name: string) => processes.some((process) => process.name === name && running(process)),
     /** How long it stays up from now. */
-    awakeFor: () => Math.max(0, ...processes.filter((process) => process.keepAlive && running(process)).map((process) => process.endsAt - Date.now())),
+    awakeFor: () =>
+      Math.max(0, ...processes.filter((process) => process.keepAlive && running(process)).map((process) => process.endsAt - Date.now())),
   }
 }
 
