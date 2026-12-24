@@ -387,7 +387,7 @@ export default function NewTask() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   middle: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  logo: { width: 104, aspectRatio: 336 / 330 },
+  logo: { width: 104, aspectRatio: 336 / 340 },
   greeting: {
     fontSize: 17,
     lineHeight: 23,
