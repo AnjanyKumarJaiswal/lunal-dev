@@ -43,7 +43,7 @@ import { useColors } from '@/lib/theme'
 
 const DRAFT = 'lunal.new-task.draft'
 
-const needsPlan = () => notify('Your account needs a plan', 'Starting tasks takes the Self-host plan. See Settings → Plan in the web app.')
+const needsPlan = () => notify('Your account needs a plan', 'Starting tasks takes the Self-host plan, and this account doesn’t have it.')
 
 /** New task: what to do, where (environment, branch, sandbox) and with what (agent, model), as on web. */
 export default function NewTask() {

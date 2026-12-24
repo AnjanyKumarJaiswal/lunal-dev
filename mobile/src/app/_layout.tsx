@@ -1,6 +1,7 @@
 import { ClerkProvider, useAuth } from '@clerk/expo'
 import { tokenCache } from '@clerk/expo/token-cache'
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
+import { reloadAppAsync } from 'expo'
 import { useFonts } from 'expo-font'
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
@@ -12,6 +13,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
 import { bottomSheet } from '@/components/BottomSheet'
 import { SheetHost } from '@/components/Sheet'
+import Button from '@/components/Button'
 import { Text } from '@/components/Text'
 import { clerkPublishableKey } from '@/lib/config'
 import { applyAppearance, clearPrefs } from '@/lib/prefs'
@@ -78,14 +80,35 @@ function RootStack() {
   // It comes with the app, so it's quick; if it fails, the system font stands in.
   const [fontsLoaded, fontError] = useFonts(FONTS)
   const ready = isLoaded && (fontsLoaded || !!fontError)
+  // Clerk can't be reached (offline, or it's down): say so instead of the splash screen forever. It goes away if Clerk answers after all.
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    if (ready) return
+    const timer = setTimeout(() => setLate(true), LATE_MS)
+    return () => clearTimeout(timer)
+  }, [ready])
 
   useEffect(() => {
-    if (ready) void SplashScreen.hideAsync()
-  }, [ready])
+    if (ready || late) void SplashScreen.hideAsync()
+  }, [ready, late])
 
   // Until Clerk knows, guarding would bounce a deep link (say /settings) to sign-in and
   // then home. Render nothing; the splash screen covers it.
-  return ready ? <Screens /> : null
+  return ready ? <Screens /> : late ? <CantConnect /> : null
+}
+
+/** How long the splash screen waits for Clerk. */
+const LATE_MS = 10_000
+
+function CantConnect() {
+  const c = useColors()
+  return (
+    <View style={[styles.setup, { backgroundColor: c.background }]}>
+      <Text style={[styles.setupTitle, styles.centered, { color: c.foreground }]}>Couldn't connect</Text>
+      <Text style={[styles.setupBody, styles.centered, { color: c.fgMuted }]}>Check your connection, then try again.</Text>
+      <Button label="Try again" onPress={() => void reloadAppAsync()} />
+    </View>
+  )
 }
 
 function Screens() {
@@ -187,6 +210,7 @@ function ClerkSetupRequired() {
 
 const styles = StyleSheet.create({
   setup: { flex: 1, justifyContent: 'center', padding: 24, gap: 12 },
+  centered: { textAlign: 'center' },
   setupTitle: { fontSize: 17, fontWeight: '600' },
   setupBody: { fontSize: 14, lineHeight: 20 },
   setupCode: { fontFamily: 'monospace', fontSize: 12.5, padding: 12, borderRadius: 10, overflow: 'hidden' },
