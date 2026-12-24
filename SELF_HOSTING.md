@@ -21,7 +21,7 @@ pnpm start:core
 | `TRUST_PROXY` | Behind a proxy | `1` on Railway, Render and similar. |
 | `PREVIEW_BASE_URL` | For previews | A wildcard DNS record (`*.preview.example.com`) pointing at core. |
 | `GITHUB_APP_*` | For GitHub | A GitHub App to clone repos and open PRs (all of its values or none). |
-| `R2_*` | Recommended | Cloudflare R2 for uploads, daemon binaries and saved work (all of its values or none). |
+| `R2_*` | Recommended | Cloudflare R2 for uploads (students' documents too), daemon binaries and saved work (all of its values or none). |
 | `BILLING_ENABLED`, `POLAR_*` | No | Paid licenses through Polar. Off: anyone can start tasks. |
 | `ADMIN_API_KEY` | No | Turns on the admin API at `/admin/v1`. |
 

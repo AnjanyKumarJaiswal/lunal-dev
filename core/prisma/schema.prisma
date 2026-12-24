@@ -53,6 +53,8 @@ model User {
   selfHostLicensedAt         DateTime?
   /// The Polar order that bought it, so a refund of that order takes it back.
   selfHostOrderId            String?   @unique
+  /// A verified student has the Self-host plan free until then. Null = never verified, or taken back. The records are in StudentVerification.
+  studentUntil               DateTime?
   /// Where they last signed in from, as Clerk resolves it from the session's IP (the IP itself isn't kept): country and city names ("India", "Faridabad").
   country                    String?
   city                       String?
@@ -69,6 +71,7 @@ model User {
   tasks                    Task[]
   environments             Environment[]
   feedback                 Feedback[]
+  studentVerifications     StudentVerification[]
   slackAdminOf             SlackIntegrationAdmin[]
   slackIdentityLinks       SlackIdentityLink[]
   slackOAuthChallenges     SlackOAuthChallenge[]
@@ -474,6 +477,47 @@ model Feedback {
   @@index([createdAt])
   @@index([reviewed, createdAt])
   @@index([userId])
+}
+
+enum StudentMethod {
+  /// A code sent to their school email. Approved at once.
+  EMAIL
+  /// A student ID or enrollment letter, checked by hand in the admin dashboard.
+  DOCUMENT
+}
+
+enum StudentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  /// Approved, then taken back in the admin dashboard.
+  REVOKED
+}
+
+/// One request for the free student year. All are kept, so the admin dashboard has every student's history.
+model StudentVerification {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  method       StudentMethod
+  status       StudentStatus @default(PENDING)
+  /// The school's name: from its email domain, or as they typed it.
+  school       String
+  /// EMAIL: the address, lowercase and without a "+tag", so one address gives one account a free year.
+  schoolEmail  String?
+  /// DOCUMENT: its key in R2 (students/<user>/<id>.<ext>) and type.
+  documentKey  String?
+  documentType String?
+  /// Why it was turned down, shown to them.
+  reason       String?
+  reviewedAt   DateTime?
+  /// When the free year it gave ends.
+  expiresAt    DateTime?
+  createdAt    DateTime      @default(now())
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([schoolEmail])
 }
 
 enum SlackInstallationStatus {

@@ -1,6 +1,7 @@
 import type { User as ClerkUser } from '@clerk/express'
 import { clerk } from '../lib/clerk.js'
 import { prisma } from '../lib/prisma.js'
+import { deletePrefix } from '../lib/r2.js'
 import { deleteUserWithSlackCleanup } from './slack-install-service.js'
 import type { User } from '../generated/prisma/client.js'
 
@@ -73,7 +74,10 @@ export const syncUserFromClerk = async (clerkId: string): Promise<User | null> =
 }
 
 export const deleteUserByClerkId = async (clerkId: string) => {
+  const user = await prisma.user.findUnique({ where: { clerkId }, select: { id: true } })
   await deleteUserWithSlackCleanup({ clerkId })
+  // Their student ID doesn't outlive the account.
+  if (user) await deletePrefix(`students/${user.id}/`).catch((error) => console.warn('Couldn’t delete student documents', error))
 }
 
 export const getOrProvisionUser = async (clerkId: string): Promise<User | null> => {

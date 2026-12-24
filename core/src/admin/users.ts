@@ -57,8 +57,8 @@ export const disconnectUserGitHub = async (id: string) => {
 
 /**
  * Deletes the account and everything it has: its sandboxes and environment
- * snapshots on the providers (with its own keys), its saved work and pictures
- * in R2, the GitHub grant, its Clerk sign-in, then every row (they cascade).
+ * snapshots on the providers (with its own keys), its saved work, pictures
+ * and student documents in R2, the GitHub grant, its Clerk sign-in, then every row (they cascade).
  * Cleanup on the providers is best effort: a key that no longer works leaves
  * that provider's things behind.
  */
@@ -83,7 +83,9 @@ export const deleteUserCompletely = async (id: string) => {
 
   await disconnectGitHub(id).catch(warn('revoke GitHub'))
   if (r2Enabled) {
-    await Promise.all([deletePrefix(`users/${id}/`), deletePrefix(`backgrounds/${id}/`)]).catch(warn('delete files in R2'))
+    await Promise.all([deletePrefix(`users/${id}/`), deletePrefix(`backgrounds/${id}/`), deletePrefix(`students/${id}/`)]).catch(
+      warn('delete files in R2'),
+    )
   }
 
   try {
