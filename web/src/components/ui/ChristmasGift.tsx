@@ -7,7 +7,7 @@ import CopyButton from './CopyButton'
 import { IconClose } from '@/icons'
 
 /** What's in it. The code has to exist, with this much off, as a discount in Furlo's Dodo Payments account. */
-const COUPON = { code: 'LUNALXMAS', off: '99%', url: 'https://furlo.fun/pricing' }
+const COUPON = { code: 'LUNALXMAS', off: '75%', url: 'https://furlo.fun/pricing' }
 
 const EASE = [0.22, 1, 0.36, 1] as const
 /** One pixel of the drawing, in CSS pixels. */
