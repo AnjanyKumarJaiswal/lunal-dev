@@ -1,6 +1,7 @@
 import { AuthenticateWithRedirectCallback, useAuth } from '@clerk/react'
 import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
 import AppShell from '@/components/layout/AppShell'
+import { FROM_STUDENTS } from '@/components/billing/StudentDialog'
 import ProtectedRoute from '@/components/shared/ProtectedRoute'
 import ReturnToApp from '@/components/auth/ReturnToApp'
 import AppLoader from '@/components/shared/AppLoader'
@@ -31,11 +32,11 @@ function OldConnections() {
   return <Navigate to={params.get('tab') === 'sandboxes' ? '/settings/sandboxes' : '/settings/agents'} replace />
 }
 
-/** The website's student page links here: Settings → Plan's student part, through sign-in when needed. */
+/** The website's student page links here: the app with its student dialog up, through sign-in when needed. */
 function Students() {
   const { isLoaded, isSignedIn } = useAuth()
   if (!isLoaded) return <AppLoader />
-  if (isSignedIn) return <Navigate to="/settings/plan#student" replace />
+  if (isSignedIn) return <Navigate to="/tasks/new" replace state={FROM_STUDENTS} />
   return <Navigate to={`/auth?mode=signup&redirect_url=${encodeURIComponent(`${window.location.origin}/students`)}`} replace />
 }
 

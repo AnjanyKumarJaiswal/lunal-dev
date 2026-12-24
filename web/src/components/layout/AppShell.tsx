@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import { IconMenu, IconPanelLeftOpen } from '@/icons'
+import StudentDialog from '@/components/billing/StudentDialog'
 import Sidebar from '@/components/layout/Sidebar'
 import CommandPaletteHost, { openCommandPalette, openThreadSearch } from '@/components/layout/CommandPalette'
 import SettingsSidebar from '@/components/settings/SettingsSidebar'
@@ -254,6 +255,7 @@ export default function AppShell() {
           </div>
         </div>
       </div>
+      <StudentDialog />
       <QuickInputHost />
       <CommandPaletteHost onOpen={closeDrawer} />
     </div>

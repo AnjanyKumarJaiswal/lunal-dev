@@ -1,3 +1,4 @@
+import { isFromStudents } from '@/components/billing/StudentDialog'
 import AppLoader from '@/components/shared/AppLoader'
 import Button from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/Card'
@@ -80,7 +81,7 @@ export default function ProtectedRoute({
   // Pages onboarding sends you to (the environment form) are let through, and come back to it.
   const fromOnboarding = new URLSearchParams(location.search).get('from') === 'onboarding'
   // Someone who came for the student year gets it first; onboarding comes with the next page.
-  const forStudents = location.pathname === '/settings/plan' && location.hash === '#student'
+  const forStudents = isFromStudents(location.state) || (location.pathname === '/settings/plan' && location.hash === '#student')
   if (
     !user.onboardedAt &&
     !skipOnboarding &&
