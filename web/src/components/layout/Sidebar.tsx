@@ -59,7 +59,6 @@ import { useSidebarThreads } from '@/lib/sidebarThreads'
 import { shortAge } from '@/lib/time'
 import { toast } from '@/lib/toast'
 import BetaTag from '@/components/shared/BetaTag'
-import LunalLogo from '@/components/shared/LunalLogo'
 import { ONBOARDING_STEPS, ONBOARDING_STEP_LABELS, useOnboardingSteps } from '@/hooks/useOnboarding'
 
 /** Sidebar rows: a wash on hover, a raised white row when active. */
@@ -85,11 +84,15 @@ export default function Sidebar({ onCollapse, onNavigate }: { onCollapse?: () =>
           onClick={onNavigate}
           className="flex h-8 items-center gap-2 rounded-lg px-0.5 text-[15px] font-semibold tracking-[-0.015em]"
         >
-          {/* The logo stands on the word's baseline; the negative margin keeps the word centered in the row. */}
-          <span className="flex items-baseline gap-2">
-            <LunalLogo size={26} className="-mt-[26px]" />
-            Lunal
-          </span>
+          <img
+            src="/logo-48.webp"
+            srcSet="/logo-48.webp 2x, /logo-72.webp 3x"
+            alt=""
+            width={24}
+            height={24}
+            className="size-6 shrink-0 rounded-sm"
+          />
+          Lunal
           <BetaTag />
         </Link>
         <span className="flex-1" />

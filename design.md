@@ -55,7 +55,7 @@ What the app actually does. Where these differ from the general notes below, **t
 - While the app is in beta, a small **Beta** pill (`components/shared/BetaTag.tsx`: `bg-wash-strong`, 11px, muted, like Last used) sits right after the Lunal name wherever it's shown: the sidebar and the sign-in page. Not in the phone app: the App Store doesn't take betas.
 
 **Logo**
-- In the app the logo is the statue **cut out, with an outline all the way round** like a sticker (`components/shared/LunalLogo.tsx`): black in light mode, white in dark, never on a white tile of its own. 26px in the sidebar (its base on the baseline of **Lunal**), 44px on sign-in, 36px and 60px on onboarding's GitHub and star steps. Up to 28px the outline is drawn thicker, so it still reads.
+- On sign-in and onboarding the logo is the statue **cut out, with an outline all the way round** like a sticker (`components/shared/LunalLogo.tsx`): black in light mode, white in dark, never on a white tile of its own. 44px on sign-in, 36px and 60px on onboarding's GitHub and star steps. **The sidebar keeps the logo on its white tile**, 24px with small rounded corners (`logo-48.webp`, `logo-72.webp`), centered on the name.
 
 **Sign-in**
 - The sign-in page tags the method this browser used last time (Apple, Google, GitHub or email) with a small **Last used** pill: `bg-wash-strong`, 11px, muted, perched on the button's top-right corner like a badge (opaque: the wash over `bg-surface`), or beside the Email label. Only on Sign in, not Sign up. A method counts once its sign-in succeeds (kept in the browser).
